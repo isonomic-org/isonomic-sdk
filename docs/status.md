@@ -10,6 +10,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-11-29 · Ask widgets re-exported; harness at c4d8399 (needs-master)
+
+- Harness moves to c4d8399 (harness #67, ask widgets; schema revision 1). `isonomic_proto::agents::ask` is the one place apps read the ask specs, register them from and check answers with. No wire shape was added: an ask is a client tool, and its answer rides on `tools.result`. Five fixture exchanges and tests in proto and the test engine cover it.
+- The harness has no Rust types for answers (they are JSON under each spec's answer schema), so none is re-exported and none was made here.
+- Labelled needs-master: it moves the pinned harness.
+
 ## 2026-11-29 · Isonomic UI at cf92803 (#70)
 
 `UI_REF` moves to cf92803, asked for by Chat for its scoped approvals: the permission prompt gains a this-chat choice, a full preview with a diff slot and a deliberate allow key, the approval card reads its shortcut hints for the running platform, and `FormCard` and `RadialDotCycle` are new. Not purely additive on the permission prompt: `PermissionScope::Chat` is a new variant and one of the default choices, and a risky or destructive prompt is allowed only by the modified Enter (`docs/CHANGELOG.md`). Nothing in the SDK builds a permission prompt, so no SDK code changed, and every test passes on it. It rides on #59.

@@ -31,6 +31,18 @@ pub mod display {
     pub use harness_core::DisplayOutcome;
 }
 
+/// Ask widgets: tools the model calls to ask the person something through
+/// a component. An ask is a client tool: the app registers it from
+/// [`ask::ask_tool_spec`] with `tools.register_client`, shows the component
+/// and returns the person's answer, one JSON text block, with
+/// `tools.result`. One source of truth: harness-core's specs, as for
+/// [`display`].
+pub mod ask {
+    pub use harness_core::ask::{
+        ask_spec, ask_tool_spec, validate, validate_answer, AskError, AskSpec, ASK_SPECS,
+    };
+}
+
 /// Tool kits: what a kit call touches, what an approval may remember, the
 /// table that decides what a session is offered, and the kit tool specs
 /// with their error codes. One source of truth: harness-core's types, as

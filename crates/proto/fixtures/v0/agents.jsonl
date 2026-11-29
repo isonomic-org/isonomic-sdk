@@ -110,3 +110,13 @@
 {"type":"response","id":200,"result":{"done":{}}}
 {"type":"request","id":201,"token":"tok-chat-1","method":"approvals.list","params":{}}
 {"type":"response","id":201,"result":{"approvals":[{"session":"s-1","app":"com.isonomic.chat","request":{"approval":"a-6","call":"c-10","summary":"A call from a newer engine","rule":"grant","effects":["modifies_data"],"scope":{"kind":"galaxy","id":"m31","label":"Andromeda"},"reversible":false,"remember":"forever"}}]}}
+{"type":"request","id":203,"token":"tok-chat-1","method":"tools.register_client","params":{"session":"s-1","specs":[{"name":"ask_period","description":"Ask the person to pick a date or a range of dates.","input_schema":{"type":"object"},"kind":"client","concurrency":"serial"}]}}
+{"type":"response","id":203,"result":{"done":{}}}
+{"type":"event","subscription":21,"event":"session_event","data":{"session":"s-1","seq":50,"at":1700000000050,"turn":"t-6","step":"p-5","type":"tool.call","call":"c-11","tool":"ask_period","kind":"client","input":{"label":"When are you away?","today":"2026-11-29"}}}
+{"type":"request","id":204,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-11","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}}"}]}}
+{"type":"response","id":204,"result":{"done":{}}}
+{"type":"event","subscription":21,"event":"session_event","data":{"session":"s-1","seq":51,"at":1700000000051,"turn":"t-6","step":"p-5","type":"tool.result","call":"c-11","outcome":"ok","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}}"}]}}
+{"type":"request","id":205,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-12","content":[{"type":"text","text":"{\"answered\":false,\"reason\":\"skipped\"}"}]}}
+{"type":"request","id":206,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-13","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"text\":\"The first week of December\"}}"}]}}
+{"type":"request","id":207,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-14","content":[{"type":"text","text":"The answer could not be read; ask in words."}],"error":{"code":"ask.unreadable","message":"The answer could not be read; ask in words."}}}
+{"type":"event","subscription":21,"event":"session_event","data":{"session":"s-1","seq":52,"at":1700000000052,"turn":"t-6","step":"p-5","type":"tool.result","call":"c-15","outcome":"error","content":[{"type":"text","text":"ask_form: fields needs at least 1 items"}],"error":{"code":"ask.invalid","message":"ask_form: fields needs at least 1 items"}}}
