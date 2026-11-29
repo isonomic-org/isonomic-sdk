@@ -77,6 +77,25 @@ pub(crate) struct ModelsState {
     default_embeddings: Option<String>,
     remote_enabled: bool,
     requests: Vec<StreamRequest>,
+    /// The remote providers the shell connected (`crate::providers`).
+    pub(crate) providers: Vec<isonomic_proto::providers::ModelProvider>,
+}
+
+impl ModelsState {
+    /// A connected provider's model; connecting one turns remote on.
+    pub(crate) fn add_remote(&mut self, info: ModelInfo) {
+        self.remote_enabled = true;
+        self.models.push(FakeModel {
+            info,
+            size_bytes: None,
+            installed: true,
+            script: None,
+            refusal: None,
+            failure: None,
+            about: None,
+            publisher: None,
+        });
+    }
 }
 
 fn info(id: &str, capability: &str) -> ModelInfo {
@@ -120,6 +139,7 @@ impl Default for ModelsState {
             default_embeddings: Some("embed-small".into()),
             remote_enabled: false,
             requests: Vec::new(),
+            providers: Vec::new(),
         }
     }
 }
@@ -481,6 +501,9 @@ pub(crate) async fn dispatch(
             }
         }
         Call::ModelsCatalogue(_) | Call::ModelsRemove(_) => crate::catalogue::answer(state, call),
+        Call::ModelsProviders(_) | Call::ModelsProviderAdd(_) | Call::ModelsProviderRemove(_) => {
+            crate::providers::answer(state, call)
+        }
         Call::ModelsDownload(_) | Call::ModelsDownloadCancel(_) | Call::ModelsRecommended(_) => {
             return crate::downloads::dispatch(state, conn, id, token, call).await;
         }

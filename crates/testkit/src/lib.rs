@@ -25,6 +25,7 @@ mod faults;
 mod identity;
 mod models;
 mod permissions;
+mod providers;
 mod recovery;
 mod sql;
 mod system;
