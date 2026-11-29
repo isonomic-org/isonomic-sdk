@@ -11,6 +11,15 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: ask widgets re-exported; harness at d9511fb (needs-master)
+
+**Wire:** no new method, reply, event or field, and the protocol stays at version 0. An ask is a client tool: its call is a `tool.call` of kind `client`, and its answer is the `content` of `tools.result`. New fixture lines in `agents.jsonl` (ids 203 to 207) show an ask registered, called, answered, skipped, answered in text, unreadable (`ask.unreadable`) and refused (`ask.invalid`).
+
+- **Harness:** `harness-core`, `harness-host` and `harness-toolkit` move to d9511fb (harness #67, ask widgets, and #68, the skills loader, which adds nothing to the SDK yet). The session event schema stays at revision 1; the `chat` preset is version 8 and lists four ask tools.
+- **Proto:** `isonomic_proto::agents::ask` re-exports harness-core's `ASK_SPECS`, `AskSpec`, `ask_spec`, `ask_tool_spec`, `validate`, `validate_answer` and `AskError` (`docs/interfaces/agents.md`, Ask widgets). The answer has no Rust type in the harness: it is JSON, checked by `validate_answer`.
+- **Chat and the window:** register the asks you can show from `ask_tool_spec` with `tools.register_client`; return the person's answer as one JSON text block. `ask_time_slot` takes `booked_minutes`; the three typed asks are answered typed or with `text`, never both.
+- **Engine:** pin harness d9511fb with this SDK_REF. Nothing new to serve.
+
 ## Unreleased: Isonomic UI at cf92803 (the permission prompt's choices; #70)
 
 **Wire:** no change.
@@ -164,27 +173,4 @@ Move once to this commit, and adopt the shell header (below) in the same change.
 
 Apps that leave `hosts_shell_header` false keep the rail.
 
-## Unreleased: Isonomic UI at 2b8a583 (the composer)
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `2b8a583e499b8f142f87a3b1c26620edb612b851`, the commit in `UI_REF`.
-- New: `PromptComposer::set_quiet_focus`.
-- The comfortable composer is 96 high when empty.
-- The escape hint reads "Esc".
-- `Ban` and the composer's photos item use the icon set's own drawings.
-
-## Unreleased: Isonomic UI at 527d955 (stable ids)
-
-**Wire:** no change.
-
-**For Chat and the window:** move `../isonomic-ui` to `527d955a9b2a79187961fa4be195a779b91164be`, the commit in `UI_REF`. Sidebar rows and menu items take an owner-set id. Model picker ids derive from the picker's id (`model_picker::list_id`, `row_id`).
-
-**Not purely additive.** Tests that find elements by id need updating:
-- Palette rows were `command-<id>-<index>`; they are now `command-<command id>`, with a `-meta` element.
-- Picker rows were `("model", index)` and the list `"models"`; both now derive from the picker's id.
-- `PopupMenuItem::Item` gained `id`, so patterns and literals that name every field need it.
-
-No SDK code, test or example names these ids.
-
-Earlier entries: from the wordmark (Isonomic UI at a1b30e1) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+Earlier entries: from the composer (Isonomic UI at 2b8a583) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

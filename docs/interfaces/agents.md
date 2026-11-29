@@ -61,6 +61,20 @@ A client tool call arrives as a `tool.call` event with `kind: client`; answer it
 
 A `tool.call` with `kind: display` is a display widget (`show_table`, `show_steps`, `show_metrics`, `show_chart`): the model shows a component inline. The host validates it against its spec, records its `tool.result` itself with `display` set to `shown`, `retry` or `fallback`, and the model goes on. An app renders it and never answers it: `tools.result` for a display call is `not_found`. The specs are harness-core's, re-exported as `isonomic_proto::agents::display` (`DISPLAY_SPECS`, `display_spec`, `display_tool_spec`, `validate`); presets offer them under `[display]`, and only on `high`, `standard` and `intel` profiles and not with `local:smallest` (`display_capable`). Render `shown` with the widget, `fallback` with the input's `fallback_text`, and a widget this build does not know (or a `kind` it does not know) as a generic block: such events always decode. Display tools arrived in schema revision 1.
 
+### Ask widgets
+
+An ask widget is a tool the model calls to ask the person something through a component: `ask_form`, `ask_decisions`, `ask_time_slot`, `ask_period`, `ask_amount`. It is a client tool, with no call or event of its own. The specs are harness-core's, re-exported as `isonomic_proto::agents::ask` (`ASK_SPECS`, `AskSpec`, `ask_spec`, `ask_tool_spec`, `validate`, `validate_answer`, `AskError`).
+
+- **Register** the asks the app can show with `tools.register_client`, each from `ask_tool_spec`. A session is offered the ones its preset lists under `[ask]` (the `chat` preset: all but `ask_amount`), on the profiles and models that get display tools, and always with the spec's own description and schema.
+- **A call** arrives as a `tool.call` with `kind: client`, already validated: a malformed one is refused by the host with `ask.invalid` and never reaches the app. `ask_time_slot` carries `booked_minutes`, the starts already taken, in minutes after midnight.
+- **Answer** with `tools.result`, one JSON text block: `{"answered":true,"values":{...}}`, or `{"answered":false,"reason":"skipped"}` (the person chose Skip) or `"moved_on"` (the person sent a new message instead). `validate_answer` checks it. `ask_time_slot`, `ask_period` and `ask_amount` take either the typed answer (`start_minutes`; `start` and `end`; `value`) or, from a plain card, `text`: never neither and never both. An answer the app cannot read is an `error` with code `ask.unreadable`.
+- An ask never decides an approval, and nothing answers for the person. `ask_user` is not an ask widget: it stays an engine tool answered with `questions.answer`. A reader that does not know an ask tool shows a generic block.
+
+```json
+{"type":"request","id":204,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-11","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}}"}]}}
+{"type":"request","id":207,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-14","content":[{"type":"text","text":"The answer could not be read; ask in words."}],"error":{"code":"ask.unreadable","message":"The answer could not be read; ask in words."}}}
+```
+
 ### Tool kits
 
 Kit tools (files, commands, the web, the browser) run in the engine like any engine tool, and a session is offered one only while its app holds a grant the tool could use (`docs/interfaces/permissions.md`). The types and the tool specs are harness-core's, re-exported as `isonomic_proto::agents::kits`: `FILES_SPECS` and `kit_spec` for the files kit's seven tools (`list_dir`, `read_file`, `search_files`, `write_file`, `edit_file`, `move_path`, `trash_path`), and `files_errors` for the codes a files call fails with (`files.not_linked`, `files.read_only` and the rest).
