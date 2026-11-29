@@ -11,6 +11,18 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: remote model providers with the person's own key (needs-master)
+
+**Wire:** additive; the protocol stays at version 0. Three `models` methods, shell only: `models.providers {}` answers `providers [ModelProvider]`; `models.provider_add { name, key?, format, url, secret }` answers `provider ModelProvider`; `models.provider_remove { id }` answers `done {}`. `format` is `chat` or `messages`. New error codes `provider_not_found` and `provider_refused`. New fixture lines in `models.jsonl` (ids 210 to 217). See `docs/interfaces/models.md`, Remote providers.
+
+- **Proto:** `isonomic_proto::providers` (`ModelProvider`, `AddProvider`, `RemoveProvider`, `ProviderFormat`, `ProviderState`). The key travels as a `ConnectionSecret`: redacted `Debug`, fixed-text decode errors. `Call::installs_models` covers the three calls, so `proto::auth` refuses them to every app token.
+- **Client:** `client.models().providers()`, `add_provider(..)`, `remove_provider(id)`.
+- **Test engine:** keeps providers in memory and calls nothing; one added is `ready` with the remote model `<id>/chat-remote`, and remote models are on from then.
+- **Conformance:** `models.provider_unknown`.
+- **Engine:** answer the three methods. Check the key by listing the provider's models, keep it in the key store only, list the models as `remote` under `<provider id>/<model id>`, and serve `models.stream` and sessions on them for callers whose manifest has `remote: true`.
+- **The window:** Settings lists providers, adds one (a name, a format, a base URL and the pasted key) and removes one. Show `provider_refused` messages as given. Never keep or log the key.
+- **Chat and other apps:** nothing to call. With `remote: true` in the `models` capability, `models.list` carries the remote models; name one in `sessions.create { model }` or `models.stream`.
+
 ## Unreleased: ask widgets re-exported; harness at d9511fb (needs-master)
 
 **Wire:** no new method, reply, event or field, and the protocol stays at version 0. An ask is a client tool: its call is a `tool.call` of kind `client`, and its answer is the `content` of `tools.result`. New fixture lines in `agents.jsonl` (ids 203 to 207) show an ask registered, called, answered, skipped, answered in text, unreadable (`ask.unreadable`) and refused (`ask.invalid`).
@@ -127,50 +139,3 @@ No SDK code, test or example builds a permission prompt, so nothing here changed
 - Show every `recovery_refused` message as written. Treat an `unknown_method` answer as an engine that needs updating.
 
 **Testing:** `TestEngine::identity()` adds `set_now`, `set_in_use` and `kit_generation`, and `isonomic_testkit::kit_words(n)` gives a generation's words (public test vectors).
-
-## Unreleased: Isonomic UI at fa70c9b
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `fa70c9b016514a73495f946cfd34e2bc5d153007`, the commit in `UI_REF`.
-- A list indent per kind on `TextView`.
-- `MessageActionBar::pager_quiet`.
-
-Move once to this commit, and adopt the shell header (below) in the same change.
-
-## Unreleased: the shell header (the rail folded into an app's sidebar)
-
-**Wire:** no change. Additive to `isonomic-app`, plus one change to `test-support`, below.
-
-**What's new:**
-- `App::hosts_shell_header() -> bool`, `false` by default.
-- `Registration::hosts_shell_header()`.
-- `AppContext`:
-  - for the app: `shell_header(window, cx) -> AnyElement`, `shell_inset() -> Pixels`, `set_sidebar(Sidebar)` and `sidebar()`;
-  - for the window: `with_shell(Arc<dyn Shell>)` and `sidebar_changes() -> watch::Receiver<Sidebar>`.
-- The new `shell` module: `Sidebar { Expanded, Collapsed }`, the `Shell` trait (`header(app, sidebar, window, cx)`, `inset(sidebar)`) and `ProductWordmark` (feature `extra`).
-- `TestHost::shell_headers()`, and `OpenApp::sidebar` and `hosts_shell_header`.
-
-**`test-support` change:** `test-support` now turns on `extra`. `TestHost::open` now initialises Isonomic UI (`ui::init`) once per test, as the window does.
-
-**For Chat:**
-1. `fn hosts_shell_header() -> bool { true }`.
-2. In the sidebar's top row:
-   - expanded: `toggle`, then `app.shell_header(window, cx)`;
-   - collapsed: the header, then the toggle under it.
-   - In both, pad by `app.shell_inset()`.
-3. Call `app.set_sidebar(Sidebar::Collapsed | Expanded)` whenever the sidebar folds or opens.
-4. Remove Chat's own wordmark.
-
-**For the window:**
-1. For each registration, `registration.hosts_shell_header()` decides whether to draw the 56-px rail.
-2. Give each context a shell before opening the app:
-   - one app: `cx.with_shell(Arc::new(isonomic_app::shell::ProductWordmark::of(&manifest)))`;
-   - more than one: its own `impl Shell`, the ghost button with a caret and the menu of apps and Home.
-   - `inset(sidebar)` returns the traffic-light room.
-3. Subscribe with `cx.sidebar_changes()` before handing over the context, and draw the collapsed form and the traffic-light position from it.
-4. Turn on `isonomic-app`'s `extra` feature for `ProductWordmark`.
-
-Apps that leave `hosts_shell_header` false keep the rail.
-
-Earlier entries: from the composer (Isonomic UI at 2b8a583) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

@@ -68,3 +68,16 @@
 {"type":"response","id":164,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.catalogue"}}
 {"type":"request","id":165,"token":"tok-hello-1","method":"models.remove","params":{"id":"chat-small"}}
 {"type":"response","id":165,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.remove"}}
+{"type":"request","id":210,"method":"models.providers","params":{}}
+{"type":"response","id":210,"result":{"providers":[]}}
+{"type":"request","id":211,"method":"models.provider_add","params":{"name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","secret":"test-key-0001"}}
+{"type":"response","id":211,"result":{"provider":{"id":"example","name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","state":"ready","models":1}}}
+{"type":"request","id":212,"method":"models.provider_add","params":{"name":"Other Models","format":"messages","url":"https://other.example.com/v1","secret":"test-key-0002"}}
+{"type":"response","id":212,"error":{"code":"provider_refused","message":"The provider did not accept this key."}}
+{"type":"response","id":213,"result":{"providers":[{"id":"example","name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","state":"failed","error":"The provider could not be reached.","models":1}]}}
+{"type":"response","id":214,"result":{"models":[{"id":"chat-small","name":"Chat Small","context_length":8192,"capabilities":["chat"],"recommended":true},{"id":"example/chat-remote","name":"Chat Remote","context_length":8192,"capabilities":["chat"],"remote":true}]}}
+{"type":"request","id":215,"method":"models.provider_remove","params":{"id":"example"}}
+{"type":"response","id":215,"result":{"done":{}}}
+{"type":"response","id":216,"error":{"code":"provider_not_found","message":"no provider example"}}
+{"type":"request","id":217,"token":"tok-hello-1","method":"models.provider_add","params":{"name":"Example Models","format":"chat","url":"https://models.example.com/v1","secret":"test-key-0001"}}
+{"type":"response","id":217,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.provider_add"}}
