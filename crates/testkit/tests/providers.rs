@@ -114,12 +114,19 @@ async fn a_provider_is_added_listed_used_and_removed() {
 async fn a_bad_provider_is_refused_and_nothing_is_kept() {
     let engine = TestEngine::new();
     let models = engine.client().models();
-    let mut plain = add("Plain", None);
-    plain.url = "http://models.example.com/v1".into();
-    assert_eq!(
-        code(models.add_provider(plain).await),
-        ErrorCode::ProviderRefused
-    );
+    for url in [
+        "http://models.example.com/v1",
+        "https://someone@models.example.com/v1",
+        "https://models.example.com/v1?to=elsewhere",
+    ] {
+        let mut bad = add("Bad", None);
+        bad.url = url.into();
+        assert_eq!(
+            code(models.add_provider(bad).await),
+            ErrorCode::ProviderRefused,
+            "{url}"
+        );
+    }
     let mut keyless = add("Keyless", None);
     keyless.secret = ConnectionSecret::new(" ");
     assert_eq!(
@@ -131,6 +138,10 @@ async fn a_bad_provider_is_refused_and_nothing_is_kept() {
         ErrorCode::BadRequest
     );
     assert!(models.providers().await.unwrap().is_empty());
+    // Plain http is for this computer alone.
+    let mut own = add("Own", None);
+    own.url = "http://127.0.0.1:8080/v1".into();
+    assert!(models.add_provider(own).await.is_ok());
 }
 
 #[tokio::test]

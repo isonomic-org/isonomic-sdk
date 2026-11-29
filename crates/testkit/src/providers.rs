@@ -20,7 +20,7 @@ fn refused(message: &str) -> WireError {
 /// name; never empty, never with a slash.
 pub(crate) fn slug(text: &str) -> String {
     let mut slug = String::new();
-    for c in text.trim().chars() {
+    for c in text.trim().chars().take(48) {
         match c {
             c if c.is_ascii_alphanumeric() => slug.push(c.to_ascii_lowercase()),
             _ if !slug.ends_with('-') && !slug.is_empty() => slug.push('-'),
@@ -34,6 +34,23 @@ pub(crate) fn slug(text: &str) -> String {
     }
 }
 
+/// The engine's rule, near enough for a test: `https`, or `http` to this
+/// computer alone; no sign-in in the address, no query.
+fn address_allowed(url: &str) -> bool {
+    let rest = match (url.strip_prefix("https://"), url.strip_prefix("http://")) {
+        (Some(rest), _) => rest,
+        (None, Some(rest)) => {
+            let host = rest.split(['/', ':']).next().unwrap_or_default();
+            if !matches!(host, "localhost" | "127.0.0.1") && !rest.starts_with("[::1]") {
+                return false;
+            }
+            rest
+        }
+        _ => return false,
+    };
+    !rest.is_empty() && !rest.starts_with('/') && !rest.contains(['@', '?', '#'])
+}
+
 fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
     if request.name.trim().is_empty() {
         let message = "a provider needs a name";
@@ -42,8 +59,9 @@ fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
     if request.format == ProviderFormat::Unrecognized {
         return Err(refused("This engine does not know that provider format."));
     }
-    if !request.url.starts_with("https://") {
-        return Err(refused("A provider's address must start with https://."));
+    if !address_allowed(request.url.trim()) {
+        let message = "A provider's address must be a web address that starts with https://.";
+        return Err(refused(message));
     }
     if request.secret.reveal().trim().is_empty() {
         return Err(refused("A provider needs a key."));

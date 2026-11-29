@@ -50,7 +50,9 @@ pub enum ProviderState {
     Unrecognized,
 }
 
-/// One provider the person connected. It never carries the key.
+/// One provider the person connected. It never carries the person's key:
+/// `key` here is the window's catalogue key, as in `connections`, and the
+/// person's key only ever travels as `AddProvider::secret`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelProvider {
     /// Minted by the engine; stable for the provider's life. It is the
