@@ -10,9 +10,9 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
-## 2026-11-29 · Ask widgets re-exported; harness at c4d8399 (needs-master)
+## 2026-11-29 · Ask widgets re-exported; harness at d9511fb (needs-master)
 
-- Harness moves to c4d8399 (harness #67, ask widgets; schema revision 1). `isonomic_proto::agents::ask` is the one place apps read the ask specs, register them from and check answers with. No wire shape was added: an ask is a client tool, and its answer rides on `tools.result`. Five fixture exchanges and tests in proto and the test engine cover it.
+- Harness moves to d9511fb (harness #67, ask widgets, and #68, the skills loader; schema revision 1). The skills loader needed no SDK change and no skills surface is added here: the test engine's host has no skill store, so it offers none. `isonomic_proto::agents::ask` is the one place apps read the ask specs, register them from and check answers with. No wire shape was added: an ask is a client tool, and its answer rides on `tools.result`. Five fixture exchanges and tests in proto and the test engine cover it.
 - The harness has no Rust types for answers (they are JSON under each spec's answer schema), so none is re-exported and none was made here.
 - Labelled needs-master: it moves the pinned harness.
 

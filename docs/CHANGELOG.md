@@ -11,14 +11,14 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
-## Unreleased: ask widgets re-exported; harness at c4d8399 (needs-master)
+## Unreleased: ask widgets re-exported; harness at d9511fb (needs-master)
 
 **Wire:** no new method, reply, event or field, and the protocol stays at version 0. An ask is a client tool: its call is a `tool.call` of kind `client`, and its answer is the `content` of `tools.result`. New fixture lines in `agents.jsonl` (ids 203 to 207) show an ask registered, called, answered, skipped, answered in text, unreadable (`ask.unreadable`) and refused (`ask.invalid`).
 
-- **Harness:** `harness-core`, `harness-host` and `harness-toolkit` move to c4d8399 (harness #67, ask widgets). The session event schema stays at revision 1; the `chat` preset is version 8 and lists four ask tools.
+- **Harness:** `harness-core`, `harness-host` and `harness-toolkit` move to d9511fb (harness #67, ask widgets, and #68, the skills loader, which adds nothing to the SDK yet). The session event schema stays at revision 1; the `chat` preset is version 8 and lists four ask tools.
 - **Proto:** `isonomic_proto::agents::ask` re-exports harness-core's `ASK_SPECS`, `AskSpec`, `ask_spec`, `ask_tool_spec`, `validate`, `validate_answer` and `AskError` (`docs/interfaces/agents.md`, Ask widgets). The answer has no Rust type in the harness: it is JSON, checked by `validate_answer`.
 - **Chat and the window:** register the asks you can show from `ask_tool_spec` with `tools.register_client`; return the person's answer as one JSON text block. `ask_time_slot` takes `booked_minutes`; the three typed asks are answered typed or with `text`, never both.
-- **Engine:** pin harness c4d8399 with this SDK_REF. Nothing new to serve.
+- **Engine:** pin harness d9511fb with this SDK_REF. Nothing new to serve.
 
 ## Unreleased: Isonomic UI at cf92803 (the permission prompt's choices; #70)
 
