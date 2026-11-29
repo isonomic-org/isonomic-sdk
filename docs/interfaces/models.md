@@ -112,9 +112,9 @@ The person connects a remote model provider in Settings with their own key, and 
   - `key` is the window's own catalogue key (it picks the logo); the engine keeps it as given.
   - The engine checks the key by listing the provider's models, then keeps it in the computer's key store: never in a file, a log, a reply or an event. `provider_refused` carries plain words to show as given (a URL it will not call, a provider it could not reach, a key turned down); nothing was kept.
 - **`ModelProvider`** is `{ id, name, key?, format, url, state, error?, models }`. The engine mints `id` from the catalogue key or the name (lowercase letters, digits and dashes). `state` is `ready`, or `failed` with `error` in plain words when the engine could not list its models when it last tried; its models as last listed stay available.
-- **A provider's models** are in `models.list` with `remote: true`, under the id `<provider id>/<the provider's own model id>`. They are used like any model: `models.stream`, and `sessions.create { model }`. `models.info` gives one the state `ready`, with no size or license. Embeddings from a remote model answer `unsupported`.
+- **A provider's models** are in `models.list` with `remote: true`, under the id `<provider id>/<the provider's own model id>`. They are used like any model: `models.stream`, and `sessions.create { model }`. The default model is never a remote one: a caller names it. `models.info` gives one the state `ready`, with no size or license. Embeddings from a remote model answer `unsupported`.
 - **Opt-in.** Connecting a provider is the person's opt-in to remote models; with none connected there is no remote model. An app still needs `remote: true` in its `models` capability to see or use one. `remote_disabled` stays reserved for an engine with a separate switch.
-- **`models.provider_remove { id }`** forgets the key and takes the provider's models off the list; a stream running on one ends. `provider_not_found` for no such id.
+- **`models.provider_remove { id }`** forgets the key and takes the provider's models off the list. A reply already streaming from one runs to its end. `provider_not_found` for no such id.
 
 ```json
 {"type":"request","id":211,"method":"models.provider_add","params":{"name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","secret":"test-key-0001"}}
