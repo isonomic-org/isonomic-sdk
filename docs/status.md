@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-11-29 · Isonomic UI at cf92803 (#70)
+
+`UI_REF` moves to cf92803, asked for by Chat for its scoped approvals: the permission prompt gains a this-chat choice, a full preview with a diff slot and a deliberate allow key, the approval card reads its shortcut hints for the running platform, and `FormCard` and `RadialDotCycle` are new. Not purely additive on the permission prompt: `PermissionScope::Chat` is a new variant and one of the default choices, and a risky or destructive prompt is allowed only by the modified Enter (`docs/CHANGELOG.md`). Nothing in the SDK builds a permission prompt, so no SDK code changed, and every test passes on it. It rides on #59.
+
 ## 2026-11-28 · Permissions, remembered approvals and kits on the wire; harness at 67c2c14 (#59, needs-master)
 
 Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences from the design are in `docs/kits-deviations.md`.

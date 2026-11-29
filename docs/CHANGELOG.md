@@ -11,6 +11,23 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: Isonomic UI at cf92803 (the permission prompt's choices; #70)
+
+**Wire:** no change.
+
+**For Chat and the window:** move `../isonomic-ui` to `cf928039a3d50bc71a632a706765a7f13a4107b0`, the commit in `UI_REF`. All in `isonomic_app::extra`:
+- `PermissionPrompt`: a this-chat choice (`PermissionScope::Chat`), `preview(PermissionPreview)` for long text shown whole with a `diff` slot, and `deliberate_allow`.
+- `ApprovalCard` reads its shortcut hints for the running platform.
+- New components `FormCard` and `RadialDotCycle`.
+
+**Not purely additive**, all on the permission prompt:
+- `PermissionScope` gains `Chat`, so a match that names every choice needs it.
+- The default choices are once, this chat, timed and always. A prompt that never calls `.scopes(..)` now offers this chat and can answer with it.
+- A risky or destructive prompt (risky is the default) is allowed only by the modified Enter, Command on a Mac and Control elsewhere. A plain Enter does nothing, also on a focused Allow button. `deliberate_allow(false)` brings the plain Enter back.
+- The modified Enter allows from anywhere inside the prompt. Before, it was ignored.
+
+No SDK code, test or example builds a permission prompt, so nothing here changed. hello-app and every test pass on it.
+
 ## Unreleased: the permissions interface, remembered approvals and kits; harness at 67c2c14 (#59, needs-master)
 
 - **Harness:** `harness-core` and `harness-host` move to 67c2c14 (harness #61, the tool-kit frame, and #62, the files kit), and the testkit also takes `harness-toolkit` at that commit for its in-memory grants and file store. The session event schema stays at revision 1: the kit fields are additive in it (effect `modifies_data`, rule `grant`, `scope`, `preview`, `reversible` and `remember` on `approval.request`, `remember` on `approval.decision`, `meta` on `tool.result`, `folders` on the context record).
@@ -169,32 +186,4 @@ Apps that leave `hosts_shell_header` false keep the rail.
 
 No SDK code, test or example names these ids.
 
-## Unreleased: Isonomic UI at a1b30e1 (the wordmark)
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `a1b30e15f315cb197acb6fd7237a457fbf7bc8d2`, the commit in `UI_REF`.
-- The bundled sans gains its Light file.
-- `Wordmark`, in `isonomic_ui_extra::wordmark`. The brand rule: "Isonomic" in the sans at Regular, a product's name after it in Light, same size and colour, never in the serif.
-- Apps reach it as `isonomic_app::extra::wordmark::Wordmark`, with feature `extra`.
-- The window's `ui` crate re-exports `isonomic_app::ui::*` only. To reach `Wordmark`, it turns on `isonomic-app`'s `extra` feature and re-exports `isonomic_app::extra`.
-
-## Unreleased: Isonomic UI at 0a8f39d (the serif)
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `0a8f39dc05ef46b7363ad18664ab694d37c2974f`, the commit in `UI_REF`.
-- A bundled serif family. Apps name it as `isonomic_app::ui::assets::SERIF` and read it from `cx.theme().serif_font_family`, for display text such as a wordmark or a greeting.
-- `Clipboard::icon_size` and `MessageActionBar::icon_size`.
-
-`isonomic_app::ui::init` (Isonomic UI's `init`) registers the bundled sans, mono and serif before the theme resolves its families. The window already calls it; an app needs nothing more. hello-app's `tests/fonts.rs` checks both points against `isonomic-app` alone.
-
-## Unreleased: Isonomic UI at ecd21d1
-
-**Wire:** no change.
-
-**For Chat and the window:** move `../isonomic-ui` to `ecd21d1cfa22eb206d41882e8837e5ffff7d0c47`, the commit in `UI_REF`. Palette rows take any catalog icon, `list_indent` reaches its value, and icon buttons get `icon_size`.
-
-**Not purely additive**, one point: the public field `PaletteCommand::icon` is now the icon's path (`Option<SharedString>`). Calls to `.icon(..)` are unaffected; struct literals and reads of the field need the new type.
-
-Earlier entries: from report ids back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+Earlier entries: from the wordmark (Isonomic UI at a1b30e1) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

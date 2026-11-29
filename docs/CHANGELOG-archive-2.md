@@ -2,6 +2,34 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive.md`.
 
+## Unreleased: Isonomic UI at a1b30e1 (the wordmark)
+
+**Wire:** no change. Additive only.
+
+**For Chat and the window:** move `../isonomic-ui` to `a1b30e15f315cb197acb6fd7237a457fbf7bc8d2`, the commit in `UI_REF`.
+- The bundled sans gains its Light file.
+- `Wordmark`, in `isonomic_ui_extra::wordmark`. The brand rule: "Isonomic" in the sans at Regular, a product's name after it in Light, same size and colour, never in the serif.
+- Apps reach it as `isonomic_app::extra::wordmark::Wordmark`, with feature `extra`.
+- The window's `ui` crate re-exports `isonomic_app::ui::*` only. To reach `Wordmark`, it turns on `isonomic-app`'s `extra` feature and re-exports `isonomic_app::extra`.
+
+## Unreleased: Isonomic UI at 0a8f39d (the serif)
+
+**Wire:** no change. Additive only.
+
+**For Chat and the window:** move `../isonomic-ui` to `0a8f39dc05ef46b7363ad18664ab694d37c2974f`, the commit in `UI_REF`.
+- A bundled serif family. Apps name it as `isonomic_app::ui::assets::SERIF` and read it from `cx.theme().serif_font_family`, for display text such as a wordmark or a greeting.
+- `Clipboard::icon_size` and `MessageActionBar::icon_size`.
+
+`isonomic_app::ui::init` (Isonomic UI's `init`) registers the bundled sans, mono and serif before the theme resolves its families. The window already calls it; an app needs nothing more. hello-app's `tests/fonts.rs` checks both points against `isonomic-app` alone.
+
+## Unreleased: Isonomic UI at ecd21d1
+
+**Wire:** no change.
+
+**For Chat and the window:** move `../isonomic-ui` to `ecd21d1cfa22eb206d41882e8837e5ffff7d0c47`, the commit in `UI_REF`. Palette rows take any catalog icon, `list_indent` reaches its value, and icon buttons get `icon_size`.
+
+**Not purely additive**, one point: the public field `PaletteCommand::icon` is now the icon's path (`Option<SharedString>`). Calls to `.icon(..)` are unaffected; struct literals and reads of the field need the new type.
+
 ## Unreleased: report ids
 
 **Wire:** no change. Report format 1 gains an optional top-level `id`; older files stay valid.
