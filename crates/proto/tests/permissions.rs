@@ -47,7 +47,7 @@ fn grant(what: Grantable) -> Call {
         app: CHAT.into(),
         grant: what,
         session: None,
-        until: None,
+        expires_at: None,
     })
 }
 
@@ -183,4 +183,23 @@ fn the_files_kit_specs_are_the_engines() {
     }
     assert!(kit_spec("show_table").is_none());
     assert_eq!(files_errors::NOT_LINKED, "files.not_linked");
+}
+
+/// A manifest names each kit once, and never an empty one: a duplicate
+/// would list two switches for one kit.
+#[test]
+fn a_manifest_names_each_kit_once() {
+    use isonomic_proto::manifest::ManifestError;
+    assert_eq!(manifest(Some(&["files", "web"])).validate(), Ok(()));
+    assert_eq!(manifest(Some(&[])).validate(), Ok(()));
+    assert_eq!(manifest(None).validate(), Ok(()));
+    for (kits, bad) in [
+        (&["files", "web", "files"][..], "files"),
+        (&["files", ""][..], ""),
+        (&[" "][..], " "),
+    ] {
+        let refused = manifest(Some(kits)).validate();
+        let expected = ManifestError::BadKit(CHAT.into(), bad.into());
+        assert_eq!(refused, Err(expected), "{kits:?}");
+    }
 }

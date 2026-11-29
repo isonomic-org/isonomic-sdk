@@ -60,7 +60,7 @@ fn folder(app: &str, path: String, access: FolderAccess) -> GrantPermission {
         app: app.into(),
         grant: Grantable::Folder(LinkFolder { path, access }),
         session: None,
-        until: None,
+        expires_at: None,
     }
 }
 
@@ -69,7 +69,7 @@ fn kit(app: &str, kit: &str) -> GrantPermission {
         app: app.into(),
         grant: Grantable::Kit(kit.into()),
         session: None,
-        until: None,
+        expires_at: None,
     }
 }
 
@@ -340,7 +340,7 @@ async fn only_a_folder_inside_the_scratch_root_is_linkable() {
     assert_eq!(held(&engine, CHAT), 0);
     // Neither modelled here: a grant for one session, or until a time.
     let mut timed = folder(CHAT, path(&engine, "Design"), FolderAccess::Read);
-    timed.until = Some(1_800_000_000_000);
+    timed.expires_at = Some(1_800_000_000_000);
     assert_eq!(code(shell.grant(timed).await), ErrorCode::Unsupported);
 }
 

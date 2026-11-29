@@ -216,7 +216,8 @@ fn kit_named(
 /// under `agents.kits`. The engine asks before it records any permission
 /// for the app (a linked folder is the `files` kit), so a kit the manifest
 /// does not name is never granted and never offered, whatever a preset
-/// says.
+/// says. It asks again for everything the app holds when a new manifest is
+/// approved, and ends what the manifest no longer names.
 pub fn authorize_kit(manifest: &Manifest, kit: &str) -> Result<(), WireError> {
     match &manifest.capabilities.agents {
         Some(agents) => kit_named(&manifest.id, agents, kit),

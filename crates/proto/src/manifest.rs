@@ -173,6 +173,8 @@ pub enum ManifestError {
     BadVersion(String),
     #[error("schema name {0:?} must be lowercase letters, digits and underscores")]
     BadSchema(String),
+    #[error("app {0} names kit {1:?} twice, or names an empty kit")]
+    BadKit(String, String),
 }
 
 impl Manifest {
@@ -203,6 +205,13 @@ impl Manifest {
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
             if !ok {
                 return Err(ManifestError::BadSchema(schema.name.clone()));
+            }
+        }
+        let named = self.capabilities.agents.as_ref();
+        let kits = named.map(|a| a.kits.as_slice()).unwrap_or_default();
+        for (at, kit) in kits.iter().enumerate() {
+            if kit.trim().is_empty() || kits[..at].contains(kit) {
+                return Err(ManifestError::BadKit(self.id.clone(), kit.clone()));
             }
         }
         Ok(())

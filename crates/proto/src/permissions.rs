@@ -83,8 +83,14 @@ pub struct KitSwitch {
 pub struct RememberedApproval {
     /// Minted by the engine, for `permissions.revoke`.
     pub id: String,
-    pub effect: Effect,
-    pub scope: Scope,
+    /// What it allows. An engine sends both for every approval of a kind
+    /// this build knows; an entry without one is of a newer kind, to be
+    /// listed generically and still revocable by its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<Effect>,
+    /// What it covers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
     /// `session` or `always`.
     pub remember: Remember,
     /// The session it holds for, with `session`.
@@ -144,7 +150,7 @@ pub struct GrantPermission {
     pub session: Option<SessionId>,
     /// End it at this time, in milliseconds since the Unix epoch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub until: Option<u64>,
+    pub expires_at: Option<u64>,
 }
 
 /// Params of `permissions.list`. An app's `{}` means its own; the shell
@@ -224,9 +230,30 @@ mod tests {
         assert_eq!(got.folders[0].access, FolderAccess::Unrecognized);
         assert_eq!(got.kits[0].state, KitState::Unrecognized);
         let approval = &got.approvals[0];
-        assert_eq!(approval.effect, Effect::Other("rewrites_history".into()));
-        assert_eq!(approval.scope.kind, ScopeKind::Other("galaxy".into()));
+        let effect = Some(Effect::Other("rewrites_history".into()));
+        assert_eq!(approval.effect, effect);
+        let kind = approval.scope.as_ref().map(|s| s.kind.clone());
+        assert_eq!(kind, Some(ScopeKind::Other("galaxy".into())));
         assert_eq!(approval.remember, Remember::Other("forever".into()));
+    }
+
+    /// One remembered entry of a kind this build does not know, with no
+    /// effect or scope, leaves the rest of the reply readable.
+    #[test]
+    fn an_approval_without_effect_or_scope_keeps_the_reply_readable() {
+        let json = r#"{"app":"com.isonomic.chat",
+            "folders":[{"id":"folder-1","name":"Design","path":"/d",
+                "access":"read","reachable":true}],
+            "approvals":[{"id":"approval-1","remember":"always","skill":"tidy"},
+                {"id":"approval-2","effect":"modifies_data",
+                 "scope":{"kind":"folder","id":"folder-1","label":"Design"},
+                 "remember":"session","session":"s-1"}]}"#;
+        let got: Permissions = serde_json::from_str(json).unwrap();
+        assert_eq!(got.folders.len(), 1);
+        let newer = &got.approvals[0];
+        assert_eq!((&newer.effect, &newer.scope), (&None, &None));
+        assert_eq!(newer.id, "approval-1");
+        assert_eq!(got.approvals[1].effect, Some(Effect::ModifiesData));
     }
 
     #[test]

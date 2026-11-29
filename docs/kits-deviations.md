@@ -35,14 +35,18 @@ wire rules: new fixture lines only, tolerant decoding.
    now has the files kit and its presets name it, but no conformance check
    sends input (a check cannot know a real model's words), and that rule
    is not changed here. The test engine's own tests, which script its
-   model, cover them: a revoked grant refuses the host's next check and
-   takes the kit's tools out of the next session's list, `remember` never
-   exceeds what a request offers and needs the person's token, and an app
-   whose manifest does not name a kit is never granted it and never
-   offered one of its tools, under either built-in preset.
+   model, cover them (`testkit/tests/kits.rs` and `permissions.rs`): after
+   a revoke the next read through `read_file` is refused and the next
+   session's list has no kit tool; `remember: session` on a files change
+   reaches the host, covers the next change in that session and not in
+   another, needs the person's token and is cut to what the request
+   offers; and an app whose manifest does not name a kit is never granted
+   it and never offered one of its tools, under either built-in preset.
+   An earlier version of this entry claimed that cover before a test
+   showed `remember` reaching the host.
 4. **The wire shapes are this repo's.** The design gives the four methods
    and what each carries in prose. The field names (`grant`, `permission`,
-   `ask`, `access`, `until`), the one reply (`permissions`, for grant and
+   `ask`, `access`, `expires_at`), the one reply (`permissions`, for grant and
    list) and the ids are chosen here, and frozen by the new fixture lines.
 5. **A no is a revoke.** The design records each answer, yes or no, with
    four methods. A no to a kit's first question is `permissions.revoke` of
@@ -68,7 +72,7 @@ wire rules: new fixture lines only, tolerant decoding.
     strictly inside the temporary directory. A linked folder is linked,
     empty, in the harness's in-memory file store, which the host's files
     kit works on; the test engine has no call that puts a file there.
-11. **The test engine does not model `session` or `until` on a grant**
+11. **The test engine does not model `session` or `expires_at` on a grant**
     (`unsupported`), and lists no remembered approvals: the host's
     in-memory grants keep neither a session-wide standing grant nor a
     listing of what they remember.
@@ -79,3 +83,19 @@ wire rules: new fixture lines only, tolerant decoding.
 13. **One conformance check makes an empty folder** under the temporary
     directory and removes it, so an engine that opens what it links has
     something to open. The other checks still speak the wire alone.
+14. **A narrowed manifest drops what it no longer names.** The design says
+    a manifest must name the kits an app may ever offer, and is silent on
+    a manifest approved again with fewer. "Never offered" is read the safe
+    way: on that approval the engine ends everything the app held for each
+    dropped kit (folders, switches, grants and the remembered approvals
+    resting on them) and does not hide it for later. Naming the kit again
+    asks the person anew. The interface doc states the rule for the engine.
+15. **A grant's end time is `expires_at`,** in milliseconds, the name the
+    approval request already uses. The design says "until this time" and
+    names no field.
+16. **A remembered approval's `effect` and `scope` may be absent** to a
+    client, so one entry of a newer kind cannot make the whole reply
+    unreadable. An engine sends both for the kinds the design names.
+17. **`agents.kits` is validated:** a kit named twice or an empty name is
+    an invalid manifest. The design does not say; a duplicate would list
+    two switches for one kit.

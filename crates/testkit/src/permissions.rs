@@ -250,6 +250,26 @@ impl PermissionsState {
         Ok(())
     }
 
+    /// Drop what the app holds for every kit `manifest` does not name: its
+    /// folders without `files`, and each other kit's switch and grants.
+    fn narrow(&mut self, manifest: &Manifest, (grants, files): (&MemoryGrants, &MemoryFs)) {
+        let app = manifest.id.as_str();
+        let Some(held) = self.apps.get_mut(app) else {
+            return;
+        };
+        let named = |kit: &str| authorize_kit(manifest, kit).is_ok();
+        if !named(FILES_KIT) {
+            for folder in held.folders.drain(..) {
+                withdraw(grants, folder_grants(app, &folder));
+                files.unlink(app, &folder.id);
+            }
+        }
+        held.kits.retain(|kit, _| named(kit));
+        if !named(WEB_KIT) {
+            withdraw(grants, web_grants(app));
+        }
+    }
+
     /// Give a fresh host every grant the permissions here stand for.
     pub(crate) fn reissue(&self, grants: &MemoryGrants) {
         for (app, held) in &self.apps {
@@ -261,6 +281,15 @@ impl PermissionsState {
             }
         }
     }
+}
+
+/// The shell approved `manifest`, perhaps naming fewer kits than the one
+/// before it: the app keeps nothing for a kit it no longer names.
+pub(crate) fn narrow(state: &State, manifest: &Manifest) {
+    let agents = state.agents.lock().unwrap();
+    let mut permissions = state.permissions.lock().unwrap();
+    let held = (&*agents.memory.grants, &*agents.files);
+    permissions.narrow(manifest, held);
 }
 
 /// The newest manifest the shell approved for `app`.
@@ -275,7 +304,7 @@ fn manifest_of(state: &State, app: &str) -> Result<Manifest, WireError> {
 fn grant(state: &State, request: GrantPermission) -> Result<Reply, WireError> {
     let manifest = manifest_of(state, request.app.as_str())?;
     authorize_kit(&manifest, request.grant.kit())?;
-    if request.session.is_some() || request.until.is_some() {
+    if request.session.is_some() || request.expires_at.is_some() {
         let message = "the test engine grants neither for one session nor until a time";
         return Err(error(ErrorCode::Unsupported, message));
     }

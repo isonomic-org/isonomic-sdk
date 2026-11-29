@@ -116,7 +116,8 @@ impl State {
 
     /// Validate a manifest and issue a token for it. Granting the same app
     /// again replaces its manifest and keeps earlier tokens working, like an
-    /// engine whose tokens are derived from the manifest.
+    /// engine whose tokens are derived from the manifest. What the app held
+    /// for a kit the new manifest no longer names is dropped.
     pub(crate) fn grant(&self, manifest: Manifest) -> Result<(String, Token), WireError> {
         manifest
             .validate()
@@ -130,7 +131,14 @@ impl State {
                 grant.manifest = manifest.clone();
             }
         }
-        grants.insert(token.clone(), Grant { manifest });
+        grants.insert(
+            token.clone(),
+            Grant {
+                manifest: manifest.clone(),
+            },
+        );
+        drop(grants);
+        permissions::narrow(self, &manifest);
         Ok((app, token))
     }
 }

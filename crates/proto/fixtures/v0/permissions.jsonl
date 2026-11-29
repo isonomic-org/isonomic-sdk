@@ -2,7 +2,7 @@
 {"type":"response","id":181,"result":{"permissions":{"app":"com.isonomic.chat","folders":[{"id":"folder-1","name":"Design","path":"~/Design","access":"read_write","reachable":true}],"kits":[{"kit":"web","state":"not_asked"}]}}}
 {"type":"request","id":182,"method":"permissions.grant","params":{"app":"com.isonomic.chat","grant":{"kit":"web"}}}
 {"type":"response","id":182,"result":{"permissions":{"app":"com.isonomic.chat","folders":[{"id":"folder-1","name":"Design","path":"~/Design","access":"read_write","reachable":true}],"kits":[{"kit":"web","state":"on"}]}}}
-{"type":"request","id":183,"method":"permissions.grant","params":{"app":"com.isonomic.chat","grant":{"folder":{"path":"/Users/ana/Notes","access":"read"}},"session":"s-1","until":1700003600000}}
+{"type":"request","id":183,"method":"permissions.grant","params":{"app":"com.isonomic.chat","grant":{"folder":{"path":"/Users/ana/Notes","access":"read"}},"session":"s-1","expires_at":1700003600000}}
 {"type":"response","id":183,"result":{"permissions":{"app":"com.isonomic.chat","folders":[{"id":"folder-1","name":"Design","path":"~/Design","access":"read_write","reachable":true},{"id":"folder-2","name":"Notes","path":"~/Notes","access":"read","reachable":false}],"kits":[{"kit":"web","state":"on"}]}}}
 {"type":"request","id":184,"method":"permissions.grant","params":{"app":"com.isonomic.chat","grant":{"folder":{"path":"/Users/ana","access":"read"}}}}
 {"type":"response","id":184,"error":{"code":"not_linkable","message":"The home folder as a whole cannot be linked."}}

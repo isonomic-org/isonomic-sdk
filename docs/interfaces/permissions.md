@@ -6,7 +6,7 @@ What the person lets an app's agent sessions reach: linked folders, kit switches
 
 | Method | Who | Params | Reply |
 | --- | --- | --- | --- |
-| `permissions.grant` | Shell only | `{ app, grant: {folder: {path, access}} \| {kit}, session?, until? }` | `permissions Permissions`: everything the app then holds |
+| `permissions.grant` | Shell only | `{ app, grant: {folder: {path, access}} \| {kit}, session?, expires_at? }` | `permissions Permissions`: everything the app then holds |
 | `permissions.list` | An app for itself; the shell for any app | `{ app? }` | `permissions Permissions`. An app's `{}` is its own; the shell must name the app |
 | `permissions.revoke` | Shell only | `{ app, permission: {folder: id} \| {kit} \| {approval: id} }` | `done {}`. The next check refuses |
 | `permissions.request` | An app, with a user-action token | `{ ask: "folder" \| {kit}, user_action? }` | `done {}`. Asks the window to show the folder picker or a kit's first question; the window decides what to show |
@@ -27,13 +27,15 @@ What the person lets an app's agent sessions reach: linked folders, kit switches
 - **`folders`**: `id` (the engine's; the scope id of the folder's grants), `name` (what the person and the model call it: `Design/tokens.css` is `tokens.css` in the folder named `Design`), `path` (to show the person), `access` and `reachable` (whether the engine can open it now).
 - **`access`**: `read` (read without asking) or `read_write` (a change asks first, until the person remembers an answer). A newer value decodes as `unrecognized`.
 - **`kits`**: one `{ kit, state }` per kit the manifest names, in its order, apart from `files`, whose permissions are the linked folders. `state` is `not_asked`, `on` or `off`; a newer value decodes as `unrecognized`.
-- **`approvals`**: remembered approvals, `{ id, effect, scope, remember, session? }`. `remember` is `session` (with the `session` it holds for) or `always`. `effect`, `scope.kind` and `remember` are harness-core's open enums: a newer value decodes as `Other`.
-- **`session`, `until`** on a grant: hold it for one session, or end it at a time (milliseconds since the Unix epoch).
+- **`approvals`**: remembered approvals, `{ id, effect, scope, remember, session? }`. `remember` is `session` (with the `session` it holds for) or `always`. `effect`, `scope.kind` and `remember` are harness-core's open enums: a newer value decodes as `Other`. An engine sends `effect` and `scope` for every approval of these kinds; a client still reads an entry without them (a newer kind of remembered item), lists it generically and can revoke it by `id`.
+- **`session`, `expires_at`** on a grant: hold it for one session, or end it at a time (milliseconds since the Unix epoch, like `expires_at` on an approval request). How such a grant is listed is not defined yet: telling it from a standing one will take new optional fields on a folder and a kit switch.
+- **Linking a path that is already linked** changes its `access` and keeps its `id` and `name`: that is how the window widens or narrows a folder.
 
 ## Rules
 
 - **Only the window grants and revokes.** `proto::auth` refuses `permissions.grant` and `permissions.revoke` to every app token with `capability_denied`, whatever its manifest says. The window calls them after the person acts.
 - **The manifest names the kits.** An app is granted, and so offered, only kits listed under `agents: { kits: [...] }` in its approved manifest. The engine checks `auth::authorize_kit` before it records anything: a kit the manifest does not name (a folder is the `files` kit) answers `capability_denied`. Whatever a preset names, a tool with no grant is never offered.
+- **A narrowed manifest drops what it no longer names.** When the shell approves an app again with a manifest that names fewer kits, the engine ends, at that moment, everything the app held for each dropped kit: its linked folders when `files` goes, the kit's switch and grants otherwise, and the remembered approvals that rested on them. `permissions.list` no longer shows them, the next grant check refuses, and no new session is offered the kit's tools. Naming the kit again later brings nothing back: the person is asked anew. `agents.kits` names each kit once and never an empty name, or the manifest is `invalid_manifest`.
 - **An app sees only its own.** An app naming another app in `permissions.list` is refused with `capability_denied`. An id of one app's folder or approval is `not_found` under any other app's name, as is an app the engine never approved.
 - **A request needs the person.** `permissions.request` without a verified user-action token answers `missing_user_action`, and nothing is shown or recorded, so nothing a model writes can raise a question. An app asks only for kits its manifest names (`"folder"` is the `files` kit). The shell never calls it (`bad_request`).
 - **Each answer is recorded.** A yes is `permissions.grant`; a no is `permissions.revoke` of the kit, which reads `off` from then on. A request alone changes no state.
@@ -61,9 +63,10 @@ What the person lets an app's agent sessions reach: linked folders, kit switches
 
 ## Open points
 
-Two things the design leaves unsaid are not on the wire yet, and no engine can complete a `permissions.request` until they are decided:
+Three things the design leaves unsaid are not on the wire yet, and no engine can complete a `permissions.request` until they are decided:
 
 - **How the window learns of a request.** The call reaches the engine, and the window must then show something. No event or call carries it yet.
+- **How the app learns the answer.** `permissions.request` answers `done {}`; with no polling, the app needs an event when its permissions change, and none exists yet.
 - **How the request's token is minted.** `approvals.user_action` mints for one approval of one session; a permission request has neither.
 
 ## Test engine
@@ -74,4 +77,6 @@ Two things the design leaves unsaid are not on the wire yet, and no engine can c
 - The host carries the files kit over an in-memory store. A linked folder is linked there, empty, so a new session of that app is offered the files tools (the read tools alone for `read`), and none once the folder is revoked. An app whose manifest does not name `files` is never offered one.
 - `scratch_root()` is the temporary directory. A folder is linkable only from strictly inside it, judged by the path alone: nothing is opened or created. Anything else is `not_linkable`.
 - `user_action(app)` mints the person's token for one `permissions.request`; `requests()` lists what the window was asked to show.
-- Not modelled: a grant with `session` or `until` answers `unsupported`, and `approvals` is always empty.
+- `engine.grant(manifest)` for an app it already knows drops what the app held for the kits the new manifest does not name.
+- Paths are compared as text: the same folder spelled with a trailing slash is a second folder.
+- Not modelled: a grant with `session` or `expires_at` answers `unsupported`, and `approvals` is always empty.
