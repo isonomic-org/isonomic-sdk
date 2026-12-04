@@ -63,7 +63,9 @@ pub const ENGINE_PIPE_PREFIX: &str = r"\\.\pipe\com.isonomic.engine-";
 /// The named pipe the engine's broker listens on, on Windows, where it takes
 /// the place of [`engine_socket`]. Pipes share one machine-wide namespace,
 /// so the name carries a hash of the root: two Capsules never share a pipe.
-/// The hash ignores ASCII case, as Windows paths do.
+/// The hash ignores ASCII case, as Windows paths do, reads `/` as `\`,
+/// and ignores trailing separators, so `C:/Capsule/` and `C:\Capsule` name
+/// the same pipe.
 ///
 /// The engine creates the first instance with `first_pipe_instance`, so it
 /// fails rather than join a pipe someone else made, rejects remote clients,
@@ -71,8 +73,22 @@ pub const ENGINE_PIPE_PREFIX: &str = r"\\.\pipe\com.isonomic.engine-";
 /// permissions do. Pure, like the rest of this module: it builds on every
 /// platform.
 pub fn engine_pipe(root: &Path) -> String {
-    let lower = root.as_os_str().as_encoded_bytes().to_ascii_lowercase();
-    format!("{ENGINE_PIPE_PREFIX}{:08x}", fnv1a_bytes(&lower))
+    let mut key: Vec<u8> = root
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .map(|b| {
+            if *b == b'/' {
+                b'\\'
+            } else {
+                b.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    while key.len() > 1 && key.last() == Some(&b'\\') {
+        key.pop();
+    }
+    format!("{ENGINE_PIPE_PREFIX}{:08x}", fnv1a_bytes(&key))
 }
 
 /// Stable hash of the root, so two Capsules never share a short run directory.
@@ -112,6 +128,8 @@ mod tests {
         // The engine and the window must agree on this forever.
         let pipe = engine_pipe(Path::new(r"C:\Users\u\Capsule"));
         assert_eq!(pipe, engine_pipe(Path::new(r"c:\users\U\capsule")));
+        assert_eq!(pipe, engine_pipe(Path::new("C:/Users/u/Capsule/")));
+        assert_eq!(pipe, engine_pipe(Path::new(r"C:\Users\u\Capsule\\")));
         assert_eq!(pipe, r"\\.\pipe\com.isonomic.engine-efbc0708");
         assert_ne!(pipe, engine_pipe(Path::new(r"C:\Users\v\Capsule")));
     }
