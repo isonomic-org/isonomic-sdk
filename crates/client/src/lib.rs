@@ -32,10 +32,10 @@ mod models;
 mod permissions;
 mod scoped;
 mod sql;
+mod transport;
 
 use std::future::Future;
 use std::io;
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -55,18 +55,6 @@ pub type Connecting = Pin<Box<dyn Future<Output = io::Result<BoxedStream>> + Sen
 
 /// How to open a connection. Called again for every reconnect.
 pub type Connector = Arc<dyn Fn() -> Connecting + Send + Sync>;
-
-/// Connect to the engine's Unix socket.
-pub fn unix_connector(socket: impl Into<PathBuf>) -> Connector {
-    let socket = socket.into();
-    Arc::new(move || {
-        let socket = socket.clone();
-        Box::pin(async move {
-            let stream = tokio::net::UnixStream::connect(socket).await?;
-            Ok(Box::new(stream) as BoxedStream)
-        })
-    })
-}
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -118,6 +106,10 @@ pub use models::{DownloadStream, ModelStream, Models};
 pub use permissions::Permissions;
 pub use scoped::AppClient;
 pub use sql::{LiveQuery, Sql};
+#[cfg(windows)]
+pub use transport::pipe_connector;
+#[cfg(unix)]
+pub use transport::unix_connector;
 
 pub(crate) struct Request {
     pub(crate) token: Option<Token>,

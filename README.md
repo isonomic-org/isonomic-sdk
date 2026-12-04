@@ -1,10 +1,10 @@
 # isonomic-sdk
 
-The one contract between the Isonomic window and the Isonomic engine, over a Unix socket.
+The one contract between the Isonomic window and the Isonomic engine, over a Unix socket (a named pipe on Windows).
 
 | Crate | What it is |
 | --- | --- |
-| `isonomic-proto` | Versioned wire types. Wire format v0 is length-prefixed JSON, so traffic is readable. Manifests, capability tokens and the shared capability check. Also the rule for where a Capsule and its socket live. |
+| `isonomic-proto` | Versioned wire types. Wire format v0 is length-prefixed JSON, so traffic is readable. Manifests, capability tokens and the shared capability check. Also the rule for where a Capsule and its socket (or pipe) live. |
 | `isonomic-client` | Async client: one multiplexed connection, reconnect, a live status view that callers await instead of polling, subscriptions, and the token-scoped `AppClient` an app is given. |
 | `isonomic-testkit` | An in-memory engine that speaks the real protocol and enforces tokens, with a scriptable fake per interface, for tests. |
 | `isonomic-conformance` | The contract as checks against any engine connection. The testkit passes them here; the engine runs them against its own socket. |
