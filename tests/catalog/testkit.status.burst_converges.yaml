@@ -1,0 +1,10 @@
+id: testkit.status.burst_converges
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connection_floods.rs::a_burst_of_status_changes_leaves_the_live_view_equal_to_the_engine
+given: "a connected client and four services"
+when: "2000 status changes are made at once, then one more per service"
+then: "the live view ends with the engine's state of every service and its light"
+fingerprint: "client live view | burst of status changes larger than the stream of the engine | ends equal to the engine by service"
+generation: 2
+job: "20261205-060001-2906"

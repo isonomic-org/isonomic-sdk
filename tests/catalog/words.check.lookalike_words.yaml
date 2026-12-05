@@ -1,0 +1,10 @@
+id: words.check.lookalike_words
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/words/tests/entry.rs::a_word_that_only_looks_right_is_named_by_its_position
+given: "24 good words with one replaced by a cased, padded, lookalike, joined, empty or 30 000-letter word"
+when: "check reads them, and lists of the wrong length"
+then: "not a word at that position (the first when two are wrong), or the count"
+fingerprint: "words check | word with case padding controls lookalike letters or great length | not a word at its position"
+generation: 2
+job: "20261205-060001-2906"

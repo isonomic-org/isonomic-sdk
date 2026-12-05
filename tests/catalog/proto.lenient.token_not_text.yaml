@@ -1,0 +1,10 @@
+id: proto.lenient.token_not_text
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_attacks.rs::a_token_that_is_not_text_is_refused_under_the_requests_id
+given: "requests whose token is a number, a boolean, a list or an object"
+when: "decode_client reads them"
+then: "bad_request under the request's id, never a request without a token"
+fingerprint: "decode client | token of a non text json type | bad request under own id never read as no token"
+generation: 2
+job: "20261205-060001-2906"

@@ -3,7 +3,9 @@
 
 //! The connection under hostile or unusual traffic: the largest id, many
 //! requests before any answer, a frame split into single bytes, params
-//! nested past a parser's limit, and a request that names its id twice.
+//! nested past a parser's limit, a request that names its id twice (in
+//! plain text or with an escaped key), an empty frame, and a token that
+//! is not text.
 
 use std::collections::BTreeSet;
 
@@ -103,4 +105,43 @@ pub async fn ambiguous_id(target: Target) -> Outcome {
     send_raw(&mut stream, body).await?;
     expect_error(&mut stream, 0, ErrorCode::BadRequest).await?;
     still_answers(&mut stream, 43).await
+}
+
+/// A frame of no bytes is a bad frame like any other: `bad_request` with
+/// id 0, each time, and the connection goes on.
+pub async fn empty_frame(target: Target) -> Outcome {
+    let mut stream = greeted(&target).await?;
+    for _ in 0..3 {
+        send_raw(&mut stream, b"").await?;
+        expect_error(&mut stream, 0, ErrorCode::BadRequest).await?;
+    }
+    still_answers(&mut stream, 51).await
+}
+
+/// A key spelled with escapes is the same key: `"id"` is `id`. A
+/// request naming its id once each way names it twice, and is a bad
+/// frame, never answered under either id.
+pub async fn escaped_id(target: Target) -> Outcome {
+    let mut stream = greeted(&target).await?;
+    let body = br#"{"type":"request","id":61,"\u0069d":62,"method":"system.status"}"#;
+    send_raw(&mut stream, body).await?;
+    expect_error(&mut stream, 0, ErrorCode::BadRequest).await?;
+    let body = br#"{"type":"request","\u0069d":63,"method":"no.such_method"}"#;
+    send_raw(&mut stream, body).await?;
+    expect_error(&mut stream, 63, ErrorCode::UnknownMethod).await?;
+    still_answers(&mut stream, 64).await
+}
+
+/// A token that is not text is no token the engine issued, and not the
+/// absence of one either: the request is refused under its id with
+/// `bad_request`, never run as the shell's.
+pub async fn token_type(target: Target) -> Outcome {
+    let mut stream = greeted(&target).await?;
+    for (id, token) in [(71, "7"), (72, "true"), (73, r#"["t"]"#), (74, "{}")] {
+        let body =
+            format!(r#"{{"type":"request","id":{id},"token":{token},"method":"system.status"}}"#);
+        send_raw(&mut stream, body.as_bytes()).await?;
+        expect_error(&mut stream, id, ErrorCode::BadRequest).await?;
+    }
+    still_answers(&mut stream, 75).await
 }

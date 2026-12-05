@@ -1,0 +1,10 @@
+id: proto.system.apply_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/laws.rs::folding_changes_keeps_one_entry_per_service_and_the_newest_of_each
+given: "a generated sequence of service changes"
+when: "each is applied to a status, twice"
+then: "one entry per service holding its newest change, the light recomputed, and a repeat changes nothing"
+fingerprint: "system status apply | any sequence of changes each applied twice | one newest entry per service light recomputed repeat is no change"
+generation: 2
+job: "20261205-060001-2906"

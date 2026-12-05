@@ -10,7 +10,7 @@ use isonomic_proto::frame::{self, FrameError};
 use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::lenient::{decode_client, decode_server, FromClient, FromServer};
 use isonomic_proto::{Call, ClientMessage, ErrorCode, MAX_FRAME_BYTES};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncWriteExt, ReadBuf};
 
 fn framed(body: &[u8]) -> Vec<u8> {
     let mut frame = (body.len() as u32).to_be_bytes().to_vec();
@@ -270,5 +270,69 @@ fn unreadable_server_frames_other_than_responses_are_skipped() {
             "{:?}",
             String::from_utf8_lossy(body)
         );
+    }
+}
+
+/// A stream that gives its bytes a few at a time, and before each read
+/// first reports an interrupted read, then that nothing is ready yet.
+struct Flaky {
+    bytes: Vec<u8>,
+    at: usize,
+    turn: usize,
+}
+
+impl AsyncRead for Flaky {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        self.turn += 1;
+        match self.turn % 3 {
+            1 => std::task::Poll::Ready(Err(std::io::ErrorKind::Interrupted.into())),
+            2 => {
+                cx.waker().wake_by_ref();
+                std::task::Poll::Pending
+            }
+            _ => {
+                let step = (1 + self.turn % 5).min(buf.remaining());
+                let end = (self.at + step).min(self.bytes.len());
+                buf.put_slice(&self.bytes[self.at..end]);
+                self.at = end;
+                std::task::Poll::Ready(Ok(()))
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn interrupted_and_short_reads_still_deliver_whole_frames() {
+    let bodies: [&[u8]; 4] = [
+        br#"{"type":"request","id":1,"method":"system.status"}"#,
+        b"",
+        &[b' '; 3000],
+        br#"{"type":"request","id":2,"method":"system.status"}"#,
+    ];
+    let bytes: Vec<u8> = bodies.iter().flat_map(|body| framed(body)).collect();
+    let mut reader = Flaky {
+        bytes,
+        at: 0,
+        turn: 0,
+    };
+    for body in bodies {
+        assert_eq!(read_frame(&mut reader).await.unwrap().unwrap(), body);
+    }
+    assert!(read_frame(&mut reader).await.unwrap().is_none());
+    // Cut inside the last body: still an error, not a wait or a clean end.
+    let mut cut = framed(bodies[0]);
+    cut.truncate(cut.len() - 1);
+    let mut reader = Flaky {
+        bytes: cut,
+        at: 0,
+        turn: 0,
+    };
+    match read_frame(&mut reader).await {
+        Err(FrameError::Io(e)) => assert_eq!(e.kind(), std::io::ErrorKind::UnexpectedEof),
+        other => panic!("{other:?}"),
     }
 }

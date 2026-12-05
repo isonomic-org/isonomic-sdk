@@ -1,0 +1,10 @@
+id: client.lifecycle.view_before_failure
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/backpressure.rs::a_call_that_fails_as_the_connection_drops_finds_the_view_disconnected
+given: "48 calls pending on a connection that drops, 19 times over, with the next connection held back"
+when: "each caller reads the live view as soon as its call fails"
+then: "every call fails Disconnected and the view already says disconnected, with no system status"
+fingerprint: "client live view | pending calls fail as the connection drops | view already disconnected when each call returns"
+generation: 2
+job: "20261205-060001-2906"

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The hostile-traffic wire checks: the testkit passes them, and an engine
-//! that mangles answers does not, so they are not vacuous.
+//! that mangles answers, or reads frames more loosely than it should,
+//! does not, so they are not vacuous.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -88,4 +89,79 @@ async fn an_engine_that_mangles_answers_fails_the_hostile_checks() {
         assert!(failed.contains(name), "{name} passed:\n{report}");
     }
     assert!(!failed.contains("wire.welcome"), "{report}");
+}
+
+const ENVELOPE: [&str; 3] = ["wire.empty_frame", "wire.escaped_id", "wire.token_type"];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_testkit_passes_the_envelope_checks() {
+    let engine = TestEngine::new();
+    let report = run_only(engine.connector(), |name| ENVELOPE.contains(&name)).await;
+    println!("{report}");
+    report.assert_passed();
+    assert_eq!(report.results.len(), ENVELOPE.len());
+    assert!(!engine.shutdown_requested());
+}
+
+fn framed(body: &[u8]) -> Vec<u8> {
+    let mut frame = (body.len() as u32).to_be_bytes().to_vec();
+    frame.extend_from_slice(body);
+    frame
+}
+
+/// An engine that reads frames loosely, as a proxy in front of the
+/// testkit: a token that is not text is dropped, so the request runs as
+/// the shell's, and a bad frame is answered under id 1 instead of 0.
+fn reads_loosely(engine: &TestEngine) -> Connector {
+    let inner = engine.connector();
+    Arc::new(move || {
+        let inner = inner.clone();
+        Box::pin(async move {
+            let upstream = inner().await?;
+            let (client_side, proxy) = tokio::io::duplex(1 << 20);
+            let (mut from_client, mut to_client) = tokio::io::split(proxy);
+            let (mut from_engine, mut to_engine) = tokio::io::split(upstream);
+            tokio::spawn(async move {
+                while let Ok(Some(mut body)) = read_frame(&mut from_client).await {
+                    if let Ok(Value::Object(mut message)) = serde_json::from_slice(&body) {
+                        if message.get("token").is_some_and(|t| !t.is_string()) {
+                            message.remove("token");
+                            body = serde_json::to_vec(&message).unwrap();
+                        }
+                    }
+                    if to_engine.write_all(&framed(&body)).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            tokio::spawn(async move {
+                while let Ok(Some(body)) = read_frame(&mut from_engine).await {
+                    let mut message: Value = serde_json::from_slice(&body).unwrap();
+                    if message["type"] == "response" && message["id"] == 0 {
+                        message["id"] = Value::from(1);
+                    }
+                    let body = serde_json::to_vec(&message).unwrap();
+                    if to_client.write_all(&framed(&body)).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            Ok(Box::new(client_side) as BoxedStream)
+        })
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_engine_that_reads_frames_loosely_fails_the_envelope_checks() {
+    let engine = TestEngine::new();
+    let report = run_only(reads_loosely(&engine), |name| {
+        ENVELOPE.contains(&name) || name == "wire.unknown_method"
+    })
+    .await;
+    println!("{report}");
+    let failed: HashSet<&str> = report.failures().into_iter().map(|(n, _)| n).collect();
+    for name in ENVELOPE {
+        assert!(failed.contains(name), "{name} passed:\n{report}");
+    }
+    assert!(!failed.contains("wire.unknown_method"), "{report}");
 }

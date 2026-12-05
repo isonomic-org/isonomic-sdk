@@ -1,0 +1,10 @@
+id: testkit.wire.deaf_connection
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connection_floods.rs::a_connection_that_stops_reading_does_not_stall_the_others
+given: "a connection subscribed to the shell's events that never reads again"
+when: "another publishes 2000 events of 2 KiB, then one more"
+then: "every publish is answered and a third connection hears the last"
+fingerprint: "test engine | subscribed connection stops reading during a flood of events | other connections still served"
+generation: 2
+job: "20261205-060001-2906"

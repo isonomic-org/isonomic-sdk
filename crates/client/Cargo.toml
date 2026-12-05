@@ -22,3 +22,4 @@ windows-sys = { version = "0.61", features = [
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+serde_json.workspace = true

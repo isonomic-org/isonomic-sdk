@@ -1,0 +1,10 @@
+id: conformance.wire.loose_engine_fails
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/hostile.rs::an_engine_that_reads_frames_loosely_fails_the_envelope_checks
+given: "a proxy that drops a non-text token and answers bad frames under id 1"
+when: "the envelope checks run through it"
+then: "each of the three fails, and wire.unknown_method still passes"
+fingerprint: "conformance envelope wire checks | engine drops non text tokens and answers bad frames under another id | checks fail"
+generation: 2
+job: "20261205-060001-2906"

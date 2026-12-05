@@ -1,0 +1,10 @@
+id: reports.id.report_id_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/leaks.rs::a_report_id_is_well_formed_whatever_the_file_says
+given: "a generated id field (well formed, nearly, or not text), file name and capsule id"
+when: "report_id answers"
+then: "always a well-formed id: the report's own only when that is one, else the derived one"
+fingerprint: "report id | any id field file name and capsule | own id only when well formed else derived always well formed"
+generation: 2
+job: "20261205-060001-2906"

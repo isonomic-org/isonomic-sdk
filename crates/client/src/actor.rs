@@ -12,7 +12,7 @@ use isonomic_proto::frame::{encode, FrameError};
 use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::lenient::{decode_server, FromServer};
 use isonomic_proto::{
-    Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage, WireError,
+    Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage, Token, WireError,
     MAX_FRAME_BYTES, PROTOCOL_VERSION,
 };
 use tokio::io::{AsyncWrite, AsyncWriteExt, ReadHalf};
@@ -33,7 +33,13 @@ const SUBSCRIBE_ID: u64 = 0;
 struct Pending {
     reply: oneshot::Sender<Result<Reply, ClientError>>,
     events: Option<mpsc::UnboundedSender<Event>>,
+    /// The caller's token, to close what its reply opened if the caller
+    /// stopped waiting.
+    token: Option<Token>,
 }
+
+/// A call the client makes for itself, with nobody waiting for its answer.
+type Close = (Option<Token>, Call);
 
 /// Per-connection routing state. Dropped on disconnect, which ends every
 /// open subscription and fails every pending call.
@@ -92,7 +98,23 @@ fn spawn_reader(
     (incoming, task)
 }
 
-fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
+/// The call that ends the subscription `reply` opened. A download has
+/// none: it goes on at the engine whoever follows it.
+fn closing(reply: &Reply) -> Option<Call> {
+    let subscription = reply.opened_subscription()?;
+    match reply {
+        Reply::Subscribed { .. } => Some(Call::SystemUnsubscribe { subscription }),
+        Reply::Stream { .. } => Some(Call::ModelsCancel { subscription }),
+        Reply::Listening { .. } => Some(Call::EventsUnsubscribe { subscription }),
+        Reply::LiveQuery { .. } => Some(Call::SqlUnsubscribe { subscription }),
+        Reply::SessionStream { .. } => Some(Call::SessionsUnsubscribe { subscription }),
+        _ => None,
+    }
+}
+
+/// Route one frame from the engine. Returns the call to make when a reply
+/// opened a subscription whose caller is gone: nobody else can close it.
+fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) -> Option<Close> {
     let live = &watches.live;
     let message = match incoming {
         FromServer::Message(message) => message,
@@ -100,9 +122,9 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
             if let Some(pending) = routes.pending.remove(&id) {
                 let _ = pending.reply.send(Err(ClientError::UnexpectedReply));
             }
-            return;
+            return None;
         }
-        FromServer::Skip => return,
+        FromServer::Skip => return None,
     };
     match message {
         ServerMessage::Response {
@@ -114,9 +136,7 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
             }
         }
         ServerMessage::Response { id, outcome } => {
-            let Some(pending) = routes.pending.remove(&id) else {
-                return;
-            };
+            let pending = routes.pending.remove(&id)?;
             let result = match outcome {
                 Outcome::Result(reply) => {
                     // Register before delivering, so no event can slip past.
@@ -129,7 +149,15 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
                 }
                 Outcome::Error(error) => Err(ClientError::Engine(error)),
             };
-            let _ = pending.reply.send(result);
+            // A caller that stopped waiting (its future was dropped) never
+            // gets the stream whose `Drop` would close the subscription,
+            // so it is closed here instead of running on unheard.
+            if let Err(Ok(reply)) = pending.reply.send(result) {
+                if let Some(subscription) = reply.opened_subscription() {
+                    routes.subscriptions.remove(&subscription);
+                }
+                return closing(&reply).map(|call| (pending.token, call));
+            }
         }
         ServerMessage::Event {
             subscription,
@@ -157,6 +185,7 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
         }
         ServerMessage::Welcome { .. } => {}
     }
+    None
 }
 
 /// Why a call could not be framed, as the error its caller sees. The code
@@ -174,6 +203,31 @@ fn unsendable(error: FrameError) -> ClientError {
 async fn write_frame<W: AsyncWrite + Unpin>(writer: &mut W, frame: &[u8]) -> std::io::Result<()> {
     writer.write_all(frame).await?;
     writer.flush().await
+}
+
+/// Write one frame, routing what the engine sends meanwhile. An engine
+/// that is busy writing answers does not read; if the client stopped
+/// reading while it wrote, each would wait on the other for ever.
+/// `false` when the connection is gone.
+async fn write_routing<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    frame: &[u8],
+    incoming: &mut mpsc::Receiver<FromServer>,
+    routes: &mut Routes,
+    watches: &Watches,
+    closes: &mut Vec<Close>,
+) -> bool {
+    let write = write_frame(writer, frame);
+    tokio::pin!(write);
+    loop {
+        tokio::select! {
+            written = &mut write => return written.is_ok(),
+            message = incoming.recv() => match message {
+                Some(message) => closes.extend(route(message, routes, watches)),
+                None => return false,
+            },
+        }
+    }
 }
 
 /// What the engine said in `welcome`.
@@ -208,18 +262,43 @@ async fn serve(
     });
 
     let mut routes = Routes::default();
+    let mut closes: Vec<Close> = Vec::new();
     let mut next_id = SUBSCRIBE_ID + 1;
-    let finished = loop {
+    let finished = 'serve: loop {
+        // First close what callers abandoned. Nobody waits for the
+        // answers: they are dropped as replies to no pending call.
+        while let Some((token, call)) = closes.pop() {
+            let message = ClientMessage::Request {
+                id: next_id,
+                token,
+                call,
+            };
+            next_id += 1;
+            let Ok(frame) = encode(&message) else {
+                continue;
+            };
+            let sent = write_routing(
+                &mut writer,
+                &frame,
+                &mut incoming,
+                &mut routes,
+                watches,
+                &mut closes,
+            );
+            if !sent.await {
+                break 'serve false;
+            }
+        }
         tokio::select! {
             message = incoming.recv() => match message {
-                Some(message) => route(message, &mut routes, watches),
+                Some(message) => closes.extend(route(message, &mut routes, watches)),
                 None => break false,
             },
             request = inbox.recv() => match request {
                 Some(Request { token, call, reply, events }) => {
                     let id = next_id;
                     next_id += 1;
-                    let message = ClientMessage::Request { id, token, call };
+                    let message = ClientMessage::Request { id, token: token.clone(), call };
                     // A call that cannot be framed (too large) fails alone:
                     // nothing was written, so the connection is fine.
                     let frame = match encode(&message) {
@@ -229,11 +308,15 @@ async fn serve(
                             continue;
                         }
                     };
-                    if write_frame(&mut writer, &frame).await.is_err() {
-                        let _ = reply.send(Err(ClientError::Disconnected));
+                    // Pending before the write: answers are routed while
+                    // it is written, and a failed write fails it below.
+                    routes.pending.insert(id, Pending { reply, events, token });
+                    let sent = write_routing(
+                        &mut writer, &frame, &mut incoming, &mut routes, watches, &mut closes,
+                    );
+                    if !sent.await {
                         break false;
                     }
-                    routes.pending.insert(id, Pending { reply, events });
                 }
                 None => break true,
             },
@@ -244,10 +327,29 @@ async fn serve(
     reading.abort();
     let _ = reading.await;
     drop(writer);
+    // The view first: a caller whose call fails here must not then read
+    // a view that still says connected.
+    if !finished {
+        disconnected(watches);
+    }
     for pending in routes.pending.into_values() {
         let _ = pending.reply.send(Err(ClientError::Disconnected));
     }
     finished
+}
+
+/// The connection is gone: the view says so, and what it knew of the
+/// engine's state goes with it.
+fn disconnected(watches: &Watches) {
+    watches.live.send_modify(|view| {
+        view.connected = false;
+        view.system = None;
+    });
+    watches.connections.send_if_modified(|states| {
+        let had = !states.is_empty();
+        states.clear();
+        had
+    });
 }
 
 pub(crate) async fn run(
@@ -258,20 +360,15 @@ pub(crate) async fn run(
 ) {
     let mut delay = options.reconnect_min;
     loop {
-        if let Some((stream, welcome)) = open(&connector, &options.name).await {
+        // An engine that accepts and then says nothing must not hold the
+        // calls queued behind the handshake for ever.
+        let opening =
+            tokio::time::timeout(options.connect_timeout, open(&connector, &options.name));
+        if let Ok(Some((stream, welcome))) = opening.await {
             delay = options.reconnect_min;
             if serve(stream, welcome, &mut inbox, &watches).await {
                 return;
             }
-            watches.live.send_modify(|view| {
-                view.connected = false;
-                view.system = None;
-            });
-            watches.connections.send_if_modified(|states| {
-                let had = !states.is_empty();
-                states.clear();
-                had
-            });
         }
         // Wait before the next attempt. Requests made meanwhile fail fast
         // instead of queueing behind an engine that is not there.

@@ -1,0 +1,10 @@
+id: testkit.wire.hello_again
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connection_floods.rs::a_second_hello_or_one_with_no_common_version_is_answered_and_the_connection_goes_on
+given: "a greeted connection"
+when: "hello is sent again, with no versions, unknown ones, 1000 repeats and 100 000 versions"
+then: "each is answered welcome or unsupported_version, and a request is still answered under its id"
+fingerprint: "test engine | hello repeated with empty unknown and huge version lists after greeting | each answered and connection goes on"
+generation: 2
+job: "20261205-060001-2906"

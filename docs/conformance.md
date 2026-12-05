@@ -37,6 +37,9 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `wire.split_frame` | Read a frame written one byte at a time as one frame |
 | `wire.deep_params` | Answer a request whose params nest 10 000 deep under its own id (`lenient::decode_client` does), and go on |
 | `wire.ambiguous_id` | Answer a request that names `id` twice as a bad frame, `bad_request` with id 0, never under either id |
+| `wire.empty_frame` | Answer a frame of no bytes with `bad_request`, id 0, each time; the connection goes on |
+| `wire.escaped_id` | Read a key spelled with escapes as the same key (`"\u0069d"` is `id`): answer under it, and treat a request naming `id` once each way as naming it twice |
+| `wire.token_type` | Refuse a request whose `token` is not text with `bad_request` under its id, never run it as the shell's |
 | `identity.stable` | Answer `identity.get` with the same non-blank ID every time, on a second connection too, and `created: false` after the first |
 | `identity.kit_apps_refused` | Refuse `identity.kit_export`, `kit_restore`, `kit_saved` and `kit_status` to an app holding every capability, with `capability_denied` |
 | `identity.kit_export_needs_person` | Refuse the shell's `identity.kit_export` without `person_asked` with `recovery_refused`. No check ever exports a kit |

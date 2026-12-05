@@ -222,10 +222,22 @@ fn is_test_attribute(line: &str) -> bool {
     line == "#[test]" || line.starts_with("#[tokio::test")
 }
 
+/// An attribute line without a comment after it: `#[test] // why` reads
+/// as `#[test]`. A `//` inside the attribute (a link in a reason) stays.
+fn code(line: &str) -> &str {
+    if !line.starts_with("#[") {
+        return line;
+    }
+    line.match_indices("//")
+        .map(|(at, _)| line[..at].trim_end())
+        .find(|attribute| attribute.ends_with(']'))
+        .unwrap_or(line)
+}
+
 /// The names of the test functions in one file's text.
 pub fn tests_in(text: &str) -> Vec<String> {
     let mut names = Vec::new();
-    let mut lines = text.lines().map(str::trim);
+    let mut lines = text.lines().map(|line| code(line.trim()));
     while let Some(line) = lines.next() {
         if !is_test_attribute(line) {
             continue;
@@ -381,5 +393,151 @@ fn not_a_test() {}
 "
         .replace('@', "#");
         assert_eq!(tests_in(&text), ["plain", "awaited", "spread", "property"]);
+    }
+
+    #[test]
+    fn a_comment_after_a_test_attribute_does_not_hide_the_test() {
+        // `@` for `#`, as above.
+        let text = "\
+@[test] // regression
+fn commented() {}
+
+@[tokio::test(flavor = \"multi_thread\")] // slow
+@[ignore = \"see https://example.invalid/x\"] // a link holds two slashes
+async fn both() {}
+
+@[test]
+@[ignore = \"see https://example.invalid/x\"]
+fn linked() {}
+
+// @[test] in a comment
+fn in_a_comment() {}
+"
+        .replace('@', "#");
+        assert_eq!(tests_in(&text), ["commented", "both", "linked"]);
+    }
+
+    /// A repository with a catalog and one test file, under the system's
+    /// temporary directory. Removed when dropped.
+    struct Tree(PathBuf);
+
+    impl Tree {
+        fn new(name: &str, entries: &[(&str, String)], tests: &[&str]) -> Self {
+            let root = std::env::temp_dir()
+                .join(format!("isonomic-catalog-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(root.join(CATALOG)).unwrap();
+            std::fs::create_dir_all(root.join("crates/x/tests")).unwrap();
+            for (file, text) in entries {
+                std::fs::write(root.join(CATALOG).join(file), text).unwrap();
+            }
+            let source: String = tests
+                .iter()
+                .map(|name| format!("@[test]\nfn {name}() {{}}\n\n").replace('@', "#"))
+                .collect();
+            std::fs::write(root.join("crates/x/tests/t.rs"), source).unwrap();
+            Self(root)
+        }
+    }
+
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn entry(id: &str, test: &str, fingerprint: &str) -> (String, String) {
+        let text = format!(
+            "id: {id}\nlayer: unit\nplatforms: [linux]\ntest: crates/x/tests/t.rs::{test}\n\
+             given: \"g\"\nwhen: \"w\"\nthen: \"t\"\nfingerprint: \"{fingerprint}\"\n\
+             generation: 2\njob: \"j\"\n"
+        );
+        (format!("{id}.yaml"), text)
+    }
+
+    #[test]
+    fn a_shared_fingerprint_a_shared_test_a_missing_test_and_a_stray_test_are_each_reported() {
+        let entries = [
+            entry("x.a.one", "one", "subject | condition | expectation"),
+            entry("x.a.two", "two", "subject | condition | expectation"),
+            entry("x.a.again", "one", "subject | again | expectation"),
+            entry("x.a.gone", "gone", "subject | gone | expectation"),
+        ];
+        let entries: Vec<(&str, String)> = entries
+            .iter()
+            .map(|(f, t)| (f.as_str(), t.clone()))
+            .collect();
+        let tree = Tree::new("dedup", &entries, &["one", "two", "stray", "stray"]);
+        let problems = check(&tree.0).join("\n");
+        for expected in [
+            "fingerprint \"subject | condition | expectation\" is shared by x.a.one, x.a.two",
+            "test crates/x/tests/t.rs::one is catalogued by x.a.again, x.a.one",
+            "x.a.gone: no test crates/x/tests/t.rs::gone exists",
+            "crates/x/tests/t.rs::stray has no catalog entry",
+            "crates/x/tests/t.rs::stray names 2 test functions",
+        ] {
+            assert!(
+                problems.contains(expected),
+                "missing {expected:?} in:\n{problems}"
+            );
+        }
+        assert_eq!(check(&tree.0).len(), 5, "{problems}");
+        // The same tree, sound: nothing to report.
+        let sound = [
+            entry("x.a.one", "one", "subject | condition | expectation"),
+            entry("x.a.two", "two", "subject | other | expectation"),
+        ];
+        let sound: Vec<(&str, String)> =
+            sound.iter().map(|(f, t)| (f.as_str(), t.clone())).collect();
+        let tree = Tree::new("sound", &sound, &["one", "two"]);
+        assert_eq!(check(&tree.0), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_entry_that_is_malformed_is_reported_and_never_counts_as_cover() {
+        let (file, good) = entry("x.a.one", "one", "subject | condition | expectation");
+        let cases = [
+            ("repeated key", format!("{good}id: x.a.other\n")),
+            ("unknown key", format!("{good}owner: nobody\n")),
+            ("no fingerprint", good.replace("fingerprint: ", "print: ")),
+            ("not yaml", "{{{".to_string()),
+            ("empty", String::new()),
+            ("a list", format!("- {}", good.replace('\n', "\n  "))),
+            ("wrong id", good.replace("id: x.a.one", "id: x.a.two")),
+            ("loose print", good.replace("subject |", "Subject  |")),
+            ("no platform", good.replace("[linux]", "[]")),
+            (
+                "unknown platform",
+                good.replace("[linux]", "[linux, abacus]"),
+            ),
+            (
+                "twice a platform",
+                good.replace("[linux]", "[linux, linux]"),
+            ),
+            ("unknown layer", good.replace("layer: unit", "layer: smoke")),
+            (
+                "negative generation",
+                good.replace("generation: 2", "generation: -1"),
+            ),
+            ("blank given", good.replace("given: \"g\"", "given: \" \"")),
+        ];
+        for (what, text) in cases {
+            let tree = Tree::new("malformed", &[(file.as_str(), text)], &["one"]);
+            let problems = check(&tree.0);
+            assert!(
+                problems.iter().any(|p| p.starts_with("x.a.one.yaml: ")),
+                "{what}: {problems:?}"
+            );
+        }
+        let tree = Tree::new("extension", &[("x.a.one.yml", good.clone())], &["one"]);
+        let problems = check(&tree.0).join("\n");
+        assert!(
+            problems.contains("x.a.one.yml: catalog files end in .yaml"),
+            "{problems}"
+        );
+        assert!(
+            problems.contains("t.rs::one has no catalog entry"),
+            "{problems}"
+        );
     }
 }

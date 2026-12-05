@@ -6,9 +6,10 @@
 //!
 //! - Paths under the home folder become `~/…`.
 //! - Quoted text of any length becomes `[text removed]`: a message or a
-//!   line can carry a value the person typed, however short. An apostrophe
-//!   in prose pairs with the next one, so prose loses a little more than it
-//!   must; nothing typed survives.
+//!   line can carry a value the person typed, however short. Everything
+//!   from the first quote mark of a kind to the last of that kind goes, so
+//!   an apostrophe or an escaped mark cannot leave a value outside its
+//!   pair. Prose loses more than it must; nothing quoted survives.
 //! - The person's ID becomes `[id removed]` whatever its length: anything
 //!   starting [`ID_PREFIXES`] (`did:iso:`, or the readable `isonomic:` form),
 //!   with the characters that follow. The window adds the ID back only
@@ -58,28 +59,40 @@ pub fn cut(text: &str, limit: usize) -> String {
     format!("{kept}…")
 }
 
-/// Replace quoted runs (`"…"` or `'…'`) longer than `limit` with
-/// [`REMOVED`]. A limit of 0 removes every quoted run.
+/// Replace quoted text (`"…"` or `'…'`) longer than `limit` with
+/// [`REMOVED`]: for each kind of quote mark, everything from the first on
+/// the line to the last, and where the two stretches overlap, both as
+/// one. Marks are not paired up, because pairing can be wrong: an
+/// apostrophe before a quoted value (`can't read 'Lisbon'`) or an escaped
+/// mark inside one (`"say \"Lisbon\" twice"`) shifts every pair after it
+/// and leaves the value outside. A limit of 0 removes all quoted text.
+/// One mark alone is left as text.
 pub fn quoted(text: &str, limit: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = String::with_capacity(text.len());
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '"' || c == '\'' {
-            if let Some(len) = chars[i + 1..].iter().position(|&d| d == c) {
-                if len > limit {
-                    out.push(c);
-                    out.push_str(REMOVED);
-                    out.push(c);
-                    i += len + 2;
-                    continue;
-                }
-            }
+    // Each kind's stretch, as the places of its first and last mark.
+    let mut spans: Vec<(usize, usize)> = ['"', '\'']
+        .into_iter()
+        .filter_map(|quote| {
+            let (first, last) = (text.find(quote)?, text.rfind(quote)?);
+            let inside = text[first + 1..last.max(first + 1)].chars().count();
+            (first != last && inside > limit).then_some((first, last))
+        })
+        .collect();
+    spans.sort_unstable();
+    if let [(first, last), (next, end)] = spans[..] {
+        if next < last {
+            spans = vec![(first, last.max(end))];
         }
-        out.push(c);
-        i += 1;
     }
+    let mut out = String::with_capacity(text.len());
+    let mut kept = 0;
+    for (first, last) in spans {
+        // Both marks are one byte, so the stretch ends one past `last`.
+        out.push_str(&text[kept..=first]);
+        out.push_str(REMOVED);
+        out.push_str(&text[last..=last]);
+        kept = last + 1;
+    }
+    out.push_str(&text[kept..]);
     out
 }
 

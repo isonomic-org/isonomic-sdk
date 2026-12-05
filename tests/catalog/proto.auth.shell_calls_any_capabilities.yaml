@@ -1,0 +1,10 @@
+id: proto.auth.shell_calls_any_capabilities
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/auth_invariants.rs::no_capabilities_open_the_shells_or_the_windows_calls
+given: "generated capabilities of every combination"
+when: "every shell-only and window-only fixture request is authorized under them"
+then: "each is capability_denied"
+fingerprint: "authorize | any capabilities with every shell only and window only fixture call | capability denied"
+generation: 2
+job: "20261205-060001-2906"

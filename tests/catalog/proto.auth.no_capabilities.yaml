@@ -1,0 +1,10 @@
+id: proto.auth.no_capabilities
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/auth_invariants.rs::an_app_with_no_capabilities_reaches_only_its_own_events
+given: "an app whose manifest grants nothing, and every fixture request"
+when: "each is authorized"
+then: "only events in the app's own scope pass; everything else is capability_denied"
+fingerprint: "authorize | app with no capabilities makes every fixture request | only own events allowed"
+generation: 2
+job: "20261205-060001-2906"

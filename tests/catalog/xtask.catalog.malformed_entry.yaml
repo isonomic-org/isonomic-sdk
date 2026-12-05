@@ -1,0 +1,10 @@
+id: xtask.catalog.malformed_entry
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/catalog.rs::an_entry_that_is_malformed_is_reported_and_never_counts_as_cover
+given: "an entry with a repeated or unknown key, a missing field, bad YAML, a wrong id, platform, layer, generation or fingerprint form, or a .yml name"
+when: "the catalog is checked"
+then: "each is reported under its file, and a .yml file does not cover its test"
+fingerprint: "catalog check | entry with repeated unknown missing or invalid fields or wrong extension | reported and not counted as cover"
+generation: 2
+job: "20261205-060001-2906"

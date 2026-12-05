@@ -1,0 +1,10 @@
+id: testkit.wire.dropped_mid_frame
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connection_floods.rs::hundreds_of_connections_dropped_mid_frame_leave_the_engine_serving
+given: "300 connections, greeted or not, each left with part of a prefix, part of a body, an oversized length or nothing"
+when: "200 are dropped and 100 stay open idle"
+then: "a client and a fresh connection are served, and nothing ran"
+fingerprint: "test engine | hundreds of connections dropped or left idle mid frame | still serves and nothing ran"
+generation: 2
+job: "20261205-060001-2906"

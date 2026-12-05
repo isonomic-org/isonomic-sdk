@@ -1,0 +1,10 @@
+id: reports.backtrace.path_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/leaks.rs::no_frame_keeps_a_folder_above_the_crate
+given: "generated paths under a user's folder, with either separator, in a crate's src or not, with or without a place"
+when: "short_path reads them"
+then: "no user or home folder name, no backslash, no leading slash, and the file name kept"
+fingerprint: "short path | any path under a home folder with either separator | no folder above the crate and file kept"
+generation: 2
+job: "20261205-060001-2906"

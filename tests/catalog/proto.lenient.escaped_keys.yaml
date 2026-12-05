@@ -1,0 +1,10 @@
+id: proto.lenient.escaped_keys
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_attacks.rs::a_key_spelled_with_escapes_is_the_same_key
+given: "requests whose type, id and method keys are spelled with escapes, once or beside the plain key, and lookalike keys"
+when: "decode_client reads them"
+then: "an escaped key is the key: read once, garbage when repeated; a lookalike is an unknown field"
+fingerprint: "decode client | envelope key spelled with escapes or lookalike letters | escaped is the same key lookalike is not"
+generation: 2
+job: "20261205-060001-2906"

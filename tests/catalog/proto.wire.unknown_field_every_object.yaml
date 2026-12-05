@@ -1,0 +1,10 @@
+id: proto.wire.unknown_field_every_object
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_attacks.rs::an_unknown_field_is_ignored_in_every_object_but_a_variants_tag
+given: "every fixture line, with an unknown key added to one of its objects at a time"
+when: "it is decoded and encoded again"
+then: "the message is unchanged, except in the six objects whose only key names a variant, which refuse it"
+fingerprint: "wire types | unknown key added to each object of every fixture | ignored except in the listed variant tag objects"
+generation: 2
+job: "20261205-060001-2906"

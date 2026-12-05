@@ -1,0 +1,10 @@
+id: words.check.entropy_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/words/tests/entry.rs::any_256_bits_written_as_words_check_and_one_changed_bit_does_not
+given: "generated 256 bits written as 24 words the standard's way"
+when: "they are checked whole, with one bit of one word changed, and with two words swapped"
+then: "whole passes; a changed checksum bit always fails; any other change is ok or checksum, never a word named"
+fingerprint: "words check | any 256 bits as words then one bit changed or two words swapped | whole passes changed checksum bit fails"
+generation: 2
+job: "20261205-060001-2906"

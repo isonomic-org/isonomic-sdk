@@ -1,0 +1,10 @@
+id: xtask.catalog.attribute_comment
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/catalog.rs::a_comment_after_a_test_attribute_does_not_hide_the_test
+given: "test attributes followed by a comment, an ignore reason holding a link, and an attribute inside a comment"
+when: "the file is scanned"
+then: "the three tests are found and the commented one is not"
+fingerprint: "catalog scan | comment after a test attribute or a link inside one | test still found"
+generation: 2
+job: "20261205-060001-2906"

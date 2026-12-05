@@ -1,0 +1,10 @@
+id: proto.auth.schema_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/auth_invariants.rs::an_app_writes_only_to_its_own_schemas
+given: "generated own schemas, listed schemas, a named schema or none, read or write"
+when: "authorize_schema decides"
+then: "allowed exactly for an own schema, or a listed one when reading; else capability_denied"
+fingerprint: "authorize schema | any own and listed schemas with any named schema and mode | own for anything listed for reads only"
+generation: 2
+job: "20261205-060001-2906"

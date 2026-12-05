@@ -1,0 +1,10 @@
+id: testkit.tokens.revoked_in_flight
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/engine_attacks.rs::tokens_revoked_while_calls_are_in_flight_answer_each_call_once
+given: "300 calls in flight under one app's token"
+when: "every token is revoked"
+then: "each call is answered done or unknown_token, the engine recorded exactly the done ones, and later calls are refused"
+fingerprint: "test engine | tokens revoked with calls in flight | each call done or unknown token and recorded iff done"
+generation: 2
+job: "20261205-060001-2906"

@@ -84,6 +84,9 @@ pub const CHECKS: &[Check] = &[
     check!("wire.split_frame", hostile::split_frame),
     check!("wire.deep_params", hostile::deep_params),
     check!("wire.ambiguous_id", hostile::ambiguous_id),
+    check!("wire.empty_frame", hostile::empty_frame),
+    check!("wire.escaped_id", hostile::escaped_id),
+    check!("wire.token_type", hostile::token_type),
     check!("identity.stable", wire::identity_stable),
     check!("identity.kit_apps_refused", recovery::apps_refused),
     check!(

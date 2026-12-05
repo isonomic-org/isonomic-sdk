@@ -1,0 +1,10 @@
+id: reports.backtrace.windows_paths
+layer: platform
+platforms: [linux, macos, windows]
+test: crates/reports/tests/leaks.rs::a_backtrace_from_windows_keeps_no_folder
+given: "a backtrace whose paths use backslashes, a verbatim prefix, mixed separators, and code under the home folder's src"
+when: "frames and short_path read it"
+then: "crate-relative places with forward slashes; no user or home folder name"
+fingerprint: "backtrace frames | windows paths with backslashes verbatim prefix and home src | crate relative with no folder above"
+generation: 2
+job: "20261205-060001-2906"

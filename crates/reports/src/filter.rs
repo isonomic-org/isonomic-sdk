@@ -70,6 +70,12 @@ pub fn any_log(lines: &[String]) -> Vec<String> {
 /// A database line as its severity and first sentence, if it is kept.
 /// Lines without a severity continue a statement and are dropped.
 fn database(text: &str) -> Option<String> {
+    // A database indents every line that continues a statement or a
+    // detail. Such a line is the person's text even where it imitates a
+    // severity (`… ERROR:  …`), so it never counts as one.
+    if text.starts_with(char::is_whitespace) {
+        return None;
+    }
     let (head, rest) = text.split_once(":  ")?;
     let severity = head.rsplit(' ').next()?;
     if !DATABASE_KEPT.contains(&severity) {

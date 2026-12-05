@@ -1,0 +1,10 @@
+id: client.blobs.chunk_wrong_offset
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/backpressure.rs::a_blob_chunk_from_another_offset_is_refused_not_joined
+given: "an engine that ignores the offset of blobs.get, or misstates it"
+when: "the client reads a blob in chunks"
+then: "UnexpectedReply, not the wrong bytes; an honest engine's chunks are joined"
+fingerprint: "client blobs get | engine answers a chunk at another offset | unexpected reply not wrong bytes"
+generation: 2
+job: "20261205-060001-2906"

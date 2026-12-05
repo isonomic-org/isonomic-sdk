@@ -1,0 +1,10 @@
+id: client.routing.reply_and_events_one_write
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/stream_routing.rs::a_reply_and_its_events_in_one_write_all_arrive_in_order
+given: "an engine that writes a subscription's reply and 500 events in one write"
+when: "the stream is read"
+then: "all 500 arrive in order"
+fingerprint: "client routing | reply and its events arrive in one write | every event delivered in order"
+generation: 2
+job: "20261205-060001-2906"

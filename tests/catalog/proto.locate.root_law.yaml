@@ -1,0 +1,10 @@
+id: proto.locate.root_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/laws.rs::the_capsule_root_is_absolute_or_absent
+given: "a generated override and home, each absolute, relative or absent"
+when: "capsule_root chooses"
+then: "an absolute override as is, none for a relative one, else the default under an absolute home, else none"
+fingerprint: "capsule root | any override and home | absolute override else none for relative else default under absolute home"
+generation: 2
+job: "20261205-060001-2906"

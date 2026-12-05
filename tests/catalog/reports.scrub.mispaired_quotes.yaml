@@ -1,0 +1,10 @@
+id: reports.scrub.mispaired_quotes
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/leaks.rs::an_apostrophe_or_an_escaped_mark_does_not_put_a_quoted_value_outside_its_pair
+given: "messages with an apostrophe before a quoted value, escaped marks inside one, and each kind inside the other"
+when: "line scrubs them"
+then: "the quoted value is gone from each; one mark alone is left as text"
+fingerprint: "scrub line | apostrophe before or escaped mark inside a quoted value | value removed"
+generation: 2
+job: "20261205-060001-2906"

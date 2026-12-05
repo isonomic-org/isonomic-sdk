@@ -31,3 +31,18 @@ change that fixes the bug.
   table, not Unicode lower-casing. Matching it needs a decision (and a
   Windows run) on which folding to freeze; ASCII roots, the frozen
   case, are unaffected.
+
+## proto.manifest.invisible_name_refused
+
+- **Test:** `crates/proto/tests/auth_invariants.rs::a_manifest_name_nobody_can_read_is_refused`
+- **Found by:** job 20261205-060001-2906, generation 2.
+- **What happens:** `Manifest::validate` refuses a name only when it is
+  empty or whitespace. A name of zero-width characters (`U+200B`), a NUL,
+  a name holding a line break, or one that starts with a right-to-left
+  override (`U+202E`) passes. The rail and the approval prompt then show
+  nothing, or text the app did not appear to send.
+- **Why not fixed here:** which characters a name may hold is a rule every
+  engine applies at `apps.grant`, so tightening it changes which manifests
+  are granted, and it needs a choice: refuse control and format
+  characters, or require at least one letter or digit. Apps are first
+  party today, so nothing depends on it yet.

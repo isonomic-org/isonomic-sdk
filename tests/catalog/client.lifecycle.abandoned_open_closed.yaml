@@ -1,0 +1,10 @@
+id: client.lifecycle.abandoned_open_closed
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/backpressure.rs::a_subscription_opened_for_a_caller_that_left_is_closed_at_the_engine
+given: "an events, sql, model or session subscription being opened"
+when: "the caller stops waiting before the engine answers"
+then: "the client closes the subscription with the matching unsubscribe or cancel"
+fingerprint: "client subscribe | caller gone before the reply opens a subscription | subscription closed at the engine"
+generation: 2
+job: "20261205-060001-2906"

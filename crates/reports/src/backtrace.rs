@@ -29,16 +29,41 @@ pub fn frames(text: &str) -> Vec<String> {
 }
 
 /// A source path cut to its crate: `…/crates/broker/src/conn.rs:12:5`
-/// becomes `broker/src/conn.rs:12`. Never a path on disk.
+/// becomes `broker/src/conn.rs:12`. Never a path on disk, with either
+/// separator, and never a home folder's name: `/home/ana/src/x/build.rs`
+/// becomes `src/x/build.rs`.
 pub fn short_path(path: &str) -> String {
+    // A Windows path separates with `\`; read it as `/`, or the whole
+    // path, home folder included, would count as one file name.
+    let path = path.replace('\\', "/");
+    let path = path.as_str();
     let trimmed = match path.rsplit_once(':') {
-        Some((head, col)) if col.chars().all(|c| c.is_ascii_digit()) && head.contains(':') => head,
+        // `file.rs:12:5` loses its column; `file.rs:12` keeps its line. Only
+        // the file's own name is looked at: a drive's colon is not a line's.
+        Some((head, col))
+            if col.chars().all(|c| c.is_ascii_digit())
+                && head
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|name| name.contains(':')) =>
+        {
+            head
+        }
         _ => path,
     };
     match trimmed.rfind("/src/") {
         Some(at) => {
             let before = &trimmed[..at];
-            let krate = before.rsplit('/').next().unwrap_or(before);
+            let (above, krate) = before.rsplit_once('/').unwrap_or(("", before));
+            // Code kept in `~/src` has the home folder where a crate's
+            // would be: its name is the person's, so it is left out.
+            let homes = above.rsplit('/').next().unwrap_or_default();
+            if ["users", "home"]
+                .iter()
+                .any(|h| homes.eq_ignore_ascii_case(h))
+            {
+                return trimmed[at + 1..].to_string();
+            }
             format!("{krate}{}", &trimmed[at..])
         }
         None => trimmed.rsplit('/').next().unwrap_or(trimmed).to_string(),

@@ -1,0 +1,10 @@
+id: client.routing.unopened_subscription
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/stream_routing.rs::events_for_a_subscription_nobody_opened_reach_no_stream
+given: "an open events stream, and app events sent for subscriptions 0, 4, 99 and u64::MAX"
+when: "the stream is read"
+then: "it yields only its own events and the live view is unchanged"
+fingerprint: "client routing | app events for subscriptions nobody opened | reach no stream and leave live view unchanged"
+generation: 2
+job: "20261205-060001-2906"

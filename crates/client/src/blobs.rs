@@ -65,9 +65,15 @@ impl Blobs {
                 offset: bytes.len() as u64,
                 length: None,
             };
-            let Reply::BlobData { info, data, .. } = self.call(call).await? else {
+            let Reply::BlobData { info, offset, data } = self.call(call).await? else {
                 return Err(ClientError::UnexpectedReply);
             };
+            // An engine that ignores `offset` or overruns the blob would
+            // corrupt it: refuse rather than return the wrong bytes.
+            let end = (bytes.len() as u64).checked_add(data.0.len() as u64);
+            if offset != bytes.len() as u64 || end.is_none_or(|end| end > info.size) {
+                return Err(ClientError::UnexpectedReply);
+            }
             let progressed = !data.0.is_empty();
             bytes.extend_from_slice(&data.0);
             if bytes.len() as u64 >= info.size || !progressed {

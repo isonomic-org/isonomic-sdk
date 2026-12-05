@@ -1,0 +1,10 @@
+id: proto.system.light_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/laws.rs::the_light_ignores_order_and_follows_its_rule
+given: "a generated list of service states"
+when: "aggregate reads it, forwards and reversed"
+then: "the same light either way: degraded, else starting, else stopped, else healthy when all are"
+fingerprint: "service state aggregate | any list of states in either order | same light by the precedence rule"
+generation: 2
+job: "20261205-060001-2906"

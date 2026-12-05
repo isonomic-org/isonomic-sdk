@@ -1,0 +1,10 @@
+id: conformance.wire.envelope_checks_pass
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/hostile.rs::the_testkit_passes_the_envelope_checks
+given: "the checks wire.empty_frame, wire.escaped_id and wire.token_type"
+when: "they run against the test engine"
+then: "all three pass and nothing ran as the shell"
+fingerprint: "conformance envelope wire checks | test engine | all pass"
+generation: 2
+job: "20261205-060001-2906"

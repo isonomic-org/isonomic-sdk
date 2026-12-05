@@ -63,6 +63,10 @@ pub struct Options {
     /// First wait before reconnecting; doubles up to `reconnect_max`.
     pub reconnect_min: Duration,
     pub reconnect_max: Duration,
+    /// How long one attempt may take to connect and be welcomed. Calls
+    /// made meanwhile wait for it; when it runs out they fail with
+    /// `Disconnected` and the client tries again.
+    pub connect_timeout: Duration,
 }
 
 impl Options {
@@ -71,6 +75,7 @@ impl Options {
             name: name.into(),
             reconnect_min: Duration::from_millis(100),
             reconnect_max: Duration::from_secs(2),
+            connect_timeout: Duration::from_secs(10),
         }
     }
 }

@@ -1,0 +1,10 @@
+id: reports.filter.imitated_severity
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/leaks.rs::a_statement_line_that_imitates_a_severity_is_dropped
+given: "a database log whose statement continues on indented lines that read like ERROR, LOG and FATAL lines"
+when: "database_log filters it"
+then: "only the real error line is kept"
+fingerprint: "database log | indented continuation lines imitating a severity | dropped"
+generation: 2
+job: "20261205-060001-2906"
