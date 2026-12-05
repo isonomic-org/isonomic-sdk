@@ -53,6 +53,9 @@ pub(crate) fn everything() -> Capabilities {
         }),
         blobs: Some(BlobAccess::default()),
         sql: Some(SqlAccess::default()),
+        // So a shell-only agents call is refused for being shell only,
+        // not for a missing capability.
+        agents: Some(AgentsAccess::default()),
         ..Default::default()
     }
 }
@@ -60,7 +63,11 @@ pub(crate) fn everything() -> Capabilities {
 /// The shell grants valid manifests, including one with the agents
 /// capability, and refuses invalid ones.
 pub async fn grant(target: Target) -> Outcome {
-    let valid = manifest("grant", everything(), &["conformance_grant"]);
+    let plain = Capabilities {
+        agents: None,
+        ..everything()
+    };
+    let valid = manifest("grant", plain, &["conformance_grant"]);
     let token = ok(target.shell.grant(valid.clone()).await, "a valid manifest")?;
     ensure(!token.as_str().is_empty(), || "an empty token".into())?;
 

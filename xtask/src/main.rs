@@ -54,7 +54,16 @@ fn frozen_fixtures(base: Option<String>) {
         return;
     };
     git(&["fetch", "--quiet", "--depth=1", "origin", &base]);
-    let diff = git(&["diff", "--unified=0", "FETCH_HEAD", "HEAD", "--", FIXTURES]);
+    let diff = git(&[
+        "diff",
+        // A moved fixture file is lines removed, not a rename.
+        "--no-renames",
+        "--unified=0",
+        "FETCH_HEAD",
+        "HEAD",
+        "--",
+        FIXTURES,
+    ]);
     let removed = removed_lines(&diff);
     if removed.is_empty() {
         println!("frozen-fixtures: no existing fixture line changed");

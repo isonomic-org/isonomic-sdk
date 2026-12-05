@@ -15,6 +15,12 @@ use std::path::PathBuf;
 use crate::{BoxedStream, Connector};
 
 /// Connect to the engine's Unix socket.
+///
+/// When the Capsule root is too deep, the socket lives under `/tmp`, where
+/// another user could make the directory first and serve a socket there to
+/// collect tokens. So, as on Windows, before a byte is sent the connector
+/// checks that the process serving the socket runs as this user, and
+/// refuses the connection (`PermissionDenied`) when it does not.
 #[cfg(unix)]
 pub fn unix_connector(socket: impl Into<PathBuf>) -> Connector {
     let socket = socket.into();
@@ -22,9 +28,35 @@ pub fn unix_connector(socket: impl Into<PathBuf>) -> Connector {
         let socket = socket.clone();
         Box::pin(async move {
             let stream = tokio::net::UnixStream::connect(socket).await?;
+            // SAFETY: `geteuid` has no preconditions and cannot fail.
+            let ours = unsafe { libc::geteuid() };
+            served_by_us(stream.peer_cred()?.uid(), ours)?;
             Ok(Box::new(stream) as BoxedStream)
         })
     })
+}
+
+/// `Ok` when the socket's server runs as the same user as this process.
+#[cfg(unix)]
+fn served_by_us(theirs: u32, ours: u32) -> std::io::Result<()> {
+    if theirs == ours {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "the engine socket is served by another user",
+        ))
+    }
+}
+
+#[cfg(all(test, unix))]
+mod unix_tests {
+    #[test]
+    fn only_a_socket_served_by_this_user_is_accepted() {
+        assert!(super::served_by_us(501, 501).is_ok());
+        let refused = super::served_by_us(0, 501).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+    }
 }
 
 /// Connect to the engine's named pipe, as `isonomic_proto::locate::engine_pipe`

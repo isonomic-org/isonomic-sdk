@@ -124,7 +124,7 @@ The testkit serves every agents call with harness-host's `MemoryHost` (at the co
 - `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back.
 - `log(session)` reads the events the host stored.
 
-A purged session's stream sends nothing more; the wire has no end-of-stream event for it.
+A purged session's stream ends with `session_ended` (reason `purged`) and sends nothing more.
 
 The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. For `app` on `sessions.purge` and `approvals.list`, `proto::auth` refuses what the rule above forbids before the host sees the call. The shell's purge acts for the app it names.
 

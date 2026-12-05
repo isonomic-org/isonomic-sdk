@@ -175,6 +175,40 @@ async fn messages_round_trip_over_a_stream_and_eof_is_clean() {
 }
 
 #[test]
+fn a_frame_is_its_length_then_exactly_its_json() {
+    let message = ClientMessage::Hello {
+        versions: vec![0],
+        client: "t".repeat(300),
+    };
+    let body = serde_json::to_vec(&message).unwrap();
+    let frame = frame::encode(&message).unwrap();
+    assert_eq!(&frame[..4], &(body.len() as u32).to_be_bytes());
+    assert_eq!(&frame[4..], &body[..]);
+
+    let huge = ClientMessage::Hello {
+        versions: vec![],
+        client: "x".repeat(MAX_FRAME_BYTES),
+    };
+    assert!(matches!(
+        frame::encode(&huge),
+        Err(frame::FrameError::TooLarge(_))
+    ));
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn an_end_inside_the_length_prefix_is_an_error_not_a_clean_close() {
+    use tokio::io::AsyncWriteExt;
+    let (mut a, mut b) = tokio::io::duplex(64);
+    a.write_all(&[0, 0]).await.unwrap();
+    drop(a);
+    assert!(matches!(
+        io::read_frame(&mut b).await,
+        Err(frame::FrameError::Io(_))
+    ));
+}
+
+#[test]
 fn applying_an_event_updates_the_service_and_the_light() {
     let mut system = SystemStatus {
         aggregate: ServiceState::Healthy,

@@ -63,6 +63,10 @@ pub struct Options {
     /// First wait before reconnecting; doubles up to `reconnect_max`.
     pub reconnect_min: Duration,
     pub reconnect_max: Duration,
+    /// Longest wait to connect and hear `welcome`. An engine that accepts
+    /// but never greets counts as away, so calls fail fast instead of
+    /// queueing behind it.
+    pub handshake_timeout: Duration,
 }
 
 impl Options {
@@ -71,6 +75,7 @@ impl Options {
             name: name.into(),
             reconnect_min: Duration::from_millis(100),
             reconnect_max: Duration::from_secs(2),
+            handshake_timeout: Duration::from_secs(5),
         }
     }
 }

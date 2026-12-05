@@ -10,6 +10,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-05 · Architecture review
+
+- `docs/architecture.md`: the map (crates, wire, transports, versioning, conformance, UI packaging), 25 findings ranked by impact, the gaps against the Agent roadmap, and proposals with effort.
+- Fixed here, no wire change: the Unix connector's same-user check, a handshake timeout, the welcome version check, status events routed by their own id, a one-buffer frame encoder, an end inside a length prefix, `system.unsubscribe` owner check in the test engine, a false pass in `tokens.shell_only`, renamed fixture files, and three doc drifts.
+- **Open, for a decision:** shell authentication and an agent principal, together as protocol v1 (findings 1 and 2); `ServiceState::Unrecognized` (finding 3, needs-master).
+
 ## 2026-12-04 · The client builds on Windows
 
 - `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.

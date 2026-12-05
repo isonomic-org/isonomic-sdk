@@ -22,6 +22,7 @@ The one contract between the Isonomic window and the Isonomic engine, over a Uni
 - `docs/versioning.md`: what may change without a version bump, and how fixtures freeze the rest.
 - `docs/CHANGELOG.md`: what each change means for the engine and the window.
 - `docs/status.md`: what is built and every decision, newest first.
+- `docs/architecture.md`: the architecture map, the review findings ranked by impact, and proposed changes.
 
 The SDK's original spec is `isonomic-desktop/docs/architecture/sdk/spec.md`.
 

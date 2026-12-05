@@ -3,8 +3,8 @@
 
 //! Wire types for the Isonomic engine API, protocol version 0.
 //!
-//! One Unix socket carries three kinds of message: requests, responses and
-//! events. Each message is one frame: a 4-byte big-endian length followed by
+//! One connection (a Unix socket, or a named pipe on Windows) carries three
+//! kinds of message: requests, responses and events. Each message is one frame: a 4-byte big-endian length followed by
 //! that many bytes of UTF-8 JSON, so a person can read the traffic and paste
 //! it into a bug report. A binary encoding can replace JSON behind these
 //! types without changing them.

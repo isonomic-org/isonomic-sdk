@@ -37,10 +37,19 @@ struct Pending {
 struct Routes {
     pending: HashMap<u64, Pending>,
     subscriptions: HashMap<u64, mpsc::UnboundedSender<Event>>,
+    /// The engine's id for the status subscription, once it answered.
+    status: Option<u64>,
 }
 
-/// Connect and complete the version handshake.
-async fn open(connector: &Connector, name: &str) -> Option<(BoxedStream, Welcome)> {
+/// Connect and complete the version handshake within the options' time.
+async fn open(connector: &Connector, options: &Options) -> Option<(BoxedStream, Welcome)> {
+    tokio::time::timeout(options.handshake_timeout, greet(connector, &options.name))
+        .await
+        .ok()?
+}
+
+/// Connect, say `hello`, and accept a `welcome` only for a version offered.
+async fn greet(connector: &Connector, name: &str) -> Option<(BoxedStream, Welcome)> {
     let mut stream = connector().await.ok()?;
     let hello = ClientMessage::Hello {
         versions: vec![PROTOCOL_VERSION],
@@ -52,9 +61,11 @@ async fn open(connector: &Connector, name: &str) -> Option<(BoxedStream, Welcome
         .ok()?
         .map(|body| decode_server(&body))
     {
-        Some(FromServer::Message(ServerMessage::Welcome { engine, schema, .. })) => {
-            Some((stream, Welcome { engine, schema }))
-        }
+        Some(FromServer::Message(ServerMessage::Welcome {
+            version,
+            engine,
+            schema,
+        })) if version == PROTOCOL_VERSION => Some((stream, Welcome { engine, schema })),
         _ => None,
     }
 }
@@ -95,7 +106,12 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
             id: SUBSCRIBE_ID,
             outcome,
         } => {
-            if let Outcome::Result(Reply::Subscribed { snapshot, .. }) = outcome {
+            if let Outcome::Result(Reply::Subscribed {
+                subscription,
+                snapshot,
+            }) = outcome
+            {
+                routes.status = Some(subscription);
                 live.send_modify(|view| view.system = Some(snapshot));
             }
         }
@@ -126,8 +142,9 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
                 if events.send(event).is_err() || last {
                     routes.subscriptions.remove(&subscription);
                 }
-            } else {
+            } else if routes.status == Some(subscription) {
                 // The status subscription: service and connection changes.
+                // Events of a subscription already closed here are dropped.
                 match event {
                     Event::ServiceStatus(change) => live.send_modify(|view| {
                         if let Some(system) = &mut view.system {
@@ -213,7 +230,7 @@ pub(crate) async fn run(
 ) {
     let mut delay = options.reconnect_min;
     loop {
-        if let Some((stream, welcome)) = open(&connector, &options.name).await {
+        if let Some((stream, welcome)) = open(&connector, &options).await {
             delay = options.reconnect_min;
             if serve(stream, welcome, &mut inbox, &watches).await {
                 return;

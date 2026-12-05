@@ -222,13 +222,15 @@ async fn dispatch(
             conn.track(subscription, task, None, token);
             return None;
         }
-        Call::SystemUnsubscribe { subscription } => match conn.close(subscription) {
-            true => result(id, Reply::Unsubscribed {}),
-            false => failure(
-                id,
-                WireError::new(ErrorCode::UnknownSubscription, "no such subscription"),
-            ),
-        },
+        Call::SystemUnsubscribe { subscription } => {
+            match conn.close_owned(subscription, token.as_ref()) {
+                true => result(id, Reply::Unsubscribed {}),
+                false => failure(
+                    id,
+                    WireError::new(ErrorCode::UnknownSubscription, "no such subscription"),
+                ),
+            }
+        }
         Call::AppsGrant { manifest } => match state.grant(*manifest) {
             Ok((app, token)) => result(id, Reply::Granted { app, token }),
             Err(error) => failure(id, error),
