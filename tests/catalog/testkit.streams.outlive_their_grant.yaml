@@ -1,0 +1,11 @@
+id: testkit.streams.outlive_their_grant
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/closing_rules.rs::a_stream_delivers_nothing_once_its_token_or_capability_is_gone
+given: "an app with a live query and an event stream open"
+when: "every token is revoked, or the app is approved again with no capabilities, and the query's result then changes"
+then: "nothing more reaches either stream"
+fingerprint: "test engine streams | token revoked or capabilities withdrawn while a live query and an event stream are open | nothing more is delivered on them"
+generation: 4
+job: "20261205-180001-20614"
+known_failure: "tests/catalog/test-failures.md#testkitstreamsoutlive_their_grant"

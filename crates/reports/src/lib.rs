@@ -154,10 +154,15 @@ impl Report {
     ) -> Value {
         let line = |l: &String| scrub::line(l, home);
         let exit = |e: &Option<String>| e.as_ref().map(line);
+        // The limits hold here too, whatever the writer was handed: the
+        // top of the stack, and the newest lines, each cut as a filter
+        // would have cut it.
+        let log_line = |l: &String| scrub::cut(&line(l), filter::LINE_LIMIT);
+        let newest = &self.log_tail[self.log_tail.len().saturating_sub(LOG_LINES)..];
         let mut extra = Map::new();
         let component = match &self.component {
             Component::Window => json!({ "id": "window" }),
-            Component::App { id, version } => json!({ "id": id, "version": version }),
+            Component::App { id, version } => json!({ "id": line(id), "version": line(version) }),
             Component::Engine => json!({ "id": "engine", "version": build.version }),
             Component::Service {
                 name,
@@ -167,10 +172,10 @@ impl Report {
             } => {
                 extra.insert(
                     "service".into(),
-                    json!({ "name": name, "version": version, "restarts": restarts,
+                    json!({ "name": line(name), "version": line(version), "restarts": restarts,
                             "last_exit": exit(last_exit) }),
                 );
-                json!({ "id": format!("engine/{name}"), "version": version })
+                json!({ "id": line(&format!("engine/{name}")), "version": line(version) })
             }
             Component::ModelServer {
                 model,
@@ -181,10 +186,10 @@ impl Report {
             } => {
                 extra.insert(
                     "model".into(),
-                    json!({ "id": model, "runtime": runtime, "restarts": restarts,
+                    json!({ "id": line(model), "runtime": line(runtime), "restarts": restarts,
                             "last_exit": exit(last_exit) }),
                 );
-                json!({ "id": format!("engine/{runtime}"), "version": version })
+                json!({ "id": line(&format!("engine/{runtime}")), "version": line(version) })
             }
         };
         let mut doc = json!({
@@ -205,9 +210,9 @@ impl Report {
             },
             "when": { "unix_secs": unix_secs, "uptime_secs": self.uptime_secs },
             "message": scrub::message(&self.message, home),
-            "backtrace": self.backtrace.iter().map(line).collect::<Vec<_>>(),
-            "log_tail": self.log_tail.iter().map(line).collect::<Vec<_>>(),
-            "tab": self.tab,
+            "backtrace": self.backtrace.iter().take(backtrace::FRAMES).map(line).collect::<Vec<_>>(),
+            "log_tail": newest.iter().map(log_line).collect::<Vec<_>>(),
+            "tab": self.tab.as_ref().map(line),
         });
         if let Value::Object(map) = &mut doc {
             if let Some(id) = &self.id {

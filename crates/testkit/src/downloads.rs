@@ -371,7 +371,7 @@ pub(crate) async fn dispatch(
                     }
                 })
             };
-            conn.track(subscription, task, None, token);
+            conn.track(subscription, task, None, token, crate::conn::Kind::Download);
             return None;
         }
         other => Err(WireError::new(

@@ -136,12 +136,69 @@ pub(crate) struct Closing {
     pub(crate) events: mpsc::UnboundedReceiver<Event>,
 }
 
+/// A subscribing call that has been sent and not yet answered to its
+/// caller. If the caller's future is dropped in the moment between the
+/// reply's delivery and its being read, nobody holds the stream whose
+/// `Drop` would close the subscription, so this closes it.
+struct Opening<'a> {
+    answer: oneshot::Receiver<Result<Reply, ClientError>>,
+    events: Option<mpsc::UnboundedReceiver<Event>>,
+    closings: &'a mpsc::UnboundedSender<Closing>,
+    token: &'a Option<Token>,
+}
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        let Some(events) = self.events.take() else {
+            return;
+        };
+        // Closed first: a reply not yet delivered then fails to deliver,
+        // and the background task closes what it opened.
+        self.answer.close();
+        if let Ok(Ok(reply)) = self.answer.try_recv() {
+            if let Some(call) = actor::closing(&reply) {
+                let _ = self.closings.send(Closing {
+                    token: self.token.clone(),
+                    call,
+                    events,
+                });
+            }
+        }
+    }
+}
+
 /// The events of one subscription, in order. Ends (`None`) when the
 /// subscription's last event has arrived or the connection drops.
+/// Dropping it closes the subscription at the engine (a download goes on:
+/// it belongs to the engine, not to who follows it).
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
     events: mpsc::UnboundedReceiver<Event>,
+    /// How to close it at the engine when dropped; `None` once a typed
+    /// stream has closed it itself, or when there is nothing to close.
+    close: Option<Closer>,
+}
+
+#[derive(Debug)]
+struct Closer {
+    closings: mpsc::UnboundedSender<Closing>,
+    token: Option<Token>,
+    call: Call,
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        if let Some(closer) = self.close.take() {
+            let (_, ended) = mpsc::unbounded_channel();
+            let events = std::mem::replace(&mut self.events, ended);
+            let _ = closer.closings.send(Closing {
+                token: closer.token,
+                call: closer.call,
+                events,
+            });
+        }
+    }
 }
 
 impl Subscription {
@@ -290,11 +347,39 @@ impl Client {
         call: Call,
     ) -> Result<(Reply, Subscription), ClientError> {
         let (sender, events) = mpsc::unbounded_channel();
-        let reply = self.send(token, call, Some(sender)).await?;
+        let (reply, answer) = oneshot::channel();
+        let request = Request {
+            token: token.clone(),
+            call,
+            reply,
+            events: Some(sender),
+        };
+        self.requests
+            .send(request)
+            .await
+            .map_err(|_| ClientError::Disconnected)?;
+        // From here the reply may open a subscription whether or not this
+        // future is still polled: `Opening` closes it if the caller leaves.
+        let mut opening = Opening {
+            answer,
+            events: Some(events),
+            closings: &self.closings,
+            token: &token,
+        };
+        let reply = (&mut opening.answer)
+            .await
+            .map_err(|_| ClientError::Disconnected)??;
+        let events = opening.events.take().expect("taken only here");
+        drop(opening);
         let id = reply
             .opened_subscription()
             .ok_or(ClientError::UnexpectedReply)?;
-        Ok((reply, Subscription { id, events }))
+        let close = actor::closing(&reply).map(|call| Closer {
+            closings: self.closings.clone(),
+            token,
+            call,
+        });
+        Ok((reply, Subscription { id, events, close }))
     }
 
     /// Close a dropped stream's subscription with `call`, without waiting
@@ -303,6 +388,7 @@ impl Client {
     pub(crate) fn close_now(&self, token: Option<Token>, call: Call, stream: &mut Subscription) {
         let (_, ended) = mpsc::unbounded_channel();
         let events = std::mem::replace(&mut stream.events, ended);
+        stream.close = None;
         let _ = self.closings.send(Closing {
             token,
             call,

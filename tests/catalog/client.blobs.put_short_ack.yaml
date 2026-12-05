@@ -1,0 +1,10 @@
+id: client.blobs.put_short_ack
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/misrouted.rs::a_blob_acknowledged_short_or_under_another_handle_is_not_reported_stored
+given: "an engine that acknowledges blobs.put, create and write with one byte fewer, under another handle, or for a larger blob"
+when: "blobs().put sends a small blob and a chunked one"
+then: "UnexpectedReply, never a BlobInfo; an honest engine's blobs are reported whole"
+fingerprint: "client blobs put | engine acknowledges fewer bytes another handle or a larger blob | unexpected reply not a stored blob"
+generation: 4
+job: "20261205-180001-20614"

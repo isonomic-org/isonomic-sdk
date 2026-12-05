@@ -1,0 +1,10 @@
+id: client.streams.close_before_next_call
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/handles.rs::a_stream_dropped_before_a_call_is_closed_before_that_call_is_sent
+given: "a connected client with a second caller keeping its queue busy"
+when: "a caller drops an event stream and then makes a call, 400 times"
+then: "the engine reads that stream's unsubscribe before the call, every time"
+fingerprint: "client streams | stream dropped and then a call made by the same caller four hundred times | close is written before the call"
+generation: 4
+job: "20261205-180001-20614"

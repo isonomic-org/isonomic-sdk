@@ -301,7 +301,7 @@ pub(crate) async fn dispatch(
                     })
                     .await;
             });
-            conn.track(subscription, task, None, token);
+            conn.track(subscription, task, None, token, crate::conn::Kind::Session);
             None
         }
         Call::ApprovalsUserAction(r) => {
@@ -316,15 +316,15 @@ pub(crate) async fn dispatch(
                 .0;
             Some(result(id, Reply::UserAction { token }))
         }
-        Call::SessionsUnsubscribe { subscription } => {
-            Some(match conn.close_owned(subscription, token.as_ref()) {
+        Call::SessionsUnsubscribe { subscription } => Some(
+            match conn.close_owned(subscription, token.as_ref(), crate::conn::Kind::Session) {
                 true => result(id, Reply::Unsubscribed {}),
                 false => failure(
                     id,
                     WireError::new(ErrorCode::UnknownSubscription, "no such session stream"),
                 ),
-            })
-        }
+            },
+        ),
         call => {
             let mut agents = state.agents.lock().unwrap();
             let caller = agents.caller(caller);

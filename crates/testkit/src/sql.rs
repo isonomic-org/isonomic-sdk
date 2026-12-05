@@ -214,18 +214,18 @@ pub(crate) async fn dispatch(
                     }
                 }
             });
-            conn.track(subscription, task, None, token);
+            conn.track(subscription, task, None, token, crate::conn::Kind::Query);
             None
         }
-        Call::SqlUnsubscribe { subscription } => {
-            Some(match conn.close_owned(subscription, token.as_ref()) {
+        Call::SqlUnsubscribe { subscription } => Some(
+            match conn.close_owned(subscription, token.as_ref(), crate::conn::Kind::Query) {
                 true => result(id, Reply::Unsubscribed {}),
                 false => failure(
                     id,
                     WireError::new(ErrorCode::UnknownSubscription, "no such subscription"),
                 ),
-            })
-        }
+            },
+        ),
         other => Some(failure(
             id,
             WireError::new(

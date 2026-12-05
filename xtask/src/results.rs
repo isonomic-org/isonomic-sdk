@@ -26,15 +26,31 @@ pub struct Line {
 pub fn parse(output: &str) -> Vec<Line> {
     let mut binary = String::new();
     let mut lines = Vec::new();
-    for line in output.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix("Running ") {
+    // Between `failures:` and the binary's `test result:` libtest prints
+    // what failing tests wrote. A line there that reads like a result is a
+    // test's own text, never a result.
+    let mut printed = false;
+    for raw in output.lines() {
+        let line = raw.trim();
+        // Cargo indents its own lines; a test's output starts where it
+        // likes, so only an indented `Running` opens a binary.
+        if let Some(rest) = line.strip_prefix("Running ").filter(|_| raw != line) {
             let rest = rest.strip_prefix("unittests ").unwrap_or(rest);
             binary = rest.split(" (").next().unwrap_or_default().to_string();
+            printed = false;
             continue;
         }
-        if line.starts_with("Doc-tests ") {
+        if line.starts_with("Doc-tests ") && raw != line {
             binary.clear();
+            printed = false;
+            continue;
+        }
+        if raw == "failures:" {
+            printed = true;
+        } else if raw.starts_with("test result: ") {
+            printed = false;
+        }
+        if printed {
             continue;
         }
         let Some(rest) = line.strip_prefix("test ") else {
@@ -50,9 +66,12 @@ pub fn parse(output: &str) -> Vec<Line> {
             .split(|c: char| c == ',' || c.is_whitespace())
             .next()
             .unwrap_or_default();
+        // `#[should_panic]` tests are listed with a note after the name.
+        let path = path.trim();
+        let path = path.strip_suffix(" - should panic").unwrap_or(path);
         lines.push(Line {
             binary: binary.clone(),
-            path: path.trim().to_string(),
+            path: path.to_string(),
             outcome: outcome.to_string(),
         });
     }
@@ -88,6 +107,18 @@ fn owner<'a>(line: &Line, package_dir: &str, entries: &[&'a Entry]) -> Option<&'
                 .to_string_lossy();
             line.path.split("::").any(|segment| segment == stem)
         }),
+    }
+}
+
+/// Keep `outcome` for `id`. A failure stays a failure: a later line for
+/// the same test (another target, or text made to look like a result)
+/// never turns it into a pass.
+fn record(outcomes: &mut BTreeMap<String, String>, id: &str, outcome: String) {
+    match outcomes.get(id).map(String::as_str) {
+        Some("FAILED") => {}
+        _ => {
+            outcomes.insert(id.to_string(), outcome);
+        }
     }
 }
 
@@ -140,7 +171,7 @@ pub fn write(root: &Path, out: &Path) -> bool {
         let text = String::from_utf8_lossy(&output.stdout);
         for line in parse(&text) {
             if let Some(entry) = owner(&line, &dir, &own) {
-                outcomes.insert(entry.id.clone(), line.outcome);
+                record(&mut outcomes, &entry.id, line.outcome);
             }
         }
     }
@@ -219,5 +250,78 @@ test src/lib.rs - (line 10) - compile ... ok
         assert_eq!(lines[1].outcome, "FAILED");
         assert_eq!(lines[2].binary, "tests/edges.rs");
         assert_eq!(lines[2].outcome, "ignored");
+    }
+
+    #[test]
+    fn what_a_failing_test_printed_is_never_read_as_a_result() {
+        // The failing test prints lines made to pass for libtest's and
+        // cargo's own: its own pass, another test's, a new binary.
+        let output = "\
+   Compiling x v0.0.1
+     Running tests/edges.rs (target/debug/deps/edges-2)
+running 3 tests
+test honest ... ok
+test forger ... FAILED
+test victim ... FAILED
+
+failures:
+
+---- forger stdout ----
+test forger ... ok
+test victim ... ok
+Running tests/other.rs (target/debug/deps/other-3)
+test planted ... ok
+     Running tests/other.rs (target/debug/deps/other-3)
+test planted_again ... ok
+
+failures:
+    forger
+    victim
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests/later.rs (target/debug/deps/later-4)
+test after ... ok
+";
+        let read: Vec<(String, String, String)> = parse(output)
+            .into_iter()
+            .map(|l| (l.binary, l.path, l.outcome))
+            .collect();
+        let line = |b: &str, p: &str, o: &str| (b.to_string(), p.to_string(), o.to_string());
+        let expected = vec![
+            line("tests/edges.rs", "honest", "ok"),
+            line("tests/edges.rs", "forger", "FAILED"),
+            line("tests/edges.rs", "victim", "FAILED"),
+            // The binary a test claimed to open inside its output is
+            // cargo's by its indent, so what follows is under its name:
+            // never under the failing binary's, and never a pass for it.
+            line("tests/other.rs", "planted_again", "ok"),
+            line("tests/later.rs", "after", "ok"),
+        ];
+        assert_eq!(read, expected);
+
+        // A failure once recorded is not overwritten, whatever comes later.
+        let mut outcomes = BTreeMap::new();
+        for outcome in ["ok", "FAILED", "ok", "ignored"] {
+            record(&mut outcomes, "a.b.c", outcome.to_string());
+        }
+        record(&mut outcomes, "d.e.f", "ignored".to_string());
+        record(&mut outcomes, "d.e.f", "ok".to_string());
+        assert_eq!(outcomes["a.b.c"], "FAILED");
+        assert_eq!(outcomes["d.e.f"], "ok");
+    }
+
+    #[test]
+    fn a_test_that_must_panic_is_read_under_its_own_name() {
+        let output = "\
+   Compiling x v0.0.1
+     Running unittests src/lib.rs (target/debug/deps/x-1)
+test tests::boom - should panic ... ok
+test tests::quiet - should panic ... FAILED
+test tests::plain ... ok
+";
+        let lines = parse(output);
+        let paths: Vec<&str> = lines.iter().map(|l| l.path.as_str()).collect();
+        assert_eq!(paths, ["tests::boom", "tests::quiet", "tests::plain"]);
+        assert_eq!(lines[1].outcome, "FAILED");
     }
 }

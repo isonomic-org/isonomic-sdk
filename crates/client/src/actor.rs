@@ -52,6 +52,9 @@ type Close = (Option<Token>, Call);
 struct Routes {
     pending: HashMap<u64, Pending>,
     subscriptions: HashMap<u64, mpsc::UnboundedSender<Event>>,
+    /// The id the engine gave the client's own status subscription. Only
+    /// events under it are folded into the views.
+    status: Option<u64>,
 }
 
 /// Connect and complete the version handshake.
@@ -105,7 +108,7 @@ fn spawn_reader(
 
 /// The call that ends the subscription `reply` opened. A download has
 /// none: it goes on at the engine whoever follows it.
-fn closing(reply: &Reply) -> Option<Call> {
+pub(crate) fn closing(reply: &Reply) -> Option<Call> {
     let subscription = reply.opened_subscription()?;
     match reply {
         Reply::Subscribed { .. } => Some(Call::SystemUnsubscribe { subscription }),
@@ -136,7 +139,12 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) -> Option
             id: SUBSCRIBE_ID,
             outcome,
         } => {
-            if let Outcome::Result(Reply::Subscribed { snapshot, .. }) = outcome {
+            if let Outcome::Result(Reply::Subscribed {
+                subscription,
+                snapshot,
+            }) = outcome
+            {
+                routes.status = Some(subscription);
                 live.send_modify(|view| view.system = Some(snapshot));
             }
         }
@@ -173,8 +181,10 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) -> Option
                 if events.send(event).is_err() || last {
                     routes.subscriptions.remove(&subscription);
                 }
-            } else {
+            } else if routes.status == Some(subscription) {
                 // The status subscription: service and connection changes.
+                // An event under any other id belongs to nobody here, and
+                // must not pass for the engine's state.
                 match event {
                     Event::ServiceStatus(change) => live.send_modify(|view| {
                         if let Some(system) = &mut view.system {
@@ -235,6 +245,32 @@ async fn write_routing<W: AsyncWrite + Unpin>(
     }
 }
 
+/// Write every close that is waiting. `false` when the connection is gone.
+async fn flush<W: AsyncWrite + Unpin>(
+    closes: &mut Vec<Close>,
+    next_id: &mut u64,
+    writer: &mut W,
+    incoming: &mut mpsc::Receiver<FromServer>,
+    routes: &mut Routes,
+    watches: &Watches,
+) -> bool {
+    while let Some((token, call)) = closes.pop() {
+        let message = ClientMessage::Request {
+            id: *next_id,
+            token,
+            call,
+        };
+        *next_id += 1;
+        let Ok(frame) = encode(&message) else {
+            continue;
+        };
+        if !write_routing(writer, &frame, incoming, routes, watches, closes).await {
+            return false;
+        }
+    }
+    true
+}
+
 /// What the engine said in `welcome`.
 struct Welcome {
     engine: String,
@@ -269,30 +305,23 @@ async fn serve(
     let mut routes = Routes::default();
     let mut closes: Vec<Close> = Vec::new();
     let mut next_id = SUBSCRIBE_ID + 1;
-    let finished = 'serve: loop {
+    let mut leaving = false;
+    let finished = loop {
         // First close what callers abandoned. Nobody waits for the
         // answers: they are dropped as replies to no pending call.
-        while let Some((token, call)) = closes.pop() {
-            let message = ClientMessage::Request {
-                id: next_id,
-                token,
-                call,
-            };
-            next_id += 1;
-            let Ok(frame) = encode(&message) else {
-                continue;
-            };
-            let sent = write_routing(
-                &mut writer,
-                &frame,
-                &mut incoming,
-                &mut routes,
-                watches,
-                &mut closes,
-            );
-            if !sent.await {
-                break 'serve false;
-            }
+        let closed = flush(
+            &mut closes,
+            &mut next_id,
+            &mut writer,
+            &mut incoming,
+            &mut routes,
+            watches,
+        );
+        if !closed.await {
+            break false;
+        }
+        if leaving {
+            break true;
         }
         tokio::select! {
             message = incoming.recv() => match message {
@@ -309,6 +338,21 @@ async fn serve(
             }
             request = inbox.recv() => match request {
                 Some(Request { token, call, reply, events }) => {
+                    // A stream dropped before this call was made asked
+                    // for its close first, so the close goes first: the
+                    // caller may count on the subscription being gone.
+                    while let Ok(closing) = dropped.try_recv() {
+                        if !closing.events.is_closed() {
+                            closes.push((closing.token, closing.call));
+                        }
+                    }
+                    let closed = flush(
+                        &mut closes, &mut next_id, &mut writer, &mut incoming, &mut routes, watches,
+                    );
+                    if !closed.await {
+                        let _ = reply.send(Err(ClientError::Disconnected));
+                        break false;
+                    }
                     let id = next_id;
                     next_id += 1;
                     let message = ClientMessage::Request { id, token: token.clone(), call };
@@ -331,7 +375,17 @@ async fn serve(
                         break false;
                     }
                 }
-                None => break true,
+                // Every handle is gone. A stream may have held the last
+                // one: its close was sent before the handle dropped, so it
+                // is waiting in `dropped`, and goes out before the end.
+                None => {
+                    while let Ok(closing) = dropped.try_recv() {
+                        if !closing.events.is_closed() {
+                            closes.push((closing.token, closing.call));
+                        }
+                    }
+                    leaving = true;
+                }
             },
         }
     };
@@ -371,6 +425,15 @@ pub(crate) async fn run(
     mut inbox: Inbox,
     watches: Watches,
 ) {
+    // If the runtime drops this task, nothing is connected any more: the
+    // views must not go on saying otherwise.
+    struct Gone<'a>(&'a Watches);
+    impl Drop for Gone<'_> {
+        fn drop(&mut self) {
+            disconnected(self.0);
+        }
+    }
+    let _gone = Gone(&watches);
     let mut delay = options.reconnect_min;
     loop {
         // An engine that accepts and then says nothing must not hold the

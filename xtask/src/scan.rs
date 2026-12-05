@@ -74,19 +74,31 @@ fn code(line: &str) -> &str {
         .unwrap_or(line)
 }
 
-/// The file's lines as the scan reads them: trimmed, and blank inside a
-/// block comment that starts its line. A test commented out that way
-/// does not run, so it is not a test.
+/// The file's lines as the scan reads them: trimmed, and without what a
+/// block comment that starts its line holds. A test commented out that
+/// way does not run, so it is not a test; what follows the comment's end
+/// on the same line is code again, so a test there still is one.
 fn lines_of(text: &str) -> Vec<&str> {
     let mut commented = false;
     let mut lines = Vec::new();
     for line in text.lines().map(str::trim) {
-        if commented || line.starts_with("/*") {
-            commented = !line.contains("*/");
-            lines.push("");
-        } else {
-            lines.push(code(line));
+        let mut rest = line;
+        loop {
+            if commented {
+                let Some(end) = rest.find("*/") else {
+                    rest = "";
+                    break;
+                };
+                rest = rest[end + 2..].trim_start();
+                commented = false;
+            } else if let Some(inside) = rest.strip_prefix("/*") {
+                rest = inside;
+                commented = true;
+            } else {
+                break;
+            }
         }
+        lines.push(code(rest));
     }
     lines
 }

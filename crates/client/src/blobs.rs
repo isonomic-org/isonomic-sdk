@@ -11,6 +11,15 @@ use isonomic_proto::{BlobInfo, Bytes, Call, Reply, Token};
 use crate::{Client, ClientError};
 
 /// Blob calls, made as the shell or under an app's token.
+/// `info` if it says all `size` bytes are stored: `put` must not hand back
+/// a handle to a blob the engine holds only part of.
+fn stored(info: BlobInfo, size: u64) -> Result<BlobInfo, ClientError> {
+    match info.size == size && info.written == size {
+        true => Ok(info),
+        false => Err(ClientError::UnexpectedReply),
+    }
+}
+
 #[derive(Clone)]
 pub struct Blobs {
     client: Client,
@@ -39,7 +48,8 @@ impl Blobs {
         let content_type = content_type.to_string();
         if bytes.len() as u64 <= CHUNK_BYTES {
             let data = Bytes(bytes.to_vec());
-            return self.info_of(Call::BlobsPut { content_type, data }).await;
+            let info = self.info_of(Call::BlobsPut { content_type, data }).await?;
+            return stored(info, bytes.len() as u64);
         }
         let size = bytes.len() as u64;
         let mut info = self
@@ -51,9 +61,16 @@ impl Blobs {
                 offset: index as u64 * CHUNK_BYTES,
                 data: Bytes(chunk.to_vec()),
             };
-            info = self.info_of(call).await?;
+            let written = index as u64 * CHUNK_BYTES + chunk.len() as u64;
+            let next = self.info_of(call).await?;
+            // An engine that acknowledges another blob, or fewer bytes
+            // than were sent, has not stored this one.
+            if next.handle != info.handle || next.written != written {
+                return Err(ClientError::UnexpectedReply);
+            }
+            info = next;
         }
-        Ok(info)
+        stored(info, size)
     }
 
     /// Read a whole blob, chunk by chunk.

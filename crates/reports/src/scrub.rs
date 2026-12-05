@@ -148,30 +148,39 @@ pub fn quoted(text: &str, limit: usize) -> String {
 /// [`ID_PREFIXES`], in any case, and the characters an ID may hold after
 /// it, at any length.
 fn ids(text: &str) -> String {
+    // ASCII case only, so every place is the same place in `text`. Folded
+    // once: a line of many prefixes must not be read again for each.
+    let lower = text.to_ascii_lowercase();
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
+    // Where each prefix next starts; looked for again only once passed.
+    let mut next: Vec<Option<usize>> = ID_PREFIXES.iter().map(|p| lower.find(p)).collect();
+    let mut from = 0;
     loop {
-        // ASCII case only, so every place is the same place in `rest`.
-        let lower = rest.to_ascii_lowercase();
-        let found = ID_PREFIXES
+        for (place, prefix) in next.iter_mut().zip(ID_PREFIXES) {
+            if place.is_some_and(|at| at < from) {
+                *place = lower[from..].find(prefix).map(|at| at + from);
+            }
+        }
+        let found = next
             .iter()
-            .filter_map(|p| lower.find(p).map(|at| (at, p.len())))
+            .zip(ID_PREFIXES)
+            .filter_map(|(at, p)| at.map(|at| (at, p.len())))
             .min();
         let Some((at, prefix)) = found else {
-            out.push_str(rest);
+            out.push_str(&text[from..]);
             return out;
         };
-        let after = &rest[at + prefix..];
+        let after = &text[at + prefix..];
         let body = after.find(|c: char| !id_char(c)).unwrap_or(after.len());
         // A dot or colon at the very end is the sentence's, not the ID's.
         let body = after[..body].trim_end_matches(['.', ':']).len();
-        out.push_str(&rest[..at]);
+        out.push_str(&text[from..at]);
         if body == 0 {
-            out.push_str(&rest[at..at + prefix]);
+            out.push_str(&text[at..at + prefix]);
         } else {
             out.push_str(ID_REMOVED);
         }
-        rest = &after[body..];
+        from = at + prefix + body;
     }
 }
 

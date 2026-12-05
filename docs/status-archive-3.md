@@ -1,0 +1,55 @@
+# SDK: status, earlier entries (3)
+
+Moved from `docs/status.md` to keep it under the size limit. Newest first. Older still: `docs/status-archive-2.md`.
+
+## 2026-11-28 · Permissions, remembered approvals and kits on the wire; harness at 67c2c14 (#59, needs-master)
+
+Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences from the design are in `docs/kits-deviations.md`.
+
+- **Built:** the `permissions` interface (grant, list, revoke, request), `remember` on `approvals.decide`, `kits` in the manifest's agents capability checked by `proto::auth`, the code `not_linkable`, `isonomic_proto::agents::kits` with the files kit specs, the client's `permissions()`, the test engine's in-memory grants with a scratch root, and three conformance checks with the token-stripping canary.
+- **After review:** a manifest approved again with fewer kits drops what the app held for them (test engine, and the rule in the interface doc for the engine); `remember: session` is shown reaching the host, covering the next call in that session only; the grant's end time is `expires_at`; `agents.kits` is validated; a remembered approval without `effect` or `scope` still decodes.
+- **Harness** moves to 67c2c14 (harness #61 and #62, the files kit). Schema revision stays 1. The test engine's host carries the files kit over an in-memory store: its tests show an app is offered the files tools only when its manifest names the kit and a folder is linked.
+- **Waiting on a decision:** the conformance checks `permissions.revoked`, `kits.remember` and `kits.offered`. Each needs a turn in a session, and no conformance check sends input today.
+- **Open, for the owner:** the design does not say how the window learns that an app called `permissions.request`, nor how the window mints the user-action token for it (`approvals.user_action` is bound to a session and an approval). Neither was invented here. The test engine records requests for tests to read and mints the token from its scripting handle.
+- Labelled needs-master: it adds to the wire and moves the pinned harness.
+
+## 2026-11-28 · Display widgets re-exported; harness at 982d9fa (#55)
+
+- Harness moves to 982d9fa (harness #58, display widgets, schema revision 1). `isonomic_proto::agents::display` is the one place apps read the specs. The test engine answers `tools.result` on a display call `not_found`, and `FakeAgents::set_profile` tests the profile gate.
+- Labelled needs-master: it moves the pinned session event schema.
+
+## 2026-11-28 · An app asks the window for the person's token (#64)
+
+- `AppContext::user_action(session, approval)` over a window-supplied `UserActionSource`; `ShellUserActions` for the window; the test host answers it and can refuse. Stable refusal codes `no_user_input`, `unavailable`, `engine` (with the engine's `ErrorCode`), `disconnected`. No wire change.
+- The window decides at the moment of the call, so an app must call it inside the input handler and await afterwards. A kit that calls it inside a future started later will be refused in the window.
+- Labelled needs-master: it is the approvals policy surface between app and window, though the wire is unchanged.
+
+## 2026-11-27 · Harness at d7d8ab6
+
+- Harness moves to d7d8ab6 (harness #56): a tool can decline a new session (`Tool::offered`), and the connected-app tools decline an app with nothing connected (`Connections::offered`, true by default). No harness-core change, no SDK type or wire change. Engines and windows must pin this same rev.
+
+## 2026-11-27 · Connections follow-ups from the independent review; harness at ef14f17
+
+- `connections().remove(id)` takes the id out of `changes()` on `done`.
+- The test engine's status stream survives a lagged receiver.
+- `docs/interfaces/connections.md`: credentials go only in `secret`.
+- Harness moves to ef14f17 (harness #55): the connected-app tools live in harness-toolkit, and the chat preset allows them instead of `app_read` and `app_act`, which the engine was to build itself against the plan. No SDK type changes.
+
+## 2026-11-27 · Tool server connections and the model setup (needs-master)
+
+The orchestrator's three asks, in one change: the `connections` interface, `models.catalogue` with `models.remove`, and harness at 077909e.
+
+- **`connections`**, shell only for every call: `list`, `add`, `sign_in`, `remove`, `tools`, the `connection` event, and the codes `connection_not_found` and `sign_in_failed`.
+- **The event's subscription.** The ask said to send `connection` "on the same subscription the shell uses for `download_progress`". A download's progress comes on the subscription its own `models.download` opens, and `sign_in`'s reply opens none. So the event goes on the shell's status subscription (`system.subscribe`), the one the client always holds. Changes then reach the window whatever caused them, not only a sign-in. The client folds them into `Connections::changes()`, a watch of the newest state per id, emptied on disconnect.
+- **The secret.** `ConnectionSecret` follows `RecoveryWords`: `Debug` prints `[secret]`, `Deserialize` refuses in fixed text, and `Serialize` stays transparent. `words_never_echo.rs` also sends broken `connections.add` frames holding a secret.
+- **Unknown kinds.** `Server` and `ConnectionState` are `#[non_exhaustive]`, with `Unrecognized` for a newer engine's kind, so `connections.list` never fails over one.
+- **`models.catalogue` and `models.remove`** are window-only calls, like the install calls. `remove` adds the codes `not_installed` and `download_running`. A remote model answers `unsupported`.
+- **Harness** moves to 077909e: the chat preset allows `app_read` and `app_act`. No SDK test depended on the preset's tool list.
+- **Conformance:** `connections.round_trip`, `connections.unknown_id`, `models.catalogue_local` and `models.remove_unknown`. `tokens.shell_only` and `tokens.every_interface` read the new fixtures.
+- **Changelog:** the entries from stricter scrubbing back to the model picker moved to `docs/CHANGELOG-archive-2.md`, to keep the changelog under the size limit.
+
+Not merged here: it waits for the independent reviewer.
+
+## 2026-11-25 · Isonomic UI at 6e0c4a5
+
+`UI_REF` moves to 6e0c4a5: the stopped run status draws a filled stop, and `ThinkingIndicator` gains `elapsed`, `finished`, `reasoning` (a keyboard disclosure), `default_expanded` and `on_toggle`. Additive only. Nothing in the SDK uses them, and every test passes on it.

@@ -1,0 +1,10 @@
+id: client.routing.status_event_other_id
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/misrouted.rs::status_and_connection_events_under_another_id_change_no_view
+given: "an engine that gave the status subscription id 7"
+when: "it sends service_status and connection events under ids 8, 0, a request's id and u64::MAX, then under 7"
+then: "the live view and the connection states ignore the first and fold in the second"
+fingerprint: "client routing | service status and connection events under ids other than the status subscription | live view and connection states unchanged and the right id still folds"
+generation: 4
+job: "20261205-180001-20614"

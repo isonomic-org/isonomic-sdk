@@ -1,0 +1,10 @@
+id: client.handshake.queue_behind_late_welcome
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/client/tests/misrouted.rs::calls_queued_behind_a_late_welcome_are_each_answered_in_the_order_made
+given: "an engine that reads hello and withholds its welcome"
+when: "300 calls are made one after another, more than the call queue holds, then the welcome is sent"
+then: "each caller gets its own answer, each call reaches the engine once, the queued ones in the order made"
+fingerprint: "client handshake | three hundred calls made while the engine withholds its welcome | each answered with its own answer once welcomed queued ones in order"
+generation: 4
+job: "20261205-180001-20614"

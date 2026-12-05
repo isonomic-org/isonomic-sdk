@@ -29,6 +29,19 @@ struct Sub {
     task: JoinHandle<()>,
     stop: Option<oneshot::Sender<()>>,
     owner: Option<Token>,
+    kind: Kind,
+}
+
+/// What a subscription carries. Each kind is closed by its own interface's
+/// method only: `events.unsubscribe` does not end a live query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Status,
+    Events,
+    Query,
+    Session,
+    Stream,
+    Download,
 }
 
 /// What a connection owns: its outbox and its open subscriptions.
@@ -53,9 +66,16 @@ impl Conn {
         task: JoinHandle<()>,
         stop: Option<oneshot::Sender<()>>,
         owner: Option<Token>,
+        kind: Kind,
     ) {
         self.subs.retain(|_, sub| !sub.task.is_finished());
-        self.subs.insert(subscription, Sub { task, stop, owner });
+        let sub = Sub {
+            task,
+            stop,
+            owner,
+            kind,
+        };
+        self.subs.insert(subscription, sub);
     }
 
     /// Abort a subscription's task. `false` if there was none.
@@ -69,11 +89,27 @@ impl Conn {
         }
     }
 
-    /// Abort a subscription, if `token` opened it: apps share the window's
-    /// connection, so one app must not end another's subscription.
-    pub(crate) fn close_owned(&mut self, subscription: u64, token: Option<&Token>) -> bool {
+    /// Abort a subscription of `kind`, if `token` opened it: apps share the
+    /// window's connection, so one app must not end another's subscription.
+    pub(crate) fn close_owned(
+        &mut self,
+        subscription: u64,
+        token: Option<&Token>,
+        kind: Kind,
+    ) -> bool {
         match self.subs.get(&subscription) {
-            Some(sub) if sub.owner.as_ref() == token => self.close(subscription),
+            Some(sub) if sub.owner.as_ref() == token && sub.kind == kind => {
+                self.close(subscription)
+            }
+            _ => false,
+        }
+    }
+
+    /// Abort a status subscription, whoever of the shell's callers opened
+    /// it. `false` for a subscription of any other kind.
+    fn close_status(&mut self, subscription: u64) -> bool {
+        match self.subs.get(&subscription) {
+            Some(sub) if sub.kind == Kind::Status => self.close(subscription),
             _ => false,
         }
     }
@@ -219,10 +255,10 @@ async fn dispatch(
                     }
                 }
             });
-            conn.track(subscription, task, None, token);
+            conn.track(subscription, task, None, token, Kind::Status);
             return None;
         }
-        Call::SystemUnsubscribe { subscription } => match conn.close(subscription) {
+        Call::SystemUnsubscribe { subscription } => match conn.close_status(subscription) {
             true => result(id, Reply::Unsubscribed {}),
             false => failure(
                 id,

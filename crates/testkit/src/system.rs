@@ -41,6 +41,9 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
             state.downloads.lock().unwrap().profile.clone(),
         )),
         Call::SystemRetry { service } => {
+            // Held to the end: two retries of one degraded service must
+            // not both find it degraded.
+            let mut retries = state.retries.lock().unwrap();
             let services = state.system.lock().unwrap().services.clone();
             let Some(current) = services.iter().find(|s| s.name == service) else {
                 return Err(WireError::new(
@@ -54,7 +57,7 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
                     format!("{service} is not degraded"),
                 ));
             }
-            state.retries.lock().unwrap().push(service.clone());
+            retries.push(service.clone());
             state.set_state(&service, ServiceState::Starting);
             let outcome = state.retry_outcomes.lock().unwrap().get(&service).copied();
             if let Some(outcome) = outcome {

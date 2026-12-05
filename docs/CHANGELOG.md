@@ -11,6 +11,25 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: test campaign generation 4, and the bugs it found
+
+**Wire:** no new method, reply, event or field, and no fixture changes.
+
+- **Client, a stream that held the last handle:** dropping a stream both asks for its close and, when it held the last `Client` handle, ends the client. The task took whichever it saw first, so about one time in two the connection closed with the `unsubscribe` or `cancel` unsent (`dropping_a_stream_cancels_it_at_the_engine` failed one run in three). Closes waiting when the last handle goes are now sent before the connection ends. This came in with generation 3's separate queue for closes.
+- **Client, a close and the call after it:** a caller that dropped a stream and then made a call could have the call written first, so the subscription was still open when its answer came (`dropping_a_stream_unsubscribes_and_no_one_else_can` failed one run in three). Closes asked for before a call are now written before it.
+- **Client, `Subscription`:** the raw stream that `Client::subscribe` and `AppClient::subscribe` return closes itself at the engine when dropped, by its own interface's method and under its caller's token. Before, only the typed streams did, and a raw one ran on at the engine unheard. A download's follower still closes nothing.
+- **Client, a subscriber that leaves as its reply lands:** a subscribing call whose future was dropped after the reply was delivered and before it was read left the subscription open at the engine, with no stream to close it. It is closed now. (Generation 2 closed the case where the caller left before the reply.)
+- **Client, status events:** `service_status` and `connection` events are folded into `live()` and `connections().changes()` only under the id the engine gave the client's status subscription. Before, such an event under any id nobody held was believed.
+- **Client, `blobs().put`:** an acknowledgement for fewer bytes than were sent, for another handle, or for a blob of another size is `ClientError::UnexpectedReply`. Before, `put` returned the engine's `BlobInfo` as it came, so a blob stored in part looked stored.
+- **Client, a runtime that goes away:** when the runtime under the background task is shut down, `live()` says not connected. Before, the view kept its last state, `connected: true` included, for ever.
+- **Reports, `scrub::line`:** a line holding many ID prefixes (`isonomic:`, `did:iso:`) took time with the square of its length: 800 kB of them did not finish in a minute. The line is now read once.
+- **Reports, `Report::to_json`:** the tab, the component's id and version, a service's name and a model server's model and runtime are scrubbed like every other text field (`docs/reports.md` said so; the code wrote them as given, so a model named by a path under the home folder put the folder's name in the report). The limits hold when written, whatever the report was handed: the first `backtrace::FRAMES` (40) frames, the newest `LOG_LINES` (50) log lines, each cut at `filter::LINE_LIMIT`.
+- **Test engine, `system.retry`:** two retries of one degraded service at the same moment could both be accepted and recorded. One is; the other answers `not_degraded`.
+- **Test engine, subscriptions:** a subscription ends only by its own interface's method. Before, `sql.unsubscribe` ended an event stream of the same app, and the shell's `system.unsubscribe` ended any subscription on the connection. Each now answers `unknown_subscription`.
+- **Tests:** 27 new catalog entries as generation 4. `cargo xtask test-results` no longer reads what a failing test printed as results, never turns a recorded failure into a pass, and reads tests that must panic under their own names. `cargo xtask catalog` counts a test whose attribute follows a block comment ending on the same line. Two more bugs are open and their tests ignored (`tests/catalog/test-failures.md`): streams go on delivering after their token is revoked or their capability withdrawn, and a user-action token is printed by `Debug`.
+- **Engine:** move `SDK_REF`. An engine should end a subscription only by its own interface's method, as the test engine now does. Scrubbed reports change as above; a report handed more than the limits is cut when written.
+- **Window:** a raw `Subscription` no longer needs closing by hand. Scrubbed reports change as above.
+
 ## Unreleased: test campaign generation 3, and the bugs it found
 
 **Wire:** no new method, reply, event or field, and no fixture changes. Two things are read more strictly (below): base64 that no encoder writes, and a response that is both a result and an error.
@@ -63,39 +82,4 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - **Engine:** move `SDK_REF` and run the conformance checks; an engine that reads frames with `isonomic_proto::io` and `lenient` passes the new ones with no change. One that answers a deeply nested request with id 0 fails `wire.deep_params`.
 - **Window:** nothing to do. A call over the frame limit now fails with `too_large` instead of `Disconnected`.
 
-## Unreleased: a Windows transport for the client
-
-**Wire:** unchanged. Only how the bytes travel changes, and only on Windows.
-
-- **Client:** `pipe_connector(name)`, behind `cfg(windows)`, connects over a named pipe and waits briefly while every pipe instance is busy. Before sending anything it checks that the pipe's server runs as the same user, and fails with `PermissionDenied` otherwise, since anyone on the machine can create a pipe name first. `unix_connector` is unchanged on macOS and Linux, and now exists only on Unix.
-- **Proto:** `locate::engine_pipe(root)` names the pipe, `\\.\pipe\com.isonomic.engine-<hash>`, from the Capsule root (ASCII case ignored, `/` read as `\`, trailing separators dropped). Pure, so it builds and is tested on every platform; the name is frozen by a test.
-- **Engine:** on Windows, listen on `engine_pipe(root)` with `tokio::net::windows::named_pipe::ServerOptions`: `first_pipe_instance(true)`, `reject_remote_clients(true)`, access limited to the user, and a new instance opened before each accepted one is served. No listener lives in this repo.
-- **Window:** on Windows, connect with `pipe_connector(engine_pipe(root))`.
-
-## Unreleased: ask widgets re-exported; harness at d9511fb (needs-master)
-
-**Wire:** no new method, reply, event or field, and the protocol stays at version 0. An ask is a client tool: its call is a `tool.call` of kind `client`, and its answer is the `content` of `tools.result`. New fixture lines in `agents.jsonl` (ids 203 to 207) show an ask registered, called, answered, skipped, answered in text, unreadable (`ask.unreadable`) and refused (`ask.invalid`).
-
-- **Harness:** `harness-core`, `harness-host` and `harness-toolkit` move to d9511fb (harness #67, ask widgets, and #68, the skills loader, which adds nothing to the SDK yet). The session event schema stays at revision 1; the `chat` preset is version 8 and lists four ask tools.
-- **Proto:** `isonomic_proto::agents::ask` re-exports harness-core's `ASK_SPECS`, `AskSpec`, `ask_spec`, `ask_tool_spec`, `validate`, `validate_answer` and `AskError` (`docs/interfaces/agents.md`, Ask widgets). The answer has no Rust type in the harness: it is JSON, checked by `validate_answer`.
-- **Chat and the window:** register the asks you can show from `ask_tool_spec` with `tools.register_client`; return the person's answer as one JSON text block. `ask_time_slot` takes `booked_minutes`; the three typed asks are answered typed or with `text`, never both.
-- **Engine:** pin harness d9511fb with this SDK_REF. Nothing new to serve.
-
-## Unreleased: Isonomic UI at cf92803 (the permission prompt's choices; #70)
-
-**Wire:** no change.
-
-**For Chat and the window:** move `../isonomic-ui` to `cf928039a3d50bc71a632a706765a7f13a4107b0`, the commit in `UI_REF`. All in `isonomic_app::extra`:
-- `PermissionPrompt`: a this-chat choice (`PermissionScope::Chat`), `preview(PermissionPreview)` for long text shown whole with a `diff` slot, and `deliberate_allow`.
-- `ApprovalCard` reads its shortcut hints for the running platform.
-- New components `FormCard` and `RadialDotCycle`.
-
-**Not purely additive**, all on the permission prompt:
-- `PermissionScope` gains `Chat`, so a match that names every choice needs it.
-- The default choices are once, this chat, timed and always. A prompt that never calls `.scopes(..)` now offers this chat and can answer with it.
-- A risky or destructive prompt (risky is the default) is allowed only by the modified Enter, Command on a Mac and Control elsewhere. A plain Enter does nothing, also on a focused Allow button. `deliberate_allow(false)` brings the plain Enter back.
-- The modified Enter allows from anywhere inside the prompt. Before, it was ignored.
-
-No SDK code, test or example builds a permission prompt, so nothing here changed. hello-app and every test pass on it.
-
-Earlier entries: from the permissions interface (#59) back to tool server connections in `docs/CHANGELOG-archive-3.md`; from the recovery kit (`identity.kit_*`) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+Earlier entries: from the Windows transport for the client back to tool server connections in `docs/CHANGELOG-archive-3.md`; from the recovery kit (`identity.kit_*`) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

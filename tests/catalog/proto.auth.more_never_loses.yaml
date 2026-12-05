@@ -1,0 +1,10 @@
+id: proto.auth.more_never_loses
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/widening.rs::a_manifest_that_asks_for_more_never_loses_a_call
+given: "any two sets of capabilities and their union"
+when: "every fixture call, and calls naming a model, a kit, a schema or a blob size, are checked under each"
+then: "whatever either set allows the union allows, for authorize, authorize_model and authorize_schema (the same schema chosen)"
+fingerprint: "authorize | any two capability sets and their union with every fixture call and calls naming models kits schemas and sizes | whatever either allows the union allows"
+generation: 4
+job: "20261205-180001-20614"

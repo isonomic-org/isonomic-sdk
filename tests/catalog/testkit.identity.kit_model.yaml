@@ -1,0 +1,10 @@
+id: testkit.identity.kit_model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/kit_model.rs::any_sequence_of_kit_calls_leaves_the_engine_where_the_model_is
+given: "the test engine's ID and recovery kit, a kit from another engine, and a reference model of the rules"
+when: "any sequence of get, export, saved, status, restore (newest, first, foreign, edited or garbage kit; right, next kit's, short or no words), forget, clock, in-use and refusal steps"
+then: "after every step made, generation and kit status are the model's, each call is allowed exactly when the model allows it, and no refusal holds a word that was sent"
+fingerprint: "test engine recovery kit | any sequence of get export saved restore forget clock and refusal steps | made generation and kit status match a reference model after every step and no refusal quotes a word"
+generation: 4
+job: "20261205-180001-20614"

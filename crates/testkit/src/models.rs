@@ -475,7 +475,13 @@ pub(crate) async fn dispatch(
                     let _ = conn.out.send(result(id, reply)).await;
                     let (stop, cancel) = oneshot::channel();
                     let task = tokio::spawn(play(steps, subscription, conn.out.clone(), cancel));
-                    conn.track(subscription, task, Some(stop), token);
+                    conn.track(
+                        subscription,
+                        task,
+                        Some(stop),
+                        token,
+                        crate::conn::Kind::Stream,
+                    );
                     return None;
                 }
             }

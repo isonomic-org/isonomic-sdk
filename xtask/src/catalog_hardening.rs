@@ -187,3 +187,58 @@ fn a_retired_entry_keeps_its_id_and_fingerprint_and_needs_a_reason() {
         ["x.a.runs: known_failure or retired is set, but crates/x/tests/t.rs::runs is not ignored"]
     );
 }
+
+#[test]
+fn a_test_after_a_comment_that_ends_on_its_line_is_still_a_test() {
+    let source = "\
+/* why */ @[test]
+fn after_a_comment() {}
+
+/* one */ /* two */ @[tokio::test]
+async fn after_two() {}
+
+/* opens
+   and closes */ @[test]
+fn after_a_closing_line() {}
+
+/*/ not closed by its own slash
+@[test]
+fn hidden() {}
+*/
+/* off */ // @[test]
+fn not_a_test() {}
+
+/**/ @[test]
+@[ignore = \"known failure\"]
+fn after_an_empty_comment() {}
+";
+    let found = found_in(&source.replace('@', "#"));
+    let expected = [
+        ("after_a_comment", false),
+        ("after_two", false),
+        ("after_a_closing_line", false),
+        ("after_an_empty_comment", true),
+    ];
+    let expected: Vec<(String, bool)> = expected
+        .iter()
+        .map(|(name, ignored)| (name.to_string(), *ignored))
+        .collect();
+    assert_eq!(found, expected);
+
+    // So the check asks for an entry for each: none runs uncounted.
+    let problems = Tree::new("same-line", &[entry("after_two", "")], source).problems();
+    for name in [
+        "after_a_comment",
+        "after_a_closing_line",
+        "after_an_empty_comment",
+    ] {
+        let asked = problems
+            .iter()
+            .any(|p| p.contains(&format!("t.rs::{name}")));
+        assert!(asked, "{name} needs no entry: {problems:?}");
+    }
+    assert!(
+        !problems.iter().any(|p| p.contains("hidden")),
+        "{problems:?}"
+    );
+}

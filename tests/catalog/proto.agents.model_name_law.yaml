@@ -1,0 +1,10 @@
+id: proto.agents.model_name_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/widening.rs::a_model_name_is_taken_trimmed_once_and_for_all
+given: "any text: plain names, any script, control characters, long runs, padded with any whitespace"
+when: "it is read as a model name, alone and in sessions.create"
+then: "taken exactly when 1 to 128 characters and at most 200 bytes once trimmed with no control character; what is taken reads the same again; a refusal is bad_request and never quotes it"
+fingerprint: "model name | any padded text of any script length and control characters | taken iff 1 to 128 characters and 200 bytes trimmed without controls idempotent never quoted"
+generation: 4
+job: "20261205-180001-20614"

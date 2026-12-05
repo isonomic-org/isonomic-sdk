@@ -96,3 +96,34 @@ change that fixes the bug.
   catches base64 keys (mixed case and length, say) also removes some of
   those names, so where to draw the line is a choice for the owner of
   the report format.
+
+## testkit.streams.outlive_their_grant
+
+- **Test:** `crates/testkit/tests/closing_rules.rs::a_stream_delivers_nothing_once_its_token_or_capability_is_gone`
+- **Found by:** job 20261205-180001-20614, generation 4.
+- **What happens:** a live query and an event stream opened under an app's
+  token go on delivering after every token is revoked, and after the app
+  is approved again with a manifest that has no `sql` capability. The
+  app's next call is refused (`unknown_token`, `capability_denied`), but
+  rows from a schema it may no longer read still reach it.
+- **Why not fixed here:** the wire has no event that says a live query or
+  an event stream was ended by the engine, so the test engine could only
+  go quiet, and what an engine does with open streams when a grant
+  changes is not written down. It needs the owner of the wire interface
+  to choose: end them silently, or with an ending event, which would be
+  a protocol change.
+
+## proto.debug.user_action_token_shown
+
+- **Test:** `crates/proto/tests/debug_redaction.rs::debug_of_a_fixture_message_shows_no_user_action_token`
+- **Found by:** job 20261205-180001-20614, generation 4.
+- **What happens:** the person's user-action token is a plain `String` in
+  `DecideApproval::user_action`, `RequestPermission::user_action` and
+  `Reply::UserAction`, so `{:?}` of a call or a reply prints it. A
+  capability token, a connection secret and the recovery words are all
+  redacted there; this token, which stands for the person's own click,
+  is the one credential a log line of a failed call would show.
+- **Why not fixed here:** redacting it means a type of its own in place
+  of `String` in three public types of `isonomic-proto`. The wire does
+  not change, but the engine and the window build against those fields,
+  so it is the wire owner's change to schedule.

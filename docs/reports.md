@@ -11,16 +11,16 @@ One JSON document per report, written by `Report::to_json(&build, &system, home,
 | `format` | `1` |
 | `id` | The report's own id, 32 lowercase hex characters, made when the report is created (`Report::new`). Optional: files written before ids have none and stay valid. Never scrubbed |
 | `kind` | `panic`, `hang`, `app_failed`, `app_error` (the window); `panic`, `service_failed`, `model_server_failed` (the engine) |
-| `component` | `{ id, version? }`: `window`, an app's id, `engine`, `engine/<service>` or `engine/<runtime>` |
+| `component` | `{ id, version? }`: `window`, an app's id, `engine`, `engine/<service>` or `engine/<runtime>`. Scrubbed |
 | `product` | `{ version, build, arch, pins: { sdk, chat, engine } }` |
 | `system` | `{ macos, profile, memory_gb, capsule_format }` (`macos` is format 1's key for the OS version; `System::os_version` in Rust) |
 | `when` | `{ unix_secs, uptime_secs }` |
 | `message` | Scrubbed, cut at 300 characters |
-| `backtrace` | Function names and crate-relative places (`backtrace::frames`), scrubbed |
-| `log_tail` | Up to `LOG_LINES` (50) lines, filtered for their source, scrubbed |
-| `tab` | The tab on screen (the window), else `null` |
-| `service` | The engine's `service_failed`: `{ name, version, restarts, last_exit }` |
-| `model` | The engine's `model_server_failed`: `{ id, runtime, restarts, last_exit }` |
+| `backtrace` | Function names and crate-relative places (`backtrace::frames`), scrubbed. The first `FRAMES` (40) are written |
+| `log_tail` | Up to `LOG_LINES` (50) lines, filtered for their source, scrubbed. Of more, the newest 50 are written, each cut at `filter::LINE_LIMIT` |
+| `tab` | The tab on screen (the window), else `null`. Scrubbed |
+| `service` | The engine's `service_failed`: `{ name, version, restarts, last_exit }`. Its texts are scrubbed |
+| `model` | The engine's `model_server_failed`: `{ id, runtime, restarts, last_exit }`. Its texts are scrubbed |
 
 ## Ids (`id`)
 
@@ -33,7 +33,7 @@ A receiver drops duplicates by id.
 
 ## Scrubbing (`scrub`)
 
-Every text field goes through `scrub::line` (the message through `scrub::message`):
+Every text field goes through `scrub::line` (the message through `scrub::message`), the tab and the component's, service's and model's names included. `product`, `system` and any extra top-level field are the writer's own and are written as given:
 
 - Paths under the home folder become `~/…`, however the folder is spelled: with a separator at its end, with the other separator, with its drive letter in the other case, or with `%20` for a space (inside a link).
 - Quoted text of any length becomes `[text removed]`, so a short typed value goes too. The kinds of mark are in `scrub::MARKS`: `"`, `'`, the backtick, and the typographic marks other languages quote with (`“ ”`, `„ “`, `‘ ’`, `« »`, `‹ ›`, `「 」`). For each kind of mark, everything from the first on the line to the last goes (as one stretch where stretches overlap). Marks are not paired up: an apostrophe before a quoted value, or an escaped mark inside one, would shift every pair after it and leave the value outside. Prose loses more than it must; one mark alone is left as text.

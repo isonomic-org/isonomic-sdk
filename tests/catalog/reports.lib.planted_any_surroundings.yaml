@@ -1,0 +1,10 @@
+id: reports.lib.planted_any_surroundings
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/whole_report.rs::no_field_lets_a_planted_secret_through_whatever_surrounds_it
+given: "a home path, a quoted value, the person's ID and a key between any other text"
+when: "the text is put in the message, backtrace, log tail, tab, an app id, or a model server's id and last exit"
+then: "none of the four is in the written document"
+fingerprint: "report document | secrets planted between any text in any of six fields | none comes out"
+generation: 4
+job: "20261205-180001-20614"
