@@ -1,0 +1,10 @@
+id: xtask.catalog.retired_entry
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/catalog_hardening.rs::a_retired_entry_keeps_its_id_and_fingerprint_and_needs_a_reason
+given: "entries marked retired"
+when: "the test is gone, kept ignored, or still running; the reason is given or blank; another entry reuses the fingerprint"
+then: "sound with a reason when gone or ignored; a blank reason, a running test and a reused fingerprint are reported"
+fingerprint: "catalog check | retired entry with test gone or ignored blank reason or running test | sound when gone or ignored with reason and fingerprint stays taken"
+generation: 3
+job: "20261205-120001-28355"

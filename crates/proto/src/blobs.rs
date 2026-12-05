@@ -102,8 +102,8 @@ pub fn encode(bytes: &[u8]) -> String {
     out
 }
 
-/// The inverse of [`encode`]. `None` for anything that is not padded
-/// base64.
+/// The inverse of [`encode`]. `None` for anything `encode` does not write:
+/// text that is not padded base64, or whose padding hides stray bits.
 pub fn decode(text: &str) -> Option<Vec<u8>> {
     let text = text.as_bytes();
     if !text.len().is_multiple_of(4) {
@@ -120,6 +120,12 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
         let mut word = 0u32;
         for &c in &quad[..4 - pad] {
             word = (word << 6) | value(c)?;
+        }
+        // The bits a padded quad does not use are zero in what `encode`
+        // writes. Any other text would be a second spelling of the same
+        // bytes, so it is refused.
+        if word & ((1 << (2 * pad)) - 1) != 0 {
+            return None;
         }
         word <<= 6 * pad as u32;
         let bytes = [(word >> 16) as u8, (word >> 8) as u8, word as u8];

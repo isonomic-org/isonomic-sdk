@@ -141,7 +141,9 @@ proptest! {
     }
 
     #[test]
-    fn scrubbing_what_was_scrubbed_changes_nothing(text in "[a-z0-9 '\"\\\\/~:._=+-]{0,80}") {
+    fn scrubbing_what_was_scrubbed_changes_nothing(
+        text in "[a-z0-9 '\"\\\\/~:._=+%`“”‘’«»„‹›-]{0,80}",
+    ) {
         let home = Some("/home/ana");
         let text = text.replace('~', "/home/ana");
         let once = line(&text, home);

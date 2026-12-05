@@ -174,7 +174,10 @@ impl PermissionsState {
             return Err(error(ErrorCode::NotLinkable, message));
         }
         let held = self.apps.entry(app.to_string()).or_default();
-        let folder = match held.folders.iter_mut().find(|f| f.path == link.path) {
+        // By components, as the scratch root is checked: `Design/`,
+        // `./Design` and `Design` are one folder, linked once.
+        let same = |f: &&mut LinkedFolder| Path::new(&f.path) == Path::new(&link.path);
+        let folder = match held.folders.iter_mut().find(same) {
             Some(folder) => {
                 folder.access = link.access;
                 folder.clone()
@@ -302,14 +305,17 @@ fn manifest_of(state: &State, app: &str) -> Result<Manifest, WireError> {
 }
 
 fn grant(state: &State, request: GrantPermission) -> Result<Reply, WireError> {
+    // The manifest is read with both locks held: a narrower one approved
+    // meanwhile either refuses this grant or drops it afterwards, and
+    // never slips between the check and the grant.
+    let agents = state.agents.lock().unwrap();
+    let mut permissions = state.permissions.lock().unwrap();
     let manifest = manifest_of(state, request.app.as_str())?;
     authorize_kit(&manifest, request.grant.kit())?;
     if request.session.is_some() || request.expires_at.is_some() {
         let message = "the test engine grants neither for one session nor until a time";
         return Err(error(ErrorCode::Unsupported, message));
     }
-    let agents = state.agents.lock().unwrap();
-    let mut permissions = state.permissions.lock().unwrap();
     let grants = &agents.memory.grants;
     match request.grant {
         Grantable::Folder(link) => permissions.link(&manifest.id, link, (grants, &agents.files))?,

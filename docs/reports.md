@@ -35,17 +35,17 @@ A receiver drops duplicates by id.
 
 Every text field goes through `scrub::line` (the message through `scrub::message`):
 
-- Paths under the home folder become `~/…`.
-- Quoted text (`"…"` or `'…'`) of any length becomes `[text removed]`, so a short typed value goes too. For each kind of mark, everything from the first on the line to the last goes (as one stretch where the two overlap). Marks are not paired up: an apostrophe before a quoted value, or an escaped mark inside one, would shift every pair after it and leave the value outside. Prose loses more than it must; one mark alone is left as text.
-- The person's ID becomes `[id removed]` whatever its length: `did:iso:` or the readable `isonomic:` form, with the characters that follow. The window adds the ID back only when the person asks, outside the scrubbed fields.
-- A run of 24 or more key characters (letters, digits, `_ - + / =`) holding at least 6 digits becomes `[key removed]`. That covers tokens, keys and digests. Model and file names have too few digits to match.
+- Paths under the home folder become `~/…`, however the folder is spelled: with a separator at its end, with the other separator, with its drive letter in the other case, or with `%20` for a space (inside a link).
+- Quoted text of any length becomes `[text removed]`, so a short typed value goes too. The kinds of mark are in `scrub::MARKS`: `"`, `'`, the backtick, and the typographic marks other languages quote with (`“ ”`, `„ “`, `‘ ’`, `« »`, `‹ ›`, `「 」`). For each kind of mark, everything from the first on the line to the last goes (as one stretch where stretches overlap). Marks are not paired up: an apostrophe before a quoted value, or an escaped mark inside one, would shift every pair after it and leave the value outside. Prose loses more than it must; one mark alone is left as text.
+- The person's ID becomes `[id removed]` whatever its length: `did:iso:` or the readable `isonomic:` form, in any case, with the characters that follow (dots, colons and percent escapes included; a dot or colon that ends the ID is the sentence's and stays). The window adds the ID back only when the person asks, outside the scrubbed fields.
+- A run of 24 or more key characters (letters, digits, `_ - + / =`) holding at least 6 digits becomes `[key removed]`. That covers tokens, keys and digests. Model and file names have too few digits to match. So does a random key written in base64, about one time in three: open, `tests/catalog/test-failures.md`.
 - A message is cut at 300 characters.
 
 Service logs are filtered further, as below.
 
 ## Service logs (`filter`)
 
-- `database_log(lines)` keeps only `LOG`, `WARNING`, `ERROR`, `FATAL` and `PANIC` lines, as their severity and first sentence. Statement, detail, context, hint and query lines, and the lines that continue them, are dropped: a line that starts with a space or a tab continues the one before, even where it reads like a severity.
+- `database_log(lines)` keeps only `LOG`, `WARNING`, `ERROR`, `FATAL` and `PANIC` lines, as their severity and first sentence. Statement, detail, context, hint and query lines, and the lines that continue them, are dropped: a line that starts with a space or a tab continues the one before, even where it reads like a severity. A kept severity is dropped too when its message says what ran or who connected: `statement:`, `execute …`, `parse …`, `bind …`, `duration:`, `fastpath function call:`, `connection received:`, `connection authorized:`, `connection authenticated:`, `replication connection authorized:` and `disconnection:`, which a database set to log statements or connections writes as `LOG`.
 - `allow_listed(lines, prefixes)` keeps only lines that start with one of `prefixes`. A model server's prefixes are the engine's to give.
 - `any_log(lines)` keeps every line.
 - All three remove quoted text of any length and cut each line at 200 characters. The supervisor's own lines, which carry no `[stdout] ` or `[stderr] ` tag, are kept.

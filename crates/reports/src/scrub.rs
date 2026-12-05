@@ -4,16 +4,20 @@
 //! What never goes in a report. The window and the engine both scrub with
 //! these rules:
 //!
-//! - Paths under the home folder become `~/…`.
+//! - Paths under the home folder become `~/…`, however the folder is
+//!   spelled: with a separator at its end, with the other separator, with
+//!   its drive letter in the other case, or inside a link (`%20`).
 //! - Quoted text of any length becomes `[text removed]`: a message or a
 //!   line can carry a value the person typed, however short. Everything
 //!   from the first quote mark of a kind to the last of that kind goes, so
 //!   an apostrophe or an escaped mark cannot leave a value outside its
-//!   pair. Prose loses more than it must; nothing quoted survives.
+//!   pair. The kinds are in [`MARKS`]: the two plain marks, the backtick,
+//!   and the typographic marks other languages quote with. Prose loses
+//!   more than it must; nothing quoted survives.
 //! - The person's ID becomes `[id removed]` whatever its length: anything
-//!   starting [`ID_PREFIXES`] (`did:iso:`, or the readable `isonomic:` form),
-//!   with the characters that follow. The window adds the ID back only
-//!   when the person asks, outside the scrubbed fields.
+//!   starting [`ID_PREFIXES`] (`did:iso:`, or the readable `isonomic:` form)
+//!   in any case, with the characters that follow. The window adds the ID
+//!   back only when the person asks, outside the scrubbed fields.
 //! - A run of [`KEY_LENGTH`] or more key characters holding at least
 //!   [`KEY_DIGITS`] digits becomes `[key removed]`: tokens, keys, digests
 //!   and the person's ID never go in a report. Model and file names have
@@ -32,17 +36,59 @@ pub const MESSAGE_LIMIT: usize = 300;
 pub const KEY_LENGTH: usize = 24;
 /// A run with this many digits is taken for a key.
 pub const KEY_DIGITS: usize = 6;
+/// The kinds of quote mark. Any two marks of one kind quote what is
+/// between them: which opens and which closes differs by language.
+pub const MARKS: &[&[char]] = &[
+    &['"'],
+    &['\''],
+    &['`'],
+    &['“', '”', '„', '‟'],
+    &['‘', '’', '‚', '‛'],
+    &['«', '»'],
+    &['‹', '›'],
+    &['「', '」', '『', '』'],
+];
 pub const REMOVED: &str = "[text removed]";
 pub const KEY_REMOVED: &str = "[key removed]";
 pub const ID_REMOVED: &str = "[id removed]";
 
 /// Scrub one line of text.
 pub fn line(text: &str, home: Option<&str>) -> String {
-    let homed = match home.filter(|h| h.len() > 1) {
-        Some(home) => text.replace(home, "~"),
-        None => text.to_string(),
+    keys(&ids(&quoted(&homed(text, home), QUOTED_LIMIT)))
+}
+
+/// `text` with the home folder as `~`, in each way a path can spell it.
+fn homed(text: &str, home: Option<&str>) -> String {
+    let separators = ['/', '\\'];
+    let home = home.unwrap_or_default().trim_end_matches(separators);
+    // A root alone (`/`, `C:`) is nobody's folder.
+    if home.len() <= 1 || !home.contains(separators) {
+        return text.to_string();
+    }
+    let mut forms = vec![home.to_string()];
+    let mut add = |form: String| {
+        if !forms.contains(&form) {
+            forms.push(form);
+        }
     };
-    keys(&ids(&quoted(&homed, QUOTED_LIMIT)))
+    add(home.replace('\\', "/"));
+    add(home.replace('/', "\\"));
+    // A drive letter is the same drive in either case.
+    for form in forms.clone() {
+        let mut letters = form.chars();
+        if let (Some(drive), Some(':')) = (letters.next(), letters.next()) {
+            let rest = &form[drive.len_utf8()..];
+            forms.push(format!("{}{rest}", drive.to_ascii_lowercase()));
+            forms.push(format!("{}{rest}", drive.to_ascii_uppercase()));
+        }
+    }
+    // Inside a link a space is `%20`.
+    for form in forms.clone() {
+        forms.push(form.replace(' ', "%20"));
+    }
+    forms.iter().fold(text.to_string(), |text, form| {
+        text.replace(form.as_str(), "~")
+    })
 }
 
 /// Scrub a report's message: [`line`], then cut to [`MESSAGE_LIMIT`].
@@ -59,59 +105,66 @@ pub fn cut(text: &str, limit: usize) -> String {
     format!("{kept}…")
 }
 
-/// Replace quoted text (`"…"` or `'…'`) longer than `limit` with
-/// [`REMOVED`]: for each kind of quote mark, everything from the first on
-/// the line to the last, and where the two stretches overlap, both as
-/// one. Marks are not paired up, because pairing can be wrong: an
-/// apostrophe before a quoted value (`can't read 'Lisbon'`) or an escaped
-/// mark inside one (`"say \"Lisbon\" twice"`) shifts every pair after it
-/// and leaves the value outside. A limit of 0 removes all quoted text.
-/// One mark alone is left as text.
+/// Replace quoted text longer than `limit` with [`REMOVED`]: for each
+/// kind of quote mark ([`MARKS`]), everything from the first on the line
+/// to the last, and where stretches overlap, all of them as one. Marks
+/// are not paired up, because pairing can be wrong: an apostrophe before
+/// a quoted value (`can't read 'Lisbon'`) or an escaped mark inside one
+/// (`"say \"Lisbon\" twice"`) shifts every pair after it and leaves the
+/// value outside. A limit of 0 removes all quoted text. One mark alone is
+/// left as text.
 pub fn quoted(text: &str, limit: usize) -> String {
+    let after = |mark: usize| mark + text[mark..].chars().next().map_or(0, char::len_utf8);
     // Each kind's stretch, as the places of its first and last mark.
-    let mut spans: Vec<(usize, usize)> = ['"', '\'']
-        .into_iter()
-        .filter_map(|quote| {
-            let (first, last) = (text.find(quote)?, text.rfind(quote)?);
-            let inside = text[first + 1..last.max(first + 1)].chars().count();
+    let mut spans: Vec<(usize, usize)> = MARKS
+        .iter()
+        .filter_map(|kind| {
+            let (first, last) = (text.find(*kind)?, text.rfind(*kind)?);
+            let inside = text[after(first).min(last)..last].chars().count();
             (first != last && inside > limit).then_some((first, last))
         })
         .collect();
     spans.sort_unstable();
-    if let [(first, last), (next, end)] = spans[..] {
-        if next < last {
-            spans = vec![(first, last.max(end))];
+    let mut joined: Vec<(usize, usize)> = Vec::new();
+    for (first, last) in spans {
+        match joined.last_mut() {
+            Some((_, end)) if first < *end => *end = (*end).max(last),
+            _ => joined.push((first, last)),
         }
     }
     let mut out = String::with_capacity(text.len());
     let mut kept = 0;
-    for (first, last) in spans {
-        // Both marks are one byte, so the stretch ends one past `last`.
-        out.push_str(&text[kept..=first]);
+    for (first, last) in joined {
+        out.push_str(&text[kept..after(first)]);
         out.push_str(REMOVED);
-        out.push_str(&text[last..=last]);
-        kept = last + 1;
+        out.push_str(&text[last..after(last)]);
+        kept = after(last);
     }
     out.push_str(&text[kept..]);
     out
 }
 
 /// Replace the person's ID, in either form, with [`ID_REMOVED`]: a prefix on
-/// [`ID_PREFIXES`] and the key characters after it, at any length.
+/// [`ID_PREFIXES`], in any case, and the characters an ID may hold after
+/// it, at any length.
 fn ids(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     loop {
+        // ASCII case only, so every place is the same place in `rest`.
+        let lower = rest.to_ascii_lowercase();
         let found = ID_PREFIXES
             .iter()
-            .filter_map(|p| rest.find(p).map(|at| (at, p.len())))
+            .filter_map(|p| lower.find(p).map(|at| (at, p.len())))
             .min();
         let Some((at, prefix)) = found else {
             out.push_str(rest);
             return out;
         };
         let after = &rest[at + prefix..];
-        let body = after.find(|c: char| !key_char(c)).unwrap_or(after.len());
+        let body = after.find(|c: char| !id_char(c)).unwrap_or(after.len());
+        // A dot or colon at the very end is the sentence's, not the ID's.
+        let body = after[..body].trim_end_matches(['.', ':']).len();
         out.push_str(&rest[..at]);
         if body == 0 {
             out.push_str(&rest[at..at + prefix]);
@@ -120,6 +173,12 @@ fn ids(text: &str) -> String {
         }
         rest = &after[body..];
     }
+}
+
+/// What an ID may hold after its prefix: key characters, and the dots,
+/// colons and percent escapes an identifier of its kind allows.
+fn id_char(c: char) -> bool {
+    key_char(c) || matches!(c, '.' | ':' | '%')
 }
 
 fn key_char(c: char) -> bool {

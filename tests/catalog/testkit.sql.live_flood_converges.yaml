@@ -1,0 +1,10 @@
+id: testkit.sql.live_flood_converges
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/stream_lifetimes.rs::a_live_query_flooded_with_changes_ends_on_the_last_result
+given: "a live query nobody is reading"
+when: "its result changes 3000 times"
+then: "the results read afterwards only move forward and end on the newest"
+fingerprint: "client live query | thousands of result changes with nobody reading | results in order and ends on the newest"
+generation: 3
+job: "20261205-120001-28355"

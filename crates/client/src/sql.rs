@@ -145,6 +145,7 @@ impl Drop for LiveQuery {
         let call = Call::SqlUnsubscribe {
             subscription: self.events.id(),
         };
-        self.client.send_now(self.token.clone(), call);
+        self.client
+            .close_now(self.token.clone(), call, &mut self.events);
     }
 }

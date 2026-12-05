@@ -1,0 +1,10 @@
+id: proto.error.refusal_stays_small
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/strict_values.rs::a_refusal_stays_small_whatever_name_it_refuses
+given: "an app with every capability an app can hold"
+when: "nine calls and checks name a model, app, kit or schema up to a frame long, in several scripts"
+then: "each refusal is capability_denied with a message cut at the limit on a character boundary; a message within the limit is kept"
+fingerprint: "authorize refusals | call names an app model kit or schema as large as a frame | message cut to the limit on a character boundary"
+generation: 3
+job: "20261205-120001-28355"

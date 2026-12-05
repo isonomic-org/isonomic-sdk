@@ -1,0 +1,10 @@
+id: testkit.events.racing_publishers
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/stream_lifetimes.rs::racing_publishers_each_keep_their_order_for_every_subscriber
+given: "four subscribers of one app across two connections"
+when: "eight publishers each send 150 numbered events at once"
+then: "every subscriber sees each publisher's events in order, none twice, and then the closing event"
+fingerprint: "test engine events | eight publishers race on one scope across two connections | each subscriber sees every publisher in order none twice"
+generation: 3
+job: "20261205-120001-28355"

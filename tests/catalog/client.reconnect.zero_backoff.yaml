@@ -1,0 +1,10 @@
+id: client.reconnect.zero_backoff
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/client/tests/exhaustion.rs::no_backoff_at_all_does_not_starve_the_runtime_it_runs_on
+given: "an unreachable engine, reconnect limits of zero and a single-threaded runtime"
+when: "the client retries with no wait between attempts"
+then: "another task on the runtime runs through fifty attempts and a call fails at once"
+fingerprint: "client reconnect | zero backoff on a single thread runtime with engine unreachable | other tasks run and calls fail fast"
+generation: 3
+job: "20261205-120001-28355"

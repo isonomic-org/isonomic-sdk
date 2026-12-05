@@ -1,0 +1,10 @@
+id: testkit.permissions.folder_spellings
+layer: adversarial
+platforms: [linux, macos]
+test: crates/testkit/tests/permission_attacks.rs::one_folder_spelled_several_ways_is_linked_once
+given: "an app that names the files kit"
+when: "one folder is linked under six spellings of its path"
+then: "there is one folder with one id and one grant, and one revoke ends it"
+fingerprint: "test engine permissions | one folder linked under six spellings of its path | one folder one grant and one revoke ends it"
+generation: 3
+job: "20261205-120001-28355"

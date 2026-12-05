@@ -150,6 +150,7 @@ pub fn write(root: &Path, out: &Path) -> bool {
     let mut clean = true;
     for entry in &entries {
         let status = match outcomes.get(&entry.id).map(String::as_str) {
+            _ if entry.retired.is_some() => "retired",
             Some("ok") => "pass",
             Some("FAILED") => "fail",
             Some(_) => "not_run",

@@ -1,0 +1,10 @@
+id: testkit.permissions.narrowed_mid_link
+layer: integration
+platforms: [linux, macos]
+test: crates/testkit/tests/permission_attacks.rs::a_folder_linked_while_the_manifest_loses_the_files_kit_is_not_kept
+given: "an app that names the files kit"
+when: "a folder is linked while a manifest without the kit is approved, 400 times"
+then: "afterwards the app has no folder and the host no grant, whichever came first"
+fingerprint: "test engine permissions | folder linked while a manifest without the files kit is approved | no folder and no grant left"
+generation: 3
+job: "20261205-120001-28355"

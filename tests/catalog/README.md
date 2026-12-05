@@ -19,6 +19,7 @@ generation: 1                            # campaign generation; 0 = written befo
 job: "20261205-011128-28691"             # the job that wrote the test ("pre-campaign" for generation 0)
 catalogued_by: "20261205-011128-28691"   # optional: the job that wrote this entry, when not the test's job
 known_failure: "tests/catalog/test-failures.md#..."  # optional: the test is #[ignore]d for this open bug
+retired: "why the test no longer runs"   # optional: see Retiring a test
 ```
 
 - **area** is the crate (`proto`, `client`, `testkit`, `conformance`, `reports`,
@@ -40,17 +41,30 @@ known_failure: "tests/catalog/test-failures.md#..."  # optional: the test is #[i
 
 - a file does not parse, has an unknown field, or breaks a rule above;
 - two entries share an id, a fingerprint or a test;
-- an entry names a test function that does not exist;
+- an entry names a test function that does not exist (unless it is `retired`);
+- a test is `#[ignore]`d and its entry has neither `known_failure` nor
+  `retired`, or an entry has one of them and its test still runs;
 - a test function (`#[test]`, `#[tokio::test]`, or `#[test]` in `proptest!`)
   has no entry.
+
+A test inside a block comment that starts its line (`/*` … `*/`) does not
+run, so it is not counted as a test.
 
 A pull request that adds a test adds its entry in the same change. Before
 writing the test, search the fingerprints for the behaviour: if one already
 covers it, extend that test instead.
 
+## Retiring a test
+
+A test is never deleted from the catalog. One that should no longer run
+(what it tested was removed, or a later test checks the same and more) is
+retired: its entry gains `retired:` with the reason, and the test function
+is `#[ignore]`d or removed. The entry stays, so its id and fingerprint are
+never used again.
+
 ## Results
 
 `cargo xtask test-results <out.json>` runs every package's tests, ignored
 ones included, and writes one result per id: `pass`, `fail`,
-`skipped_platform` (not for this platform) or `not_run`. A `fail` with
+`skipped_platform` (not for this platform), `retired` or `not_run`. A `fail` with
 `known_failure` set is an open bug, listed in `test-failures.md`.

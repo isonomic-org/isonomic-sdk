@@ -1,0 +1,10 @@
+id: client.blobs.short_blob
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/exhaustion.rs::a_blob_whose_chunks_stop_before_its_size_is_refused_not_returned_short
+given: "an engine that promises a ten-byte blob"
+when: "it sends four bytes, then chunks with nothing in them"
+then: "blobs().get fails with UnexpectedReply; four bytes are not returned as the blob"
+fingerprint: "client blobs get | engine sends an empty chunk before the blob size is reached | unexpected reply not a short blob"
+generation: 3
+job: "20261205-120001-28355"

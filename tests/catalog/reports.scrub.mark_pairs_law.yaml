@@ -1,0 +1,10 @@
+id: reports.scrub.mark_pairs_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/other_marks.rs::no_value_survives_between_two_marks_of_a_kind
+given: "a typed value between the opening and closing mark of any of twelve pairs, inside prose holding plain marks and apostrophes"
+when: "the line is scrubbed"
+then: "the value never survives"
+fingerprint: "scrub line | value between the two marks of any of twelve mark pairs inside prose | value never survives"
+generation: 3
+job: "20261205-120001-28355"

@@ -1,0 +1,10 @@
+id: proto.lenient.fixtures_bytes_edited
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/proto/tests/strict_values.rs::a_fixture_with_bytes_edited_is_refused_or_read_as_a_stable_message
+given: "any fixture line"
+when: "one to three of its bytes are changed, removed, repeated or inserted"
+then: "decoding never panics, and a frame still read as a message encodes back to a frame read as the same message"
+fingerprint: "decode client and server | any fixture with up to three bytes changed removed repeated or inserted | never panics and an accepted message re encodes to itself"
+generation: 3
+job: "20261205-120001-28355"

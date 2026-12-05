@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The hostile-traffic wire checks: the testkit passes them, and an engine
-//! that mangles answers, or reads frames more loosely than it should,
-//! does not, so they are not vacuous.
+//! that mangles answers, reads frames more loosely than it should, or
+//! goes silent on an answer it cannot frame, does not, so they are not
+//! vacuous.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -164,4 +165,46 @@ async fn an_engine_that_reads_frames_loosely_fails_the_envelope_checks() {
         assert!(failed.contains(name), "{name} passed:\n{report}");
     }
     assert!(!failed.contains("wire.unknown_method"), "{report}");
+}
+
+/// An engine that cannot frame the answer to a request as large as a
+/// frame, and so says nothing, as a proxy in front of the testkit.
+fn silent_on_large_requests(engine: &TestEngine) -> Connector {
+    let inner = engine.connector();
+    Arc::new(move || {
+        let inner = inner.clone();
+        Box::pin(async move {
+            let upstream = inner().await?;
+            let (client_side, proxy) = tokio::io::duplex(1 << 20);
+            let (mut from_client, mut to_client) = tokio::io::split(proxy);
+            let (mut from_engine, mut to_engine) = tokio::io::split(upstream);
+            tokio::spawn(async move {
+                while let Ok(Some(body)) = read_frame(&mut from_client).await {
+                    let large = body.len() > isonomic_proto::MAX_FRAME_BYTES / 2;
+                    if !large && to_engine.write_all(&framed(&body)).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            tokio::spawn(async move {
+                let _ = tokio::io::copy(&mut from_engine, &mut to_client).await;
+            });
+            Ok(Box::new(client_side) as BoxedStream)
+        })
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_as_large_as_a_frame_is_answered_by_the_testkit_and_not_by_a_silent_engine() {
+    let wanted = |name: &str| name == "wire.frame_sized_name" || name == "wire.unknown_method";
+    let engine = TestEngine::new();
+    let report = run_only(engine.connector(), wanted).await;
+    println!("{report}");
+    report.assert_passed();
+    assert_eq!(report.results.len(), 2);
+
+    let report = run_only(silent_on_large_requests(&engine), wanted).await;
+    println!("{report}");
+    let failed: HashSet<&str> = report.failures().into_iter().map(|(n, _)| n).collect();
+    assert_eq!(failed, HashSet::from(["wire.frame_sized_name"]), "{report}");
 }

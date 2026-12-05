@@ -23,8 +23,10 @@ pub const LAYERS: &[&str] = &[
     "conformance",
 ];
 pub const PLATFORMS: &[&str] = &["linux", "macos", "windows"];
-/// Where tests live: every Rust file under these is scanned.
-const SOURCES: &[&str] = &["crates", "examples", "xtask"];
+
+use crate::scan::scan;
+#[cfg(test)]
+use crate::scan::tests_in;
 
 /// One catalog entry, as its file holds it.
 #[derive(Debug, Clone, Deserialize)]
@@ -47,6 +49,11 @@ pub struct Entry {
     /// entry in `tests/catalog/test-failures.md`.
     #[serde(default)]
     pub known_failure: Option<String>,
+    /// Set when the test no longer runs: why. The entry stays, so its id
+    /// and fingerprint are never used again; the test is `#[ignore]`d or
+    /// gone.
+    #[serde(default)]
+    pub retired: Option<String>,
 }
 
 impl Entry {
@@ -54,13 +61,6 @@ impl Entry {
     pub fn target(&self) -> Option<(&str, &str)> {
         self.test.rsplit_once("::")
     }
-}
-
-/// A test function found in the source.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Found {
-    pub file: String,
-    pub name: String,
 }
 
 /// The canonical form of a fingerprint: lowercase words of letters and
@@ -182,96 +182,6 @@ fn validate(entry: &Entry, stem: &str) -> Vec<String> {
     problems
 }
 
-/// Every test function under the source directories: a function directly
-/// after `#[test]` or `#[tokio::test…]`, other attributes and comments
-/// allowed between. `proptest!` blocks use the same attribute.
-pub fn scan(root: &Path) -> Vec<Found> {
-    let mut found = Vec::new();
-    let mut stack: Vec<PathBuf> = SOURCES.iter().map(|s| root.join(s)).collect();
-    while let Some(dir) = stack.pop() {
-        let Ok(read) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in read.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if path.file_name().is_some_and(|n| n != "target") {
-                    stack.push(path);
-                }
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                let text = std::fs::read_to_string(&path).unwrap_or_default();
-                let file = path
-                    .strip_prefix(root)
-                    .unwrap()
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                for name in tests_in(&text) {
-                    found.push(Found {
-                        file: file.clone(),
-                        name,
-                    });
-                }
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
-fn is_test_attribute(line: &str) -> bool {
-    line == "#[test]" || line.starts_with("#[tokio::test")
-}
-
-/// An attribute line without a comment after it: `#[test] // why` reads
-/// as `#[test]`. A `//` inside the attribute (a link in a reason) stays.
-fn code(line: &str) -> &str {
-    if !line.starts_with("#[") {
-        return line;
-    }
-    line.match_indices("//")
-        .map(|(at, _)| line[..at].trim_end())
-        .find(|attribute| attribute.ends_with(']'))
-        .unwrap_or(line)
-}
-
-/// The names of the test functions in one file's text.
-pub fn tests_in(text: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut lines = text.lines().map(|line| code(line.trim()));
-    while let Some(line) = lines.next() {
-        if !is_test_attribute(line) {
-            continue;
-        }
-        let mut open = !line.ends_with(']');
-        for next in lines.by_ref() {
-            if open {
-                open = !next.ends_with(']');
-                continue;
-            }
-            if next.starts_with("#[") {
-                open = !next.ends_with(']');
-                continue;
-            }
-            if next.starts_with("//") || next.is_empty() {
-                continue;
-            }
-            let rest = next
-                .trim_start_matches("pub ")
-                .trim_start_matches("async ")
-                .strip_prefix("fn ");
-            if let Some(rest) = rest {
-                let name: String = rest
-                    .chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                    .collect();
-                names.push(name);
-            }
-            break;
-        }
-    }
-    names
-}
-
 /// Run every check. The problems, empty when the catalog is sound.
 pub fn check(root: &Path) -> Vec<String> {
     let (entries, mut problems) = load(root);
@@ -310,10 +220,13 @@ pub fn check(root: &Path) -> Vec<String> {
 
     let found = scan(root);
     let mut existing: BTreeMap<String, usize> = BTreeMap::new();
+    let mut ignored: BTreeSet<String> = BTreeSet::new();
     for test in &found {
-        *existing
-            .entry(format!("{}::{}", test.file, test.name))
-            .or_default() += 1;
+        let target = format!("{}::{}", test.file, test.name);
+        if test.ignored {
+            ignored.insert(target.clone());
+        }
+        *existing.entry(target).or_default() += 1;
     }
     for (test, n) in &existing {
         if *n > 1 {
@@ -323,15 +236,28 @@ pub fn check(root: &Path) -> Vec<String> {
         }
     }
     for entry in &entries {
-        if !existing.contains_key(&entry.test) {
-            problems.push(format!("{}: no test {} exists", entry.id, entry.test));
+        let (id, test) = (&entry.id, &entry.test);
+        let blank = |field: &Option<String>| field.as_deref().is_some_and(|k| k.trim().is_empty());
+        if blank(&entry.known_failure) {
+            problems.push(format!("{id}: known_failure is empty"));
         }
-        if entry
-            .known_failure
-            .as_deref()
-            .is_some_and(|k| k.trim().is_empty())
-        {
-            problems.push(format!("{}: known_failure is empty", entry.id));
+        if blank(&entry.retired) {
+            problems.push(format!("{id}: retired needs its reason"));
+        }
+        // A test that never runs must say why in its entry, and an entry
+        // that says so must be about a test that does not run.
+        let excused = entry.known_failure.is_some() || entry.retired.is_some();
+        match (existing.contains_key(test), ignored.contains(test)) {
+            (false, _) if entry.retired.is_none() => {
+                problems.push(format!("{id}: no test {test} exists"));
+            }
+            (true, true) if !excused => problems.push(format!(
+                "{id}: {test} is ignored; its entry needs known_failure or retired"
+            )),
+            (true, false) if excused => problems.push(format!(
+                "{id}: known_failure or retired is set, but {test} is not ignored"
+            )),
+            _ => {}
         }
     }
     for test in existing.keys() {

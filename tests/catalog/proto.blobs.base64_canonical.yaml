@@ -1,0 +1,10 @@
+id: proto.blobs.base64_canonical
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/strict_values.rs::base64_reads_only_what_the_encoder_writes
+given: "any padded base64-like text, and real encodings with one character of the last quad swapped"
+when: "it is decoded"
+then: "whatever decodes encodes back to the same text, so stray bits under the padding are refused"
+fingerprint: "base64 decode | any padded text and near misses of real encodings | decodes only text the encoder writes"
+generation: 3
+job: "20261205-120001-28355"

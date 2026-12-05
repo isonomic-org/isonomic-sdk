@@ -46,3 +46,53 @@ change that fixes the bug.
   are granted, and it needs a choice: refuse control and format
   characters, or require at least one letter or digit. Apps are first
   party today, so nothing depends on it yet.
+
+## proto.sql.integer_outside_i64
+
+- **Test:** `crates/proto/tests/strict_values.rs::an_integer_outside_i64_is_refused_not_read_as_a_float`
+- **Found by:** job 20261205-120001-28355, generation 3.
+- **What happens:** `SqlValue` is read untagged, so an integer literal that
+  does not fit `i64` falls through to `Float`. `9223372036854775808` as a
+  parameter reaches the engine as `9.223372036854776e18`: another number,
+  bound as another type, with no error on either side. The same holds
+  for a value in a reply.
+- **Why not fixed here:** it is the sibling of
+  `proto.sql.non_finite_float_refused` and wants the same decision from
+  the owner of the wire interface: refuse at decode time, or give large
+  integers a typed form. A visitor can refuse only what the parser still
+  calls an integer (up to `u64::MAX`); anything larger, or below
+  `i64::MIN`, already arrives as a float, so a full fix reads the number's
+  text.
+
+## proto.manifest.names_read_differently
+
+- **Test:** `crates/proto/tests/strict_values.rs::a_manifest_name_the_database_or_a_path_reads_differently_is_refused`
+- **Found by:** job 20261205-120001-28355, generation 3.
+- **What happens:** `Manifest::validate` accepts a schema named
+  `pg_catalog`, `information_schema` or `public`, one that starts with a
+  digit, one over 63 bytes (the database cuts an identifier there, so two
+  apps' schemas can become one), and the same schema twice; an id part
+  that starts or ends with a dash and an id of any length (ids key
+  settings and data, and become file names); a version number with a
+  leading zero or too large for any integer; and two kits that differ
+  only by padding or case (`files` and `files `).
+- **Why not fixed here:** as for `proto.manifest.invisible_name_refused`,
+  these are rules every engine applies at `apps.grant`, so tightening them
+  changes which manifests are granted. `proto::auth::authorize_schema`
+  gives an app everything in a schema its manifest owns, so the reserved
+  and overlong schema names matter most. Apps are first party today.
+
+## reports.scrub.key_with_few_digits
+
+- **Test:** `crates/reports/tests/other_marks.rs::a_random_key_goes_however_few_digits_it_holds`
+- **Found by:** job 20261205-120001-28355, generation 3.
+- **What happens:** `scrub` takes a run of 24 or more key characters for a
+  key only when it holds at least 6 digits. Random bytes in base64 hold
+  about one digit in six characters, so a 43-character key has fewer than
+  6 about one time in three, and then stays in the report whole
+  (`sk-…`, a bearer token). Hexadecimal keys are not affected.
+- **Why not fixed here:** the digit rule is what keeps model and file
+  names (`chat-large-7b-instruct-v0-3-q4_k_m`) in a report. A rule that
+  catches base64 keys (mixed case and length, say) also removes some of
+  those names, so where to draw the line is a choice for the owner of
+  the report format.

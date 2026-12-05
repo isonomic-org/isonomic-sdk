@@ -18,7 +18,12 @@ use isonomic_proto::{
 use tokio::io::{AsyncWrite, AsyncWriteExt, ReadHalf};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use crate::{BoxedStream, ClientError, ConnectionStates, Connector, Live, Options, Request};
+use crate::{
+    BoxedStream, ClientError, Closing, ConnectionStates, Connector, Live, Options, Request,
+};
+
+/// What the client's handles send the task: calls, and dropped streams.
+pub(crate) type Inbox = (mpsc::Receiver<Request>, mpsc::UnboundedReceiver<Closing>);
 
 /// What the actor keeps current for views.
 pub(crate) struct Watches {
@@ -241,7 +246,7 @@ struct Welcome {
 async fn serve(
     stream: BoxedStream,
     welcome: Welcome,
-    inbox: &mut mpsc::Receiver<Request>,
+    (inbox, dropped): &mut Inbox,
     watches: &Watches,
 ) -> bool {
     let live = &watches.live;
@@ -294,6 +299,14 @@ async fn serve(
                 Some(message) => closes.extend(route(message, &mut routes, watches)),
                 None => break false,
             },
+            // A dropped stream. Its receiver is open only while this
+            // connection routes to it: one from an earlier connection, or
+            // one that already ended, has nothing here to close.
+            Some(closing) = dropped.recv() => {
+                if !closing.events.is_closed() {
+                    closes.push((closing.token, closing.call));
+                }
+            }
             request = inbox.recv() => match request {
                 Some(Request { token, call, reply, events }) => {
                     let id = next_id;
@@ -355,7 +368,7 @@ fn disconnected(watches: &Watches) {
 pub(crate) async fn run(
     connector: Connector,
     options: Options,
-    mut inbox: mpsc::Receiver<Request>,
+    mut inbox: Inbox,
     watches: Watches,
 ) {
     let mut delay = options.reconnect_min;
@@ -377,7 +390,10 @@ pub(crate) async fn run(
         loop {
             tokio::select! {
                 _ = &mut wait => break,
-                request = inbox.recv() => match request {
+                // Streams dropped while there is no connection: theirs is
+                // gone, and their subscriptions with it.
+                Some(_) = inbox.1.recv() => {}
+                request = inbox.0.recv() => match request {
                     Some(request) => {
                         let _ = request.reply.send(Err(ClientError::Disconnected));
                     }

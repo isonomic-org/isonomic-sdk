@@ -11,7 +11,8 @@
 //!   compare.
 //! - `catalog`: fail if a catalog entry under `tests/catalog/` is malformed,
 //!   repeats another's id, fingerprint or test, or names a test that does
-//!   not exist, or if a test has no entry (`tests/catalog/README.md`).
+//!   not exist, if a test has no entry, or if a test is ignored without
+//!   its entry saying why (`tests/catalog/README.md`).
 //! - `test-results [out]`: run every package's tests, ignored ones too,
 //!   and write pass or fail per catalog id to `out` (default
 //!   `test-results.json`).
@@ -20,7 +21,10 @@ use std::path::{Path, PathBuf};
 use std::process::{exit, Command};
 
 mod catalog;
+#[cfg(test)]
+mod catalog_hardening;
 mod results;
+mod scan;
 
 const FIXTURES: &str = "crates/proto/fixtures/";
 

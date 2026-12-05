@@ -1,0 +1,10 @@
+id: reports.scrub.hex_key_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/other_marks.rs::a_random_key_in_hexadecimal_always_goes
+given: "24 to 48 random bytes in hexadecimal, either case, bare or behind a usual prefix, with at least six digits"
+when: "the line is scrubbed"
+then: "the key is removed"
+fingerprint: "scrub line | random hexadecimal key with at least six digits behind usual prefixes | key removed"
+generation: 3
+job: "20261205-120001-28355"

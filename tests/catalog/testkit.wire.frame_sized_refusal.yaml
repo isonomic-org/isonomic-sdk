@@ -1,0 +1,10 @@
+id: testkit.wire.frame_sized_refusal
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/frame_limits.rs::a_refusal_that_would_quote_a_name_as_large_as_a_frame_is_still_answered
+given: "a greeted connection and an app token"
+when: "nine calls each name a blob, service, model, topic, app, schema or kit nearly a frame long"
+then: "each is refused under its own id with a message of at most 1024 bytes, and a status request is then answered"
+fingerprint: "test engine | nine calls each naming something nearly a frame long | each refused under own id with a small message and connection goes on"
+generation: 3
+job: "20261205-120001-28355"

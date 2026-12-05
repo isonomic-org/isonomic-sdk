@@ -240,11 +240,29 @@ async fn dispatch(
     })
 }
 
+/// What is written for `message`: itself when it fits a frame. An answer
+/// that does not fit becomes `too_large` under the same id, so its caller
+/// still hears back; an event that does not fit is not delivered (events
+/// are at most once). Either way the connection goes on.
+fn framable(message: ServerMessage) -> Option<ServerMessage> {
+    match (isonomic_proto::frame::encode(&message), &message) {
+        (Ok(_), _) => Some(message),
+        (Err(_), ServerMessage::Response { id, .. }) => {
+            let error = WireError::new(ErrorCode::TooLarge, "the answer does not fit a frame");
+            Some(failure(*id, error))
+        }
+        (Err(_), _) => None,
+    }
+}
+
 pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     let (mut reader, mut writer) = tokio::io::split(stream);
     let (out, mut outbox) = mpsc::channel::<ServerMessage>(256);
     let writing = tokio::spawn(async move {
         while let Some(message) = outbox.recv().await {
+            let Some(message) = framable(message) else {
+                continue;
+            };
             if write_message(&mut writer, &message).await.is_err() {
                 return;
             }

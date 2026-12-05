@@ -36,7 +36,7 @@ pub mod system;
 use serde::{Deserialize, Serialize};
 
 pub use blobs::{BlobInfo, Bytes};
-pub use error::{ErrorCode, WireError};
+pub use error::{ErrorCode, WireError, MAX_MESSAGE_CHARS};
 pub use events::AppEvent;
 pub use json::Json;
 pub use manifest::{Capabilities, Manifest, Token};

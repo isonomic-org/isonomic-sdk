@@ -1,0 +1,10 @@
+id: testkit.system.logs_over_a_frame
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/racing_callers.rs::logs_too_large_for_a_frame_are_refused_and_a_smaller_ask_is_answered
+given: "a service with two frames' worth of log lines"
+when: "all of them are asked for, then 100, then none"
+then: "the first is refused too_large under its id, and the same connection answers the smaller asks"
+fingerprint: "test engine | logs asked for whole exceed a frame | too large under own id and smaller limits answered on the same connection"
+generation: 3
+job: "20261205-120001-28355"

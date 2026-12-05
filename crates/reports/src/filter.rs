@@ -11,7 +11,9 @@
 //! - [`database_log`]: only `LOG`, `WARNING`, `ERROR`, `FATAL` and `PANIC`
 //!   lines, as their severity and first sentence. `STATEMENT`, `DETAIL`,
 //!   `CONTEXT`, `HINT` and `QUERY` lines, and every line that continues
-//!   one, are dropped.
+//!   one, are dropped. So is a line that says what ran or who connected
+//!   (a database set to log statements, durations or connections writes
+//!   those as `LOG`).
 //! - [`allow_listed`]: only lines that start with one of the given prefixes
 //!   (for a model server: loading, its start, its errors).
 //! - Both remove quoted text of any length and cut each line at
@@ -28,6 +30,21 @@ pub const LINE_LIMIT: usize = 200;
 /// What a database says that a report keeps.
 const DATABASE_KEPT: &[&str] = &["LOG", "WARNING", "ERROR", "FATAL", "PANIC"];
 
+/// How a kept severity's message starts when it carries a statement or
+/// the name of who connected. Such a line is dropped whole.
+const DATABASE_DROPPED: &[&str] = &[
+    "statement:",
+    "execute ",
+    "parse ",
+    "bind ",
+    "duration:",
+    "fastpath function call:",
+    "connection received:",
+    "connection authorized:",
+    "connection authenticated:",
+    "replication connection authorized:",
+    "disconnection:",
+];
 /// A line the service printed, without the supervisor's tag; `None` for the
 /// supervisor's own lines.
 fn printed(line: &str) -> Option<&str> {
@@ -79,6 +96,10 @@ fn database(text: &str) -> Option<String> {
     let (head, rest) = text.split_once(":  ")?;
     let severity = head.rsplit(' ').next()?;
     if !DATABASE_KEPT.contains(&severity) {
+        return None;
+    }
+    let said = rest.trim_start();
+    if DATABASE_DROPPED.iter().any(|start| said.starts_with(start)) {
         return None;
     }
     let sentence = match rest.find(". ") {

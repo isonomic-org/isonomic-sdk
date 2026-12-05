@@ -76,8 +76,13 @@ impl Blobs {
             }
             let progressed = !data.0.is_empty();
             bytes.extend_from_slice(&data.0);
-            if bytes.len() as u64 >= info.size || !progressed {
+            if bytes.len() as u64 >= info.size {
                 return Ok((info, bytes));
+            }
+            // A chunk with nothing in it before the end would repeat for
+            // ever, and what there is so far is not the blob.
+            if !progressed {
+                return Err(ClientError::UnexpectedReply);
             }
         }
     }

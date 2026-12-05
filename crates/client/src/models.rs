@@ -281,7 +281,8 @@ impl Drop for ModelStream {
             let call = Call::ModelsCancel {
                 subscription: self.events.id(),
             };
-            self.client.send_now(self.token.clone(), call);
+            self.client
+                .close_now(self.token.clone(), call, &mut self.events);
         }
     }
 }

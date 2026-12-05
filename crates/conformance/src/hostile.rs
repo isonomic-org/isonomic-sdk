@@ -4,12 +4,12 @@
 //! The connection under hostile or unusual traffic: the largest id, many
 //! requests before any answer, a frame split into single bytes, params
 //! nested past a parser's limit, a request that names its id twice (in
-//! plain text or with an escaped key), an empty frame, and a token that
-//! is not text.
+//! plain text or with an escaped key), an empty frame, a token that is
+//! not text, and a request as large as a frame can be.
 
 use std::collections::BTreeSet;
 
-use isonomic_proto::{Call, ClientMessage, ErrorCode, ServerMessage};
+use isonomic_proto::{Call, ClientMessage, ErrorCode, ServerMessage, MAX_FRAME_BYTES};
 use tokio::io::AsyncWriteExt;
 
 use crate::wire::{expect_error, greeted, next, send, send_raw, still_answers};
@@ -144,4 +144,25 @@ pub async fn token_type(target: Target) -> Outcome {
         expect_error(&mut stream, id, ErrorCode::BadRequest).await?;
     }
     still_answers(&mut stream, 75).await
+}
+
+/// A request exactly as large as a frame may be, nearly all of it a name
+/// the engine does not know, is answered under its id. An answer that
+/// quoted the name whole would not fit a frame: the caller must hear
+/// back all the same, and the connection goes on.
+pub async fn frame_sized_name(target: Target) -> Outcome {
+    let mut stream = greeted(&target).await?;
+    let request = |handle: String| ClientMessage::Request {
+        id: 81,
+        token: None,
+        call: Call::BlobsInfo { handle },
+    };
+    let envelope = serde_json::to_vec(&request(String::new())).map_err(|e| e.to_string())?;
+    let name = "n".repeat(MAX_FRAME_BYTES - envelope.len());
+    send(&mut stream, &request(name)).await?;
+    match next(&mut stream).await? {
+        ServerMessage::Response { id: 81, .. } => {}
+        other => return Err(format!("expected an answer for id 81, got {other:?}")),
+    }
+    still_answers(&mut stream, 82).await
 }

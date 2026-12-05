@@ -1,0 +1,10 @@
+id: testkit.reconnect.stale_stream_drop
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/stream_lifetimes.rs::a_stream_from_before_a_reconnect_does_not_close_its_successor_when_dropped
+given: "an event stream and a live query opened before the engine restarted, and their successors with the same subscription ids"
+when: "the old streams are dropped"
+then: "the new event stream still hears a publish and the new live query still follows its result"
+fingerprint: "client and test engine | stream kept across a reconnect dropped after a new stream took its subscription id | new stream keeps receiving"
+generation: 3
+job: "20261205-120001-28355"

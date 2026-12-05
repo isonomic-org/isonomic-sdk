@@ -1,0 +1,10 @@
+id: reports.scrub.id_any_case
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/other_marks.rs::the_persons_id_goes_in_any_case_and_with_every_character_an_id_may_hold
+given: "a person's id whose prefix is in another case, or whose body holds dots, colons or percent escapes"
+when: "the line is scrubbed"
+then: "the whole id is removed; a prefix alone and the sentence's own punctuation stay"
+fingerprint: "scrub line | person id with prefix in another case or holding dots colons or percent escapes | whole id removed"
+generation: 3
+job: "20261205-120001-28355"

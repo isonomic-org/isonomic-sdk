@@ -1,0 +1,10 @@
+id: words.lib.only_list_words
+layer: property
+platforms: [linux, macos, windows]
+test: crates/words/tests/fuzz.rs::no_helper_finds_a_word_that_is_not_on_the_list
+given: "a list word, a near miss of one, or any text"
+when: "index, is_word, completions and complete are asked"
+then: "they find it only when it is exactly on the list, and suggest only words that start with it"
+fingerprint: "words index and is word | any text or near miss of a list word | agree with the list and completions hold it only then"
+generation: 3
+job: "20261205-120001-28355"

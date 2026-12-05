@@ -91,8 +91,14 @@ pub enum FromServer {
 }
 
 pub fn decode_server(body: &[u8]) -> FromServer {
-    if let Ok(message) = serde_json::from_slice::<ServerMessage>(body) {
-        return FromServer::Message(message);
+    match serde_json::from_slice::<ServerMessage>(body) {
+        // serde takes the first of `result` and `error` and ignores the
+        // other. An answer that is both, or names one twice, is neither.
+        Ok(ServerMessage::Response { id, .. }) if !one_outcome(body) => {
+            return FromServer::UnreadableResponse { id };
+        }
+        Ok(message) => return FromServer::Message(message),
+        Err(_) => {}
     }
     // As in `decode_client`, only the envelope is read, so a response too
     // deep or too large in number to parse still fails its call.
@@ -114,4 +120,20 @@ fn envelope(body: &[u8]) -> Option<Envelope> {
     let is_object = body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
     let envelope = serde_json::from_slice::<Envelope>(body).ok();
     envelope.filter(|_| is_object)
+}
+
+/// Whether a response names exactly one of `result` and `error`, once.
+fn one_outcome(body: &[u8]) -> bool {
+    use serde::de::IgnoredAny;
+    #[derive(serde::Deserialize)]
+    struct Outcomes {
+        #[serde(default)]
+        result: Option<IgnoredAny>,
+        #[serde(default)]
+        error: Option<IgnoredAny>,
+    }
+    match serde_json::from_slice::<Outcomes>(body) {
+        Ok(outcomes) => outcomes.result.is_some() != outcomes.error.is_some(),
+        Err(_) => false,
+    }
 }

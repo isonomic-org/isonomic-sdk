@@ -1,0 +1,10 @@
+id: proto.sql.misshapen_rows
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/strict_values.rs::a_result_set_of_the_wrong_shape_is_read_without_panic
+given: "rows with repeated and empty column names, short and long rows"
+when: "values are read by row and column name, in and out of range"
+then: "the first column of that name where the row reaches it, else none; never a panic"
+fingerprint: "rows get | ragged rows repeated and empty column names and rows out of range | first matching column or none never a panic"
+generation: 3
+job: "20261205-120001-28355"

@@ -1,0 +1,10 @@
+id: testkit.events.oversized_event
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/frame_limits.rs::an_event_too_large_for_a_frame_does_not_silence_its_subscribers
+given: "a subscriber whose subscription id has two digits"
+when: "the shell publishes a payload whose request is exactly a frame, so its event is over the limit, then a small one"
+then: "the publisher is answered; the subscriber hears the small event and its status request is answered"
+fingerprint: "test engine events | published payload that fits a request frame but not its event frame | not delivered and subscriber connection still hears and answers"
+generation: 3
+job: "20261205-120001-28355"

@@ -124,6 +124,18 @@ pub(crate) struct Request {
     pub(crate) events: Option<mpsc::UnboundedSender<Event>>,
 }
 
+/// A subscription whose stream was dropped, for the background task to
+/// close. It carries the stream's receiver: while the connection that
+/// opened the subscription lives, the task holds the sender, so the
+/// receiver is open; once that connection is gone it is closed, and the
+/// close must not be sent, because on a later connection the same id is
+/// some other stream's.
+pub(crate) struct Closing {
+    pub(crate) token: Option<Token>,
+    pub(crate) call: Call,
+    pub(crate) events: mpsc::UnboundedReceiver<Event>,
+}
+
 /// The events of one subscription, in order. Ends (`None`) when the
 /// subscription's last event has arrived or the connection drops.
 #[derive(Debug)]
@@ -148,6 +160,9 @@ impl Subscription {
 #[derive(Clone)]
 pub struct Client {
     requests: mpsc::Sender<Request>,
+    /// Unbounded: a `Drop` cannot wait, and a close that is lost leaves a
+    /// subscription running at the engine with nobody to end it.
+    closings: mpsc::UnboundedSender<Closing>,
     live: watch::Receiver<Live>,
     connections_live: watch::Receiver<ConnectionStates>,
     /// The same watch's sender, so `connections().remove` can drop an id.
@@ -159,6 +174,7 @@ impl Client {
     /// connection attempt happens in the background.
     pub fn start(runtime: &tokio::runtime::Handle, connector: Connector, options: Options) -> Self {
         let (requests, inbox) = mpsc::channel(64);
+        let (closings, dropped) = mpsc::unbounded_channel();
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
         let connections_tx = std::sync::Arc::new(connections_tx);
@@ -166,9 +182,10 @@ impl Client {
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
         };
-        runtime.spawn(actor::run(connector, options, inbox, watches));
+        runtime.spawn(actor::run(connector, options, (inbox, dropped), watches));
         Self {
             requests,
+            closings,
             live,
             connections_live,
             connections_tx,
@@ -280,15 +297,16 @@ impl Client {
         Ok((reply, Subscription { id, events }))
     }
 
-    /// Queue a call without waiting, where awaiting is impossible (a
-    /// `Drop`). Lost if the queue is full or the client is gone.
-    pub(crate) fn send_now(&self, token: Option<Token>, call: Call) {
-        let (reply, _) = oneshot::channel();
-        let _ = self.requests.try_send(Request {
+    /// Close a dropped stream's subscription with `call`, without waiting
+    /// (a `Drop` cannot). Never lost while the client lives, and never sent
+    /// on a connection other than the one the stream was opened on.
+    pub(crate) fn close_now(&self, token: Option<Token>, call: Call, stream: &mut Subscription) {
+        let (_, ended) = mpsc::unbounded_channel();
+        let events = std::mem::replace(&mut stream.events, ended);
+        let _ = self.closings.send(Closing {
             token,
             call,
-            reply,
-            events: None,
+            events,
         });
     }
 

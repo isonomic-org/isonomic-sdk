@@ -90,6 +90,7 @@ impl Drop for EventStream {
         let call = Call::EventsUnsubscribe {
             subscription: self.events.id(),
         };
-        self.client.send_now(self.token.clone(), call);
+        self.client
+            .close_now(self.token.clone(), call, &mut self.events);
     }
 }
