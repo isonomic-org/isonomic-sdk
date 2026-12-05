@@ -8,10 +8,14 @@
 use std::collections::HashMap;
 
 use isonomic_proto::agents::SchemaVersion;
+use isonomic_proto::frame::{encode, FrameError};
 use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::lenient::{decode_server, FromServer};
-use isonomic_proto::{Call, ClientMessage, Event, Outcome, Reply, ServerMessage, PROTOCOL_VERSION};
-use tokio::io::ReadHalf;
+use isonomic_proto::{
+    Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage, WireError,
+    MAX_FRAME_BYTES, PROTOCOL_VERSION,
+};
+use tokio::io::{AsyncWrite, AsyncWriteExt, ReadHalf};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::{BoxedStream, ClientError, ConnectionStates, Connector, Live, Options, Request};
@@ -52,9 +56,13 @@ async fn open(connector: &Connector, name: &str) -> Option<(BoxedStream, Welcome
         .ok()?
         .map(|body| decode_server(&body))
     {
-        Some(FromServer::Message(ServerMessage::Welcome { engine, schema, .. })) => {
-            Some((stream, Welcome { engine, schema }))
-        }
+        // The engine must pick a version this client offered; any other
+        // would be spoken by an engine this build cannot read.
+        Some(FromServer::Message(ServerMessage::Welcome {
+            version,
+            engine,
+            schema,
+        })) if version == PROTOCOL_VERSION => Some((stream, Welcome { engine, schema })),
         _ => None,
     }
 }
@@ -62,9 +70,15 @@ async fn open(connector: &Connector, name: &str) -> Option<(BoxedStream, Welcome
 /// Reading a frame cannot be cancelled halfway without losing bytes, so a
 /// dedicated task reads and hands over whole frames. Frames this build
 /// cannot read are skipped, except responses, whose callers must hear back.
-fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> mpsc::Receiver<FromServer> {
+///
+/// The caller must abort the task when the connection ends: it holds the
+/// stream's read half, so while it waits on a quiet engine the connection
+/// stays open.
+fn spawn_reader(
+    mut reader: ReadHalf<BoxedStream>,
+) -> (mpsc::Receiver<FromServer>, tokio::task::JoinHandle<()>) {
     let (messages, incoming) = mpsc::channel(64);
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         while let Ok(Some(body)) = read_frame(&mut reader).await {
             let decoded = decode_server(&body);
             if matches!(decoded, FromServer::Skip) {
@@ -75,7 +89,7 @@ fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> mpsc::Receiver<FromServer>
             }
         }
     });
-    incoming
+    (incoming, task)
 }
 
 fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
@@ -145,6 +159,23 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
     }
 }
 
+/// Why a call could not be framed, as the error its caller sees. The code
+/// is the engine's own for a call over a limit.
+fn unsendable(error: FrameError) -> ClientError {
+    let message = match error {
+        FrameError::TooLarge(bytes) => {
+            format!("the call is {bytes} bytes, over the {MAX_FRAME_BYTES}-byte frame limit")
+        }
+        other => format!("the call cannot be sent: {other}"),
+    };
+    ClientError::Engine(WireError::new(ErrorCode::TooLarge, message))
+}
+
+async fn write_frame<W: AsyncWrite + Unpin>(writer: &mut W, frame: &[u8]) -> std::io::Result<()> {
+    writer.write_all(frame).await?;
+    writer.flush().await
+}
+
 /// What the engine said in `welcome`.
 struct Welcome {
     engine: String,
@@ -169,7 +200,7 @@ async fn serve(
     if write_message(&mut writer, &subscribe).await.is_err() {
         return false;
     }
-    let mut incoming = spawn_reader(reader);
+    let (mut incoming, reading) = spawn_reader(reader);
     live.send_modify(|view| {
         view.connected = true;
         view.engine = Some(welcome.engine);
@@ -189,7 +220,16 @@ async fn serve(
                     let id = next_id;
                     next_id += 1;
                     let message = ClientMessage::Request { id, token, call };
-                    if write_message(&mut writer, &message).await.is_err() {
+                    // A call that cannot be framed (too large) fails alone:
+                    // nothing was written, so the connection is fine.
+                    let frame = match encode(&message) {
+                        Ok(frame) => frame,
+                        Err(error) => {
+                            let _ = reply.send(Err(unsendable(error)));
+                            continue;
+                        }
+                    };
+                    if write_frame(&mut writer, &frame).await.is_err() {
                         let _ = reply.send(Err(ClientError::Disconnected));
                         break false;
                     }
@@ -199,6 +239,11 @@ async fn serve(
             },
         }
     };
+    // Close the connection: the write half drops here, the read half
+    // with the reader.
+    reading.abort();
+    let _ = reading.await;
+    drop(writer);
     for pending in routes.pending.into_values() {
         let _ = pending.reply.send(Err(ClientError::Disconnected));
     }

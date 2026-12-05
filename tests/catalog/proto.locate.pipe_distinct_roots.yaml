@@ -1,0 +1,10 @@
+id: proto.locate.pipe_distinct_roots
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::pipe_names_stay_distinct_for_distinct_roots
+given: "seven different Windows roots"
+when: "engine_pipe names each"
+then: "no two share a pipe"
+fingerprint: "engine pipe | distinct roots | distinct names"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: testkit.tokens.forged_token_for_all
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/wire_invariants.rs::every_request_shape_with_a_token_never_issued_is_refused_and_not_run
+given: "a greeted connection and every request shape in the frozen fixtures"
+when: "each is sent with a token never issued"
+then: "each is answered unknown_token under its own id and none is recorded"
+fingerprint: "test engine | every fixture request with forged token | unknown token and not run"
+generation: 1
+job: "20261205-011128-28691"

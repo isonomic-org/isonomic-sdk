@@ -1,0 +1,11 @@
+id: testkit.identity.apps_never_reach_the_kit
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity.rs::apps_never_reach_the_kit
+given: "The person's Isonomic ID"
+when: "apps"
+then: "never reach the kit"
+fingerprint: "testkit identity | apps never reach the kit"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

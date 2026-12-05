@@ -1,0 +1,11 @@
+id: testkit.downloads.a_download_reports_progress_then_the_model_is_installed
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::a_download_reports_progress_then_the_model_is_installed
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "a download"
+then: "reports progress then the model is installed"
+fingerprint: "testkit downloads | a download reports progress then the model is installed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

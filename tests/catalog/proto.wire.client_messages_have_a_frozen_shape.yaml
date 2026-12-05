@@ -1,0 +1,11 @@
+id: proto.wire.client_messages_have_a_frozen_shape
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests.rs::client_messages_have_a_frozen_shape
+given: "Frozen examples of the v0 wire format"
+when: "client messages"
+then: "have a frozen shape"
+fingerprint: "proto wire | client messages have a frozen shape"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

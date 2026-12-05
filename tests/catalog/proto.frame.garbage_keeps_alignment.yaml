@@ -1,0 +1,10 @@
+id: proto.frame.garbage_keeps_alignment
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_garbage_frame_between_good_ones_keeps_the_stream_aligned
+given: "a good request, a non-JSON frame, an empty frame and another good request on one stream"
+when: "each frame is read and decoded"
+then: "the bad frames decode as garbage and both requests still decode with their ids"
+fingerprint: "read frame | garbage and empty frames between requests | stream stays aligned"
+generation: 1
+job: "20261205-011128-28691"

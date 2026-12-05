@@ -1,0 +1,11 @@
+id: testkit.identity.a_kit_restores_on_another_computer_as_a_new_kit
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity.rs::a_kit_restores_on_another_computer_as_a_new_kit
+given: "The person's Isonomic ID"
+when: "the case a kit restores on another computer as a new kit"
+then: "a kit restores on another computer as a new kit"
+fingerprint: "testkit identity | a kit restores on another computer as a new kit"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

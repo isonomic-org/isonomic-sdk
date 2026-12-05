@@ -1,0 +1,11 @@
+id: proto.wire.negotiation_picks_the_highest_common_version
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests.rs::negotiation_picks_the_highest_common_version
+given: "Frozen examples of the v0 wire format"
+when: "the case negotiation picks the highest common version"
+then: "negotiation picks the highest common version"
+fingerprint: "proto wire | negotiation picks the highest common version"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

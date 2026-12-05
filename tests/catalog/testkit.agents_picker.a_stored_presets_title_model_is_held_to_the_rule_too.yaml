@@ -1,0 +1,11 @@
+id: testkit.agents_picker.a_stored_presets_title_model_is_held_to_the_rule_too
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_picker.rs::a_stored_presets_title_model_is_held_to_the_rule_too
+given: "Sessions on a model the app picks"
+when: "a stored presets title model"
+then: "is held to the rule too"
+fingerprint: "testkit agents picker | a stored presets title model is held to the rule too"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

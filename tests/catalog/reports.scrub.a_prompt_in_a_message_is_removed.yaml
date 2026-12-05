@@ -1,0 +1,11 @@
+id: reports.scrub.a_prompt_in_a_message_is_removed
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/scrub.rs::a_prompt_in_a_message_is_removed
+given: "What never goes in a report"
+when: "a prompt in a message"
+then: "is removed"
+fingerprint: "reports scrub | a prompt in a message is removed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

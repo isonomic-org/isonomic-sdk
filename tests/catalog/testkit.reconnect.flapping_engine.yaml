@@ -1,0 +1,10 @@
+id: testkit.reconnect.flapping_engine
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/wire_invariants.rs::no_call_hangs_while_the_engine_flaps
+given: "50 calls in flight while the engine goes offline and online ten times"
+when: "the calls finish"
+then: "each succeeds or fails Disconnected within the limit, and the client reconnects"
+fingerprint: "client and test engine | engine flaps with calls in flight | no call hangs and reconnects"
+generation: 1
+job: "20261205-011128-28691"

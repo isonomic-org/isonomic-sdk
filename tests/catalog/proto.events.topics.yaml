@@ -1,0 +1,11 @@
+id: proto.events.topics
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/events.rs::topics
+given: "Data carried by the `events` interface"
+when: "the case topics"
+then: "topics"
+fingerprint: "proto events | topics"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

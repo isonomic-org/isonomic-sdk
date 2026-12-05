@@ -1,0 +1,11 @@
+id: proto.wire.messages_round_trip_over_a_stream_and_eof_is_clean
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests.rs::messages_round_trip_over_a_stream_and_eof_is_clean
+given: "Frozen examples of the v0 wire format"
+when: "messages"
+then: "round trip over a stream and eof is clean"
+fingerprint: "proto wire | messages round trip over a stream and eof is clean"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

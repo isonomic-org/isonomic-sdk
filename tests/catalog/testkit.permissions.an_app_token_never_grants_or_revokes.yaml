@@ -1,0 +1,11 @@
+id: testkit.permissions.an_app_token_never_grants_or_revokes
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::an_app_token_never_grants_or_revokes
+given: "The permissions interface against the test engine"
+when: "an app token"
+then: "never grants or revokes"
+fingerprint: "testkit permissions | an app token never grants or revokes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

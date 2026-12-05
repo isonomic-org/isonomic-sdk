@@ -1,0 +1,11 @@
+id: proto.blobs.base64_rejects_damage
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/blobs.rs::base64_rejects_damage
+given: "Data carried by the `blobs` interface"
+when: "base64"
+then: "rejects damage"
+fingerprint: "proto blobs | base64 rejects damage"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

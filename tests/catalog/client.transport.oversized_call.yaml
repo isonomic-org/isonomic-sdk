@@ -1,0 +1,10 @@
+id: client.transport.oversized_call
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::a_call_too_large_to_frame_fails_alone_and_the_connection_stays
+given: "a connected client and a call larger than a frame"
+when: "the call is made, then a normal one"
+then: "the large call fails too_large alone, the next succeeds, and the connection was never reopened"
+fingerprint: "client transport | call larger than a frame | fails alone connection stays"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: testkit.downloads.only_local_known_models_download
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::only_local_known_models_download
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "the case only local known models download"
+then: "only local known models download"
+fingerprint: "testkit downloads | only local known models download"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

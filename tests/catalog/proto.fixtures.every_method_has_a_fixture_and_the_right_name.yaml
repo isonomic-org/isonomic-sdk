@@ -1,0 +1,11 @@
+id: proto.fixtures.every_method_has_a_fixture_and_the_right_name
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/proto/tests/fixtures.rs::every_method_has_a_fixture_and_the_right_name
+given: "The frozen wire shapes"
+when: "every method"
+then: "has a fixture and the right name"
+fingerprint: "proto fixtures | every method has a fixture and the right name"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

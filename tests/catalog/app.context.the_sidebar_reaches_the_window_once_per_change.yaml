@@ -1,0 +1,11 @@
+id: app.context.the_sidebar_reaches_the_window_once_per_change
+layer: integration
+platforms: [linux, macos]
+test: crates/app/tests/context.rs::the_sidebar_reaches_the_window_once_per_change
+given: "The context an app is given, without a window; the shell header's slot; and the extra components drawn through `isonomic_app::extra`"
+when: "the sidebar"
+then: "reaches the window once per change"
+fingerprint: "app context | the sidebar reaches the window once per change"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.frame.close_inside_body
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_close_inside_the_body_is_an_error
+given: "a whole length prefix and part of the body, then end of stream"
+when: "read_frame reads it"
+then: "it fails with an io error"
+fingerprint: "read frame | stream ends inside the body | io error"
+generation: 1
+job: "20261205-011128-28691"

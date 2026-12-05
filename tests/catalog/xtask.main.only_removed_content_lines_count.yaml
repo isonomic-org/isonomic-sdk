@@ -1,0 +1,11 @@
+id: xtask.main.only_removed_content_lines_count
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/main.rs::only_removed_content_lines_count
+given: "Repository tasks, run as `cargo xtask <task>`"
+when: "only removed content lines"
+then: "count"
+fingerprint: "xtask main | only removed content lines count"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

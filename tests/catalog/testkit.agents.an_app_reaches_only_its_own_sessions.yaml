@@ -1,0 +1,11 @@
+id: testkit.agents.an_app_reaches_only_its_own_sessions
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents.rs::an_app_reaches_only_its_own_sessions
+given: "The agents interface against the testkit's host (harness-host's `MemoryHost`)"
+when: "an app"
+then: "reaches only its own sessions"
+fingerprint: "testkit agents | an app reaches only its own sessions"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

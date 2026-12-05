@@ -1,0 +1,10 @@
+id: client.routing.unreadable_reply
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::an_unreadable_reply_fails_only_its_own_call
+given: "two calls in flight, one answered with a reply kind this build cannot read"
+when: "both replies arrive"
+then: "that call fails UnexpectedReply and the other succeeds"
+fingerprint: "client routing | unreadable reply for one call | only that call fails"
+generation: 1
+job: "20261205-011128-28691"

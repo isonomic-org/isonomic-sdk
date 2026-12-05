@@ -1,0 +1,10 @@
+id: client.transport.oversized_engine_frame
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::an_oversized_frame_from_the_engine_ends_the_connection_at_once
+given: "an engine that announces a 4 GiB frame and stays open"
+when: "a call is made"
+then: "the connection ends and the call fails Disconnected at once"
+fingerprint: "client transport | engine announces oversized frame | connection ends at once"
+generation: 1
+job: "20261205-011128-28691"

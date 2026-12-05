@@ -1,0 +1,11 @@
+id: conformance.testkit.the_testkit_passes_every_check
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/testkit.rs::the_testkit_passes_every_check
+given: "The testkit passes every check, and an engine that breaks the contract does not"
+when: "the testkit"
+then: "passes every check"
+fingerprint: "conformance testkit | the testkit passes every check"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

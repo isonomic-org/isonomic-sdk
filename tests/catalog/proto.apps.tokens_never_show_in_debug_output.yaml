@@ -1,0 +1,11 @@
+id: proto.apps.tokens_never_show_in_debug_output
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::tokens_never_show_in_debug_output
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "tokens"
+then: "never show in debug output"
+fingerprint: "proto apps | tokens never show in debug output"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

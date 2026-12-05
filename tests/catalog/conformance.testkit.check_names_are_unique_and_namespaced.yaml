@@ -1,0 +1,11 @@
+id: conformance.testkit.check_names_are_unique_and_namespaced
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/testkit.rs::check_names_are_unique_and_namespaced
+given: "The testkit passes every check, and an engine that breaks the contract does not"
+when: "check"
+then: "names are unique and namespaced"
+fingerprint: "conformance testkit | check names are unique and namespaced"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

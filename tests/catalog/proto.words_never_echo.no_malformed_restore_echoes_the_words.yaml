@@ -1,0 +1,11 @@
+id: proto.words_never_echo.no_malformed_restore_echoes_the_words
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/words_never_echo.rs::no_malformed_restore_echoes_the_words
+given: "A frame that does not decode is refused without its content"
+when: "the case no malformed restore echoes the words"
+then: "no malformed restore echoes the words"
+fingerprint: "proto words never echo | no malformed restore echoes the words"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

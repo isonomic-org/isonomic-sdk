@@ -1,0 +1,11 @@
+id: proto.apps.the_engine_can_answer_a_method_it_does_not_know
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::the_engine_can_answer_a_method_it_does_not_know
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "the engine"
+then: "can answer a method it does not know"
+fingerprint: "proto apps | the engine can answer a method it does not know"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

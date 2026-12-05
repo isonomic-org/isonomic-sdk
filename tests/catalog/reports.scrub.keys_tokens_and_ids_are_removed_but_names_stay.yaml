@@ -1,0 +1,11 @@
+id: reports.scrub.keys_tokens_and_ids_are_removed_but_names_stay
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/scrub.rs::keys_tokens_and_ids_are_removed_but_names_stay
+given: "What never goes in a report"
+when: "keys tokens and ids"
+then: "are removed but names stay"
+fingerprint: "reports scrub | keys tokens and ids are removed but names stay"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

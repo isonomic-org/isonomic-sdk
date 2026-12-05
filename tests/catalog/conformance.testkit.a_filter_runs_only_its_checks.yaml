@@ -1,0 +1,11 @@
+id: conformance.testkit.a_filter_runs_only_its_checks
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/testkit.rs::a_filter_runs_only_its_checks
+given: "The testkit passes every check, and an engine that breaks the contract does not"
+when: "a filter"
+then: "runs only its checks"
+fingerprint: "conformance testkit | a filter runs only its checks"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

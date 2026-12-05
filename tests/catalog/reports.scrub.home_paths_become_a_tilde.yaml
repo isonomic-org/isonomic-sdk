@@ -1,0 +1,11 @@
+id: reports.scrub.home_paths_become_a_tilde
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/scrub.rs::home_paths_become_a_tilde
+given: "What never goes in a report"
+when: "home paths"
+then: "become a tilde"
+fingerprint: "reports scrub | home paths become a tilde"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

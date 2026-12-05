@@ -1,0 +1,11 @@
+id: testkit.client.requests_are_answered_and_engine_errors_come_back_typed
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/client.rs::requests_are_answered_and_engine_errors_come_back_typed
+given: "The client against the in-memory engine"
+when: "requests"
+then: "are answered and engine errors come back typed"
+fingerprint: "testkit client | requests are answered and engine errors come back typed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

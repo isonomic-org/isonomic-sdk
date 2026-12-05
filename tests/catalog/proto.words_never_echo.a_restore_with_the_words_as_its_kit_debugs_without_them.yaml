@@ -1,0 +1,11 @@
+id: proto.words_never_echo.a_restore_with_the_words_as_its_kit_debugs_without_them
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/words_never_echo.rs::a_restore_with_the_words_as_its_kit_debugs_without_them
+given: "A frame that does not decode is refused without its content"
+when: "A restore that decodes prints neither its words nor its kit in `Debug`: a person can pick the wrong file, and the kit is then the words"
+then: "a restore with the words as its kit debugs without them"
+fingerprint: "proto words never echo | a restore with the words as its kit debugs without them"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

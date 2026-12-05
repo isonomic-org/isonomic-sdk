@@ -1,0 +1,11 @@
+id: reports.lib.a_model_server_report_carries_its_model
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/lib.rs::a_model_server_report_carries_its_model
+given: "Problem reports in format 1, shared by the window and the engine"
+when: "a model server"
+then: "report carries its model"
+fingerprint: "reports lib | a model server report carries its model"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

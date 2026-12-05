@@ -1,0 +1,10 @@
+id: proto.frame.body_len_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::body_len_accepts_exactly_the_lengths_within_the_limit
+given: "any u32 length prefix"
+when: "body_len reads it"
+then: "it is accepted exactly when within MAX_FRAME_BYTES, else TooLarge with the same length"
+fingerprint: "body len | any u32 prefix | accepted iff within limit"
+generation: 1
+job: "20261205-011128-28691"

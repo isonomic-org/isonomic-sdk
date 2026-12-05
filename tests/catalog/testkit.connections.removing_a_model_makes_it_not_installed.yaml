@@ -1,0 +1,11 @@
+id: testkit.connections.removing_a_model_makes_it_not_installed
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections.rs::removing_a_model_makes_it_not_installed
+given: "The window's settings against the in-memory engine"
+when: "removing a model"
+then: "makes it not installed"
+fingerprint: "testkit connections | removing a model makes it not installed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

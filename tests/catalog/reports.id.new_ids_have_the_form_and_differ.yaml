@@ -1,0 +1,11 @@
+id: reports.id.new_ids_have_the_form_and_differ
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/id.rs::new_ids_have_the_form_and_differ
+given: "A report's own id, so a receiver can drop duplicates"
+when: "new ids"
+then: "have the form and differ"
+fingerprint: "reports id | new ids have the form and differ"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

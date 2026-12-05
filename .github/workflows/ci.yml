@@ -21,4 +21,4 @@ jobs:
       linux-gui-libs: true
       ui: true
       harness: true
-      xtask: frozen-fixtures
+      xtask: frozen-fixtures catalog

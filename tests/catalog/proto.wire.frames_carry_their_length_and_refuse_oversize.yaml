@@ -1,0 +1,11 @@
+id: proto.wire.frames_carry_their_length_and_refuse_oversize
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests.rs::frames_carry_their_length_and_refuse_oversize
+given: "Frozen examples of the v0 wire format"
+when: "frames"
+then: "carry their length and refuse oversize"
+fingerprint: "proto wire | frames carry their length and refuse oversize"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

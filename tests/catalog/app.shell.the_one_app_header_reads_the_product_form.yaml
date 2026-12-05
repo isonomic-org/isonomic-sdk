@@ -1,0 +1,11 @@
+id: app.shell.the_one_app_header_reads_the_product_form
+layer: unit
+platforms: [linux, macos]
+test: crates/app/src/shell.rs::the_one_app_header_reads_the_product_form
+given: "The window's part of an app's sidebar"
+when: "the one app header"
+then: "reads the product form"
+fingerprint: "app shell | the one app header reads the product form"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

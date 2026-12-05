@@ -1,0 +1,11 @@
+id: proto.permissions.an_app_asks_only_for_kits_its_manifest_names
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/permissions.rs::an_app_asks_only_for_kits_its_manifest_names
+given: "The permissions interface and kits under `proto::auth`"
+when: "an app"
+then: "asks only for kits its manifest names"
+fingerprint: "proto permissions | an app asks only for kits its manifest names"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

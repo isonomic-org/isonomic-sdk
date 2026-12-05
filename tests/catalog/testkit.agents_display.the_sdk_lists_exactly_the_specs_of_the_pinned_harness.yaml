@@ -1,0 +1,11 @@
+id: testkit.agents_display.the_sdk_lists_exactly_the_specs_of_the_pinned_harness
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_display.rs::the_sdk_lists_exactly_the_specs_of_the_pinned_harness
+given: "Display widgets through the testkit's host"
+when: "the sdk"
+then: "lists exactly the specs of the pinned harness"
+fingerprint: "testkit agents display | the sdk lists exactly the specs of the pinned harness"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

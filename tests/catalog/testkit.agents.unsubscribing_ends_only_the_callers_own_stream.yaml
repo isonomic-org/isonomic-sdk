@@ -1,0 +1,11 @@
+id: testkit.agents.unsubscribing_ends_only_the_callers_own_stream
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents.rs::unsubscribing_ends_only_the_callers_own_stream
+given: "The agents interface against the testkit's host (harness-host's `MemoryHost`)"
+when: "unsubscribing"
+then: "ends only the callers own stream"
+fingerprint: "testkit agents | unsubscribing ends only the callers own stream"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

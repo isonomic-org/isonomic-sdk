@@ -1,0 +1,11 @@
+id: hello_app.window.the_bundled_files_carry_the_sans_in_light
+layer: integration
+platforms: [linux, macos]
+test: examples/hello-app/tests/window.rs::the_bundled_files_carry_the_sans_in_light
+given: "Hello in a headless window, against the in-memory engine; its shell header; and the bundled fonts"
+when: "The wordmark's product word is the sans in Light: one of the files is it"
+then: "carry the sans in light"
+fingerprint: "hello app window | the bundled files carry the sans in light"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

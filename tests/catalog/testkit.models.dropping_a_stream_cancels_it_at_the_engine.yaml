@@ -1,0 +1,11 @@
+id: testkit.models.dropping_a_stream_cancels_it_at_the_engine
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::dropping_a_stream_cancels_it_at_the_engine
+given: "The models interface against the fake"
+when: "dropping a"
+then: "stream cancels it at the engine"
+fingerprint: "testkit models | dropping a stream cancels it at the engine"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

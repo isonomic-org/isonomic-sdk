@@ -1,0 +1,11 @@
+id: testkit.downloads.cancel_stops_the_download_for_every_window
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::cancel_stops_the_download_for_every_window
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "cancel"
+then: "stops the download for every window"
+fingerprint: "testkit downloads | cancel stops the download for every window"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

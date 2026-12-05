@@ -1,0 +1,11 @@
+id: proto.apps.model_calls_need_the_models_capability_and_a_named_model
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::model_calls_need_the_models_capability_and_a_named_model
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "model calls"
+then: "need the models capability and a named model"
+fingerprint: "proto apps | model calls need the models capability and a named model"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

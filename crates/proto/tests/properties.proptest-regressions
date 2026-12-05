@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d2340e7fb59791d56e430ddff8b4bc1c60237e8dc514c1c5d05bd5789a57b086 # shrinks to value = Float(-1.7679443449505146e-307)
+cc d932ade456c13f4c8e57c1ea6e8c0c978855fa708668b1e35c5ee99a1a3bb3f9 # shrinks to id = 0, call = SqlQuery { sql: "", params: [Float(9.293231930785317e-88)], schema: None }
+cc c4568fe2f75ca85f6e9bb7b75d44cca4d45b1643f059a49d8483acb2e8ff2574 # shrinks to value = Object {"": Object {"": Object {"": Number(-1.6504570462006627e+298)}}}

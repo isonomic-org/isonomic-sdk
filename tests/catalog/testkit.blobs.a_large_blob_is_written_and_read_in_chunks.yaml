@@ -1,0 +1,11 @@
+id: testkit.blobs.a_large_blob_is_written_and_read_in_chunks
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blobs.rs::a_large_blob_is_written_and_read_in_chunks
+given: "The blobs interface against the fake"
+when: "a large blob"
+then: "is written and read in chunks"
+fingerprint: "testkit blobs | a large blob is written and read in chunks"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

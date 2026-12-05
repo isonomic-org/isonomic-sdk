@@ -1,0 +1,11 @@
+id: proto.ask.a_call_is_checked_with_the_engines_rules
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/ask.rs::a_call_is_checked_with_the_engines_rules
+given: "Ask widgets as the SDK carries them"
+when: "a call"
+then: "is checked with the engines rules"
+fingerprint: "proto ask | a call is checked with the engines rules"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

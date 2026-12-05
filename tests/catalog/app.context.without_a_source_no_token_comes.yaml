@@ -1,0 +1,11 @@
+id: app.context.without_a_source_no_token_comes
+layer: integration
+platforms: [linux, macos]
+test: crates/app/tests/context.rs::without_a_source_no_token_comes
+given: "The context an app is given, without a window; the shell header's slot; and the extra components drawn through `isonomic_app::extra`"
+when: "without a source no token"
+then: "comes"
+fingerprint: "app context | without a source no token comes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

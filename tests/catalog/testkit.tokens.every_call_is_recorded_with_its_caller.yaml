@@ -1,0 +1,11 @@
+id: testkit.tokens.every_call_is_recorded_with_its_caller
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/tokens.rs::every_call_is_recorded_with_its_caller
+given: "Capability tokens against the in-memory engine"
+when: "every call"
+then: "is recorded with its caller"
+fingerprint: "testkit tokens | every call is recorded with its caller"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

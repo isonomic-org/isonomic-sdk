@@ -1,0 +1,11 @@
+id: proto.words_never_echo.the_strict_decoder_says_only_where
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/words_never_echo.rs::the_strict_decoder_says_only_where
+given: "A frame that does not decode is refused without its content"
+when: "The strict decoder says category and place only, in Display and Debug"
+then: "only where"
+fingerprint: "proto words never echo | the strict decoder says only where"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

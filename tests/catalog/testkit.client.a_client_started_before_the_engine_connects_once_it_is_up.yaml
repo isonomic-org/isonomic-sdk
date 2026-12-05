@@ -1,0 +1,11 @@
+id: testkit.client.a_client_started_before_the_engine_connects_once_it_is_up
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/client.rs::a_client_started_before_the_engine_connects_once_it_is_up
+given: "The client against the in-memory engine"
+when: "a client started before the engine connects once it"
+then: "is up"
+fingerprint: "testkit client | a client started before the engine connects once it is up"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

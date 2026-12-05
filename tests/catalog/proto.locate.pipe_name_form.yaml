@@ -1,0 +1,10 @@
+id: proto.locate.pipe_name_form
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::every_pipe_name_is_the_prefix_and_eight_hex_digits
+given: "any root text"
+when: "engine_pipe names the pipe"
+then: "the name is the frozen prefix and eight lowercase hex digits"
+fingerprint: "engine pipe | any root | prefix and eight hex digits"
+generation: 1
+job: "20261205-011128-28691"

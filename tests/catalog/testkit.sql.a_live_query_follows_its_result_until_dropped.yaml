@@ -1,0 +1,11 @@
+id: testkit.sql.a_live_query_follows_its_result_until_dropped
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/sql.rs::a_live_query_follows_its_result_until_dropped
+given: "The sql interface against the scripted database"
+when: "a live query"
+then: "follows its result until dropped"
+fingerprint: "testkit sql | a live query follows its result until dropped"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

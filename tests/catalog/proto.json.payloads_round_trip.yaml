@@ -1,0 +1,10 @@
+id: proto.json.payloads_round_trip
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::json_payloads_round_trip_by_value
+given: "any JSON value carried as an app's payload"
+when: "it is written and read back"
+then: "the same value returns, numbers exactly"
+fingerprint: "json payload | any value | round trip by value"
+generation: 1
+job: "20261205-011128-28691"

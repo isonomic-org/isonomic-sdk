@@ -1,0 +1,10 @@
+id: proto.sql.finite_values_round_trip
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::finite_sql_values_round_trip
+given: "any SQL value with a finite float"
+when: "it is written as JSON and read back"
+then: "the same value returns, floats to the bit"
+fingerprint: "sql value | any finite value | json round trip exact"
+generation: 1
+job: "20261205-011128-28691"

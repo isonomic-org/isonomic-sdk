@@ -1,0 +1,11 @@
+id: testkit.tokens.an_app_token_never_reaches_a_shell_interface
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/tokens.rs::an_app_token_never_reaches_a_shell_interface
+given: "Capability tokens against the in-memory engine"
+when: "an app token"
+then: "never reaches a shell interface"
+fingerprint: "testkit tokens | an app token never reaches a shell interface"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

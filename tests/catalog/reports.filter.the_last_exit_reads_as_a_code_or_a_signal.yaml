@@ -1,0 +1,11 @@
+id: reports.filter.the_last_exit_reads_as_a_code_or_a_signal
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/filter.rs::the_last_exit_reads_as_a_code_or_a_signal
+given: "The stricter rules for a service's log, before it goes in a report"
+when: "the last exit"
+then: "reads as a code or a signal"
+fingerprint: "reports filter | the last exit reads as a code or a signal"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

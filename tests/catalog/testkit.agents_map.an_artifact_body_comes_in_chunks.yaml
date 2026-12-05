@@ -1,0 +1,11 @@
+id: testkit.agents_map.an_artifact_body_comes_in_chunks
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/testkit/src/agents_map.rs::an_artifact_body_comes_in_chunks
+given: "Between the SDK's agents types and harness-host's, both ways, and the host's errors as wire errors"
+when: "an artifact body"
+then: "comes in chunks"
+fingerprint: "testkit agents map | an artifact body comes in chunks"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: reports.id.an_older_report_gets_a_stable_id_from_its_name_and_capsule
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/id.rs::an_older_report_gets_a_stable_id_from_its_name_and_capsule
+given: "A report's own id, so a receiver can drop duplicates"
+when: "an older"
+then: "report gets a stable id from its name and capsule"
+fingerprint: "reports id | an older report gets a stable id from its name and capsule"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

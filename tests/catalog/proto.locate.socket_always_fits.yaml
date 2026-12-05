@@ -1,0 +1,10 @@
+id: proto.locate.socket_always_fits
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::every_socket_and_run_entry_fits_the_limit
+given: "any absolute root of up to twelve parts and any user id"
+when: "the run directory and engine socket are named"
+then: "the socket and the longest run entry fit the socket path limit"
+fingerprint: "run dir and engine socket | any root and user | fit the socket path limit"
+generation: 1
+job: "20261205-011128-28691"

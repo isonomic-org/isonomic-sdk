@@ -9,8 +9,18 @@
 //!   directory (`docs/versioning.md`). `base` defaults to the pull
 //!   request's base branch; outside a pull request there is nothing to
 //!   compare.
+//! - `catalog`: fail if a catalog entry under `tests/catalog/` is malformed,
+//!   repeats another's id, fingerprint or test, or names a test that does
+//!   not exist, or if a test has no entry (`tests/catalog/README.md`).
+//! - `test-results [out]`: run every package's tests, ignored ones too,
+//!   and write pass or fail per catalog id to `out` (default
+//!   `test-results.json`).
 
+use std::path::{Path, PathBuf};
 use std::process::{exit, Command};
+
+mod catalog;
+mod results;
 
 const FIXTURES: &str = "crates/proto/fixtures/";
 
@@ -18,11 +28,43 @@ fn main() {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("frozen-fixtures") => frozen_fixtures(args.next()),
+        Some("catalog") => check_catalog(),
+        Some("test-results") => {
+            let out = args
+                .next()
+                .map_or_else(|| PathBuf::from("test-results.json"), PathBuf::from);
+            if !results::write(&root(), &out) {
+                exit(1);
+            }
+        }
         _ => {
-            eprintln!("usage: cargo xtask frozen-fixtures [base-branch]");
+            eprintln!(
+                "usage: cargo xtask frozen-fixtures [base-branch] | catalog | test-results [out]"
+            );
             exit(2);
         }
     }
+}
+
+/// The repository root: the xtask crate's parent.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("xtask lives inside the repository")
+        .to_path_buf()
+}
+
+fn check_catalog() {
+    let problems = catalog::check(&root());
+    if problems.is_empty() {
+        println!("catalog: every entry is unique and names a test, and every test has one");
+        return;
+    }
+    eprintln!("The test catalog has problems (tests/catalog/README.md):");
+    for problem in &problems {
+        eprintln!("  {problem}");
+    }
+    exit(1);
 }
 
 fn git(args: &[&str]) -> String {

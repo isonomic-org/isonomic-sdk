@@ -1,0 +1,11 @@
+id: app.context.an_app_reports_a_problem_at_most_once_a_minute
+layer: integration
+platforms: [linux, macos]
+test: crates/app/tests/context.rs::an_app_reports_a_problem_at_most_once_a_minute
+given: "The context an app is given, without a window; the shell header's slot; and the extra components drawn through `isonomic_app::extra`"
+when: "an app"
+then: "reports a problem at most once a minute"
+fingerprint: "app context | an app reports a problem at most once a minute"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

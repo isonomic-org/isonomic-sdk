@@ -48,7 +48,10 @@ pub fn run_dir(root: &Path, user_id: u32) -> PathBuf {
     if preferred.join(LONGEST_RUN_ENTRY).as_os_str().len() <= SOCKET_PATH_MAX {
         preferred
     } else {
-        PathBuf::from(format!("/tmp/isonomic-{user_id}-{:08x}", fnv1a(root)))
+        PathBuf::from(format!(
+            "/tmp/isonomic-{user_id}-{:08x}",
+            fnv1a(&normal(root))
+        ))
     }
 }
 
@@ -64,8 +67,8 @@ pub const ENGINE_PIPE_PREFIX: &str = r"\\.\pipe\com.isonomic.engine-";
 /// the place of [`engine_socket`]. Pipes share one machine-wide namespace,
 /// so the name carries a hash of the root: two Capsules never share a pipe.
 /// The hash ignores ASCII case, as Windows paths do, reads `/` as `\`,
-/// and ignores trailing separators, so `C:/Capsule/` and `C:\Capsule` name
-/// the same pipe.
+/// and ignores trailing separators and a verbatim `\\?\` prefix, so
+/// `C:/Capsule/`, `\\?\C:\Capsule` and `C:\Capsule` name the same pipe.
 ///
 /// The engine creates the first instance with `first_pipe_instance`, so it
 /// fails rather than join a pipe someone else made, rejects remote clients,
@@ -73,9 +76,8 @@ pub const ENGINE_PIPE_PREFIX: &str = r"\\.\pipe\com.isonomic.engine-";
 /// permissions do. Pure, like the rest of this module: it builds on every
 /// platform.
 pub fn engine_pipe(root: &Path) -> String {
-    let mut key: Vec<u8> = root
-        .as_os_str()
-        .as_encoded_bytes()
+    let bytes = root.as_os_str().as_encoded_bytes();
+    let mut key: Vec<u8> = without_verbatim_prefix(bytes)
         .iter()
         .map(|b| {
             if *b == b'/' {
@@ -89,6 +91,36 @@ pub fn engine_pipe(root: &Path) -> String {
         key.pop();
     }
     format!("{ENGINE_PIPE_PREFIX}{:08x}", fnv1a_bytes(&key))
+}
+
+/// The root as its components spell it: `/a//b/` and `/a/./b` read as
+/// `/a/b`, so the engine and the window hash the same bytes for the same
+/// directory. A root already in that form is unchanged, so its run
+/// directory is too.
+fn normal(root: &Path) -> PathBuf {
+    root.components().collect()
+}
+
+/// A path as `std::fs::canonicalize` gives it on Windows, `\\?\C:\x` or
+/// `\\?\UNC\server\share`, names the same directory as `C:\x` or
+/// `\\server\share`; read it that way, so a canonical root and a plain one
+/// name the same pipe. Either separator is accepted after the prefix.
+fn without_verbatim_prefix(path: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    let sep = |b: u8| b == b'\\' || b == b'/';
+    let verbatim =
+        path.len() >= 4 && sep(path[0]) && sep(path[1]) && path[2] == b'?' && sep(path[3]);
+    if !verbatim {
+        return path.into();
+    }
+    let rest = &path[4..];
+    let unc = rest.len() >= 4 && rest[..3].eq_ignore_ascii_case(b"UNC") && sep(rest[3]);
+    if unc {
+        let mut plain = b"\\\\".to_vec();
+        plain.extend_from_slice(&rest[4..]);
+        plain.into()
+    } else {
+        rest.into()
+    }
 }
 
 /// Stable hash of the root, so two Capsules never share a short run directory.

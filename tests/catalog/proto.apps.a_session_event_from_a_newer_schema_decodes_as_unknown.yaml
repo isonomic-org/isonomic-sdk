@@ -1,0 +1,11 @@
+id: proto.apps.a_session_event_from_a_newer_schema_decodes_as_unknown
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::a_session_event_from_a_newer_schema_decodes_as_unknown
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "a session event from a newer schema"
+then: "decodes as unknown"
+fingerprint: "proto apps | a session event from a newer schema decodes as unknown"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

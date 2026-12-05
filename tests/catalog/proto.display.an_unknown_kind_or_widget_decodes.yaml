@@ -1,0 +1,11 @@
+id: proto.display.an_unknown_kind_or_widget_decodes
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/display.rs::an_unknown_kind_or_widget_decodes
+given: "Display widgets on the wire"
+when: "an unknown kind or widget"
+then: "decodes"
+fingerprint: "proto display | an unknown kind or widget decodes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

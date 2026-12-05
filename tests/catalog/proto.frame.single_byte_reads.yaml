@@ -1,0 +1,10 @@
+id: proto.frame.single_byte_reads
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::frames_split_into_single_bytes_reassemble_in_order
+given: "three requests written through a one-byte duplex buffer"
+when: "the reader reads frames"
+then: "each request arrives whole and in order, then a clean close"
+fingerprint: "read frame | stream delivers one byte at a time | frames reassemble in order"
+generation: 1
+job: "20261205-011128-28691"

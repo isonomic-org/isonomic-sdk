@@ -1,0 +1,11 @@
+id: testkit.retry.unscripted_it_stays_starting_until_the_test_moves_it
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/retry.rs::unscripted_it_stays_starting_until_the_test_moves_it
+given: "`system.retry`"
+when: "unscripted it"
+then: "stays starting until the test moves it"
+fingerprint: "testkit retry | unscripted it stays starting until the test moves it"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

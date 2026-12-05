@@ -1,0 +1,10 @@
+id: client.transport.truncated_reply
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::a_truncated_reply_fails_the_call_instead_of_hanging
+given: "an engine that writes part of a reply frame and closes"
+when: "a call is made"
+then: "it fails Disconnected within the limit"
+fingerprint: "client transport | truncated reply then close | call fails not hangs"
+generation: 1
+job: "20261205-011128-28691"

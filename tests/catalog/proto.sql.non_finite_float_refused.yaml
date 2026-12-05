@@ -1,0 +1,11 @@
+id: proto.sql.non_finite_float_refused
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::a_non_finite_sql_float_is_refused_not_sent_as_null
+given: "a sql.query with a NaN or infinite float parameter"
+when: "the request is framed"
+then: "framing fails instead of sending the value as null"
+fingerprint: "sql value | non finite float parameter | refused not sent as null"
+generation: 1
+job: "20261205-011128-28691"
+known_failure: "tests/catalog/test-failures.md#protosqlnon_finite_float_refused"

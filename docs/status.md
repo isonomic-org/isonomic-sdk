@@ -10,6 +10,14 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-05 · Test campaign, generation 1
+
+- **Catalog:** `tests/catalog/` holds one YAML per test (schema in its README): 283 entries, 223 existing tests as generation 0 and 60 new ones as generation 1. `cargo xtask catalog` runs in CI after the tests (Linux only). It fails on a repeated id, fingerprint or test, on an entry whose test does not exist, and on a test with no entry. `cargo xtask test-results <out>` writes pass or fail per id.
+- **New tests:** hostile and truncated frames (`proto/tests/hostile_frames.rs`), property and fuzz tests with proptest (`proto/tests/properties.rs`), socket and pipe naming (`proto/tests/locate_edges.rs`), the client against a scripted engine that misbehaves (`client/tests/hostile_engine.rs`), engine invariants over every fixture request (`testkit/tests/wire_invariants.rs`), and five conformance checks (`wire.large_id`, `wire.pipelined`, `wire.split_frame`, `wire.deep_params`, `wire.ambiguous_id`).
+- **Fixed** (`docs/CHANGELOG.md`): a close inside a length prefix read as a clean close; a request too deep or odd to parse was answered under id 0, so its caller waited; a frame naming its id twice was answered under the last one; floats read back off by one unit in the last place; a deep root's `/tmp` run directory depended on a trailing `/`; a canonical (`\\?\`) Windows root named another pipe; the client accepted a `welcome` for a version it never offered; one call over the frame limit dropped the connection for every app; dropping the last `Client` left the connection open.
+- **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): a NaN SQL parameter is sent as `null`; pipe names ignore case only in ASCII.
+- **Left out:** transport tests on a real Unix socket or named pipe, which rule 4 forbids here; the client's two Windows-only pipe tests still have not run on Windows.
+
 ## 2026-12-04 · The client builds on Windows
 
 - `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.
@@ -149,26 +157,4 @@ The window's rail can fold into an app's sidebar (the window worker's sketch, is
 - hello-app's fonts test now also checks that the bundled files carry the sans in Light.
 - The older changelog entries, from the agents interface down, moved to `docs/CHANGELOG-archive.md` to keep the changelog under the size limit.
 
-## 2026-11-16 · Isonomic UI at 0a8f39d
-
-`UI_REF` moves to 0a8f39d: a bundled serif (`Theme::serif_font_family`, `assets::SERIF`) and an `icon_size` on the clipboard and the message action bar. Additive only.
-
-The serif reaches apps through `isonomic_app::ui`. Isonomic UI's `init` registers the bundled files. hello-app's new `tests/fonts.rs` checks that the files carry all three families and that the theme names the serif. GPUI's headless test platform lists no fonts, so the test checks the files handed to `add_fonts`, not the platform's list. Under that platform the sans also resolves to a system font, so the test doesn't assert it.
-
-## 2026-11-16 · Isonomic UI at ecd21d1
-
-`UI_REF` moves to ecd21d1: palette rows take any catalog icon, `list_indent` reaches its value, icon buttons get `icon_size`. The one non-additive point, `PaletteCommand::icon` as the icon's path, touches nothing in the SDK. hello-app and every test pass on it.
-
-## 2026-11-16 · Report ids
-
-Format 1 gains an optional top-level `id` (32 hex characters, made by `Report::new`, never scrubbed). `id::report_id` returns it, or for an older file derives a stable one from the file name and the Capsule's id. There is no random-number dependency: the bits come from the standard library's random hasher keys, so an id is unique, not secret.
-
-## 2026-11-16 · Isonomic UI at 4f1207b
-
-`UI_REF` moves to 4f1207b, with the options Chat needs to match the design. The three non-additive points (`PaletteCommand`'s `icon` and `meta`, `PopupMenuItem::Item`'s `destructive`, `IconName`'s derives) touch nothing in the SDK. hello-app and every test pass on it, and a crate outside the workspace still builds against `isonomic-app` alone.
-
-## 2026-11-16 · Isonomic UI at 66e93d3
-
-`UI_REF` moves to 66e93d3: the run status bar matches the design (`Running`, `Done`, `RunStatusButton`, `.elapsed`), and the ban icon is fixed. No SDK code matches `RunStatus`. hello-app and every test pass on it, and a crate outside the workspace still names `RunStatusBar` through `isonomic_app::extra`.
-
-Older entries: 16 Nov, from the shared problem reports back to the model picker, in `docs/status-archive-2.md`; 15 Nov and S0 (requests, Isonomic UI through the SDK, installing models, the agents interface and its testkit host, system.retry, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/status-archive.md`.
+Older entries: 16 Nov, from Isonomic UI at 0a8f39d back to the model picker, in `docs/status-archive-2.md`; 15 Nov and S0 (requests, Isonomic UI through the SDK, installing models, the agents interface and its testkit host, system.retry, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/status-archive.md`.

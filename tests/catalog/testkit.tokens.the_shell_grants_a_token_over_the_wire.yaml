@@ -1,0 +1,11 @@
+id: testkit.tokens.the_shell_grants_a_token_over_the_wire
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/tokens.rs::the_shell_grants_a_token_over_the_wire
+given: "Capability tokens against the in-memory engine"
+when: "the case the shell grants a token over the wire"
+then: "the shell grants a token over the wire"
+fingerprint: "testkit tokens | the shell grants a token over the wire"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

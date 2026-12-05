@@ -1,0 +1,11 @@
+id: reports.filter.an_allow_list_keeps_only_its_lines
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/filter.rs::an_allow_list_keeps_only_its_lines
+given: "The stricter rules for a service's log, before it goes in a report"
+when: "an allow"
+then: "list keeps only its lines"
+fingerprint: "reports filter | an allow list keeps only its lines"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

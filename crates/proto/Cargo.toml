@@ -19,3 +19,9 @@ tokio = { workspace = true, optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+proptest.workspace = true
+
+# Reads frames through `io`, which needs the tokio feature.
+[[test]]
+name = "hostile_frames"
+required-features = ["tokio"]

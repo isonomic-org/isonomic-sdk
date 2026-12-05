@@ -1,0 +1,11 @@
+id: testkit.agents_ask.the_chat_preset_keeps_its_four_asks_and_the_answer_is_the_result
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_ask.rs::the_chat_preset_keeps_its_four_asks_and_the_answer_is_the_result
+given: "Ask widgets through the testkit's host"
+when: "the chat preset"
+then: "keeps its four asks and the answer is the result"
+fingerprint: "testkit agents ask | the chat preset keeps its four asks and the answer is the result"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

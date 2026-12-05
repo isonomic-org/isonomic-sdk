@@ -1,0 +1,10 @@
+id: proto.lenient.wrong_params_shape
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::known_method_with_params_of_the_wrong_shape_is_bad_request
+given: "system.unsubscribe with params that are empty, an array, a string or a negative subscription"
+when: "decode_client reads each"
+then: "each is rejected bad_request under its id"
+fingerprint: "decode client | known method params of wrong shape | bad request under own id"
+generation: 1
+job: "20261205-011128-28691"

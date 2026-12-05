@@ -1,0 +1,11 @@
+id: proto.apps.the_shell_may_call_anything_and_apps_never_reach_shell_interfaces
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::the_shell_may_call_anything_and_apps_never_reach_shell_interfaces
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "the shell may call anything and apps"
+then: "never reach shell interfaces"
+fingerprint: "proto apps | the shell may call anything and apps never reach shell interfaces"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

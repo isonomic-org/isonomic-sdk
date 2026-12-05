@@ -1,0 +1,11 @@
+id: testkit.agents_display.an_app_cannot_answer_a_display_call
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_display.rs::an_app_cannot_answer_a_display_call
+given: "Display widgets through the testkit's host"
+when: "an app"
+then: "cannot answer a display call"
+fingerprint: "testkit agents display | an app cannot answer a display call"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

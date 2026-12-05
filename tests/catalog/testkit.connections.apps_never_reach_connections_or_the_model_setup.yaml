@@ -1,0 +1,11 @@
+id: testkit.connections.apps_never_reach_connections_or_the_model_setup
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections.rs::apps_never_reach_connections_or_the_model_setup
+given: "The window's settings against the in-memory engine"
+when: "apps"
+then: "never reach connections or the model setup"
+fingerprint: "testkit connections | apps never reach connections or the model setup"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

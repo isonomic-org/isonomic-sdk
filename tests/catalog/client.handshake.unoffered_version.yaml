@@ -1,0 +1,10 @@
+id: client.handshake.unoffered_version
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::a_welcome_for_a_version_the_client_never_offered_is_refused
+given: "an engine that answers hello with a welcome for a version the client did not offer"
+when: "the client connects"
+then: "it never reports connected and keeps trying"
+fingerprint: "client handshake | welcome for unoffered version | not connected and retries"
+generation: 1
+job: "20261205-011128-28691"

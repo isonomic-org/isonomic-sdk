@@ -1,0 +1,11 @@
+id: testkit.models.a_disconnect_ends_the_stream_and_the_client_recovers
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::a_disconnect_ends_the_stream_and_the_client_recovers
+given: "The models interface against the fake"
+when: "a disconnect"
+then: "ends the stream and the client recovers"
+fingerprint: "testkit models | a disconnect ends the stream and the client recovers"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: conformance.testkit.an_engine_that_ignores_tokens_fails
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/testkit.rs::an_engine_that_ignores_tokens_fails
+given: "The testkit passes every check, and an engine that breaks the contract does not"
+when: "an engine that"
+then: "ignores tokens fails"
+fingerprint: "conformance testkit | an engine that ignores tokens fails"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

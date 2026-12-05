@@ -1,0 +1,11 @@
+id: words.lib.a_wrong_word_count_or_order_is_caught_by_position
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/words/src/lib.rs::a_wrong_word_count_or_order_is_caught_by_position
+given: "The recovery kit's words"
+when: "a wrong word"
+then: "count or order is caught by position"
+fingerprint: "words lib | a wrong word count or order is caught by position"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

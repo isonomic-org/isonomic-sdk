@@ -1,0 +1,11 @@
+id: client.transport.a_pipe_served_by_this_user_connects_and_carries_bytes
+layer: platform
+platforms: [windows]
+test: crates/client/src/transport.rs::a_pipe_served_by_this_user_connects_and_carries_bytes
+given: "How the client reaches the engine on each platform"
+when: "a pipe served by this user connects and"
+then: "carries bytes"
+fingerprint: "client transport | a pipe served by this user connects and carries bytes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

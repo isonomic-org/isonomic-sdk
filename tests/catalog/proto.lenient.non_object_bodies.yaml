@@ -1,0 +1,10 @@
+id: proto.lenient.non_object_bodies
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::bodies_that_are_not_json_objects_are_garbage
+given: "bodies that are empty, scalars, an array shaped like a request, a byte-order mark, invalid UTF-8, trailing data or cut short"
+when: "decode_client reads each"
+then: "each is garbage with bad_request, never a request"
+fingerprint: "decode client | body not a single json object | garbage"
+generation: 1
+job: "20261205-011128-28691"

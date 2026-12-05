@@ -1,0 +1,10 @@
+id: proto.lenient.errors_never_quote
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::decoder_errors_never_quote_the_frame
+given: "a marker word planted in the whole frame, the method, the type or a param"
+when: "decode_client fails to decode it"
+then: "the error message never contains the marker"
+fingerprint: "decode client | secret planted anywhere in a bad frame | error never quotes it"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: testkit.permissions.a_kit_the_manifest_does_not_name_is_never_offered
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::a_kit_the_manifest_does_not_name_is_never_offered
+given: "The permissions interface against the test engine"
+when: "A kit the manifest does not name is never granted, so the host never holds a grant for it, and its offer rule admits no tool without one: the session's tool list carries no kit tool, whatever the preset says"
+then: "does not name is never offered"
+fingerprint: "testkit permissions | a kit the manifest does not name is never offered"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

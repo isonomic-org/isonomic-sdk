@@ -1,0 +1,10 @@
+id: proto.lenient.duplicate_envelope_key
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_request_naming_its_id_twice_is_garbage_not_answered_to_either
+given: "a request naming id twice, and one naming method twice"
+when: "decode_client reads each"
+then: "each is garbage, so no answer goes to an id the sender may not mean"
+fingerprint: "decode client | envelope key repeated | garbage not answered to either id"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: client.routing.stray_reply
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::a_reply_for_an_id_nobody_asked_is_ignored
+given: "an engine that sends a reply for an id never used before each real reply, and a duplicate after it"
+when: "the client makes calls"
+then: "each call gets its own reply and the strays are ignored"
+fingerprint: "client routing | reply for unknown or answered id | ignored"
+generation: 1
+job: "20261205-011128-28691"

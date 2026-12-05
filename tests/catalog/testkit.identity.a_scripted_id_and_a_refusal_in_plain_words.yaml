@@ -1,0 +1,11 @@
+id: testkit.identity.a_scripted_id_and_a_refusal_in_plain_words
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity.rs::a_scripted_id_and_a_refusal_in_plain_words
+given: "The person's Isonomic ID"
+when: "the case a scripted id and a refusal in plain words"
+then: "a scripted id and a refusal in plain words"
+fingerprint: "testkit identity | a scripted id and a refusal in plain words"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

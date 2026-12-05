@@ -1,0 +1,11 @@
+id: testkit.models.embeddings_are_one_vector_per_input_and_need_an_embeddings_model
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::embeddings_are_one_vector_per_input_and_need_an_embeddings_model
+given: "The models interface against the fake"
+when: "embeddings"
+then: "are one vector per input and need an embeddings model"
+fingerprint: "testkit models | embeddings are one vector per input and need an embeddings model"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

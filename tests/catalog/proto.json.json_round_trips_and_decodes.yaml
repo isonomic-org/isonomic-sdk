@@ -1,0 +1,11 @@
+id: proto.json.json_round_trips_and_decodes
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/json.rs::json_round_trips_and_decodes
+given: "[`Json`]"
+when: "json"
+then: "round trips and decodes"
+fingerprint: "proto json | json round trips and decodes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

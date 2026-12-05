@@ -1,0 +1,11 @@
+id: proto.words_never_echo.the_words_type_alone_refuses_in_fixed_text
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/words_never_echo.rs::the_words_type_alone_refuses_in_fixed_text
+given: "A frame that does not decode is refused without its content"
+when: "the words type alone"
+then: "refuses in fixed text"
+fingerprint: "proto words never echo | the words type alone refuses in fixed text"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

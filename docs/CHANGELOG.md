@@ -11,6 +11,20 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: test campaign generation 1, and the bugs it found
+
+**Wire:** no new method, reply, event or field, and no fixture changes. What changes is how the shared reading code treats broken frames, and how the client treats a broken engine.
+
+- **Proto, `io::read_frame`:** a stream that ends inside a frame's length prefix is now an `UnexpectedEof` error, as inside the body; only a close before the first byte is a clean `Ok(None)`.
+- **Proto, `lenient::decode_client`:** when a request does not decode, its `type`, `id` and `method` are read alone and the rest is skipped unparsed. A request whose params nest past the parser's depth limit, or hold a number out of range or a lone surrogate, is now `Rejected` under its own id (`bad_request`) instead of `Garbage` under id 0, which left the caller waiting. A frame naming `id` or `method` twice is now `Garbage`, never answered under either id. `decode_server` does the same, so an unreadable response still fails its call.
+- **Proto, floats:** serde_json's `float_roundtrip` is on, so an `f64` (a SQL value, a JSON payload number) reads back bit for bit; before, some read back one unit in the last place off.
+- **Proto, `locate`:** the `/tmp` run directory of a deep root is the same for `/a/b`, `/a/b/` and `/a//b` (roots in normal form keep their directory). `engine_pipe` reads a verbatim `\\?\C:\…` or `\\?\UNC\…` root, as `std::fs::canonicalize` gives on Windows, as the plain root. Frozen names are unchanged.
+- **Client:** a `welcome` for a version the client did not offer is refused, and the client tries again. A call too large to frame fails alone with `ClientError::Engine` code `too_large`; it used to drop the connection for every app. Dropping the last `Client` handle now closes the connection; the reader task used to keep it open.
+- **Conformance:** five new checks, `wire.large_id`, `wire.pipelined`, `wire.split_frame`, `wire.deep_params` and `wire.ambiguous_id` (`docs/conformance.md`).
+- **Tests:** the test catalog (`tests/catalog/`, one YAML per test) and `cargo xtask catalog`, run by CI. Two bugs are open and their tests ignored: `tests/catalog/test-failures.md`.
+- **Engine:** move `SDK_REF` and run the conformance checks; an engine that reads frames with `isonomic_proto::io` and `lenient` passes the new ones with no change. One that answers a deeply nested request with id 0 fails `wire.deep_params`.
+- **Window:** nothing to do. A call over the frame limit now fails with `too_large` instead of `Disconnected`.
+
 ## Unreleased: a Windows transport for the client
 
 **Wire:** unchanged. Only how the bytes travel changes, and only on Windows.
@@ -114,72 +128,4 @@ No SDK code, test or example builds a permission prompt, so nothing here changed
 
 **Testing:** `TestEngine::connections()` (`list`, `secret`, `set_state`, `set_tools`, `fail_sign_ins`), `SIGN_IN_PAGE`, and `TestEngine::models().describe(model, about, publisher)`.
 
-## Unreleased: the recovery kit (`identity.kit_*`, needs-master)
-
-**Wire (additive, still version 0):**
-- New methods, all shell only: `identity.kit_export { person_asked }`, `identity.kit_restore { kit, words, replace_unused }`, `identity.kit_saved {}` and `identity.kit_status {}`.
-- New replies: `recovery_kit { id, words, kit }`, `kit_restored { id, words, kit, kit_made, note }` and `kit_status { saved_at, exported_at }`. `kit_saved` answers `done {}`.
-- New error code: `recovery_refused`.
-- The kit document never holds the words.
-- `note` is the engine's plain message about the spent kit and anything set aside.
-- Fixtures: `identity.jsonl` lines 144–152.
-- New crate `isonomic-words` (no UI): the standard 2048-word list, pinned by its published SHA-256, with `is_word`, `completions`, `complete` and the 24-word checksum `check`.
-- Spec: `docs/interfaces/identity.md`.
-
-**For the engine:** move `SDK_REF` here and answer the four methods (its plan, isonomic-capsule "Worker reports" at 22:29 UTC, with the words kept out of the document). `proto::auth` already refuses them to app tokens. Refuse an export without `person_asked: true`, and every refusal, with `recovery_refused` and plain words. Write `note` in plain words. Take the word list from `isonomic-words` (or hold your own copy to `LIST_SHA256`). Never log the words: `RecoveryWords`' `Debug` is redacted, and so is the `kit` in `KitRestore`'s `Debug` (a person can pick the wrong file). Log a call or reply only through `Debug`, never as JSON, and never log `reveal()`. Answer a client's frame through `lenient::decode_client` and never quote client input in the engine's own errors. `FrameError::Json` now holds a `DecodeFailure` (category, line and column) instead of serde's error. Run the conformance suite; `identity.kit_apps_refused` and `identity.kit_export_needs_person` are new.
-
-**For the window:**
-- `client.kit_export(true)` only after the person asks. Show the words, save `kit` as a file, then call `kit_saved()` when the person confirms.
-- Check each word as it's typed with `isonomic_words::{is_word, completions, complete}`, and all 24 with `isonomic_words::check` before restoring.
-- `client.kit_restore(KitRestore { kit, words, replace_unused })` from the "I have a recovery kit" path. Show its `note` as written. Its new words and kit replace the spent one, and the person saves them again.
-- `kit_status()` drives the "not saved yet" reminder.
-- Show every `recovery_refused` message as written. Treat an `unknown_method` answer as an engine that needs updating.
-
-**Testing:** `TestEngine::identity()` adds `set_now`, `set_in_use` and `kit_generation`, and `isonomic_testkit::kit_words(n)` gives a generation's words (public test vectors).
-
-## Unreleased: Isonomic UI at fa70c9b
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `fa70c9b016514a73495f946cfd34e2bc5d153007`, the commit in `UI_REF`.
-- A list indent per kind on `TextView`.
-- `MessageActionBar::pager_quiet`.
-
-Move once to this commit, and adopt the shell header (below) in the same change.
-
-## Unreleased: the shell header (the rail folded into an app's sidebar)
-
-**Wire:** no change. Additive to `isonomic-app`, plus one change to `test-support`, below.
-
-**What's new:**
-- `App::hosts_shell_header() -> bool`, `false` by default.
-- `Registration::hosts_shell_header()`.
-- `AppContext`:
-  - for the app: `shell_header(window, cx) -> AnyElement`, `shell_inset() -> Pixels`, `set_sidebar(Sidebar)` and `sidebar()`;
-  - for the window: `with_shell(Arc<dyn Shell>)` and `sidebar_changes() -> watch::Receiver<Sidebar>`.
-- The new `shell` module: `Sidebar { Expanded, Collapsed }`, the `Shell` trait (`header(app, sidebar, window, cx)`, `inset(sidebar)`) and `ProductWordmark` (feature `extra`).
-- `TestHost::shell_headers()`, and `OpenApp::sidebar` and `hosts_shell_header`.
-
-**`test-support` change:** `test-support` now turns on `extra`. `TestHost::open` now initialises Isonomic UI (`ui::init`) once per test, as the window does.
-
-**For Chat:**
-1. `fn hosts_shell_header() -> bool { true }`.
-2. In the sidebar's top row:
-   - expanded: `toggle`, then `app.shell_header(window, cx)`;
-   - collapsed: the header, then the toggle under it.
-   - In both, pad by `app.shell_inset()`.
-3. Call `app.set_sidebar(Sidebar::Collapsed | Expanded)` whenever the sidebar folds or opens.
-4. Remove Chat's own wordmark.
-
-**For the window:**
-1. For each registration, `registration.hosts_shell_header()` decides whether to draw the 56-px rail.
-2. Give each context a shell before opening the app:
-   - one app: `cx.with_shell(Arc::new(isonomic_app::shell::ProductWordmark::of(&manifest)))`;
-   - more than one: its own `impl Shell`, the ghost button with a caret and the menu of apps and Home.
-   - `inset(sidebar)` returns the traffic-light room.
-3. Subscribe with `cx.sidebar_changes()` before handing over the context, and draw the collapsed form and the traffic-light position from it.
-4. Turn on `isonomic-app`'s `extra` feature for `ProductWordmark`.
-
-Apps that leave `hosts_shell_header` false keep the rail.
-
-Earlier entries: from the composer (Isonomic UI at 2b8a583) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+Earlier entries: from the recovery kit (`identity.kit_*`) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

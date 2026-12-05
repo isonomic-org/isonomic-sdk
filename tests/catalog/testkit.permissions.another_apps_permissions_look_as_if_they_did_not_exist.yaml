@@ -1,0 +1,11 @@
+id: testkit.permissions.another_apps_permissions_look_as_if_they_did_not_exist
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::another_apps_permissions_look_as_if_they_did_not_exist
+given: "The permissions interface against the test engine"
+when: "the case another apps permissions look as if they did not exist"
+then: "another apps permissions look as if they did not exist"
+fingerprint: "testkit permissions | another apps permissions look as if they did not exist"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

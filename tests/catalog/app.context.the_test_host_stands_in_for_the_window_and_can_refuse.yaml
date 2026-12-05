@@ -1,0 +1,11 @@
+id: app.context.the_test_host_stands_in_for_the_window_and_can_refuse
+layer: integration
+platforms: [linux, macos]
+test: crates/app/tests/context.rs::the_test_host_stands_in_for_the_window_and_can_refuse
+given: "The context an app is given, without a window; the shell header's slot; and the extra components drawn through `isonomic_app::extra`"
+when: "the test host stands in for the window and"
+then: "can refuse"
+fingerprint: "app context | the test host stands in for the window and can refuse"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

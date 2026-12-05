@@ -1,0 +1,11 @@
+id: testkit.connections.a_running_download_must_be_cancelled_first
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections.rs::a_running_download_must_be_cancelled_first
+given: "The window's settings against the in-memory engine"
+when: "a running download"
+then: "must be cancelled first"
+fingerprint: "testkit connections | a running download must be cancelled first"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

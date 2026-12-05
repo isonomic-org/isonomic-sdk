@@ -1,0 +1,11 @@
+id: proto.ask.a_typed_ask_is_answered_typed_or_in_text
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/ask.rs::a_typed_ask_is_answered_typed_or_in_text
+given: "Ask widgets as the SDK carries them"
+when: "The three typed asks take the typed answer or `text`, the plain card's answer: never neither and never both"
+then: "ask is answered typed or in text"
+fingerprint: "proto ask | a typed ask is answered typed or in text"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

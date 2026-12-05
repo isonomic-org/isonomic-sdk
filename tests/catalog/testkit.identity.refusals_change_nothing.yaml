@@ -1,0 +1,11 @@
+id: testkit.identity.refusals_change_nothing
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity.rs::refusals_change_nothing
+given: "The person's Isonomic ID"
+when: "the case refusals change nothing"
+then: "refusals change nothing"
+fingerprint: "testkit identity | refusals change nothing"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

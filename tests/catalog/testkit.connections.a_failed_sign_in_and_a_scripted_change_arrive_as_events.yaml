@@ -1,0 +1,11 @@
+id: testkit.connections.a_failed_sign_in_and_a_scripted_change_arrive_as_events
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections.rs::a_failed_sign_in_and_a_scripted_change_arrive_as_events
+given: "The window's settings against the in-memory engine"
+when: "a failed sign in and a scripted change"
+then: "arrive as events"
+fingerprint: "testkit connections | a failed sign in and a scripted change arrive as events"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

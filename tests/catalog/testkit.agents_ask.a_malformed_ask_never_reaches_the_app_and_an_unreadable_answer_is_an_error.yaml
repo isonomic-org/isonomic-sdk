@@ -1,0 +1,11 @@
+id: testkit.agents_ask.a_malformed_ask_never_reaches_the_app_and_an_unreadable_answer_is_an_error
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_ask.rs::a_malformed_ask_never_reaches_the_app_and_an_unreadable_answer_is_an_error
+given: "Ask widgets through the testkit's host"
+when: "a malformed"
+then: "ask never reaches the app and an unreadable answer is an error"
+fingerprint: "testkit agents ask | a malformed ask never reaches the app and an unreadable answer is an error"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

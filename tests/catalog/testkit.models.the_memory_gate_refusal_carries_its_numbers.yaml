@@ -1,0 +1,11 @@
+id: testkit.models.the_memory_gate_refusal_carries_its_numbers
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::the_memory_gate_refusal_carries_its_numbers
+given: "The models interface against the fake"
+when: "the memory gate refusal"
+then: "carries its numbers"
+fingerprint: "testkit models | the memory gate refusal carries its numbers"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

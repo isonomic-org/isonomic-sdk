@@ -1,0 +1,11 @@
+id: testkit.identity.the_id_is_made_once_and_the_same_after
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity.rs::the_id_is_made_once_and_the_same_after
+given: "The person's Isonomic ID"
+when: "the id"
+then: "is made once and the same after"
+fingerprint: "testkit identity | the id is made once and the same after"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

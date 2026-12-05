@@ -1,0 +1,11 @@
+id: testkit.downloads.the_recommendation_follows_the_profile_and_the_memory_floor
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::the_recommendation_follows_the_profile_and_the_memory_floor
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "the recommendation"
+then: "follows the profile and the memory floor"
+fingerprint: "testkit downloads | the recommendation follows the profile and the memory floor"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

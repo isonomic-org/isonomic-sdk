@@ -1,0 +1,11 @@
+id: testkit.connections.a_remote_server_signs_in_and_the_window_hears_it
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections.rs::a_remote_server_signs_in_and_the_window_hears_it
+given: "The window's settings against the in-memory engine"
+when: "the case a remote server signs in and the window hears it"
+then: "a remote server signs in and the window hears it"
+fingerprint: "testkit connections | a remote server signs in and the window hears it"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

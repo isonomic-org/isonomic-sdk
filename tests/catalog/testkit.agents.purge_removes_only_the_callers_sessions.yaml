@@ -1,0 +1,11 @@
+id: testkit.agents.purge_removes_only_the_callers_sessions
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents.rs::purge_removes_only_the_callers_sessions
+given: "The agents interface against the testkit's host (harness-host's `MemoryHost`)"
+when: "purge removes"
+then: "only the callers sessions"
+fingerprint: "testkit agents | purge removes only the callers sessions"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: testkit.events.topics_filter_and_order_is_kept
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/events.rs::topics_filter_and_order_is_kept
+given: "The events interface against the fake"
+when: "topics filter and order"
+then: "is kept"
+fingerprint: "testkit events | topics filter and order is kept"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

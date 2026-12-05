@@ -1,0 +1,10 @@
+id: proto.lenient.unknown_method_not_quoted
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::an_unknown_method_is_never_quoted_back
+given: "a request naming an unknown dotted method made of marker words"
+when: "decode_client rejects it"
+then: "the error is unknown_method and its message quotes none of the words"
+fingerprint: "decode client | unknown method | error message never quotes method"
+generation: 1
+job: "20261205-011128-28691"

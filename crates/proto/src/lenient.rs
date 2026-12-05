@@ -38,12 +38,16 @@ pub fn decode_client(body: &[u8]) -> FromClient {
     // a method's form can be words joined by dots.
     let bad = |text: String| WireError::new(ErrorCode::BadRequest, text);
     let not_a_message = || bad(format!("the frame is not a client message ({failure})"));
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    // Only the envelope is read: everything else is skipped unparsed, so a
+    // request whose params nest too deep, or hold a number out of range,
+    // still gets its answer. An envelope naming a key twice is ambiguous,
+    // so it is garbage: its answer must not go to an id it may not mean.
+    let Some(envelope) = envelope(body) else {
         return FromClient::Garbage(not_a_message());
     };
-    let id = map.get("id").and_then(Value::as_u64);
-    let method = map.get("method").and_then(Value::as_str);
-    match (map.get("type").and_then(Value::as_str), id, method) {
+    let method = envelope.method.as_ref().and_then(Value::as_str);
+    let id = envelope.id.as_ref().and_then(Value::as_u64);
+    match (envelope.kind.as_ref().and_then(Value::as_str), id, method) {
         (Some("request"), Some(id), Some(method)) if !Call::METHODS.contains(&method) => {
             FromClient::Rejected {
                 id,
@@ -58,6 +62,18 @@ pub fn decode_client(body: &[u8]) -> FromClient {
         },
         _ => FromClient::Garbage(not_a_message()),
     }
+}
+
+/// The keys of a client frame that say how to answer it. Each is read as
+/// any JSON value, so a key of the wrong type is not a parse failure.
+#[derive(serde::Deserialize)]
+struct Envelope {
+    #[serde(rename = "type", default)]
+    kind: Option<Value>,
+    #[serde(default)]
+    id: Option<Value>,
+    #[serde(default)]
+    method: Option<Value>,
 }
 
 /// A frame the client read from the engine.
@@ -78,14 +94,24 @@ pub fn decode_server(body: &[u8]) -> FromServer {
     if let Ok(message) = serde_json::from_slice::<ServerMessage>(body) {
         return FromServer::Message(message);
     }
-    let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(body) else {
+    // As in `decode_client`, only the envelope is read, so a response too
+    // deep or too large in number to parse still fails its call.
+    let Some(envelope) = envelope(body) else {
         return FromServer::Skip;
     };
     match (
-        map.get("type").and_then(Value::as_str),
-        map.get("id").and_then(Value::as_u64),
+        envelope.kind.as_ref().and_then(Value::as_str),
+        envelope.id.as_ref().and_then(Value::as_u64),
     ) {
         (Some("response"), Some(id)) => FromServer::UnreadableResponse { id },
         _ => FromServer::Skip,
     }
+}
+
+/// The frame's envelope, if it is a JSON object naming each key at most
+/// once (serde would also read a struct from an array).
+fn envelope(body: &[u8]) -> Option<Envelope> {
+    let is_object = body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
+    let envelope = serde_json::from_slice::<Envelope>(body).ok();
+    envelope.filter(|_| is_object)
 }

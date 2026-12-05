@@ -1,0 +1,10 @@
+id: proto.locate.pipe_spelling_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::pipe_names_ignore_ascii_case_separators_and_trailing_slashes
+given: "any Windows root, and the same root upper-cased with forward slashes and trailing separators"
+when: "engine_pipe names each"
+then: "both name the same pipe"
+fingerprint: "engine pipe | ascii case separators and trailing slashes vary | same pipe"
+generation: 1
+job: "20261205-011128-28691"

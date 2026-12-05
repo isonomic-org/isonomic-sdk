@@ -1,0 +1,11 @@
+id: proto.ask.the_sdk_lists_exactly_the_asks_of_the_pinned_harness
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/ask.rs::the_sdk_lists_exactly_the_asks_of_the_pinned_harness
+given: "Ask widgets as the SDK carries them"
+when: "the sdk"
+then: "lists exactly the asks of the pinned harness"
+fingerprint: "proto ask | the sdk lists exactly the asks of the pinned harness"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

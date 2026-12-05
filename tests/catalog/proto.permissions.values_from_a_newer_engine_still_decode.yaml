@@ -1,0 +1,11 @@
+id: proto.permissions.values_from_a_newer_engine_still_decode
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/permissions.rs::values_from_a_newer_engine_still_decode
+given: "The `permissions` interface"
+when: "values from a newer engine still"
+then: "decode"
+fingerprint: "proto permissions | values from a newer engine still decode"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

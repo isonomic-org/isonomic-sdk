@@ -16,20 +16,20 @@ use tokio::io::AsyncWriteExt;
 
 use crate::{ensure, ok, Outcome, Target};
 
-async fn open(target: &Target) -> Result<BoxedStream, String> {
+pub(crate) async fn open(target: &Target) -> Result<BoxedStream, String> {
     (target.connector)()
         .await
         .map_err(|e| format!("connect: {e}"))
 }
 
-async fn send(stream: &mut BoxedStream, message: &ClientMessage) -> Outcome {
+pub(crate) async fn send(stream: &mut BoxedStream, message: &ClientMessage) -> Outcome {
     write_message(stream, message)
         .await
         .map_err(|e| format!("write: {e}"))
 }
 
 /// Write one frame of raw bytes, as a newer or broken client would.
-async fn send_raw(stream: &mut BoxedStream, body: &[u8]) -> Outcome {
+pub(crate) async fn send_raw(stream: &mut BoxedStream, body: &[u8]) -> Outcome {
     let mut frame = (body.len() as u32).to_be_bytes().to_vec();
     frame.extend_from_slice(body);
     stream
@@ -40,7 +40,7 @@ async fn send_raw(stream: &mut BoxedStream, body: &[u8]) -> Outcome {
 }
 
 /// The next message, skipping events.
-async fn next(stream: &mut BoxedStream) -> Result<ServerMessage, String> {
+pub(crate) async fn next(stream: &mut BoxedStream) -> Result<ServerMessage, String> {
     loop {
         let read = tokio::time::timeout(Duration::from_secs(5), read_message(stream)).await;
         match read {
@@ -61,7 +61,7 @@ fn hello(versions: Vec<u32>) -> ClientMessage {
 }
 
 /// Greet and expect a welcome.
-async fn greeted(target: &Target) -> Result<BoxedStream, String> {
+pub(crate) async fn greeted(target: &Target) -> Result<BoxedStream, String> {
     let mut stream = open(target).await?;
     send(&mut stream, &hello(vec![PROTOCOL_VERSION])).await?;
     match next(&mut stream).await? {
@@ -71,7 +71,7 @@ async fn greeted(target: &Target) -> Result<BoxedStream, String> {
 }
 
 /// Expect an error with `code` in answer to request `id`.
-async fn expect_error(stream: &mut BoxedStream, id: u64, code: ErrorCode) -> Outcome {
+pub(crate) async fn expect_error(stream: &mut BoxedStream, id: u64, code: ErrorCode) -> Outcome {
     match next(stream).await? {
         ServerMessage::Response {
             id: got,
@@ -82,7 +82,7 @@ async fn expect_error(stream: &mut BoxedStream, id: u64, code: ErrorCode) -> Out
 }
 
 /// A status request on this connection still works.
-async fn still_answers(stream: &mut BoxedStream, id: u64) -> Outcome {
+pub(crate) async fn still_answers(stream: &mut BoxedStream, id: u64) -> Outcome {
     let request = ClientMessage::Request {
         id,
         token: None,

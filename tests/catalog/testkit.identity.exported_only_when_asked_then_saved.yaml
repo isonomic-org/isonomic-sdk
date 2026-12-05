@@ -1,0 +1,11 @@
+id: testkit.identity.exported_only_when_asked_then_saved
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity.rs::exported_only_when_asked_then_saved
+given: "The person's Isonomic ID"
+when: "exported"
+then: "only when asked then saved"
+fingerprint: "testkit identity | exported only when asked then saved"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

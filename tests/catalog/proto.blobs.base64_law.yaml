@@ -1,0 +1,10 @@
+id: proto.blobs.base64_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::base64_round_trips_and_decode_never_panics
+given: "any bytes, and any text"
+when: "bytes are encoded and decoded, and the text is decoded"
+then: "bytes round-trip, and decoding text never panics or grows past three quarters of it"
+fingerprint: "base64 | any bytes and text | round trips and decode never panics"
+generation: 1
+job: "20261205-011128-28691"

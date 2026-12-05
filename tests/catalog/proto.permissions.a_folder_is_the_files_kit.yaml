@@ -1,0 +1,11 @@
+id: proto.permissions.a_folder_is_the_files_kit
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/permissions.rs::a_folder_is_the_files_kit
+given: "The `permissions` interface"
+when: "a folder"
+then: "is the files kit"
+fingerprint: "proto permissions | a folder is the files kit"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

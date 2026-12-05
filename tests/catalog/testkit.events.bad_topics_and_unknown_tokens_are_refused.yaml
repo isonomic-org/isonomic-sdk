@@ -1,0 +1,11 @@
+id: testkit.events.bad_topics_and_unknown_tokens_are_refused
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/events.rs::bad_topics_and_unknown_tokens_are_refused
+given: "The events interface against the fake"
+when: "bad topics and unknown tokens"
+then: "are refused"
+fingerprint: "testkit events | bad topics and unknown tokens are refused"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

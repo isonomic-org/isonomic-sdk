@@ -1,0 +1,11 @@
+id: testkit.events.dropping_a_stream_unsubscribes_and_no_one_else_can
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/events.rs::dropping_a_stream_unsubscribes_and_no_one_else_can
+given: "The events interface against the fake"
+when: "dropping a"
+then: "stream unsubscribes and no one else can"
+fingerprint: "testkit events | dropping a stream unsubscribes and no one else can"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

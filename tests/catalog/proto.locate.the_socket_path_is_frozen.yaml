@@ -1,0 +1,11 @@
+id: proto.locate.the_socket_path_is_frozen
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/locate.rs::the_socket_path_is_frozen
+given: "Where a Capsule lives and where its engine listens"
+when: "the socket path"
+then: "is frozen"
+fingerprint: "proto locate | the socket path is frozen"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

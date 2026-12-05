@@ -1,0 +1,11 @@
+id: testkit.client.it_reconnects_after_the_engine_goes_away_and_resubscribes
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/client.rs::it_reconnects_after_the_engine_goes_away_and_resubscribes
+given: "The client against the in-memory engine"
+when: "it reconnects after the engine"
+then: "goes away and resubscribes"
+fingerprint: "testkit client | it reconnects after the engine goes away and resubscribes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

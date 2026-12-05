@@ -1,0 +1,11 @@
+id: proto.apps.an_unknown_error_code_is_not_fatal
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::an_unknown_error_code_is_not_fatal
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "an unknown error code"
+then: "is not fatal"
+fingerprint: "proto apps | an unknown error code is not fatal"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

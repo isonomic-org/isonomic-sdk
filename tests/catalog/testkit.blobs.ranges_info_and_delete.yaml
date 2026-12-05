@@ -1,0 +1,11 @@
+id: testkit.blobs.ranges_info_and_delete
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blobs.rs::ranges_info_and_delete
+given: "The blobs interface against the fake"
+when: "the case ranges info and delete"
+then: "ranges info and delete"
+fingerprint: "testkit blobs | ranges info and delete"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

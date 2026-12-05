@@ -1,0 +1,11 @@
+id: app.context.attention_reaches_the_window_and_settings_stay_per_app
+layer: integration
+platforms: [linux, macos]
+test: crates/app/tests/context.rs::attention_reaches_the_window_and_settings_stay_per_app
+given: "The context an app is given, without a window; the shell header's slot; and the extra components drawn through `isonomic_app::extra`"
+when: "attention"
+then: "reaches the window and settings stay per app"
+fingerprint: "app context | attention reaches the window and settings stay per app"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.frame.close_inside_prefix
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_close_inside_the_length_prefix_is_an_error_not_a_clean_close
+given: "a stream holding one to three bytes of a frame's length prefix, then end of stream"
+when: "read_frame reads it"
+then: "it fails with UnexpectedEof; only an empty stream reads as a clean close"
+fingerprint: "read frame | stream ends inside the length prefix | unexpected eof error not clean close"
+generation: 1
+job: "20261205-011128-28691"

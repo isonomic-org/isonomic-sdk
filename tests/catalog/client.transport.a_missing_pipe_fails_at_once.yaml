@@ -1,0 +1,11 @@
+id: client.transport.a_missing_pipe_fails_at_once
+layer: platform
+platforms: [windows]
+test: crates/client/src/transport.rs::a_missing_pipe_fails_at_once
+given: "How the client reaches the engine on each platform"
+when: "a missing pipe"
+then: "fails at once"
+fingerprint: "client transport | a missing pipe fails at once"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: app.context.a_refused_mint_keeps_the_engines_code
+layer: integration
+platforms: [linux, macos]
+test: crates/app/tests/context.rs::a_refused_mint_keeps_the_engines_code
+given: "The context an app is given, without a window; the shell header's slot; and the extra components drawn through `isonomic_app::extra`"
+when: "a refused"
+then: "mint keeps the engines code"
+fingerprint: "app context | a refused mint keeps the engines code"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

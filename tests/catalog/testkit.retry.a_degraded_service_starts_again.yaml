@@ -1,0 +1,11 @@
+id: testkit.retry.a_degraded_service_starts_again
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/retry.rs::a_degraded_service_starts_again
+given: "`system.retry`"
+when: "a degraded service"
+then: "starts again"
+fingerprint: "testkit retry | a degraded service starts again"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

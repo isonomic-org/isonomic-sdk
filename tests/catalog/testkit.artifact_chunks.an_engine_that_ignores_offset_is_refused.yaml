@@ -1,0 +1,11 @@
+id: testkit.artifact_chunks.an_engine_that_ignores_offset_is_refused
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/artifact_chunks.rs::an_engine_that_ignores_offset_is_refused
+given: "The client's reassembly of a chunked artifact, against a minimal engine of its own"
+when: "an engine that"
+then: "ignores offset is refused"
+fingerprint: "testkit artifact chunks | an engine that ignores offset is refused"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

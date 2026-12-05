@@ -1,0 +1,11 @@
+id: proto.apps.only_the_last_chunk_is_final
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::only_the_last_chunk_is_final
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "only the last chunk"
+then: "is final"
+fingerprint: "proto apps | only the last chunk is final"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

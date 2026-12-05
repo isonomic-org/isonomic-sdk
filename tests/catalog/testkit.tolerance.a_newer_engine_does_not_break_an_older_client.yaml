@@ -1,0 +1,11 @@
+id: testkit.tolerance.a_newer_engine_does_not_break_an_older_client
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/tolerance.rs::a_newer_engine_does_not_break_an_older_client
+given: "The client against an engine newer than itself"
+when: "a newer engine"
+then: "does not break an older client"
+fingerprint: "testkit tolerance | a newer engine does not break an older client"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

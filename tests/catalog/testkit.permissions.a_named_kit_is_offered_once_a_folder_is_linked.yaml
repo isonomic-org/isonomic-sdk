@@ -1,0 +1,11 @@
+id: testkit.permissions.a_named_kit_is_offered_once_a_folder_is_linked
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::a_named_kit_is_offered_once_a_folder_is_linked
+given: "The permissions interface against the test engine"
+when: "The other side of the same rule: an app whose manifest names the files kit is offered its tools once a folder is linked, and only then; a folder linked for reading offers the read tools alone"
+then: "is offered once a folder is linked"
+fingerprint: "testkit permissions | a named kit is offered once a folder is linked"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

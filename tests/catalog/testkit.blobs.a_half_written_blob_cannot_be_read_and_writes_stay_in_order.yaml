@@ -1,0 +1,11 @@
+id: testkit.blobs.a_half_written_blob_cannot_be_read_and_writes_stay_in_order
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blobs.rs::a_half_written_blob_cannot_be_read_and_writes_stay_in_order
+given: "The blobs interface against the fake"
+when: "a half written blob"
+then: "cannot be read and writes stay in order"
+fingerprint: "testkit blobs | a half written blob cannot be read and writes stay in order"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

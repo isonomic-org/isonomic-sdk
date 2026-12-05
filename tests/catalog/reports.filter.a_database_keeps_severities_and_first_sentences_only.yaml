@@ -1,0 +1,11 @@
+id: reports.filter.a_database_keeps_severities_and_first_sentences_only
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/filter.rs::a_database_keeps_severities_and_first_sentences_only
+given: "The stricter rules for a service's log, before it goes in a report"
+when: "a database"
+then: "keeps severities and first sentences only"
+fingerprint: "reports filter | a database keeps severities and first sentences only"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

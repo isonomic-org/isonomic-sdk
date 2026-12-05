@@ -1,0 +1,11 @@
+id: testkit.downloads.an_unknown_size_is_absent_not_zero
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::an_unknown_size_is_absent_not_zero
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "an unknown size"
+then: "is absent not zero"
+fingerprint: "testkit downloads | an unknown size is absent not zero"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

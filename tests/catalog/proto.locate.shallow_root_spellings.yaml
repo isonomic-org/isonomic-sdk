@@ -1,0 +1,10 @@
+id: proto.locate.shallow_root_spellings
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::a_shallow_root_names_one_socket_however_it_is_spelled
+given: "a short root spelled with and without extra separators"
+when: "engine_socket names its socket"
+then: "every spelling names the same socket"
+fingerprint: "engine socket | shallow root spelled differently | same socket"
+generation: 1
+job: "20261205-011128-28691"

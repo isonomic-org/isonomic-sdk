@@ -1,0 +1,11 @@
+id: proto.fixtures.interface_files_hold_only_their_own_methods
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/proto/tests/fixtures.rs::interface_files_hold_only_their_own_methods
+given: "The frozen wire shapes"
+when: "interface files"
+then: "hold only their own methods"
+fingerprint: "proto fixtures | interface files hold only their own methods"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

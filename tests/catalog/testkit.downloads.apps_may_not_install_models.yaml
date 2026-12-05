@@ -1,0 +1,11 @@
+id: testkit.downloads.apps_may_not_install_models
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::apps_may_not_install_models
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "the case apps may not install models"
+then: "apps may not install models"
+fingerprint: "testkit downloads | apps may not install models"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"
