@@ -13,13 +13,13 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: session purge is the shell's alone
 
-**Wire (version 0, no shape changed):** `sessions.purge` is now refused to every app token with `capability_denied`, whether it names no app, the app itself or another one. Before, an app could purge its own sessions. A purge also clears the app's usage meter and the record of what it did, so an app that could purge itself could reset its own budget; only the window purges now, naming the app. There is no separate budget-reset call: the purge is the reset. Four new fixture lines in `agents.jsonl` (ids 208 and 209) show the refusal; the earlier lines are untouched, and the app-token purge among them (id 89) is now a call the engine refuses.
+**Wire (version 0, no shape changed):** `sessions.purge` is now refused to every app token with `capability_denied`, whether it names no app, the app itself or another one. Before, an app could purge its own sessions. A purge also clears the app's usage meter and the record of what it did, so an app that could purge itself could reset its own budget; only the window purges now, naming the app. There is no separate budget-reset call: the purge is the reset. Four new fixture lines in `agents.jsonl` (lines 123-126, ids 208 and 209) show the refusal. **Superseded:** the id 89 pair (lines 19-20, an app-token purge answered with `purged`) stays byte for byte, since fixture lines are frozen, but lines 123-126 supersede it: an engine now refuses that request.
 
 - **Proto:** `Call::window_only()` includes `sessions.purge`, so `proto::auth::authorize` refuses it for `Caller::App`. The shell must still name the app (`bad_request` otherwise).
 - **Client:** `Agents::purge(app)` is for the shell: `client.agents().purge(Some(app))`. On an app's client it now answers `capability_denied`.
 - **Test engine:** refuses it through the same check. Tests purge with `engine.client().agents().purge(Some(app))`.
-- **Conformance:** `tokens.shell_only` now holds the `agents` capability too and sends `sessions.purge` with no app, its own name and another app's; `agents.purge_own` expects the app's own purge refused and the shell's to work; every `agents.` check cleans up through the shell.
-- **Engine:** refuse `sessions.purge` to app tokens (`proto::auth` does it) and purge only for the shell, with the harness host that makes purge shell only (harness #72). Run `tokens.shell_only` and `agents.purge_own`.
+- **Conformance:** `tokens.shell_only` now holds the `agents` capability too and sends `sessions.purge` with no app, its own name and another app's; `agents.purge_own` is renamed `agents.purge_shell_only` and expects the app's own purge refused and the shell's to work; every `agents.` check cleans up through the shell.
+- **Engine:** refuse `sessions.purge` to app tokens (`proto::auth` does it) and purge only for the shell, with the harness host that makes purge shell only (harness #72). Run `tokens.shell_only` and `agents.purge_shell_only`.
 - **Window:** call `sessions.purge { app }` yourself when the person removes an app or clears its history. **Chat and other apps:** drop any call to `agents().purge`; ask the window instead.
 
 ## Unreleased: a Windows transport for the client

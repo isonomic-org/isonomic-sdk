@@ -13,7 +13,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 ## 2026-12-06 · Session purge is the shell's alone
 
 - `sessions.purge` joins the shell-only call set (`Call::window_only`), so `proto::auth` refuses it to every app token, whichever app it names. A purge clears the app's usage meter and its record with the sessions, so this is also what stops an app resetting its own budget; the wire has no separate reset call.
-- No wire shape changed and the protocol stays at version 0: four fixture lines were added, none edited. The test engine, the client's docs, `tokens.shell_only` and `agents.purge_own` follow, and the conformance checks clean up through the shell.
+- No wire shape changed and the protocol stays at version 0: four fixture lines were added, none edited. The test engine, the client's docs, `tokens.shell_only` and `agents.purge_shell_only` follow, and the conformance checks clean up through the shell.
 - The pinned harness stays at d9511fb, whose host still lets an app purge itself; the refusal here comes from `proto::auth`, before the host. **Open:** move the pin once the harness change that makes its host's purge shell only (harness #72) is merged.
 - **Open, for the window and Chat:** the window purges for an app; an app that offered "clear history" through its own purge needs the window to do it.
 

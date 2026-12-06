@@ -189,7 +189,7 @@ pub async fn isolated(target: Target) -> Outcome {
 /// An app cannot purge, not even its own sessions (a purge clears its
 /// usage meter too). The shell's purge deletes the sessions of the app it
 /// names and leaves every other app's.
-pub async fn purge_own(target: Target) -> Outcome {
+pub async fn purge_shell_only(target: Target) -> Outcome {
     let mine = agents(&target, "agents-purge").await?;
     let theirs = agents(&target, "agents-kept").await?;
     let gone = ok(mine.create(PRESET).await, "create mine")?;

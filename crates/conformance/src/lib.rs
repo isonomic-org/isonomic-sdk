@@ -110,7 +110,7 @@ pub const CHECKS: &[Check] = &[
     check!("agents.registry", agents::registry),
     check!("agents.replay", agents::replay),
     check!("agents.isolated", agents::isolated),
-    check!("agents.purge_own", agents::purge_own),
+    check!("agents.purge_shell_only", agents::purge_shell_only),
     check!("agents.unknown_subscription", agents::unknown_subscription),
     check!("agents.model_rules", agents::model_rules),
     check!("agents.session_ended", agents::session_ended),

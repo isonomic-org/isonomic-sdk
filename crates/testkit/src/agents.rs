@@ -123,9 +123,13 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
         Call::SessionsContinue(r) => done(run(memory, host.continue_reply(caller, &r.session))),
         Call::SessionsCancel(r) => done(run(memory, host.cancel(caller, &r.session))),
         // Shell only: `proto::auth` has refused every app token, and the
-        // shell's purge that names no app.
+        // shell's purge that names no app. A purge that names no app is an
+        // error here too, never a purge of the caller's own sessions.
         Call::SessionsPurge(r) => {
-            let app = r.app.unwrap_or_else(|| caller.owner());
+            let Some(app) = r.app else {
+                let message = "sessions.purge must name the app whose sessions to purge";
+                return Err(WireError::new(ErrorCode::BadRequest, message));
+            };
             run(memory, host.purge(caller, &app)).map(|r| Reply::Purged(map::purged(r)))
         }
         Call::ApprovalsList(r) => {

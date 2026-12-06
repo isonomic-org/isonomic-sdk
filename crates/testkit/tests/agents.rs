@@ -263,6 +263,9 @@ async fn only_the_shell_purges_and_only_the_named_apps_sessions() {
     }
     chat.open(&mine).await.unwrap();
     let shell = engine.client().agents();
+    // The shell must name an app: no name is an error, not a purge.
+    assert_eq!(code(shell.purge(None).await), ErrorCode::BadRequest);
+    chat.open(&mine).await.unwrap();
     let report = shell.purge(Some("com.isonomic.chat")).await.unwrap();
     assert_eq!(report.sessions, 1);
     assert!(report.events > 0);
