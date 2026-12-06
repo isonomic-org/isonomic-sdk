@@ -126,6 +126,13 @@ pub enum ErrorCode {
     /// engine's own directory, a key store, another app's data, a system
     /// folder or the home folder as a whole. Nothing was recorded.
     NotLinkable,
+    /// No model provider with that id.
+    ProviderNotFound,
+    /// `models.provider_add` the engine refused: a URL it will not call,
+    /// a provider it could not reach, or a key the provider turned down.
+    /// The message is plain words for the window to show; nothing was
+    /// kept.
+    ProviderRefused,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

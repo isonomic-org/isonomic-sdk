@@ -18,6 +18,13 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - **Open, for the engine:** a named-pipe listener on Windows (the changelog entry says how). None exists in this repo, which holds no engine code.
 - **Open:** `locate::default_root` has no Windows branch yet (it gives the Linux path), so on Windows the engine and the window should pass the root explicitly or set `ISONOMIC_CAPSULE_DIR` until one is agreed.
 
+## 2026-11-29 · Remote model providers with the person's own key (needs-master)
+
+- **Built:** `models.providers`, `models.provider_add` and `models.provider_remove`, shell only, with the codes `provider_not_found` and `provider_refused`; the client's three calls; the test engine's in-memory providers; the conformance check `models.provider_unknown`.
+- **Decided:** the calls sit in the `models` interface beside the model setup, so the engine's models seam serves them and no new interface is needed. Connecting a provider is the person's opt-in to remote models; no separate switch is added, and `remote_disabled` stays reserved. The window supplies each provider's base URL and format, so no provider is named here.
+- **Not built:** a `provider` event (the window reads `models.providers` again after a change), a call to list a provider's models again on demand, embeddings from remote models, and per-request reasoning settings for them.
+- Labelled needs-master: it adds to the wire.
+
 ## 2026-11-29 · Ask widgets re-exported; harness at d9511fb (needs-master)
 
 - Harness moves to d9511fb (harness #67, ask widgets, and #68, the skills loader; schema revision 1). The skills loader needed no SDK change and no skills surface is added here: the test engine's host has no skill store, so it offers none. `isonomic_proto::agents::ask` is the one place apps read the ask specs, register them from and check answers with. No wire shape was added: an ask is a client tool, and its answer rides on `tools.result`. Five fixture exchanges and tests in proto and the test engine cover it.
