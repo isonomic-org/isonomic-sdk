@@ -71,12 +71,14 @@ impl Models {
         model: Option<&str>,
         input: Vec<String>,
     ) -> Result<Vec<Vec<f32>>, ClientError> {
+        let inputs = input.len();
         let call = Call::ModelsEmbed {
             model: model.map(str::to_string),
             input,
         };
         match self.call(call).await? {
-            Reply::Embeddings { vectors, .. } => Ok(vectors),
+            // Fewer or more vectors than inputs cannot be matched to them.
+            Reply::Embeddings { vectors, .. } if vectors.len() == inputs => Ok(vectors),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

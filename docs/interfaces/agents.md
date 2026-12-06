@@ -35,7 +35,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 | `presets.list` | `{}` | `presets [{ reference, owner?, name, diagnostics }]` |
 | `presets.get` | `{ preset }` | `preset { reference, owner?, text, diagnostics }` |
 | `presets.put` | `{ text }` (TOML) | `preset_saved { reference }` |
-| `artifacts.get` | `{ artifact, version?, offset?, length? }` | `artifact { meta, bytes, offset? }`: at most `CHUNK_BYTES` (512 KiB) of the body from `offset`, base64; `meta.bytes` is the whole size. Reading at or past the end of a non-empty body is `bad_request`. `Agents::artifact` reads every chunk and refuses a reply whose `offset` or version does not match what it asked for |
+| `artifacts.get` | `{ artifact, version?, offset?, length? }` | `artifact { meta, bytes, offset? }`: at most `CHUNK_BYTES` (512 KiB) of the body from `offset`, base64; `meta.bytes` is the whole size. Reading at or past the end of a non-empty body is `bad_request`. `Agents::artifact` reads every chunk and answers `UnexpectedReply`, never part of a body, when a chunk is of another artifact or version than it asked for, is not at the offset asked for, says something else of the artifact than the first chunk did, runs past the size, or is empty before the size is reached |
 | `artifacts.list` | `{ session }` | `artifacts [ArtifactEvent]` |
 
 ```json

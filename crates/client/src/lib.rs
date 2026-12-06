@@ -222,8 +222,6 @@ pub struct Client {
     closings: mpsc::UnboundedSender<Closing>,
     live: watch::Receiver<Live>,
     connections_live: watch::Receiver<ConnectionStates>,
-    /// The same watch's sender, so `connections().remove` can drop an id.
-    connections_tx: std::sync::Arc<watch::Sender<ConnectionStates>>,
 }
 
 impl Client {
@@ -234,10 +232,9 @@ impl Client {
         let (closings, dropped) = mpsc::unbounded_channel();
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
-        let connections_tx = std::sync::Arc::new(connections_tx);
         let watches = actor::Watches {
             live: live_tx,
-            connections: std::sync::Arc::clone(&connections_tx),
+            connections: connections_tx,
         };
         runtime.spawn(actor::run(connector, options, (inbox, dropped), watches));
         Self {
@@ -245,7 +242,6 @@ impl Client {
             closings,
             live,
             connections_live,
-            connections_tx,
         }
     }
 

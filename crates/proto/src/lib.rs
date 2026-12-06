@@ -19,6 +19,7 @@ mod calls;
 pub mod connections;
 mod error;
 pub mod events;
+mod finite;
 pub mod frame;
 pub mod identity;
 #[cfg(feature = "tokio")]

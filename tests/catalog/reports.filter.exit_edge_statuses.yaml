@@ -1,0 +1,10 @@
+id: reports.filter.exit_edge_statuses
+layer: platform
+platforms: [linux, macos, windows]
+test: crates/reports/tests/exit_status.rs::statuses_at_the_edges_and_of_other_platforms_read_without_surprise
+given: "exit lines with a signal and a memory dump, the largest code, statuses that are not numbers, another platform's wording and a failed wait"
+when: "the last exit is read"
+then: "the signal and the codes are named, a status that is no number is said as it stands, the other platform's and the failed wait are kept, and a line with no status is no exit"
+fingerprint: "last exit | signal with dump largest code non numeric status other platform wording and failed wait | named or kept as written never misread as a code"
+generation: 5
+job: "20261206-000001-12809"

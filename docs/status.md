@@ -10,6 +10,17 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-06 · Test campaign, generation 5
+
+- **Catalog:** 430 entries: 24 new tests as generation 5, on top of generation 4 (27), generation 3 (39), generation 2 (57), generation 1 (60) and generation 0 (223). No id or fingerprint repeats; `cargo xtask catalog` passes. This work sits on generations 1 to 4 (`test/campaign-20261205-18`), which were not yet in main when it started: the branch was fast-forwarded onto them.
+- **New tests:** an engine whose answers are nearly right (`client/tests/nearly_right.rs`); the connection states around a removal (`client/tests/removed_connections.rs`); subscribers that fall behind and changes made at once (`testkit/tests/falling_behind.rs`); the test engine's connections against a reference model, and a sign-in racing a removal (`testkit/tests/connections_model.rs`); downloads, cancels and removals racing, and log limits (`testkit/tests/download_races.rs`); every fixture number at the edges of every width, and 32-bit floats (`proto/tests/number_edges.rs`); how a service ended, whatever it printed (`reports/tests/exit_status.rs`); one conformance check, `wire.float_range`; the open-failures check (`xtask/src/failures.rs`).
+- **Fixed** (`docs/CHANGELOG.md`): an artifact read that stopped short came back as the whole artifact; an artifact or a blob that changed under the read, or was another one, was accepted; embeddings were not held to one vector per input; `events().subscribe` took a subscription of another kind for its own; a second answer to the client's status call replaced the live view; a removed connection came back into the window's view when a change made just before the removal arrived after it; a temperature or an embedding value past the 32-bit float range was read as an infinity; the test engine's status subscription and live queries stayed wrong for good after falling behind.
+- **Catalog check:** an entry's `known_failure` and its section of `tests/catalog/test-failures.md` must name each other (`tests/catalog/README.md`).
+- **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): the eight from generations 1 to 4, and one new one: a model stream or a download whose last event this build cannot read never ends (`client.models.unreadable_last_chunk`). It wants the wire owner's rule on unreadable events.
+- **Needs the owner:** `isonomic-proto` reads two float fields more strictly and conformance gains a check, so this branch's pull request carries needs-master, as generation 3's proto changes already made it.
+- **Not done:** the open `test-failure` issues on the hosting service could not be read from this session (no credentials), and none was filed; the list above is the catalog's own. Nothing was run on macOS or Windows. Nothing was pushed. `testkit.status.racing_changes_ordered` passed before its fix too (150 rounds never hit the race), so it guards the ordering more than it proves the fix.
+- **Changelog and status:** changelog entries for generations 2 and 1 moved to `docs/CHANGELOG-archive-4.md`; status entries from the client on Windows (4 Dec) down moved to `docs/status-archive-3.md`.
+
 ## 2026-12-05 · Test campaign, generation 4
 
 - **Catalog:** 406 entries: 27 new tests as generation 4, on top of generation 3 (39), generation 2 (57), generation 1 (60) and generation 0 (223). No id or fingerprint repeats; `cargo xtask catalog` passes. This work sits on generations 1 to 3 (`test/campaign-20261205-12`), which were not yet in main when it started: the branch was fast-forwarded onto them.
@@ -49,22 +60,4 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): a NaN SQL parameter is sent as `null`; pipe names ignore case only in ASCII.
 - **Left out:** transport tests on a real Unix socket or named pipe, which rule 4 forbids here; the client's two Windows-only pipe tests still have not run on Windows.
 
-## 2026-12-04 · The client builds on Windows
-
-- `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.
-- Review fixes: the connector refuses a pipe served by another user (pipe names are machine-wide, so one could be squatted to collect tokens), and the pipe name no longer depends on `/` versus `\` or a trailing separator. The connector has two Windows-only tests (a same-user pipe carries bytes; a missing pipe fails), not yet run on Windows.
-- `cargo check --target x86_64-pc-windows-gnu` passes for proto, client, testkit and conformance, and their test binaries link. They were not run on Windows: this session had no Windows runner. The app crate and examples do not build for Windows yet, because Isonomic UI's GPUI build script fails there.
-- **Open, for the engine:** a named-pipe listener on Windows (the changelog entry says how). None exists in this repo, which holds no engine code.
-- **Open:** `locate::default_root` has no Windows branch yet (it gives the Linux path), so on Windows the engine and the window should pass the root explicitly or set `ISONOMIC_CAPSULE_DIR` until one is agreed.
-
-## 2026-11-29 · Ask widgets re-exported; harness at d9511fb (needs-master)
-
-- Harness moves to d9511fb (harness #67, ask widgets, and #68, the skills loader; schema revision 1). The skills loader needed no SDK change and no skills surface is added here: the test engine's host has no skill store, so it offers none. `isonomic_proto::agents::ask` is the one place apps read the ask specs, register them from and check answers with. No wire shape was added: an ask is a client tool, and its answer rides on `tools.result`. Five fixture exchanges and tests in proto and the test engine cover it.
-- The harness has no Rust types for answers (they are JSON under each spec's answer schema), so none is re-exported and none was made here.
-- Labelled needs-master: it moves the pinned harness.
-
-## 2026-11-29 · Isonomic UI at cf92803 (#70)
-
-`UI_REF` moves to cf92803, asked for by Chat for its scoped approvals: the permission prompt gains a this-chat choice, a full preview with a diff slot and a deliberate allow key, the approval card reads its shortcut hints for the running platform, and `FormCard` and `RadialDotCycle` are new. Not purely additive on the permission prompt: `PermissionScope::Chat` is a new variant and one of the default choices, and a risky or destructive prompt is allowed only by the modified Enter (`docs/CHANGELOG.md`). Nothing in the SDK builds a permission prompt, so no SDK code changed, and every test passes on it. It rides on #59.
-
-Older entries: 28 to 25 Nov, from permissions and kits on the wire back to Isonomic UI at 6e0c4a5, in `docs/status-archive-3.md`; 16 Nov, from the recovery kit on the wire back to the model picker, in `docs/status-archive-2.md`; 15 Nov and S0 (requests, Isonomic UI through the SDK, installing models, the agents interface and its testkit host, system.retry, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/status-archive.md`.
+Older entries: 4 Dec to 29 Nov, from the client on Windows back to Isonomic UI at cf92803, and 28 to 25 Nov, from permissions and kits on the wire back to Isonomic UI at 6e0c4a5, in `docs/status-archive-3.md`; 16 Nov, from the recovery kit on the wire back to the model picker, in `docs/status-archive-2.md`; 15 Nov and S0 (requests, Isonomic UI through the SDK, installing models, the agents interface and its testkit host, system.retry, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/status-archive.md`.

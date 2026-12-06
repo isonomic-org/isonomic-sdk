@@ -1,0 +1,10 @@
+id: xtask.failures.sections_match
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/failures.rs::a_known_failure_and_its_section_must_name_each_other
+given: "catalog entries with known failures and an open failures file"
+when: "an entry points at another section, at no section or at another file, a section is there twice, a section has no entry, or the file is gone"
+then: "each is reported; matching entries and sections, headings inside a code block, and no failures with no file are sound"
+fingerprint: "catalog check | known failure pointing at another or no section or a section with no entry or twice | each reported and matching ones sound"
+generation: 5
+job: "20261206-000001-12809"

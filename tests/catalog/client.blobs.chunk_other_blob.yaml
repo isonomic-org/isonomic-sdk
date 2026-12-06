@@ -1,0 +1,10 @@
+id: client.blobs.chunk_other_blob
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/nearly_right.rs::a_blob_chunk_of_another_blob_or_another_size_is_refused
+given: "an engine that answers a read with a chunk of another blob, a later chunk of another blob or size, data from a blob held in part, or info about another blob"
+when: "the client gets the blob, or asks for its info"
+then: "each is an unexpected reply, never another blob's bytes"
+fingerprint: "client blobs get and info | answer names another handle another size mid read or a blob held in part | unexpected reply not wrong bytes"
+generation: 5
+job: "20261206-000001-12809"

@@ -60,18 +60,14 @@ impl Connections {
         }
     }
 
-    /// Disconnect a tool server; the engine forgets its sign-in. Once the
-    /// engine answers, the id leaves [`changes`](Self::changes) too, since
-    /// no event says a connection is gone.
+    /// Disconnect a tool server; the engine forgets its sign-in. By the
+    /// time this returns the id has left [`changes`](Self::changes) too,
+    /// and stays out: no event says a connection is gone, and one sent
+    /// just before the removal can arrive after it.
     pub async fn remove(&self, id: &str) -> Result<(), ClientError> {
         let call = Call::ConnectionsRemove(RemoveConnection { id: id.to_string() });
         match self.client.call(call).await? {
-            Reply::Done {} => {
-                self.client
-                    .connections_tx
-                    .send_if_modified(|states| states.remove(id).is_some());
-                Ok(())
-            }
+            Reply::Done {} => Ok(()),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

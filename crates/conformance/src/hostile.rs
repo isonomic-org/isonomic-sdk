@@ -5,7 +5,8 @@
 //! requests before any answer, a frame split into single bytes, params
 //! nested past a parser's limit, a request that names its id twice (in
 //! plain text or with an escaped key), an empty frame, a token that is
-//! not text, and a request as large as a frame can be.
+//! not text, a request as large as a frame can be, and a number too large
+//! for its field.
 
 use std::collections::BTreeSet;
 
@@ -165,4 +166,20 @@ pub async fn frame_sized_name(target: Target) -> Outcome {
         other => return Err(format!("expected an answer for id 81, got {other:?}")),
     }
     still_answers(&mut stream, 82).await
+}
+
+/// A number past the range of a 32-bit float, in a field that is one, is
+/// no number the field can hold: the request is refused under its id with
+/// `bad_request`. Read as it stands it would be an infinity, a
+/// temperature nobody sent.
+pub async fn float_range(target: Target) -> Outcome {
+    let mut stream = greeted(&target).await?;
+    for (id, temperature) in [(91, "1e39"), (92, "-3.5e38"), (93, "1e308")] {
+        let body = format!(
+            r#"{{"type":"request","id":{id},"method":"models.stream","params":{{"messages":[],"temperature":{temperature}}}}}"#
+        );
+        send_raw(&mut stream, body.as_bytes()).await?;
+        expect_error(&mut stream, id, ErrorCode::BadRequest).await?;
+    }
+    still_answers(&mut stream, 94).await
 }

@@ -1,0 +1,10 @@
+id: testkit.sql.lagged_live_query
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/falling_behind.rs::a_live_query_that_fell_behind_other_queries_ends_on_its_newest_result
+given: "a live query on the test engine, on one thread"
+when: "its result changes once and another query's result then changes six hundred times before the subscriber runs"
+then: "the live query reaches its newest result and receives the change after it"
+fingerprint: "test engine live query | its change pushed out of the stream by hundreds of changes to another query | ends on its newest result and stays live"
+generation: 5
+job: "20261206-000001-12809"

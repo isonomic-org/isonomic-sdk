@@ -1,0 +1,10 @@
+id: testkit.connections.removed_no_ghost
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections_model.rs::a_change_on_its_way_as_a_connection_is_removed_leaves_no_ghost_in_the_view
+given: "two shell clients on the test engine"
+when: "one signs a connection in while the other removes it, four hundred times, each followed by a later change as a marker"
+then: "once the marker is seen the removed connection is not in the remover's view"
+fingerprint: "client and test engine connections | sign in ends as another window removes the connection | removed connection never returns to the view"
+generation: 5
+job: "20261206-000001-12809"

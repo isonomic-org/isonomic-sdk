@@ -46,6 +46,10 @@ retired: "why the test no longer runs"   # optional: see Retiring a test
   `retired`, or an entry has one of them and its test still runs;
 - a test function (`#[test]`, `#[tokio::test]`, or `#[test]` in `proptest!`)
   has no entry.
+- an entry's `known_failure` is not `tests/catalog/test-failures.md#<id
+  without its dots>`, that file has no `## <id>` section for it, or the
+  file has a section no entry points at (a bug fixed and still listed)
+  or one section twice.
 
 A test inside a block comment that starts its line (`/*` … `*/`) does not
 run, so it is not counted as a test.

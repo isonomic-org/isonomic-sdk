@@ -56,6 +56,7 @@ pub enum Reply {
     /// Answer to `models.embed`: one vector per input, in order.
     Embeddings {
         model: String,
+        #[serde(deserialize_with = "crate::finite::vectors")]
         vectors: Vec<Vec<f32>>,
     },
     /// Answer to `blobs.put`, `blobs.create`, `blobs.write` and

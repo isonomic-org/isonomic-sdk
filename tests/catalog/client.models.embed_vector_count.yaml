@@ -1,0 +1,10 @@
+id: client.models.embed_vector_count
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/nearly_right.rs::embeddings_come_one_finite_vector_per_input_or_not_at_all
+given: "an engine that answers two inputs with no, one or three vectors, or with values past the largest 32-bit float"
+when: "the client embeds two inputs"
+then: "each is an unexpected reply; two vectors with values at the edge of the range come back as sent"
+fingerprint: "client models embed | fewer or more vectors than inputs or values past the 32 bit float range | unexpected reply never infinities"
+generation: 5
+job: "20261206-000001-12809"

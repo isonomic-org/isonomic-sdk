@@ -198,11 +198,21 @@ pub(crate) async fn dispatch(
             let reply = result(id, Reply::LiveQuery { subscription, rows });
             let _ = conn.out.send(reply).await;
             let out = conn.out.clone();
+            let state = Arc::clone(state);
             let task = tokio::spawn(async move {
                 loop {
                     let rows = match changes.recv().await {
                         Ok((changed, rows)) if changed == watched => rows,
-                        Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        Ok(_) => continue,
+                        // Fell behind: the newest result of this query
+                        // may be among what was lost, so read it again,
+                        // and take changes from here on only (they are
+                        // sent under this lock), so none older follows.
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            let db = state.sql.lock().unwrap();
+                            changes = changes.resubscribe();
+                            db.results.get(&watched).cloned().unwrap_or_default()
+                        }
                         Err(broadcast::error::RecvError::Closed) => return,
                     };
                     let event = ServerMessage::Event {

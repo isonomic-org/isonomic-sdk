@@ -1,0 +1,10 @@
+id: testkit.downloads.racing_cancel_remove
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/download_races.rs::downloads_cancels_and_removals_at_once_end_every_follower_and_agree_with_the_model
+given: "three windows on the test engine and one model not installed"
+when: "six followers download it while one window cancels and another removes, at staggered moments, one hundred and fifty times"
+then: "every follower hears one ending with progress never falling or passing the size, no download is left running, and the model is installed exactly when someone saw it arrive and nobody removed it"
+fingerprint: "test engine downloads | six followers a canceller and a remover race on one model | each follower ends once nothing left running and installed state matches what callers were told"
+generation: 5
+job: "20261206-000001-12809"

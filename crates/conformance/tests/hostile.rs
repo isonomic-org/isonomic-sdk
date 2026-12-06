@@ -208,3 +208,51 @@ async fn a_request_as_large_as_a_frame_is_answered_by_the_testkit_and_not_by_a_s
     let failed: HashSet<&str> = report.failures().into_iter().map(|(n, _)| n).collect();
     assert_eq!(failed, HashSet::from(["wire.frame_sized_name"]), "{report}");
 }
+
+/// An engine that reads a number too large for its field as some number
+/// and runs the call: a proxy that writes a temperature the test engine
+/// takes in place of the one sent.
+fn runs_any_number(engine: &TestEngine) -> Connector {
+    let inner = engine.connector();
+    Arc::new(move || {
+        let inner = inner.clone();
+        Box::pin(async move {
+            let upstream = inner().await?;
+            let (client_side, proxy) = tokio::io::duplex(1 << 20);
+            let (mut from_client, mut to_client) = tokio::io::split(proxy);
+            let (mut from_engine, mut to_engine) = tokio::io::split(upstream);
+            tokio::spawn(async move {
+                while let Ok(Some(body)) = read_frame(&mut from_client).await {
+                    let mut text = String::from_utf8_lossy(&body).into_owned();
+                    for sent in ["1e39", "-3.5e38", "1e308"] {
+                        let field = format!("\"temperature\":{sent}");
+                        text = text.replace(&field, "\"temperature\":1.5");
+                    }
+                    if to_engine.write_all(&framed(text.as_bytes())).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            tokio::spawn(async move {
+                let _ = tokio::io::copy(&mut from_engine, &mut to_client).await;
+            });
+            Ok(Box::new(client_side) as BoxedStream)
+        })
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_number_too_large_for_its_field_is_refused_by_the_testkit_and_run_by_a_loose_engine() {
+    let wanted = |name: &str| name == "wire.float_range" || name == "wire.unknown_method";
+    let engine = TestEngine::new();
+    let report = run_only(engine.connector(), wanted).await;
+    println!("{report}");
+    report.assert_passed();
+    assert_eq!(report.results.len(), 2);
+    assert!(engine.models().requests().is_empty(), "a refused call ran");
+
+    let report = run_only(runs_any_number(&engine), wanted).await;
+    println!("{report}");
+    let failed: HashSet<&str> = report.failures().into_iter().map(|(n, _)| n).collect();
+    assert_eq!(failed, HashSet::from(["wire.float_range"]), "{report}");
+}

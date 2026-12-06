@@ -127,3 +127,24 @@ change that fixes the bug.
   of `String` in three public types of `isonomic-proto`. The wire does
   not change, but the engine and the window build against those fields,
   so it is the wire owner's change to schedule.
+
+## client.models.unreadable_last_chunk
+
+- **Test:** `crates/client/tests/nearly_right.rs::a_last_chunk_this_build_cannot_read_ends_the_stream`
+- **Found by:** job 20261206-000001-12809, generation 5.
+- **What happens:** an event this build cannot read is skipped
+  (`lenient::decode_server` answers `Skip`), whatever subscription it
+  was for. When it is the last event of a stream (a `model_chunk` with
+  `stop` whose `usage` counts more tokens than 32 bits hold, a
+  `download_progress` with an outcome and a field of another type), the
+  stream never ends: `ModelStream::next` and `DownloadStream::next`
+  wait for ever, and nothing tells the caller. A session stream shows
+  the same loss as a `Gap`, because its events are numbered; a model
+  stream and a download have nothing to notice it by.
+- **Why not fixed here:** skipping is right for an event of a kind from
+  a newer engine, and for one lost app event (they are at most once).
+  Ending the stream is right only for an event of a known kind on a
+  stream that has a last event, so the reader has to say which
+  subscription an unreadable event was for (a new `FromServer` variant
+  in `isonomic-proto`) and the client has to choose per kind. That is
+  the wire owner's rule to set.

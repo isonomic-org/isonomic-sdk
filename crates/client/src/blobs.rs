@@ -10,7 +10,6 @@ use isonomic_proto::{BlobInfo, Bytes, Call, Reply, Token};
 
 use crate::{Client, ClientError};
 
-/// Blob calls, made as the shell or under an app's token.
 /// `info` if it says all `size` bytes are stored: `put` must not hand back
 /// a handle to a blob the engine holds only part of.
 fn stored(info: BlobInfo, size: u64) -> Result<BlobInfo, ClientError> {
@@ -20,6 +19,7 @@ fn stored(info: BlobInfo, size: u64) -> Result<BlobInfo, ClientError> {
     }
 }
 
+/// Blob calls, made as the shell or under an app's token.
 #[derive(Clone)]
 pub struct Blobs {
     client: Client,
@@ -76,6 +76,7 @@ impl Blobs {
     /// Read a whole blob, chunk by chunk.
     pub async fn get(&self, handle: &str) -> Result<(BlobInfo, Vec<u8>), ClientError> {
         let mut bytes = Vec::new();
+        let mut size: Option<u64> = None;
         loop {
             let call = Call::BlobsGet {
                 handle: handle.to_string(),
@@ -85,10 +86,15 @@ impl Blobs {
             let Reply::BlobData { info, offset, data } = self.call(call).await? else {
                 return Err(ClientError::UnexpectedReply);
             };
-            // An engine that ignores `offset` or overruns the blob would
-            // corrupt it: refuse rather than return the wrong bytes.
+            // An engine that ignores `offset`, answers about another blob
+            // or one it holds only part of, changes the size between
+            // chunks, or overruns the blob would corrupt it: refuse rather
+            // than return the wrong bytes.
             let end = (bytes.len() as u64).checked_add(data.0.len() as u64);
-            if offset != bytes.len() as u64 || end.is_none_or(|end| end > info.size) {
+            let same = info.handle == handle
+                && info.complete()
+                && size.replace(info.size).is_none_or(|size| size == info.size);
+            if offset != bytes.len() as u64 || !same || end.is_none_or(|end| end > info.size) {
                 return Err(ClientError::UnexpectedReply);
             }
             let progressed = !data.0.is_empty();
@@ -105,8 +111,14 @@ impl Blobs {
     }
 
     pub async fn info(&self, handle: &str) -> Result<BlobInfo, ClientError> {
-        let handle = handle.to_string();
-        self.info_of(Call::BlobsInfo { handle }).await
+        let call = Call::BlobsInfo {
+            handle: handle.to_string(),
+        };
+        // An answer about another blob is not this blob's.
+        match self.info_of(call).await? {
+            info if info.handle == handle => Ok(info),
+            _ => Err(ClientError::UnexpectedReply),
+        }
     }
 
     pub async fn delete(&self, handle: &str) -> Result<(), ClientError> {

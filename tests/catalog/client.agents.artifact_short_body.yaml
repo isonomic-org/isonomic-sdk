@@ -1,0 +1,10 @@
+id: client.agents.artifact_short_body
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/nearly_right.rs::an_artifact_whose_chunks_stop_before_its_size_is_refused_not_returned_short
+given: "an engine that sends four bytes of a ten-byte artifact and then a chunk with nothing in it"
+when: "the client reads the artifact; then the same body whole, and an empty artifact"
+then: "the short read is an unexpected reply, never a four-byte body; the whole and the empty ones come back"
+fingerprint: "client artifact | engine sends an empty chunk before the body size is reached | unexpected reply not a short body"
+generation: 5
+job: "20261206-000001-12809"

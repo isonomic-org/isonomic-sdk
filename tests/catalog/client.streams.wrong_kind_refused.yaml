@@ -1,0 +1,10 @@
+id: client.streams.wrong_kind_refused
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/nearly_right.rs::a_subscription_of_another_kind_is_refused_and_closed_as_what_it_is
+given: "an engine that answers each of the five typed subscribing calls with each of the five other replies that open a subscription"
+when: "the typed call is made, then another call"
+then: "each is an unexpected reply, and the subscription is closed by the method of the kind it was before the next call; a download is left running"
+fingerprint: "client typed subscribe | each of five calls answered with each other kind of opening reply | unexpected reply and closed by its own kinds method before the next call"
+generation: 5
+job: "20261206-000001-12809"

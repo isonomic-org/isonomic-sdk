@@ -1,0 +1,10 @@
+id: client.status.second_answer
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/nearly_right.rs::a_second_answer_to_the_status_call_changes_no_view
+given: "an engine that answers the client's status subscription a second time, degraded and under another subscription, then sends a change under each"
+when: "the client makes two calls"
+then: "the live view keeps the first snapshot, ignores the change under the second subscription and folds the one under the first"
+fingerprint: "client live view | status subscription answered a second time with another snapshot and subscription | view unchanged and the first subscription still folds"
+generation: 5
+job: "20261206-000001-12809"

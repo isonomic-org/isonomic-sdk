@@ -5,7 +5,7 @@
 //! replies and events, fold status into the live view, and reconnect with
 //! backoff.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use isonomic_proto::agents::SchemaVersion;
 use isonomic_proto::frame::{encode, FrameError};
@@ -29,7 +29,7 @@ pub(crate) type Inbox = (mpsc::Receiver<Request>, mpsc::UnboundedReceiver<Closin
 pub(crate) struct Watches {
     pub(crate) live: watch::Sender<Live>,
     /// The newest state of each connection, from `connection` events.
-    pub(crate) connections: std::sync::Arc<watch::Sender<ConnectionStates>>,
+    pub(crate) connections: watch::Sender<ConnectionStates>,
 }
 
 /// The status subscription always uses this id; caller requests start at 1.
@@ -41,6 +41,9 @@ struct Pending {
     /// The caller's token, to close what its reply opened if the caller
     /// stopped waiting.
     token: Option<Token>,
+    /// The connection a `connections.remove` names: it leaves the view
+    /// when the engine answers.
+    removes: Option<String>,
 }
 
 /// A call the client makes for itself, with nobody waiting for its answer.
@@ -55,6 +58,10 @@ struct Routes {
     /// The id the engine gave the client's own status subscription. Only
     /// events under it are folded into the views.
     status: Option<u64>,
+    /// Connections removed here. A change the engine sent just before it
+    /// removed one can arrive after the answer; no event says a
+    /// connection is gone, so such a change must not bring it back.
+    removed: HashSet<String>,
 }
 
 /// Connect and complete the version handshake.
@@ -139,10 +146,16 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) -> Option
             id: SUBSCRIBE_ID,
             outcome,
         } => {
-            if let Outcome::Result(Reply::Subscribed {
-                subscription,
-                snapshot,
-            }) = outcome
+            // The status call is made once per connection, so it has one
+            // answer: a second one must not replace the view, nor move
+            // the subscription whose events are believed.
+            if let (
+                None,
+                Outcome::Result(Reply::Subscribed {
+                    subscription,
+                    snapshot,
+                }),
+            ) = (routes.status, outcome)
             {
                 routes.status = Some(subscription);
                 live.send_modify(|view| view.system = Some(snapshot));
@@ -157,6 +170,11 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) -> Option
                         (pending.events, reply.opened_subscription())
                     {
                         routes.subscriptions.insert(subscription, events);
+                    }
+                    if let (Some(id), Reply::Done {}) = (pending.removes, &reply) {
+                        let gone = |states: &mut ConnectionStates| states.remove(&id).is_some();
+                        watches.connections.send_if_modified(gone);
+                        routes.removed.insert(id);
                     }
                     Ok(reply)
                 }
@@ -191,9 +209,11 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) -> Option
                             system.apply(change);
                         }
                     }),
-                    Event::Connection(change) => watches.connections.send_modify(|states| {
-                        states.insert(change.id.clone(), change);
-                    }),
+                    Event::Connection(change) if !routes.removed.contains(&change.id) => {
+                        watches.connections.send_modify(|states| {
+                            states.insert(change.id.clone(), change);
+                        })
+                    }
                     _ => {}
                 }
             }
@@ -355,6 +375,10 @@ async fn serve(
                     }
                     let id = next_id;
                     next_id += 1;
+                    let removes = match &call {
+                        Call::ConnectionsRemove(remove) => Some(remove.id.clone()),
+                        _ => None,
+                    };
                     let message = ClientMessage::Request { id, token: token.clone(), call };
                     // A call that cannot be framed (too large) fails alone:
                     // nothing was written, so the connection is fine.
@@ -367,7 +391,7 @@ async fn serve(
                     };
                     // Pending before the write: answers are routed while
                     // it is written, and a failed write fails it below.
-                    routes.pending.insert(id, Pending { reply, events, token });
+                    routes.pending.insert(id, Pending { reply, events, token, removes });
                     let sent = write_routing(
                         &mut writer, &frame, &mut incoming, &mut routes, watches, &mut closes,
                     );

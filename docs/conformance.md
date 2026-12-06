@@ -41,6 +41,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `wire.escaped_id` | Read a key spelled with escapes as the same key (`"\u0069d"` is `id`): answer under it, and treat a request naming `id` once each way as naming it twice |
 | `wire.token_type` | Refuse a request whose `token` is not text with `bad_request` under its id, never run it as the shell's |
 | `wire.frame_sized_name` | Answer, under its id, a request exactly as large as a frame that names a blob the engine does not hold; the connection goes on. An answer that quoted the name whole would not fit a frame |
+| `wire.float_range` | Refuse a `models.stream` whose `temperature` is past the range of a 32-bit float (`1e39`) with `bad_request` under its id; read as it stands it would be an infinity (`lenient::decode_client` refuses it) |
 | `identity.stable` | Answer `identity.get` with the same non-blank ID every time, on a second connection too, and `created: false` after the first |
 | `identity.kit_apps_refused` | Refuse `identity.kit_export`, `kit_restore`, `kit_saved` and `kit_status` to an app holding every capability, with `capability_denied` |
 | `identity.kit_export_needs_person` | Refuse the shell's `identity.kit_export` without `person_asked` with `recovery_refused`. No check ever exports a kit |

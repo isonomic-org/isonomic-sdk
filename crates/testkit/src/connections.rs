@@ -92,16 +92,28 @@ impl FakeConnections {
 /// Change one connection and send its new state to the shell. `false`
 /// when there is no such connection (any more).
 fn publish(state: &State, id: &str, change: impl FnOnce(&mut Connection)) -> bool {
-    let connection = {
-        let mut connections = state.connections.lock().unwrap();
-        let Some(held) = connections.held.iter_mut().find(|h| h.connection.id == id) else {
-            return false;
-        };
-        change(&mut held.connection);
-        held.connection.clone()
+    // Sent under the lock: two changes made at once must reach the shell
+    // in the order they were applied.
+    let mut connections = state.connections.lock().unwrap();
+    let Some(held) = connections.held.iter_mut().find(|h| h.connection.id == id) else {
+        return false;
     };
-    let _ = state.connection_changes.send(connection);
+    change(&mut held.connection);
+    let _ = state.connection_changes.send(held.connection.clone());
     true
+}
+
+/// Every connection as it stands, for a status subscription that fell
+/// behind and lost changes. `changes` then starts from here: nothing
+/// sent before this reading follows it.
+pub(crate) fn all(
+    state: &State,
+    changes: &mut tokio::sync::broadcast::Receiver<Connection>,
+) -> Vec<Connection> {
+    let connections = state.connections.lock().unwrap();
+    *changes = changes.resubscribe();
+    let held = connections.held.iter();
+    held.map(|h| h.connection.clone()).collect()
 }
 
 fn not_found(id: &str) -> WireError {

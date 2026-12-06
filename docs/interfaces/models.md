@@ -12,7 +12,7 @@ Needs the `models` capability. An app sees and uses only the models its manifest
 | `models.info` | `{ model }` | `model ModelDetail` |
 | `models.stream` | `StreamRequest` | `stream { subscription, model }`, then `model_chunk` events |
 | `models.cancel` | `{ subscription }` | `cancelled {}`; the stream's last chunk then has `stop: cancelled` |
-| `models.embed` | `{ model?, input: [text] }` | `embeddings { model, vectors }`, one per input, in order |
+| `models.embed` | `{ model?, input: [text] }` | `embeddings { model, vectors }`, one per input, in order (the client refuses any other count) |
 | `models.download` | `{ model }` | `downloading { subscription, model, total_bytes? }`, then `download_progress` events. Shell only |
 | `models.download_cancel` | `{ model }` | `cancelled {}`; every subscriber's stream ends `cancelled`. Shell only |
 | `models.recommended` | `{ profile? }` | `recommended { model, profile, size_bytes? }`: the local model to start with. Shell only |
@@ -28,7 +28,7 @@ Needs the `models` capability. An app sees and uses only the models its manifest
 
 ## Streaming
 
-`StreamRequest`: `messages` (each `role` of `system`, `user`, `assistant` or `tool`, with `content`; assistant messages may carry `tool_calls`, tool messages a `tool_call_id`), and optionally `model`, `tools`, `temperature`, `max_tokens` and `reasoning`. `reasoning` asks the model to think before answering where it can; left out, the engine decides (off on slow machines). Tool schemas and arguments are JSON text.
+`StreamRequest`: `messages` (each `role` of `system`, `user`, `assistant` or `tool`, with `content`; assistant messages may carry `tool_calls`, tool messages a `tool_call_id`), and optionally `model`, `tools`, `temperature`, `max_tokens` and `reasoning`. `reasoning` asks the model to think before answering where it can; left out, the engine decides (off on slow machines). Tool schemas and arguments are JSON text. `temperature` and the values of an embedding are 32-bit floats: a number past that range (`1e39`) is refused, `bad_request` for a request and an unreadable reply for an answer, where it used to be read as an infinity.
 
 ```json
 {"type":"request","id":22,"token":"tok-hello-1","method":"models.stream","params":{"model":"chat-small","messages":[{"role":"system","content":"Be brief."},{"role":"user","content":"What time is it in Lisbon?"}],"tools":[{"name":"clock","description":"The time in a city","schema":"{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}"}],"temperature":0.5,"max_tokens":512,"reasoning":true}}

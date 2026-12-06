@@ -11,6 +11,23 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: test campaign generation 5, and the bugs it found
+
+**Wire:** no new method, reply, event or field, and no fixture changes. One thing is read more strictly: a number past the range of a 32-bit float in `temperature` (`models.stream`) or in an embedding (`models.embed`'s reply) is refused. Inside a frame it used to be read as an infinity, which then had no JSON form to be written in.
+
+- **`isonomic-proto`, 32-bit floats:** `lenient::decode_client` answers such a request `bad_request` under its id, and `lenient::decode_server` reads such a reply as unreadable for its id. Every finite 32-bit float still crosses bit for bit. Conformance check `wire.float_range` holds engines to it.
+- **Client, `agents().artifact`:** a chunk with nothing in it before the body's size was reached ended the read, and the part read so far came back as the artifact. It is `ClientError::UnexpectedReply` now, and so is a chunk of another artifact or version than was asked for, or one that says something else of the artifact (its size, say) than the first chunk did.
+- **Client, `blobs().get` and `blobs().info`:** a chunk of another blob, of a blob the engine holds only part of, or giving another size than the chunk before it, is `UnexpectedReply`; so is `info` answered about another blob. Before, another blob's bytes came back under the handle asked for.
+- **Client, `models().embed`:** an answer with fewer or more vectors than inputs is `UnexpectedReply`. Before, the caller got them as they came, with nothing to match them to its inputs by.
+- **Client, `events().subscribe`:** a reply that opens a subscription of another kind is `UnexpectedReply`, and that subscription is closed by its own method, as every other typed call already did. Before, it was taken for an event stream and closed with `events.unsubscribe`.
+- **Client, the status call answered twice:** only the first answer to the client's own `system.subscribe` sets `live()` and the subscription whose events are believed. Before, a second answer replaced both.
+- **Client, a removed connection:** the id leaves `connections().changes()` when the engine answers `connections.remove` with `done` (for a raw `Client::call` too), and stays out until the engine connection is a new one. Before, a `connection` event made just before the removal and arriving after its answer (a sign-in ending as the person removes the server) put the connection back in the view for good.
+- **Test engine, a subscriber that falls behind:** a status subscription or a live query that lost changes (more than its stream holds arrived before it ran) went on with later ones only, so a service, a connection or a query whose last change was among the lost stayed wrong in the client's view until the next reconnect. A status subscription is now told where every service and connection stands, and a live query reads its result again.
+- **Test engine, changes at the same moment:** a service or connection change is told to subscribers under the lock it is applied under, so two changes made at once arrive in the order they were applied, and `set_state` reads and writes the service in one step.
+- **Tests:** 24 new catalog entries as generation 5. `cargo xtask catalog` also fails when an entry's `known_failure` and its section of `tests/catalog/test-failures.md` do not name each other. One more bug is open and its test ignored: a model stream or download whose last event this build cannot read never ends (`client.models.unreadable_last_chunk`).
+- **Engine:** move `SDK_REF`. Refuse the out-of-range floats above (reading frames with `lenient::decode_client` does it), and send nothing about a connection after answering its removal. A subscriber that falls behind must still end up with the newest state: send it again rather than dropping what was missed.
+- **Window:** nothing to change. `connections().remove` no longer needs a `list()` afterwards to be rid of a ghost.
+
 ## Unreleased: test campaign generation 4, and the bugs it found
 
 **Wire:** no new method, reply, event or field, and no fixture changes.
@@ -51,35 +68,4 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - **Engine:** move `SDK_REF` and run the conformance checks. An engine that answers with `WireError::new` passes `wire.frame_sized_name` with no change; one that writes its own messages must keep them inside a frame, and must not stop writing when one message cannot be framed. Scrubbed reports change as above.
 - **Window:** nothing to do. Scrubbed messages change as above.
 
-## Unreleased: test campaign generation 2, and the bugs it found
-
-**Wire:** no new method, reply, event or field, and no fixture changes.
-
-- **Client, writing and reading at once:** the client kept its reader waiting while it wrote a call. An engine that answers what it has read before it reads on (the test engine does, once its queue is full) then waited on the client, and the client on it, for ever: a backlog of answers larger than the transport holds, and one call larger than its buffer, were enough. The client now routes answers while it writes.
-- **Client, `Options::connect_timeout`** (new field, 10 s by default): how long one attempt may take to connect and be welcomed. An engine that accepted the connection and never answered `hello` held every call for ever; now calls fail with `Disconnected` when the limit runs out, and the client tries again. Code that builds `Options` with `Options::new` needs no change.
-- **Client, abandoned subscriptions:** when a caller stops waiting for a call that opens a subscription (its future is dropped), the client now closes what the reply opened, with `events.unsubscribe`, `sql.unsubscribe`, `models.cancel`, `sessions.unsubscribe` or `system.unsubscribe`. Before, the subscription ran on at the engine with nobody listening: a model stream to its end. A download is left running, as before.
-- **Client, the live view:** when the connection drops, the view says disconnected before the pending calls fail. Before, a caller could hear `Disconnected`, read a view that still said connected, try again at once and fail again.
-- **Client, `blobs().get`:** a chunk that is not at the offset asked for, or that runs past the blob's size, is `ClientError::UnexpectedReply`. Before, the client joined whatever came and returned the wrong bytes. Artifacts already had this check.
-- **Reports, `scrub::quoted`:** for each kind of quote mark, everything from the first on the line to the last is removed; marks are no longer paired up. Pairing left quoted text in a report when an apostrophe came before it (`can't read 'Lisbon'` kept `Lisbon`) or an escaped mark was inside it (a string printed with `{:?}`). Lines with one quoted value read as before; lines with several lose the text between them (`docs/reports.md`).
-- **Reports, `filter::database_log`:** an indented line continues a statement and is dropped even where it reads like a severity (`\tdear diary ERROR:  …`).
-- **Reports, `backtrace::short_path`:** a path with `\` separators is cut to its crate like any other; before, a Windows path came through whole, user folder included. Code kept in the home folder's own `src` (`/home/ana/src/x/build.rs`) no longer names the home folder.
-- **Conformance:** three new checks, `wire.empty_frame`, `wire.escaped_id` and `wire.token_type` (`docs/conformance.md`).
-- **Tests:** 57 new catalog entries as generation 2 (`tests/catalog/`). `cargo xtask catalog` now finds a test whose attribute has a comment after it. One more bug is open and its test ignored: a manifest name nobody can read is accepted (`tests/catalog/test-failures.md`).
-- **Engine:** move `SDK_REF` and run the conformance checks; an engine that reads frames with `isonomic_proto::lenient` passes the new ones with no change. One that treats a `token` that is not text as no token fails `wire.token_type`. Scrubbed messages and backtraces change as above.
-- **Window:** nothing to do. A view that drops a pending `subscribe`, `live` or `stream` call no longer leaves it running. Scrubbed messages change as above.
-
-## Unreleased: test campaign generation 1, and the bugs it found
-
-**Wire:** no new method, reply, event or field, and no fixture changes. What changes is how the shared reading code treats broken frames, and how the client treats a broken engine.
-
-- **Proto, `io::read_frame`:** a stream that ends inside a frame's length prefix is now an `UnexpectedEof` error, as inside the body; only a close before the first byte is a clean `Ok(None)`.
-- **Proto, `lenient::decode_client`:** when a request does not decode, its `type`, `id` and `method` are read alone and the rest is skipped unparsed. A request whose params nest past the parser's depth limit, or hold a number out of range or a lone surrogate, is now `Rejected` under its own id (`bad_request`) instead of `Garbage` under id 0, which left the caller waiting. A frame naming `id` or `method` twice is now `Garbage`, never answered under either id. `decode_server` does the same, so an unreadable response still fails its call.
-- **Proto, floats:** serde_json's `float_roundtrip` is on, so an `f64` (a SQL value, a JSON payload number) reads back bit for bit; before, some read back one unit in the last place off.
-- **Proto, `locate`:** the `/tmp` run directory of a deep root is the same for `/a/b`, `/a/b/` and `/a//b` (roots in normal form keep their directory). `engine_pipe` reads a verbatim `\\?\C:\…` or `\\?\UNC\…` root, as `std::fs::canonicalize` gives on Windows, as the plain root. Frozen names are unchanged.
-- **Client:** a `welcome` for a version the client did not offer is refused, and the client tries again. A call too large to frame fails alone with `ClientError::Engine` code `too_large`; it used to drop the connection for every app. Dropping the last `Client` handle now closes the connection; the reader task used to keep it open.
-- **Conformance:** five new checks, `wire.large_id`, `wire.pipelined`, `wire.split_frame`, `wire.deep_params` and `wire.ambiguous_id` (`docs/conformance.md`).
-- **Tests:** the test catalog (`tests/catalog/`, one YAML per test) and `cargo xtask catalog`, run by CI. Two bugs are open and their tests ignored: `tests/catalog/test-failures.md`.
-- **Engine:** move `SDK_REF` and run the conformance checks; an engine that reads frames with `isonomic_proto::io` and `lenient` passes the new ones with no change. One that answers a deeply nested request with id 0 fails `wire.deep_params`.
-- **Window:** nothing to do. A call over the frame limit now fails with `too_large` instead of `Disconnected`.
-
-Earlier entries: from the Windows transport for the client back to tool server connections in `docs/CHANGELOG-archive-3.md`; from the recovery kit (`identity.kit_*`) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+Earlier entries: test campaign generations 2 and 1 in `docs/CHANGELOG-archive-4.md`; from the Windows transport for the client back to tool server connections in `docs/CHANGELOG-archive-3.md`; from the recovery kit (`identity.kit_*`) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

@@ -293,23 +293,30 @@ impl Agents {
             };
             let chunk = *chunk;
             let total = chunk.meta.bytes;
-            let empty = chunk.bytes.0.is_empty();
-            // An engine that ignores `offset`, mixes versions or overruns
-            // the body would corrupt it: refuse rather than return it.
-            let pinned = whole
-                .as_ref()
-                .is_none_or(|w| w.meta.version == chunk.meta.version);
+            // An engine that ignores `offset`, answers about another
+            // artifact or version, changes what it says of the body
+            // between chunks, or overruns it would corrupt it: refuse
+            // rather than return it.
+            let asked =
+                chunk.meta.artifact == *artifact && version.is_none_or(|v| v == chunk.meta.version);
+            let pinned = whole.as_ref().is_none_or(|w| w.meta == chunk.meta);
             let fits = offset + chunk.bytes.0.len() as u64 <= total;
-            if chunk.offset != offset || !pinned || !fits {
+            if chunk.offset != offset || !asked || !pinned || !fits {
                 return Err(ClientError::UnexpectedReply);
             }
+            let progressed = !chunk.bytes.0.is_empty();
             match &mut whole {
                 None => whole = Some(ArtifactVersion { offset: 0, ..chunk }),
                 Some(w) => w.bytes.0.extend_from_slice(&chunk.bytes.0),
             }
             let w = whole.as_ref().unwrap_or_else(|| unreachable!());
-            if w.bytes.0.len() as u64 >= total || empty {
+            if w.bytes.0.len() as u64 >= total {
                 return whole.ok_or(ClientError::UnexpectedReply);
+            }
+            // A chunk with nothing in it before the end would repeat for
+            // ever, and what there is so far is not the body.
+            if !progressed {
+                return Err(ClientError::UnexpectedReply);
             }
         }
     }

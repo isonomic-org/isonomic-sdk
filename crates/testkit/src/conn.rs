@@ -229,29 +229,44 @@ async fn dispatch(
                 ))
                 .await;
             let events = conn.out.clone();
-            // Service changes, and connection changes for the shell.
+            let state = Arc::clone(state);
+            // Service changes, and connection changes for the shell. A
+            // receiver that fell behind lost what it missed, and the
+            // last change to a service may be among it: it is told where
+            // everything stands now, so its view still ends up right,
+            // and takes changes from there on only (they are sent under
+            // the lock the state is read under), so none older follows.
             let task = tokio::spawn(async move {
+                use broadcast::error::RecvError::Lagged;
                 loop {
-                    let event = tokio::select! {
-                        // A lagged receiver skips what it missed and
-                        // goes on; only a closed one ends the stream.
+                    let changed: Vec<Event> = tokio::select! {
                         change = changes.recv() => match change {
-                            Ok(change) => Event::ServiceStatus(change),
-                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Ok(change) => vec![Event::ServiceStatus(change)],
+                            Err(Lagged(_)) => {
+                                let system = state.system.lock().unwrap();
+                                changes = changes.resubscribe();
+                                let services = system.services.iter().cloned();
+                                services.map(Event::ServiceStatus).collect()
+                            }
                             Err(_) => return,
                         },
                         change = connection_changes.recv() => match change {
-                            Ok(change) => Event::Connection(change),
-                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Ok(change) => vec![Event::Connection(change)],
+                            Err(Lagged(_)) => {
+                                let all = connections::all(&state, &mut connection_changes);
+                                all.into_iter().map(Event::Connection).collect()
+                            }
                             Err(_) => return,
                         },
                     };
-                    let event = ServerMessage::Event {
-                        subscription,
-                        event,
-                    };
-                    if events.send(event).await.is_err() {
-                        return;
+                    for event in changed {
+                        let event = ServerMessage::Event {
+                            subscription,
+                            event,
+                        };
+                        if events.send(event).await.is_err() {
+                            return;
+                        }
                     }
                 }
             });

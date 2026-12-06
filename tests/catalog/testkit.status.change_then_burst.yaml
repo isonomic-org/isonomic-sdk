@@ -1,0 +1,10 @@
+id: testkit.status.change_then_burst
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/falling_behind.rs::a_change_followed_by_a_burst_elsewhere_still_reaches_the_view
+given: "a client following the test engine, on one thread"
+when: "one service degrades and another then changes three hundred times before the subscriber runs"
+then: "the live view ends equal to the engine, degraded service included, and follows the next change"
+fingerprint: "test engine status stream | one change then a burst on another service larger than the stream | view ends equal to the engine"
+generation: 5
+job: "20261206-000001-12809"

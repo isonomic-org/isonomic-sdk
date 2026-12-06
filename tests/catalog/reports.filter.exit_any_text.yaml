@@ -1,0 +1,10 @@
+id: reports.filter.exit_any_text
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/reports/tests/exit_status.rs::any_log_at_all_reads_as_no_exit_or_a_short_one
+given: "any log lines and an exit line whose status is any text up to three hundred characters"
+when: "the last exit is read"
+then: "it never panics and the exit comes out at most eighty characters and a cut mark"
+fingerprint: "last exit | arbitrary log lines and a status of any text and length | never panics and the exit is cut to the limit"
+generation: 5
+job: "20261206-000001-12809"

@@ -11,8 +11,9 @@
 //!   compare.
 //! - `catalog`: fail if a catalog entry under `tests/catalog/` is malformed,
 //!   repeats another's id, fingerprint or test, or names a test that does
-//!   not exist, if a test has no entry, or if a test is ignored without
-//!   its entry saying why (`tests/catalog/README.md`).
+//!   not exist, if a test has no entry, if a test is ignored without its
+//!   entry saying why, or if a known failure and its section of
+//!   `test-failures.md` do not name each other (`tests/catalog/README.md`).
 //! - `test-results [out]`: run every package's tests, ignored ones too,
 //!   and write pass or fail per catalog id to `out` (default
 //!   `test-results.json`).
@@ -23,6 +24,7 @@ use std::process::{exit, Command};
 mod catalog;
 #[cfg(test)]
 mod catalog_hardening;
+mod failures;
 mod results;
 mod scan;
 
@@ -59,7 +61,9 @@ fn root() -> PathBuf {
 }
 
 fn check_catalog() {
-    let problems = catalog::check(&root());
+    let mut problems = catalog::check(&root());
+    let (entries, _) = catalog::load(&root());
+    problems.extend(failures::check(&root(), &entries));
     if problems.is_empty() {
         println!("catalog: every entry is unique and names a test, and every test has one");
         return;
