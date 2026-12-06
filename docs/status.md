@@ -10,6 +10,11 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-06 · Public repository: what an outside reader can build
+
+- This repository is public. `harness-core`, which the proto depends on, comes from `isonomic-harness`, which is not public yet. Cargo fetches it over SSH, so outside readers may not be able to build or test the workspace until that repository is public too. The README says the same.
+- **Open:** make `isonomic-harness` public, or publish `harness-core` where cargo can fetch it without access.
+
 ## 2026-12-04 · The client builds on Windows
 
 - `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.

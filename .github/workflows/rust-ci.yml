@@ -175,7 +175,7 @@ jobs:
           KEY: ${{ secrets.SDK_DEPLOY_KEY }}
         run: |
           if [ -z "$KEY" ]; then
-            echo "::error::Secret SDK_DEPLOY_KEY is not set, so the private isonomic-sdk repo cannot be checked out."
+            echo "::error::Secret SDK_DEPLOY_KEY is not set, so the isonomic-sdk repo cannot be checked out."
             exit 1
           fi
           echo "ref=$(tr -d '[:space:]' < SDK_REF)" >> "$GITHUB_OUTPUT"
