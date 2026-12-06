@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Capability tokens: granted only for valid manifests, unknown tokens
 //! refused, and a token without a capability refused on every interface.
@@ -23,6 +23,8 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/sql.jsonl"),
     include_str!("../../proto/fixtures/v0/agents.jsonl"),
     include_str!("../../proto/fixtures/v0/identity.jsonl"),
+    include_str!("../../proto/fixtures/v0/connections.jsonl"),
+    include_str!("../../proto/fixtures/v0/permissions.jsonl"),
 ];
 
 /// Every call in the fixtures, in order.
@@ -42,7 +44,7 @@ fn fixture_calls() -> Result<Vec<Call>, String> {
 }
 
 /// Every capability there is, with nothing in reach beyond the app itself.
-fn everything() -> Capabilities {
+pub(crate) fn everything() -> Capabilities {
     Capabilities {
         models: Some(ModelAccess {
             any: true,
@@ -104,9 +106,10 @@ pub async fn unknown_token(target: Target) -> Outcome {
     Ok(())
 }
 
-/// Even an app with every capability never reaches `system`, `apps`, or
-/// the model install calls (`models.download`, `download_cancel`,
-/// `recommended`). (`system.shutdown` is checked last, on its own.)
+/// Even an app with every capability never reaches `system`, `apps`,
+/// `identity`, `connections`, the model install calls (`models.download`,
+/// `download_cancel`, `recommended`, `catalogue`, `remove`),
+/// `approvals.user_action`, `permissions.grant` or `permissions.revoke`. (`system.shutdown` is checked last, on its own.)
 pub async fn shell_only(target: Target) -> Outcome {
     let app = target
         .app(manifest("shell-only", everything(), &[]))
@@ -136,10 +139,12 @@ pub async fn every_interface(target: Target) -> Outcome {
             Interface::System
                 | Interface::Apps
                 | Interface::Identity
+                | Interface::Connections
                 | Interface::Models
                 | Interface::Blobs
                 | Interface::Sql
                 | Interface::Agents
+                | Interface::Permissions
         );
         if !needs_one || matches!(call, Call::SystemShutdown) {
             continue;

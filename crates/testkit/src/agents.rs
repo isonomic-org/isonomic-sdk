@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The agents interface, served by harness-host's `MemoryHost`: the same
 //! host logic the engine links, over in-memory stores, a scripted model and
@@ -15,10 +15,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use harness_host::{
-    AppKind, Caller as HostCaller, CapabilityToken, HostError, MemoryHost, Update, UserActionToken,
+    memory_config, AppKind, Caller as HostCaller, CapabilityToken, HostConfig, HostError,
+    MemoryHost, Update, UserActionToken,
 };
+use harness_toolkit::files::MemoryFs;
+use isonomic_proto::agents::schema::{Event as Event_, Profile};
 use isonomic_proto::agents::{
-    ApprovalId, EndReason, ForkReason, PresetId, SessionEnded, SessionEvent, SessionId,
+    ApprovalId, CallId, EndReason, ForkReason, PresetId, SessionEnded, SessionEvent, SessionId,
+    ToolKind,
 };
 use isonomic_proto::auth::{authorize_model, Caller};
 use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireError};
@@ -29,16 +33,26 @@ use crate::State;
 
 /// The host, and which apps it has been told about.
 pub(crate) struct AgentsState {
-    memory: MemoryHost,
+    pub(crate) memory: MemoryHost,
+    /// The linked folders the host's files kit works on, in memory.
+    pub(crate) files: Arc<MemoryFs>,
     known: HashSet<String>,
+}
+
+impl AgentsState {
+    /// A fresh host over `files`, with the files kit registered.
+    fn over(cfg: HostConfig, files: Arc<MemoryFs>) -> Self {
+        Self {
+            memory: MemoryHost::with_files(cfg, Some(files.clone())),
+            files,
+            known: HashSet::new(),
+        }
+    }
 }
 
 impl Default for AgentsState {
     fn default() -> Self {
-        Self {
-            memory: MemoryHost::new(),
-            known: HashSet::new(),
-        }
+        Self::over(memory_config(), Arc::new(MemoryFs::new()))
     }
 }
 
@@ -126,7 +140,9 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
         Call::ApprovalsDecide(r) => {
             let token = r.user_action.map(UserActionToken);
             let decision = map::decision(r.decision);
-            let decide = host.decide_approval(caller, &r.session, &r.approval, decision, token);
+            let (session, approval) = (&r.session, &r.approval);
+            let decide =
+                host.decide_approval(caller, session, approval, decision, r.remember, token);
             done(run(memory, decide))
         }
         Call::QuestionsAnswer(r) => {
@@ -138,6 +154,10 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
             memory,
             host.register_client_tools(caller, &r.session, r.specs),
         )),
+        Call::ToolsResult(r) if display_call(memory, &r.session, &r.call) => {
+            let message = format!("{} is a display call, which the host answers", r.call);
+            return Err(WireError::new(ErrorCode::NotFound, message));
+        }
         Call::ToolsResult(r) => {
             let (session, call) = (r.session.clone(), r.call.clone());
             let result = host.client_tool_result(caller, &session, &call, map::outcome(r));
@@ -163,6 +183,14 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
         }
     };
     reply.map_err(map::error)
+}
+
+/// Whether `call` of `session` is a display call: the host records its
+/// result itself, so an app's `tools.result` for it is `not_found`.
+fn display_call(memory: &MemoryHost, session: &SessionId, call: &CallId) -> bool {
+    memory.log(session).iter().any(|e| {
+        matches!(&e.event, Event_::ToolCall(c) if &c.call == call && c.kind == ToolKind::Display)
+    })
 }
 
 /// Every model an app's own preset names: its reply model and its title
@@ -366,6 +394,23 @@ impl FakeAgents {
         let mut agents = self.state.agents.lock().unwrap();
         agents.app(app);
         agents.memory.reconnect(app);
+    }
+
+    /// Run the host under this hardware profile (`standard` by default),
+    /// which decides, among other things, whether display tools are offered.
+    /// It starts a fresh host: call it before any session is created.
+    pub fn set_profile(&self, profile: Option<Profile>) {
+        let mut agents = self.state.agents.lock().unwrap();
+        let cfg = HostConfig {
+            profile,
+            ..memory_config()
+        };
+        // The linked folders stay; the fresh host holds no grants: give it
+        // back what was granted.
+        let files = agents.files.clone();
+        *agents = AgentsState::over(cfg, files);
+        let permissions = self.state.permissions.lock().unwrap();
+        permissions.reissue(&agents.memory.grants);
     }
 
     /// A session's events as the host stored them.

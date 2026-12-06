@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The app platform: the trait every first-party Isonomic app implements,
 //! and what the window gives each app.
@@ -32,6 +32,7 @@ mod requests;
 pub mod shell;
 #[cfg(feature = "test-support")]
 pub mod testing;
+mod user_action;
 
 use isonomic_ui as gpui;
 
@@ -75,6 +76,7 @@ pub use isonomic_proto::manifest::{BlobAccess, ConnectionAccess, ModelAccess, Sc
 pub use isonomic_proto::{Capabilities, Manifest};
 pub use requests::{Problem, RecordedRequests, WindowRequest, WindowRequests, REPORT_INTERVAL};
 pub use shell::{Shell, Sidebar};
+pub use user_action::{ShellUserActions, UserActionError, UserActionFuture, UserActionSource};
 
 /// One result for the window's global search.
 #[derive(Debug, Clone, PartialEq, Eq)]

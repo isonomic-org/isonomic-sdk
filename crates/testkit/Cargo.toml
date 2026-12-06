@@ -3,13 +3,18 @@ name = "isonomic-testkit"
 description = "An in-memory Isonomic engine for tests: speaks the real protocol, runs no services"
 version.workspace = true
 edition.workspace = true
-license = "Apache-2.0"
+license = "GPL-3.0-or-later"
 publish.workspace = true
 
 [dependencies]
 harness-host.workspace = true
+harness-toolkit.workspace = true
 isonomic-client.workspace = true
 isonomic-proto.workspace = true
+isonomic-words.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

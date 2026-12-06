@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Async client for the Isonomic engine.
 //!
@@ -26,14 +26,16 @@
 mod actor;
 mod agents;
 mod blobs;
+mod connections;
 mod events;
 mod models;
+mod permissions;
 mod scoped;
 mod sql;
+mod transport;
 
 use std::future::Future;
 use std::io;
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,18 +55,6 @@ pub type Connecting = Pin<Box<dyn Future<Output = io::Result<BoxedStream>> + Sen
 
 /// How to open a connection. Called again for every reconnect.
 pub type Connector = Arc<dyn Fn() -> Connecting + Send + Sync>;
-
-/// Connect to the engine's Unix socket.
-pub fn unix_connector(socket: impl Into<PathBuf>) -> Connector {
-    let socket = socket.into();
-    Arc::new(move || {
-        let socket = socket.clone();
-        Box::pin(async move {
-            let stream = tokio::net::UnixStream::connect(socket).await?;
-            Ok(Box::new(stream) as BoxedStream)
-        })
-    })
-}
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -110,10 +100,16 @@ pub enum ClientError {
 
 pub use agents::{Agents, SessionStream, SessionUpdate};
 pub use blobs::Blobs;
+pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
 pub use models::{DownloadStream, ModelStream, Models};
+pub use permissions::Permissions;
 pub use scoped::AppClient;
 pub use sql::{LiveQuery, Sql};
+#[cfg(windows)]
+pub use transport::pipe_connector;
+#[cfg(unix)]
+pub use transport::unix_connector;
 
 pub(crate) struct Request {
     pub(crate) token: Option<Token>,
@@ -148,6 +144,9 @@ impl Subscription {
 pub struct Client {
     requests: mpsc::Sender<Request>,
     live: watch::Receiver<Live>,
+    connections_live: watch::Receiver<ConnectionStates>,
+    /// The same watch's sender, so `connections().remove` can drop an id.
+    connections_tx: std::sync::Arc<watch::Sender<ConnectionStates>>,
 }
 
 impl Client {
@@ -156,8 +155,19 @@ impl Client {
     pub fn start(runtime: &tokio::runtime::Handle, connector: Connector, options: Options) -> Self {
         let (requests, inbox) = mpsc::channel(64);
         let (live_tx, live) = watch::channel(Live::default());
-        runtime.spawn(actor::run(connector, options, inbox, live_tx));
-        Self { requests, live }
+        let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
+        let connections_tx = std::sync::Arc::new(connections_tx);
+        let watches = actor::Watches {
+            live: live_tx,
+            connections: std::sync::Arc::clone(&connections_tx),
+        };
+        runtime.spawn(actor::run(connector, options, inbox, watches));
+        Self {
+            requests,
+            live,
+            connections_live,
+            connections_tx,
+        }
     }
 
     /// The live view. Await `changed()` on it; never poll. Copy what you
@@ -195,6 +205,18 @@ impl Client {
     /// The `sql` interface, as the shell (which must name each schema).
     pub fn sql(&self) -> Sql {
         Sql::new(self.clone(), None)
+    }
+
+    /// The `connections` interface: tool servers the person connects.
+    /// Shell only.
+    pub fn connections(&self) -> Connections {
+        Connections::new(self.clone())
+    }
+
+    /// The `permissions` interface, as the shell: grant, list and revoke
+    /// any app's linked folders, kit switches and remembered approvals.
+    pub fn permissions(&self) -> Permissions {
+        Permissions::new(self.clone(), None)
     }
 
     /// The agents interface, as the shell: every app's sessions.
@@ -278,6 +300,56 @@ impl Client {
         let call = Call::IdentityGet(Default::default());
         match self.call(call).await? {
             Reply::Identity(identity) => Ok(identity),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// The recovery kit: the 24 words and the kit document. Shell only.
+    /// `person_asked` must be true, set only when the person asked for the
+    /// kit in the window; otherwise `recovery_refused`. The words'
+    /// `Debug` is redacted; never log `words.reveal()`.
+    pub async fn kit_export(
+        &self,
+        person_asked: bool,
+    ) -> Result<isonomic_proto::identity::RecoveryKit, ClientError> {
+        let call = Call::IdentityKitExport(isonomic_proto::identity::KitExport { person_asked });
+        match self.call(call).await? {
+            Reply::RecoveryKit(kit) => Ok(kit),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Take the person's ID back from a saved kit and its words. The kit is
+    /// spent: the reply's new words and document replace it. Shell only;
+    /// refusals are `recovery_refused` with a plain message.
+    pub async fn kit_restore(
+        &self,
+        restore: isonomic_proto::identity::KitRestore,
+    ) -> Result<isonomic_proto::identity::KitRestored, ClientError> {
+        match self.call(Call::IdentityKitRestore(restore)).await? {
+            Reply::KitRestored(restored) => Ok(restored),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// The person confirmed they saved the current kit. Shell only.
+    pub async fn kit_saved(&self) -> Result<(), ClientError> {
+        match self
+            .call(Call::IdentityKitSaved(Default::default()))
+            .await?
+        {
+            Reply::Done {} => Ok(()),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Whether the current kit was saved and exported, and when. Shell only.
+    pub async fn kit_status(&self) -> Result<isonomic_proto::identity::KitStatus, ClientError> {
+        match self
+            .call(Call::IdentityKitStatus(Default::default()))
+            .await?
+        {
+            Reply::KitStatus(status) => Ok(status),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

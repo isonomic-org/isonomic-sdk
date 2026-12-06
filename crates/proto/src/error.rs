@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Typed errors: a stable code and a readable message.
 
@@ -106,6 +106,26 @@ pub enum ErrorCode {
     /// The engine could not make or read the person's ID (the key store
     /// refused, say). The message is plain words for the window to show.
     IdentityUnavailable,
+    /// A recovery kit call the engine refused: an export the person did
+    /// not ask for, words that are not the kit's, a damaged or spent kit,
+    /// or a computer whose ID is already in use. The message is plain words for
+    /// the window to show; nothing was changed.
+    RecoveryRefused,
+    /// `models.remove` for a local model whose file is not on this
+    /// machine.
+    NotInstalled,
+    /// `models.remove` while the model's download runs: cancel it first.
+    DownloadRunning,
+    /// No connection with that id.
+    ConnectionNotFound,
+    /// The engine could not start a server's sign-in (a server with no
+    /// browser sign-in, or one that did not answer). The message is plain
+    /// words for the window to show.
+    SignInFailed,
+    /// `permissions.grant` of a folder that can never be linked: the
+    /// engine's own directory, a key store, another app's data, a system
+    /// folder or the home folder as a whole. Nothing was recorded.
+    NotLinkable,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Where a Capsule lives and where its engine listens.
 //!
@@ -57,10 +57,48 @@ pub fn engine_socket(root: &Path, user_id: u32) -> PathBuf {
     run_dir(root, user_id).join(ENGINE_SOCKET)
 }
 
+/// Prefix of every engine pipe name on Windows.
+pub const ENGINE_PIPE_PREFIX: &str = r"\\.\pipe\com.isonomic.engine-";
+
+/// The named pipe the engine's broker listens on, on Windows, where it takes
+/// the place of [`engine_socket`]. Pipes share one machine-wide namespace,
+/// so the name carries a hash of the root: two Capsules never share a pipe.
+/// The hash ignores ASCII case, as Windows paths do, reads `/` as `\`,
+/// and ignores trailing separators, so `C:/Capsule/` and `C:\Capsule` name
+/// the same pipe.
+///
+/// The engine creates the first instance with `first_pipe_instance`, so it
+/// fails rather than join a pipe someone else made, rejects remote clients,
+/// and limits the pipe's access to the user, as the Unix socket's
+/// permissions do. Pure, like the rest of this module: it builds on every
+/// platform.
+pub fn engine_pipe(root: &Path) -> String {
+    let mut key: Vec<u8> = root
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .map(|b| {
+            if *b == b'/' {
+                b'\\'
+            } else {
+                b.to_ascii_lowercase()
+            }
+        })
+        .collect();
+    while key.len() > 1 && key.last() == Some(&b'\\') {
+        key.pop();
+    }
+    format!("{ENGINE_PIPE_PREFIX}{:08x}", fnv1a_bytes(&key))
+}
+
 /// Stable hash of the root, so two Capsules never share a short run directory.
 fn fnv1a(path: &Path) -> u32 {
+    fnv1a_bytes(path.as_os_str().as_encoded_bytes())
+}
+
+fn fnv1a_bytes(bytes: &[u8]) -> u32 {
     let mut hash: u32 = 0x811c_9dc5;
-    for byte in path.as_os_str().as_encoded_bytes() {
+    for byte in bytes {
         hash ^= u32::from(*byte);
         hash = hash.wrapping_mul(0x0100_0193);
     }
@@ -83,6 +121,17 @@ mod tests {
             engine_socket(Path::new(&deep), 501),
             Path::new("/tmp/isonomic-501-44e5f59e/engine.sock")
         );
+    }
+
+    #[test]
+    fn the_pipe_name_is_frozen_and_its_own() {
+        // The engine and the window must agree on this forever.
+        let pipe = engine_pipe(Path::new(r"C:\Users\u\Capsule"));
+        assert_eq!(pipe, engine_pipe(Path::new(r"c:\users\U\capsule")));
+        assert_eq!(pipe, engine_pipe(Path::new("C:/Users/u/Capsule/")));
+        assert_eq!(pipe, engine_pipe(Path::new(r"C:\Users\u\Capsule\\")));
+        assert_eq!(pipe, r"\\.\pipe\com.isonomic.engine-efbc0708");
+        assert_ne!(pipe, engine_pipe(Path::new(r"C:\Users\v\Capsule")));
     }
 
     #[test]

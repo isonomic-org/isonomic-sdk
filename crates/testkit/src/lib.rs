@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! An in-memory Isonomic engine for tests.
 //!
@@ -16,23 +16,30 @@
 mod agents;
 mod agents_map;
 mod blobs;
+mod catalogue;
 mod conn;
+mod connections;
 mod downloads;
 mod events;
 mod faults;
 mod identity;
 mod models;
+mod permissions;
+mod recovery;
 mod sql;
 mod system;
 
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
+pub use connections::{FakeConnections, SIGN_IN_PAGE};
 pub use downloads::{DownloadStep, MEMORY_FLOOR};
 /// harness-host, whose `MemoryHost` serves the agents interface here.
 pub use harness_host;
 pub use identity::{FakeIdentity, DEFAULT_ID as DEFAULT_IDENTITY};
 pub use isonomic_proto::auth::Interface;
 pub use models::{FakeModels, Gate, Step};
+pub use permissions::FakePermissions;
+pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
 pub use sql::{FakeSql, SqlCall};
 
 use std::collections::HashMap;
@@ -81,6 +88,11 @@ pub(crate) struct State {
     pub(crate) identity: Mutex<identity::IdentityState>,
     pub(crate) faults: Mutex<HashMap<Interface, faults::Fault>>,
     pub(crate) agents: Mutex<agents::AgentsState>,
+    pub(crate) connections: Mutex<connections::ConnectionsState>,
+    /// Lock `agents` first when both are held.
+    pub(crate) permissions: Mutex<permissions::PermissionsState>,
+    /// Connection changes, for every shell status subscription.
+    pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
     next_token: AtomicU64,
 }
 
@@ -104,7 +116,8 @@ impl State {
 
     /// Validate a manifest and issue a token for it. Granting the same app
     /// again replaces its manifest and keeps earlier tokens working, like an
-    /// engine whose tokens are derived from the manifest.
+    /// engine whose tokens are derived from the manifest. What the app held
+    /// for a kit the new manifest no longer names is dropped.
     pub(crate) fn grant(&self, manifest: Manifest) -> Result<(String, Token), WireError> {
         manifest
             .validate()
@@ -118,7 +131,14 @@ impl State {
                 grant.manifest = manifest.clone();
             }
         }
-        grants.insert(token.clone(), Grant { manifest });
+        grants.insert(
+            token.clone(),
+            Grant {
+                manifest: manifest.clone(),
+            },
+        );
+        drop(grants);
+        permissions::narrow(self, &manifest);
         Ok((app, token))
     }
 }
@@ -174,6 +194,9 @@ impl TestEngine {
                 identity: Mutex::new(identity::IdentityState::default()),
                 faults: Mutex::new(HashMap::new()),
                 agents: Mutex::new(agents::AgentsState::default()),
+                connections: Mutex::new(connections::ConnectionsState::default()),
+                permissions: Mutex::new(permissions::PermissionsState::default()),
+                connection_changes: broadcast::channel(64).0,
                 next_token: AtomicU64::new(1),
             }),
         }
@@ -261,6 +284,23 @@ impl TestEngine {
     /// first run.
     pub fn identity(&self) -> FakeIdentity {
         FakeIdentity {
+            state: Arc::clone(&self.state),
+        }
+    }
+
+    /// The tool servers the shell connected: their states, tools and
+    /// secrets, and how sign-ins end.
+    pub fn connections(&self) -> FakeConnections {
+        FakeConnections {
+            state: Arc::clone(&self.state),
+        }
+    }
+
+    /// Linked folders, kit switches and the grants behind them: the scratch
+    /// root, the person's user-action tokens, and what the window was asked
+    /// to show.
+    pub fn permissions(&self) -> FakePermissions {
+        FakePermissions {
             state: Arc::clone(&self.state),
         }
     }

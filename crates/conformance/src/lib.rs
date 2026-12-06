@@ -1,12 +1,14 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The SDK's contract as checks that run against any engine connection.
 //!
 //! This repo's CI runs them against the testkit (`tests/testkit.rs`). The
-//! engine runs the same checks against its own socket, from its own tests:
+//! engine runs the same checks against its own socket (its named pipe on
+//! Windows, through `isonomic_client::pipe_connector`), from its own tests:
 //!
 //! ```no_run
+//! # #[cfg(unix)]
 //! # async fn demo() {
 //! let socket = isonomic_client::unix_connector("/tmp/isonomic-test/engine.sock");
 //! let report = isonomic_conformance::run(socket).await;
@@ -21,12 +23,17 @@
 //! output or a query's rows, stays in the testkit's own tests.
 //!
 //! Run them against a test engine, never a user's: the checks store and
-//! delete small blobs, publish events, create and purge agent sessions and
-//! grant test apps, and the last one asks the engine to shut down with an
-//! app's token, which it must refuse.
+//! delete small blobs, publish events, create and purge agent sessions,
+//! add and remove a tool server connection, link and unlink one empty
+//! folder they make under the temporary directory, and grant test apps, and
+//! the last one asks the engine to shut down with an app's token, which it
+//! must refuse.
 
 mod agents;
+mod connections;
 mod interfaces;
+mod permissions;
+mod recovery;
 mod tokens;
 mod wire;
 
@@ -72,6 +79,15 @@ pub const CHECKS: &[Check] = &[
     check!("wire.unknown_fields", wire::unknown_fields),
     check!("wire.bad_frame", wire::bad_frame),
     check!("identity.stable", wire::identity_stable),
+    check!("identity.kit_apps_refused", recovery::apps_refused),
+    check!(
+        "identity.kit_export_needs_person",
+        recovery::export_needs_person
+    ),
+    check!("connections.round_trip", connections::round_trip),
+    check!("connections.unknown_id", connections::unknown_id),
+    check!("models.catalogue_local", connections::catalogue_local),
+    check!("models.remove_unknown", connections::remove_unknown),
     check!("tokens.grant", tokens::grant),
     check!("tokens.unknown_token", tokens::unknown_token),
     check!("tokens.shell_only", tokens::shell_only),
@@ -98,6 +114,12 @@ pub const CHECKS: &[Check] = &[
     check!("agents.unknown_subscription", agents::unknown_subscription),
     check!("agents.model_rules", agents::model_rules),
     check!("agents.session_ended", agents::session_ended),
+    check!("permissions.shell_only", permissions::shell_only),
+    check!("permissions.scoped", permissions::scoped),
+    check!(
+        "permissions.request_needs_person",
+        permissions::request_needs_person
+    ),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

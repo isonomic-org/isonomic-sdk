@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Data carried by the agents interface: agent sessions run by the engine's
 //! host, one to one with its calls (isonomic-harness `docs/host-api.md`).
@@ -17,8 +17,47 @@ pub use harness_core as schema;
 pub use harness_core::{
     AppId, ApprovalId, ApprovalRequest, ArtifactEvent, ArtifactId, Block, CallId, ErrorInfo,
     ForkReason, LiveDelta, PresetId, PresetRef, QuestionId, Seq, SessionClass, SessionEvent,
-    SessionId, Status, ToolSpec, TurnId,
+    SessionId, Status, ToolKind, ToolSpec, TurnId,
 };
+
+/// Display widgets: tools the model calls to show a component inline. The
+/// host validates and records them; apps render them and never answer them
+/// with `tools.result`. One source of truth: harness-core's specs.
+pub mod display {
+    pub use harness_core::display::{
+        display_capable, display_spec, display_tool_spec, validate, DisplayError, DisplaySpec,
+        DISPLAY_SPECS, QUOTE_MAX, SMALLEST_MODEL,
+    };
+    pub use harness_core::DisplayOutcome;
+}
+
+/// Ask widgets: tools the model calls to ask the person something through
+/// a component. An ask is a client tool: the app registers it from
+/// [`ask::ask_tool_spec`] with `tools.register_client`, shows the component
+/// and returns the person's answer, one JSON text block, with
+/// `tools.result`. One source of truth: harness-core's specs, as for
+/// [`display`].
+pub mod ask {
+    pub use harness_core::ask::{
+        ask_spec, ask_tool_spec, validate, validate_answer, AskError, AskSpec, ASK_SPECS,
+    };
+}
+
+/// Tool kits: what a kit call touches, what an approval may remember, the
+/// table that decides what a session is offered, and the kit tool specs
+/// with their error codes. One source of truth: harness-core's types, as
+/// for [`display`]. The approval fields (`scope`, `preview`, `reversible`,
+/// `remember`) ride on [`ApprovalRequest`].
+pub mod kits {
+    pub use harness_core::access::{
+        grant_effect, Access, GrantAnswer, HeldGrant, PreviewItem, Scope,
+    };
+    pub use harness_core::kits::{files_errors, kit_spec, KitField, KitSpec, FILES_SPECS};
+    pub use harness_core::offer::{
+        admit, offer, KitCandidate, KitMember, Offer, KITS, MAX_DISPLAY_TOOLS,
+    };
+    pub use harness_core::{ApprovalRule, Effect, Remember, ScopeKind};
+}
 
 /// The session event schema an engine writes. A client reading a newer
 /// revision of the same version renders unknown events generically.
@@ -208,6 +247,12 @@ pub struct DecideApproval {
     pub decision: DecisionInput,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_action: Option<String>,
+    /// How long to remember an allow: `session` or `always`. The engine
+    /// holds it to what the request's `remember` offers, and keeps it only
+    /// for an allow that carried a verified user-action token. Absent means
+    /// once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remember: Option<kits::Remember>,
 }
 
 /// `questions.answer`.

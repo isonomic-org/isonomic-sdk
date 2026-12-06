@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Method names and interfaces of every call.
 
@@ -62,6 +62,21 @@ impl Call {
         "artifacts.list",
         "approvals.user_action",
         "identity.get",
+        "identity.kit_export",
+        "identity.kit_restore",
+        "identity.kit_saved",
+        "identity.kit_status",
+        "models.catalogue",
+        "models.remove",
+        "connections.list",
+        "connections.add",
+        "connections.sign_in",
+        "connections.remove",
+        "connections.tools",
+        "permissions.grant",
+        "permissions.list",
+        "permissions.revoke",
+        "permissions.request",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -121,6 +136,21 @@ impl Call {
             Call::ArtifactsList(_) => "artifacts.list",
             Call::ApprovalsUserAction(_) => "approvals.user_action",
             Call::IdentityGet(_) => "identity.get",
+            Call::IdentityKitExport(_) => "identity.kit_export",
+            Call::IdentityKitRestore(_) => "identity.kit_restore",
+            Call::IdentityKitSaved(_) => "identity.kit_saved",
+            Call::IdentityKitStatus(_) => "identity.kit_status",
+            Call::ModelsCatalogue(_) => "models.catalogue",
+            Call::ModelsRemove(_) => "models.remove",
+            Call::ConnectionsList(_) => "connections.list",
+            Call::ConnectionsAdd(_) => "connections.add",
+            Call::ConnectionsSignIn(_) => "connections.sign_in",
+            Call::ConnectionsRemove(_) => "connections.remove",
+            Call::ConnectionsTools(_) => "connections.tools",
+            Call::PermissionsGrant(_) => "permissions.grant",
+            Call::PermissionsList(_) => "permissions.list",
+            Call::PermissionsRevoke(_) => "permissions.revoke",
+            Call::PermissionsRequest(_) => "permissions.request",
         }
     }
 
@@ -142,7 +172,9 @@ impl Call {
             | Call::ModelsEmbed { .. }
             | Call::ModelsDownload(_)
             | Call::ModelsDownloadCancel(_)
-            | Call::ModelsRecommended(_) => Interface::Models,
+            | Call::ModelsRecommended(_)
+            | Call::ModelsCatalogue(_)
+            | Call::ModelsRemove(_) => Interface::Models,
             Call::BlobsPut { .. }
             | Call::BlobsCreate { .. }
             | Call::BlobsWrite { .. }
@@ -180,22 +212,47 @@ impl Call {
             | Call::ArtifactsGet(_)
             | Call::ArtifactsList(_)
             | Call::ApprovalsUserAction(_) => Interface::Agents,
-            Call::IdentityGet(_) => Interface::Identity,
+            Call::IdentityGet(_)
+            | Call::IdentityKitExport(_)
+            | Call::IdentityKitRestore(_)
+            | Call::IdentityKitSaved(_)
+            | Call::IdentityKitStatus(_) => Interface::Identity,
+            Call::ConnectionsList(_)
+            | Call::ConnectionsAdd(_)
+            | Call::ConnectionsSignIn(_)
+            | Call::ConnectionsRemove(_)
+            | Call::ConnectionsTools(_) => Interface::Connections,
+            Call::PermissionsGrant(_)
+            | Call::PermissionsList(_)
+            | Call::PermissionsRevoke(_)
+            | Call::PermissionsRequest(_) => Interface::Permissions,
         }
     }
 
     /// Calls only the window makes, whatever an app's capabilities: the
-    /// model install calls, and minting a person's user-action token.
+    /// model install calls, minting a person's user-action token, and
+    /// granting or revoking a permission.
     pub fn window_only(&self) -> bool {
-        self.installs_models() || matches!(self, Call::ApprovalsUserAction(_))
+        self.installs_models()
+            || matches!(
+                self,
+                Call::ApprovalsUserAction(_)
+                    | Call::PermissionsGrant(_)
+                    | Call::PermissionsRevoke(_)
+            )
     }
 
-    /// `models.download`, `download_cancel` and `recommended`: the shell's
-    /// alone, like `system.*`, whatever the app's capabilities.
+    /// `models.download`, `download_cancel`, `recommended`, `catalogue`
+    /// and `remove`: the shell's alone, like `system.*`, whatever the app's
+    /// capabilities.
     pub fn installs_models(&self) -> bool {
         matches!(
             self,
-            Call::ModelsDownload(_) | Call::ModelsDownloadCancel(_) | Call::ModelsRecommended(_)
+            Call::ModelsDownload(_)
+                | Call::ModelsDownloadCancel(_)
+                | Call::ModelsRecommended(_)
+                | Call::ModelsCatalogue(_)
+                | Call::ModelsRemove(_)
         )
     }
 }

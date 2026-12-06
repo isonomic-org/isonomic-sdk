@@ -3,10 +3,19 @@ name = "isonomic-client"
 description = "Async client for the Isonomic engine: one multiplexed connection, reconnect, a live status view"
 version.workspace = true
 edition.workspace = true
-license = "Apache-2.0"
+license = "GPL-3.0-or-later"
 publish.workspace = true
 
 [dependencies]
 isonomic-proto.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+
+# Checks who serves the engine's named pipe before any token is sent.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The testkit passes every check, and an engine that breaks the contract
 //! does not: the checks are not vacuous.
@@ -104,6 +104,9 @@ async fn an_engine_that_ignores_tokens_fails() {
         "events.scoped",
         "sql.schemas",
         "agents.isolated",
+        "permissions.shell_only",
+        "permissions.scoped",
+        "permissions.request_needs_person",
         "tokens.shutdown_refused",
     ] {
         assert!(failed.contains(name), "{name} passed:\n{report}");

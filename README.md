@@ -1,14 +1,15 @@
 # isonomic-sdk
 
-The one contract between the Isonomic window and the Isonomic engine, over a Unix socket.
+The one contract between the Isonomic window and the Isonomic engine, over a Unix socket (a named pipe on Windows).
 
 | Crate | What it is |
 | --- | --- |
-| `isonomic-proto` | Versioned wire types. Wire format v0 is length-prefixed JSON, so traffic is readable. Manifests, capability tokens and the shared capability check. Also the rule for where a Capsule and its socket live. |
+| `isonomic-proto` | Versioned wire types. Wire format v0 is length-prefixed JSON, so traffic is readable. Manifests, capability tokens and the shared capability check. Also the rule for where a Capsule and its socket (or pipe) live. |
 | `isonomic-client` | Async client: one multiplexed connection, reconnect, a live status view that callers await instead of polling, subscriptions, and the token-scoped `AppClient` an app is given. |
 | `isonomic-testkit` | An in-memory engine that speaks the real protocol and enforces tokens, with a scriptable fake per interface, for tests. |
 | `isonomic-conformance` | The contract as checks against any engine connection. The testkit passes them here; the engine runs them against its own socket. |
 | `isonomic-reports` | Problem reports: format 1, the scrubber and the service-log filters the window and the engine share. Builds without Isonomic UI. |
+| `isonomic-words` | The recovery kit's standard 2048-word list (pinned by its published SHA-256) and the entry checks: `is_word`, `completions`, `complete` and the 24-word checksum `check`. Shared by the window and the engine. Builds without Isonomic UI. |
 | `isonomic-app` | The `App` trait every first-party app implements, the `AppContext` it is given, registration for the window, and a headless test host. The only crate that depends on Isonomic UI. |
 | `examples/hello-app` | The smallest app: lists its models and streams one reply, tested in a headless window. |
 

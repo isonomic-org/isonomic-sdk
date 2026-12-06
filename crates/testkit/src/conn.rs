@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! One in-memory connection: the handshake, then each request checked
 //! against its token and answered by the interface it names.
@@ -15,10 +15,13 @@ use isonomic_proto::{
     WireError, PROTOCOL_VERSION,
 };
 use tokio::io::DuplexStream;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-use crate::{agents, blobs, events, faults, models, sql, system, CallRecord, Grant, State};
+use crate::{
+    agents, blobs, connections, events, faults, models, permissions, sql, system, CallRecord,
+    Grant, State,
+};
 
 /// One open subscription: the task feeding it, how to stop it gracefully,
 /// and the token it was opened under.
@@ -144,7 +147,7 @@ async fn dispatch(
     match call.interface() {
         Interface::Models => return models::dispatch(state, conn, id, caller, token, call).await,
         Interface::Identity => {
-            return Some(match crate::identity::answer(state) {
+            return Some(match crate::identity::answer(state, call) {
                 Ok(reply) => result(id, reply),
                 Err(error) => failure(id, error),
             })
@@ -164,12 +167,20 @@ async fn dispatch(
             return sql::dispatch(state, conn, id, manifest.as_ref(), token, call).await;
         }
         Interface::Agents => return agents::dispatch(state, conn, id, caller, token, call).await,
+        Interface::Connections => return connections::dispatch(state, conn, id, call).await,
+        Interface::Permissions => {
+            return Some(match permissions::answer(state, app, call) {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            })
+        }
         _ => {}
     }
     Some(match call {
         Call::SystemSubscribe => {
             let subscription = conn.open_subscription();
             let mut changes = state.changes.subscribe();
+            let mut connection_changes = state.connection_changes.subscribe();
             let snapshot = state.system.lock().unwrap().clone();
             let _ = conn
                 .out
@@ -182,11 +193,26 @@ async fn dispatch(
                 ))
                 .await;
             let events = conn.out.clone();
+            // Service changes, and connection changes for the shell.
             let task = tokio::spawn(async move {
-                while let Ok(change) = changes.recv().await {
+                loop {
+                    let event = tokio::select! {
+                        // A lagged receiver skips what it missed and
+                        // goes on; only a closed one ends the stream.
+                        change = changes.recv() => match change {
+                            Ok(change) => Event::ServiceStatus(change),
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => return,
+                        },
+                        change = connection_changes.recv() => match change {
+                            Ok(change) => Event::Connection(change),
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => return,
+                        },
+                    };
                     let event = ServerMessage::Event {
                         subscription,
-                        event: Event::ServiceStatus(change),
+                        event,
                     };
                     if events.send(event).await.is_err() {
                         return;

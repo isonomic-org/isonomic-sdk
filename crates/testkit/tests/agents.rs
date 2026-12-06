@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The agents interface against the testkit's host (harness-host's
 //! `MemoryHost`): a scripted turn streamed to the app, resuming a stream,
@@ -22,7 +22,7 @@ fn manifest(id: &str, agents: bool) -> Manifest {
         version: "0.1.0".into(),
         icon: "chat".into(),
         capabilities: Capabilities {
-            agents: agents.then_some(AgentsAccess {}),
+            agents: agents.then_some(AgentsAccess::default()),
             ..Default::default()
         },
         schemas: vec![],
@@ -76,6 +76,7 @@ fn tool(name: &str, effects: Vec<Effect>) -> ToolSpec {
         kind: ToolKind::Client,
         effects,
         concurrency: Concurrency::Serial,
+        scope: None,
     }
 }
 

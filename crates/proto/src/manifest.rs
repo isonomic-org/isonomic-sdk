@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What an app is and what it may do: the manifest, its capabilities, and
 //! the token the engine issues for it.
@@ -114,7 +114,21 @@ pub struct BlobAccess {
 /// Access to agent sessions. Which sessions an app reaches is the host's
 /// rule (its own only); fields that narrow it may come later.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AgentsAccess {}
+pub struct AgentsAccess {
+    /// The tool kits the app may ever offer its sessions (`files`, `web`
+    /// and so on), so the shell sees them when it approves the app. A kit
+    /// that is not named here is never granted to the app and so never
+    /// offered, whatever a preset says (`docs/interfaces/permissions.md`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kits: Vec<String>,
+}
+
+impl AgentsAccess {
+    /// Whether the manifest names this kit.
+    pub fn names_kit(&self, kit: &str) -> bool {
+        self.kits.iter().any(|k| k == kit)
+    }
+}
 
 /// A SQL schema an app creates. More fields (migrations) come later.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,6 +173,8 @@ pub enum ManifestError {
     BadVersion(String),
     #[error("schema name {0:?} must be lowercase letters, digits and underscores")]
     BadSchema(String),
+    #[error("app {0} names kit {1:?} twice, or names an empty kit")]
+    BadKit(String, String),
 }
 
 impl Manifest {
@@ -189,6 +205,13 @@ impl Manifest {
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
             if !ok {
                 return Err(ManifestError::BadSchema(schema.name.clone()));
+            }
+        }
+        let named = self.capabilities.agents.as_ref();
+        let kits = named.map(|a| a.kits.as_slice()).unwrap_or_default();
+        for (at, kit) in kits.iter().enumerate() {
+            if kit.trim().is_empty() || kits[..at].contains(kit) {
+                return Err(ManifestError::BadKit(self.id.clone(), kit.clone()));
             }
         }
         Ok(())

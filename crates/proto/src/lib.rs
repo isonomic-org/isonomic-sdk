@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Wire types for the Isonomic engine API, protocol version 0.
 //!
@@ -16,6 +16,7 @@ pub mod agents;
 pub mod auth;
 pub mod blobs;
 mod calls;
+pub mod connections;
 mod error;
 pub mod events;
 pub mod frame;
@@ -27,6 +28,7 @@ pub mod lenient;
 pub mod locate;
 pub mod manifest;
 pub mod models;
+pub mod permissions;
 mod reply;
 pub mod sql;
 pub mod system;
@@ -260,9 +262,60 @@ pub enum Call {
     /// Shell only: the person's Isonomic ID, made on first need.
     #[serde(rename = "identity.get")]
     IdentityGet(identity::GetIdentity),
+    /// Shell only: the recovery kit's words and document, when the person
+    /// asked for them.
+    #[serde(rename = "identity.kit_export")]
+    IdentityKitExport(identity::KitExport),
+    /// Shell only: take the ID back from a kit; the kit is spent and a new
+    /// one replaces it.
+    #[serde(rename = "identity.kit_restore")]
+    IdentityKitRestore(identity::KitRestore),
+    /// Shell only: the person confirmed they saved the kit.
+    #[serde(rename = "identity.kit_saved")]
+    IdentityKitSaved(identity::KitSaved),
+    /// Shell only: whether the kit was saved and exported, and when.
+    #[serde(rename = "identity.kit_status")]
+    IdentityKitStatus(identity::GetKitStatus),
     /// Shell only: the user-action token for a person's decision.
     #[serde(rename = "approvals.user_action")]
     ApprovalsUserAction(agents::MintUserAction),
+    /// Shell only: every local model this machine could install or has
+    /// installed, with its state and whether it fits.
+    #[serde(rename = "models.catalogue")]
+    ModelsCatalogue(models::GetCatalogue),
+    /// Shell only: delete an installed local model's file.
+    #[serde(rename = "models.remove")]
+    ModelsRemove(models::RemoveModel),
+    /// Shell only: the tool servers the person connected.
+    #[serde(rename = "connections.list")]
+    ConnectionsList(connections::ListConnections),
+    /// Shell only: connect a tool server.
+    #[serde(rename = "connections.add")]
+    ConnectionsAdd(connections::AddConnection),
+    /// Shell only: start a server's browser sign-in. The outcome arrives as
+    /// a `connection` event.
+    #[serde(rename = "connections.sign_in")]
+    ConnectionsSignIn(connections::SignIn),
+    /// Shell only: disconnect a tool server and forget its sign-in.
+    #[serde(rename = "connections.remove")]
+    ConnectionsRemove(connections::RemoveConnection),
+    /// Shell only: the tools a connection offers.
+    #[serde(rename = "connections.tools")]
+    ConnectionsTools(connections::ListConnectionTools),
+    /// Shell only: link a folder to an app, or turn a kit on for it.
+    #[serde(rename = "permissions.grant")]
+    PermissionsGrant(permissions::GrantPermission),
+    /// An app's linked folders, kit switches and remembered approvals: its
+    /// own for an app, any app's for the shell.
+    #[serde(rename = "permissions.list")]
+    PermissionsList(permissions::ListPermissions),
+    /// Shell only: end one permission. The next check refuses.
+    #[serde(rename = "permissions.revoke")]
+    PermissionsRevoke(permissions::RevokePermission),
+    /// An app asks the window for the folder picker or a kit's first
+    /// question. Needs a user-action token.
+    #[serde(rename = "permissions.request")]
+    PermissionsRequest(permissions::RequestPermission),
 }
 
 /// What the engine sends.

@@ -27,8 +27,8 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 | `sessions.subscribe` | `{ session, from_seq? }` | `session_stream { subscription }`, then `session_event` and `live_delta` events |
 | `sessions.unsubscribe` | `{ subscription }` | `unsubscribed {}` |
 | `approvals.list` | `{ app? }` | `approvals [{ session, app, request }]`; the shell may narrow to one `app` |
-| `approvals.decide` | `{ session, approval, decision: allow\|deny\|{text}, user_action? }` | `done {}` |
-| `approvals.user_action` | `{ session, approval, app? }` | `user_action { token }`. Shell only: the window mints the token when the person acts and hands it to `app` (the shell's own when absent) |
+| `approvals.decide` | `{ session, approval, decision: allow\|deny\|{text}, user_action?, remember? }` | `done {}`. `remember` (`session` or `always`) keeps an allow, within what the request's `remember` offers and only with a verified token (Tool kits, below) |
+| `approvals.user_action` | `{ session, approval, app? }` | `user_action { token }`. Shell only: the window mints the token when the person acts and hands it to `app` (the shell's own when absent). An app asks for it with `AppContext::user_action` (`docs/guide/build-an-app.md`) |
 | `questions.answer` | `{ session, question, selected?, text?, skipped? }` | `done {}` |
 | `tools.register_client` | `{ session, specs: [ToolSpec] }` | `done {}`; replaces the app's client tools for that session |
 | `tools.result` | `{ session, call, content?, error? }` | `done {}` |
@@ -56,6 +56,37 @@ A subscription first replays the durable events after `from_seq`, then sends new
 `live_delta` events carry reply text as it streams. They are lossy and may be dropped under load; the durable `assistant` event that follows is the truth, so drop a step's deltas when it arrives.
 
 A client tool call arrives as a `tool.call` event with `kind: client`; answer it with `tools.result`. While the app is gone, the session's status is `awaiting_client` (a `session.status` event, and `awaiting_client` in `sessions.open`).
+
+### Display tools
+
+A `tool.call` with `kind: display` is a display widget (`show_table`, `show_steps`, `show_metrics`, `show_chart`): the model shows a component inline. The host validates it against its spec, records its `tool.result` itself with `display` set to `shown`, `retry` or `fallback`, and the model goes on. An app renders it and never answers it: `tools.result` for a display call is `not_found`. The specs are harness-core's, re-exported as `isonomic_proto::agents::display` (`DISPLAY_SPECS`, `display_spec`, `display_tool_spec`, `validate`); presets offer them under `[display]`, and only on `high`, `standard` and `intel` profiles and not with `local:smallest` (`display_capable`). Render `shown` with the widget, `fallback` with the input's `fallback_text`, and a widget this build does not know (or a `kind` it does not know) as a generic block: such events always decode. Display tools arrived in schema revision 1.
+
+### Ask widgets
+
+An ask widget is a tool the model calls to ask the person something through a component: `ask_form`, `ask_decisions`, `ask_time_slot`, `ask_period`, `ask_amount`. It is a client tool, with no call or event of its own. The specs are harness-core's, re-exported as `isonomic_proto::agents::ask` (`ASK_SPECS`, `AskSpec`, `ask_spec`, `ask_tool_spec`, `validate`, `validate_answer`, `AskError`).
+
+- **Register** the asks the app can show with `tools.register_client`, each from `ask_tool_spec`. A session is offered the ones its preset lists under `[ask]` (the `chat` preset: all but `ask_amount`), on the profiles and models that get display tools, and always with the spec's own description and schema.
+- **A call** arrives as a `tool.call` with `kind: client`, already validated: a malformed one is refused by the host with `ask.invalid` and never reaches the app. `ask_time_slot` carries `booked_minutes`, the starts already taken, in minutes after midnight.
+- **Answer** with `tools.result`, one JSON text block: `{"answered":true,"values":{...}}`, or `{"answered":false,"reason":"skipped"}` (the person chose Skip) or `"moved_on"` (the person sent a new message instead). `validate_answer` checks it. `ask_time_slot`, `ask_period` and `ask_amount` take either the typed answer (`start_minutes`; `start` and `end`; `value`) or, from a plain card, `text`: never neither and never both. An answer the app cannot read is an `error` with code `ask.unreadable`.
+- An ask never decides an approval, and nothing answers for the person. `ask_user` is not an ask widget: it stays an engine tool answered with `questions.answer`. A reader that does not know an ask tool shows a generic block.
+
+```json
+{"type":"request","id":204,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-11","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}}"}]}}
+{"type":"request","id":207,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-14","content":[{"type":"text","text":"The answer could not be read; ask in words."}],"error":{"code":"ask.unreadable","message":"The answer could not be read; ask in words."}}}
+```
+
+### Tool kits
+
+Kit tools (files, commands, the web, the browser) run in the engine like any engine tool, and a session is offered one only while its app holds a grant the tool could use (`docs/interfaces/permissions.md`). The types and the tool specs are harness-core's, re-exported as `isonomic_proto::agents::kits`: `FILES_SPECS` and `kit_spec` for the files kit's seven tools (`list_dir`, `read_file`, `search_files`, `write_file`, `edit_file`, `move_path`, `trash_path`), and `files_errors` for the codes a files call fails with (`files.not_linked`, `files.read_only` and the rest).
+
+An approval for a kit call carries more than a summary: `scope` (what it touches: a kind, an id and a label), `preview` (labelled values the engine worked out, never cut short), `reversible`, and `remember`, the longest the person may be offered: `once`, `session` or `always`. Absent means once. Show the preview whole, and offer no longer choice than `remember`.
+
+```json
+{"type":"response","id":199,"result":{"approvals":[{"session":"s-1","app":"com.isonomic.chat","request":{"approval":"a-5","call":"c-9","summary":"write_file Design/tokens.css","rule":"grant","effects":["modifies_data"],"scope":{"kind":"folder","id":"folder-1","label":"Design"},"preview":[{"label":"Path","value":"/Users/ana/Design/tokens.css"},{"label":"Change","value":"replaces 2.1 KB with 2.4 KB"}],"reversible":true,"remember":"always"}}]}}
+{"type":"request","id":200,"token":"tok-chat-1","method":"approvals.decide","params":{"session":"s-1","approval":"a-5","decision":"allow","user_action":"ua-83","remember":"session"}}
+```
+
+`approvals.decide { remember }` carries the person's choice. The engine never keeps more than the request offered, and keeps nothing without a verified user-action token. `session` covers the same act on the same scope for the rest of that session, and a fork asks again; `always` becomes a standing permission the person can see and revoke. A value from a newer engine (`remember`, a scope `kind`, an effect, a rule) decodes as the schema's `Other`: treat an unknown `remember` as once.
 
 ## Rules
 

@@ -11,6 +11,132 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: a Windows transport for the client
+
+**Wire:** unchanged. Only how the bytes travel changes, and only on Windows.
+
+- **Client:** `pipe_connector(name)`, behind `cfg(windows)`, connects over a named pipe and waits briefly while every pipe instance is busy. Before sending anything it checks that the pipe's server runs as the same user, and fails with `PermissionDenied` otherwise, since anyone on the machine can create a pipe name first. `unix_connector` is unchanged on macOS and Linux, and now exists only on Unix.
+- **Proto:** `locate::engine_pipe(root)` names the pipe, `\\.\pipe\com.isonomic.engine-<hash>`, from the Capsule root (ASCII case ignored, `/` read as `\`, trailing separators dropped). Pure, so it builds and is tested on every platform; the name is frozen by a test.
+- **Engine:** on Windows, listen on `engine_pipe(root)` with `tokio::net::windows::named_pipe::ServerOptions`: `first_pipe_instance(true)`, `reject_remote_clients(true)`, access limited to the user, and a new instance opened before each accepted one is served. No listener lives in this repo.
+- **Window:** on Windows, connect with `pipe_connector(engine_pipe(root))`.
+
+## Unreleased: ask widgets re-exported; harness at d9511fb (needs-master)
+
+**Wire:** no new method, reply, event or field, and the protocol stays at version 0. An ask is a client tool: its call is a `tool.call` of kind `client`, and its answer is the `content` of `tools.result`. New fixture lines in `agents.jsonl` (ids 203 to 207) show an ask registered, called, answered, skipped, answered in text, unreadable (`ask.unreadable`) and refused (`ask.invalid`).
+
+- **Harness:** `harness-core`, `harness-host` and `harness-toolkit` move to d9511fb (harness #67, ask widgets, and #68, the skills loader, which adds nothing to the SDK yet). The session event schema stays at revision 1; the `chat` preset is version 8 and lists four ask tools.
+- **Proto:** `isonomic_proto::agents::ask` re-exports harness-core's `ASK_SPECS`, `AskSpec`, `ask_spec`, `ask_tool_spec`, `validate`, `validate_answer` and `AskError` (`docs/interfaces/agents.md`, Ask widgets). The answer has no Rust type in the harness: it is JSON, checked by `validate_answer`.
+- **Chat and the window:** register the asks you can show from `ask_tool_spec` with `tools.register_client`; return the person's answer as one JSON text block. `ask_time_slot` takes `booked_minutes`; the three typed asks are answered typed or with `text`, never both.
+- **Engine:** pin harness d9511fb with this SDK_REF. Nothing new to serve.
+
+## Unreleased: Isonomic UI at cf92803 (the permission prompt's choices; #70)
+
+**Wire:** no change.
+
+**For Chat and the window:** move `../isonomic-ui` to `cf928039a3d50bc71a632a706765a7f13a4107b0`, the commit in `UI_REF`. All in `isonomic_app::extra`:
+- `PermissionPrompt`: a this-chat choice (`PermissionScope::Chat`), `preview(PermissionPreview)` for long text shown whole with a `diff` slot, and `deliberate_allow`.
+- `ApprovalCard` reads its shortcut hints for the running platform.
+- New components `FormCard` and `RadialDotCycle`.
+
+**Not purely additive**, all on the permission prompt:
+- `PermissionScope` gains `Chat`, so a match that names every choice needs it.
+- The default choices are once, this chat, timed and always. A prompt that never calls `.scopes(..)` now offers this chat and can answer with it.
+- A risky or destructive prompt (risky is the default) is allowed only by the modified Enter, Command on a Mac and Control elsewhere. A plain Enter does nothing, also on a focused Allow button. `deliberate_allow(false)` brings the plain Enter back.
+- The modified Enter allows from anywhere inside the prompt. Before, it was ignored.
+
+No SDK code, test or example builds a permission prompt, so nothing here changed. hello-app and every test pass on it.
+
+## Unreleased: the permissions interface, remembered approvals and kits; harness at 67c2c14 (#59, needs-master)
+
+- **Harness:** `harness-core` and `harness-host` move to 67c2c14 (harness #61, the tool-kit frame, and #62, the files kit), and the testkit also takes `harness-toolkit` at that commit for its in-memory grants and file store. The session event schema stays at revision 1: the kit fields are additive in it (effect `modifies_data`, rule `grant`, `scope`, `preview`, `reversible` and `remember` on `approval.request`, `remember` on `approval.decision`, `meta` on `tool.result`, `folders` on the context record).
+- **New interface `permissions`** (`docs/interfaces/permissions.md`): `permissions.grant` and `permissions.revoke`, the window's alone; `permissions.list`, an app's own or any app's for the shell; `permissions.request`, an app's, refused with `missing_user_action` without a user-action token. One new reply, `permissions`. One new error code, `not_linkable`.
+- **`approvals.decide`** takes an optional `remember` (`session` or `always`). The engine holds it to what the request offers and keeps it only for an allow with a verified token.
+- **Manifest:** `agents: { kits: [...] }` names the kits an app may ever be offered. `proto::auth` refuses an app a request for a kit it does not name, and `auth::authorize_kit` is the check an engine makes before it records any permission for an app.
+- **Proto:** `isonomic_proto::agents::kits` re-exports harness-core's kit types (`Scope`, `PreviewItem`, `Access`, `GrantAnswer`, `HeldGrant`, `grant_effect`, `Remember`, `ScopeKind`, `Effect`, `ApprovalRule`, `offer`, `Offer`, `admit`, `KITS`) and its kit tool specs (`FILES_SPECS`, `kit_spec`, `KitSpec`, `KitField`, and the `files.*` error codes as `files_errors`).
+- **Narrowed manifest:** approving an app again with fewer kits ends what it held for the dropped ones (folders, switches, grants, remembered approvals); naming a kit again asks anew. A manifest naming a kit twice, or an empty kit, is invalid (`ManifestError::BadKit`). A grant's end time is `expires_at`; a remembered approval's `effect` and `scope` are optional to a client.
+- **Client:** `Client::permissions()` and `AppClient::permissions()`; `Agents::decide_with(DecideApproval)`.
+- **Test engine:** `TestEngine::permissions()`. Grants live in the agent host's own in-memory grants; a folder is linkable only from strictly inside the scratch root (the temporary directory; nothing is opened), anything else is `not_linkable`. Its host carries the files kit over an in-memory store, so a session of an app with a linked folder is offered the files tools, and an app whose manifest does not name the kit never is. It does not model a grant for one session or until a time (`unsupported`) and lists no remembered approvals.
+- **Conformance:** `permissions.shell_only`, `permissions.scoped`, `permissions.request_needs_person`, each failing against the token-stripping proxy. `permissions.revoked`, `kits.remember` and `kits.offered` wait: each needs a turn, and no check sends input (`docs/conformance.md`).
+- **Breaking for Rust:** `AgentsAccess` gains `kits` (write `AgentsAccess::default()`), `DecideApproval` gains `remember`, harness-core's `ToolSpec` gains `scope`, and the host's `decide_approval` takes `remember` before the token.
+- **Engine:** pin harness 67c2c14 with this SDK_REF; serve the four calls, answer `not_linkable` for a place that can never be linked, check `authorize_kit` before recording a permission, and pass `remember` to the host. **Window:** call `permissions.grant` and `permissions.revoke` after the person acts; apps that name kits must list them in their manifest. Two things are not settled by this change: how the window learns of a `permissions.request`, and how it mints the token for one (`docs/interfaces/permissions.md`, Open points).
+
+## Unreleased: display widgets, harness at 982d9fa (#55, needs-master)
+
+- **Harness:** `harness-core` and `harness-host` move to 982d9fa (harness #58, merge of 928f2e6): display widgets and session event schema revision 1, additive (tool kind `display`, `tool.result.display`). `SchemaVersion::CURRENT.revision` is now 1. `ToolResult` gains `display`, so a struct literal of it needs `display: None`.
+- **Proto:** `isonomic_proto::agents::display` re-exports the specs (`DisplaySpec`, `DISPLAY_SPECS`, `display_spec`, `display_tool_spec`, `validate`, `display_capable`), and `agents` re-exports `ToolKind`. No new wire types or methods; fixture lines added for a display call, its `shown` and `fallback` results, and `tools.result` on it answering `not_found`.
+- **Test engine:** `tools.result` for a display call answers `not_found`; `FakeAgents::set_profile` runs the host under another hardware profile (`standard` by default).
+- **Engine:** pin harness 982d9fa with this SDK_REF; answer `tools.result` for a display call `not_found`. **Window:** nothing to do. Apps render display calls (`docs/interfaces/agents.md`, Display tools).
+
+## Unreleased: an app asks the window for the person's token (#64)
+
+- **App crate:** `AppContext::user_action(session, approval)` asks the window for the user-action token `approvals.decide` needs, for an approval the person answered in the app's own view. The window supplies a `UserActionSource` (`AppContext::with_user_actions`) and owns the policy: it decides when the call is made, not when the future is polled. `ShellUserActions::new(shell_agents, acting)` is a ready-made source: `acting(app)` says whether the person is acting in that app's focused tab right now, and it mints with `approvals.user_action { app }`. Refusals are `UserActionError` with a stable `code()`: `no_user_input`, `unavailable`, `engine` (with the engine's `ErrorCode`), `disconnected`.
+- **Test host:** `TestHost` answers `user_action` through the testkit only inside `host.user_input(|| ..)`, the stand-in for the app's input handler, and refuses with `no_user_input` elsewhere (so a token asked for in a later future fails in tests as in the window). `set_user_input(true)` holds it on; `user_actions_asked()` lists who asked.
+- **No wire change:** `approvals.user_action` already exists and stays shell only.
+- **Window:** install a source on each app's context, `cx.with_user_actions(Arc::new(ShellUserActions::new(client.agents(), acting)))`, where `acting(app)` is true only while that app's tab is on screen and focused and a click or key press is being handled, and at most once per input event. Without one, apps get `unavailable` and approvals answered in an app stay pending.
+- **Engine:** nothing to do.
+
+## Unreleased: harness at d7d8ab6
+
+- **Harness:** `harness-core` and `harness-host` move to d7d8ab6, harness main after its #56: the host leaves a tool out of a new session when `Tool::offered(app)` is false, and the connected-app tools forward to `Connections::offered(owner)`. No wire change. Engines and windows must pin this same rev.
+
+## Unreleased: connections follow-ups, harness at ef14f17
+
+- **Client:** `connections().remove(id)` drops the id from `changes()` once the engine answers `done`; before, a removed connection stayed there until the next reconnect.
+- **Test engine:** a lagged status subscriber skips what it missed instead of ending the stream.
+- **Docs:** credentials go only in a connection's `secret`, never in its `url`.
+- **Harness:** `harness-core` and `harness-host` move to ef14f17, harness main after its #55: the connected-app tools (`connections`, `connection_read`, `connection_act`) are in harness-toolkit over `services::Connections`, and the chat preset (version 5) allows them in place of `app_read` and `app_act`. No harness-core or host API change. Engines and windows must pin this same rev.
+
+## Unreleased: tool server connections, the model setup, harness at 077909e (needs-master)
+
+**Wire (additive, still version 0):**
+- New interface `connections`, shell only (`auth::Interface::Connections`):
+  - `connections.list {}` answers `connections [Connection]`;
+  - `connections.add { name, key?, server, secret? }` answers `connection Connection`;
+  - `connections.sign_in { id }` answers `sign_in { url }`;
+  - `connections.remove { id }` answers `done {}`;
+  - `connections.tools { id }` answers `connection_tools [{ name, description }]`.
+- `server` is `{ kind: remote, url }` or `{ kind: local, command, args }`. `state` is `needs_sign_in`, `connecting`, `ready` or `failed`.
+- New event `connection` (the whole `Connection`), sent to the shell on its `system.subscribe` subscription whenever one changes state.
+- New `models` methods, shell only: `models.catalogue {}` answers `catalogue [CatalogueEntry]` (a `ModelDetail` flattened, with `about?`, `publisher?`, `fits` and `fit_reason?`, a sentence on why it is or isn't recommended for this machine); `models.remove { id }` answers `done {}`.
+- New error codes: `connection_not_found`, `sign_in_failed`, `not_installed`, `download_running`.
+- Fixtures: `connections.jsonl` lines 1–24, `models.jsonl` lines 59–70. Specs: `docs/interfaces/connections.md`, `docs/interfaces/models.md`.
+
+**Harness:** `harness-core` and `harness-host` move to 077909e (the chat preset allows the engine tools `app_read` and `app_act`; no API change). **Engines and windows must pin this same harness rev** as the SDK, or the preset the testkit checks differs from the one the engine runs.
+
+**For the engine:** move `SDK_REF` and the harness rev here. Answer the seven methods; `proto::auth` already refuses them to app tokens. Mint stable connection ids. Keep secrets out of logs: `ConnectionSecret`'s `Debug` prints `[secret]`; log calls only through `Debug`, never as JSON, and never log `reveal()`. Publish `connection` on every shell status subscription when a state changes. Refuse `models.remove` while a download runs. Run the conformance suite; `connections.round_trip`, `connections.unknown_id`, `models.catalogue_local` and `models.remove_unknown` are new.
+
+**For the window:**
+- Settings, connections: `client.connections()` with `list`, `add`, `sign_in` (open the `url` it answers), `remove`, `tools`, and `changes()`, a watch of the newest state per id. Pick the logo by `key`. Show `error` and every `sign_in_failed` message as written.
+- Settings, models: `client.models().catalogue()` lists the rows; `remove(id)` uninstalls (cancel a running download first).
+- Treat `unknown_method` as an engine that needs updating.
+
+**Breaking for Rust:** none. `Call`, `Reply`, `Event`, `ErrorCode` and `Interface` are `#[non_exhaustive]`; so are the new `Server` and `ConnectionState`.
+
+**Testing:** `TestEngine::connections()` (`list`, `secret`, `set_state`, `set_tools`, `fail_sign_ins`), `SIGN_IN_PAGE`, and `TestEngine::models().describe(model, about, publisher)`.
+
+## Unreleased: the recovery kit (`identity.kit_*`, needs-master)
+
+**Wire (additive, still version 0):**
+- New methods, all shell only: `identity.kit_export { person_asked }`, `identity.kit_restore { kit, words, replace_unused }`, `identity.kit_saved {}` and `identity.kit_status {}`.
+- New replies: `recovery_kit { id, words, kit }`, `kit_restored { id, words, kit, kit_made, note }` and `kit_status { saved_at, exported_at }`. `kit_saved` answers `done {}`.
+- New error code: `recovery_refused`.
+- The kit document never holds the words.
+- `note` is the engine's plain message about the spent kit and anything set aside.
+- Fixtures: `identity.jsonl` lines 144–152.
+- New crate `isonomic-words` (no UI): the standard 2048-word list, pinned by its published SHA-256, with `is_word`, `completions`, `complete` and the 24-word checksum `check`.
+- Spec: `docs/interfaces/identity.md`.
+
+**For the engine:** move `SDK_REF` here and answer the four methods (its plan, isonomic-capsule "Worker reports" at 22:29 UTC, with the words kept out of the document). `proto::auth` already refuses them to app tokens. Refuse an export without `person_asked: true`, and every refusal, with `recovery_refused` and plain words. Write `note` in plain words. Take the word list from `isonomic-words` (or hold your own copy to `LIST_SHA256`). Never log the words: `RecoveryWords`' `Debug` is redacted, and so is the `kit` in `KitRestore`'s `Debug` (a person can pick the wrong file). Log a call or reply only through `Debug`, never as JSON, and never log `reveal()`. Answer a client's frame through `lenient::decode_client` and never quote client input in the engine's own errors. `FrameError::Json` now holds a `DecodeFailure` (category, line and column) instead of serde's error. Run the conformance suite; `identity.kit_apps_refused` and `identity.kit_export_needs_person` are new.
+
+**For the window:**
+- `client.kit_export(true)` only after the person asks. Show the words, save `kit` as a file, then call `kit_saved()` when the person confirms.
+- Check each word as it's typed with `isonomic_words::{is_word, completions, complete}`, and all 24 with `isonomic_words::check` before restoring.
+- `client.kit_restore(KitRestore { kit, words, replace_unused })` from the "I have a recovery kit" path. Show its `note` as written. Its new words and kit replace the spent one, and the person saves them again.
+- `kit_status()` drives the "not saved yet" reminder.
+- Show every `recovery_refused` message as written. Treat an `unknown_method` answer as an engine that needs updating.
+
+**Testing:** `TestEngine::identity()` adds `set_now`, `set_in_use` and `kit_generation`, and `isonomic_testkit::kit_words(n)` gives a generation's words (public test vectors).
+
 ## Unreleased: Isonomic UI at fa70c9b
 
 **Wire:** no change. Additive only.
@@ -56,218 +182,4 @@ Move once to this commit, and adopt the shell header (below) in the same change.
 
 Apps that leave `hosts_shell_header` false keep the rail.
 
-## Unreleased: Isonomic UI at 2b8a583 (the composer)
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `2b8a583e499b8f142f87a3b1c26620edb612b851`, the commit in `UI_REF`.
-- New: `PromptComposer::set_quiet_focus`.
-- The comfortable composer is 96 high when empty.
-- The escape hint reads "Esc".
-- `Ban` and the composer's photos item use the icon set's own drawings.
-
-## Unreleased: Isonomic UI at 527d955 (stable ids)
-
-**Wire:** no change.
-
-**For Chat and the window:** move `../isonomic-ui` to `527d955a9b2a79187961fa4be195a779b91164be`, the commit in `UI_REF`. Sidebar rows and menu items take an owner-set id. Model picker ids derive from the picker's id (`model_picker::list_id`, `row_id`).
-
-**Not purely additive.** Tests that find elements by id need updating:
-- Palette rows were `command-<id>-<index>`; they are now `command-<command id>`, with a `-meta` element.
-- Picker rows were `("model", index)` and the list `"models"`; both now derive from the picker's id.
-- `PopupMenuItem::Item` gained `id`, so patterns and literals that name every field need it.
-
-No SDK code, test or example names these ids.
-
-## Unreleased: Isonomic UI at a1b30e1 (the wordmark)
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `a1b30e15f315cb197acb6fd7237a457fbf7bc8d2`, the commit in `UI_REF`.
-- The bundled sans gains its Light file.
-- `Wordmark`, in `isonomic_ui_extra::wordmark`. The brand rule: "Isonomic" in the sans at Regular, a product's name after it in Light, same size and colour, never in the serif.
-- Apps reach it as `isonomic_app::extra::wordmark::Wordmark`, with feature `extra`.
-- The window's `ui` crate re-exports `isonomic_app::ui::*` only. To reach `Wordmark`, it turns on `isonomic-app`'s `extra` feature and re-exports `isonomic_app::extra`.
-
-## Unreleased: Isonomic UI at 0a8f39d (the serif)
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `0a8f39dc05ef46b7363ad18664ab694d37c2974f`, the commit in `UI_REF`.
-- A bundled serif family. Apps name it as `isonomic_app::ui::assets::SERIF` and read it from `cx.theme().serif_font_family`, for display text such as a wordmark or a greeting.
-- `Clipboard::icon_size` and `MessageActionBar::icon_size`.
-
-`isonomic_app::ui::init` (Isonomic UI's `init`) registers the bundled sans, mono and serif before the theme resolves its families. The window already calls it; an app needs nothing more. hello-app's `tests/fonts.rs` checks both points against `isonomic-app` alone.
-
-## Unreleased: Isonomic UI at ecd21d1
-
-**Wire:** no change.
-
-**For Chat and the window:** move `../isonomic-ui` to `ecd21d1cfa22eb206d41882e8837e5ffff7d0c47`, the commit in `UI_REF`. Palette rows take any catalog icon, `list_indent` reaches its value, and icon buttons get `icon_size`.
-
-**Not purely additive**, one point: the public field `PaletteCommand::icon` is now the icon's path (`Option<SharedString>`). Calls to `.icon(..)` are unaffected; struct literals and reads of the field need the new type.
-
-## Unreleased: report ids
-
-**Wire:** no change. Report format 1 gains an optional top-level `id`; older files stay valid.
-
-**What changes:** `Report` has `id: Option<String>`, set by `Report::new` and written as the top-level `id`. It is never scrubbed. The new `isonomic_reports::id` module has `new_id`, `is_id`, `report_id(doc, file_name, capsule_id)` and `derived_id`. A struct literal of `Report` needs `id`.
-
-**For the window:** its sender sends `id::report_id(&doc, file_name, capsule_id)`, so the receiver can drop duplicates.
-
-**For the engine:** its fifth identity step uses the same `report_id` for its stored reports.
-
-## Unreleased: Isonomic UI at 4f1207b (the options Chat needs)
-
-**Wire:** no change.
-
-**For Chat and the window:** move `../isonomic-ui` to `4f1207b811a3d0a2eb16a6ad48e9d1d8db496871`, the commit in `UI_REF`. New options to match the design:
-- sidebar padding and focusable rows;
-- `PopupMenuItem::destructive()`;
-- command palette setters;
-- `PromptComposer::set_comfortable`;
-- model picker options, with list-box roles on rows;
-- text view list styling;
-- the message action bar's size;
-- the pager's position and labels.
-
-**Not purely additive**, three points:
-- `PaletteCommand` gained the public fields `icon` and `meta`, so struct literals need both.
-- `PopupMenuItem::Item` gained `destructive`, so patterns and literals that name every field need it.
-- The component `IconName` now derives `Debug`, `PartialEq` and `Eq`; a local impl of those for it now conflicts.
-
-Nothing in the SDK uses these.
-
-## Unreleased: Isonomic UI at 66e93d3
-
-**Wire:** no change.
-
-**For the window and Chat:** move `../isonomic-ui` to `66e93d359e02166da1237370571f8966f0ce6403`, the commit in `UI_REF`. The run status bar now matches the design:
-- `RunStatus::Running` and `Done` are new, so `RunStatus::ALL` has seven entries;
-- buttons are a list, through `RunStatusButton`, and `.elapsed(..)` is new;
-- the default words for Stopped changed;
-- the ban icon is fixed.
-
-**Not purely additive:** code that matches `RunStatus` exhaustively needs arms for `Running` and `Done`, and tests that compare the Stopped words need updating. Nothing in the SDK matches on it.
-
-## Unreleased: stricter scrubbing (quoted text at any length, the person's ID)
-
-**Wire:** no change. The report format is unchanged; `system.macos` stays format 1's key.
-
-**For the window and the engine**, adopting `isonomic-reports` at this commit:
-- Quoted text of any length becomes `[text removed]` in every scrubbed field, not only past 40 characters. So a short typed value never survives, and nor does a short quoted key name.
-- The person's ID becomes `[id removed]` in either form (`did:iso:…`, `isonomic:…`) at any length.
-- Add the ID to a report only when the person ticks the box, outside the scrubbed fields.
-
-## Unreleased: problem reports, shared (`isonomic-reports`), and `AppContext::report`
-
-**Wire:** no change.
-
-**New crate `isonomic-reports`**, which builds without Isonomic UI (`docs/reports.md`): format 1's `Report` with both sides' kinds and components, `scrub`, `backtrace::frames` and `short_path`, and the service-log `filter`s.
-
-**For the engine** (isonomic-capsule `crates/reports`):
-- Depend on `isonomic-reports` and delete your copies of `scrub.rs`, `frames`/`short_path`, the format types in `lib.rs`, and the generic parts of `filter.rs`.
-- Keep `Source::of` and your model-server prefix list: call `filter::database_log`, `filter::allow_listed(lines, YOUR_PREFIXES)` and `filter::any_log`.
-- `Component::Engine`, `Service` and `ModelServer` and `Kind::ServiceFailed` and `ModelServerFailed` are as you had them. `System.macos` is now `os_version`, still written as `macos`.
-- Keep the store, the reporter, the log ring, the panic hook and the watchers.
-
-**For the window** (isonomic-desktop `crates/reports`):
-- Depend on `isonomic-reports` and delete your `scrub.rs`, your `frames`/`short_path`, and the format types.
-- **The scrubber gains the engine's key rule**, so tokens, digests and long IDs in window reports are now removed.
-- `Report` gains no field you lack. `System.macos` is `os_version`.
-- Keep the store, the setting, the guard, the watchdog and the panic hook with `blame`.
-- Handle `WindowRequest::Report(Problem)`: add the app's id and version and write an `app_error`. The SDK already keeps each app to one a minute.
-
-**For apps:** `AppContext::report(Problem { summary, detail })`, and `TestHost::reports()` in tests.
-
-## Unreleased: Isonomic UI at b4c9670
-
-**Wire:** no change.
-
-**For the engine and the window:** move `../isonomic-ui` to `b4c967050e0f0b91d880b96ec2e33dd9ea6019ee`, the commit in `UI_REF`. Additive since 2e3116b:
-- `extra::run_status_bar::{RunStatusBar, RunStatus}`;
-- `PromptComposer::set_attach(false, cx)` to hide attaching;
-- focus fixes in four components outside version 1.
-
-**For apps:** the UI's macros now find `isonomic-app` by themselves and expand to `isonomic_app::ui::` paths. So `use isonomic_app::ui as gpui;` is no longer needed: import from `isonomic_app::ui` and write `#[ui::test]`. Two things must hold, and both do:
-- `isonomic-app` exposes the whole of Isonomic UI as `ui`;
-- the app's workspace root carries the SDK's `gpui-pre-macros` patch line.
-
-The old alias still works. hello-app now uses `isonomic_app::ui` directly.
-
-## Unreleased: the person's Isonomic ID (`identity`, needs-master)
-
-**Wire (additive, still version 0):** the shell-only interface `identity`. `identity.get {}` answers `identity { id, created }`, and the new error code is `identity_unavailable`. `proto::auth` refuses the interface to every app token. Nothing else about identity is on the wire in version 1 (`docs/interfaces/identity.md`).
-
-**For the engine:**
-- Serve `identity.get` from the shell's connection.
-- Create the ID the first time it is needed, and answer `created: true` on that call only. Every later call, from any connection, answers the same `id` with `created: false`.
-- When the key store or anything else stops you making or reading the ID, answer `identity_unavailable` with a message in plain words, and make nothing.
-- Pass the new conformance check `identity.stable`; `tokens.shell_only` and `tokens.every_interface` now cover `identity.get` too.
-
-**For the window:**
-- Call `Client::identity()`, at first run and whenever it shows the ID.
-- Show `id` exactly as given, and offer to copy it.
-- On `identity_unavailable`, show the message as written and let the person retry.
-- In tests: `TestEngine::identity()` with `set_id`, `refuse`, `recover` and `forget`.
-
-## Unreleased: Isonomic UI at 2e3116b (V1 components pass QA)
-
-**Wire:** no change.
-
-**For the engine and the window:** move `../isonomic-ui` to `2e3116bfb3c39388db58c81cf898e63f3e8092cb`, the commit in `UI_REF`. Every app takes the UI through the SDK at this pin. All 86 version 1 stories pass QA.
-
-- **API:** additive only, `Combobox::accessibility_label` and `Toggle::accessibility_label`.
-- **Behaviour:** `Accordion::on_toggle_click` fires when a trigger toggles. Tab skips disabled text fields. An icon-only `Button` with a tooltip is named by it. A focused `Toggle` draws a focus ring. The prompt composer wraps its controls below about 430 px wide.
-
-## Unreleased: harness at ae4f1a7, and every model a stored preset names
-
-**Wire:** no change; the session event schema is the same.
-
-**Build:** harness moves to `ae4f1a7ebe6fdde701534ceadddab987a1b40bcc`:
-- chat preset version 3, with shorter answers and `max_output_tokens = 1024`;
-- a compaction budget that follows the model's window, so no request is larger than the window;
-- a message too long on its own ends its turn `failed` with `context.too_large`.
-
-Every consumer declares it exactly so:
-
-```toml
-harness-core = { git = "ssh://git@github.com/isonomic-org/isonomic-harness.git", rev = "ae4f1a7ebe6fdde701534ceadddab987a1b40bcc" }
-```
-
-**For the engine:** a stored preset's `title_model` follows the app's manifest as its `[model] id` does (`agents.model_rules` checks both). Check every name against the manifest before looking any up.
-
-## Unreleased: the model picker, and the agents follow-ups (#30)
-
-**Build:** harness moves to `9a3809f376e5f7307727f01fad0973b64b8d9e9d` (the create-time model override and its follow-ups, and chat preset version 2). Every consumer declares it exactly so:
-
-```toml
-harness-core = { git = "ssh://git@github.com/isonomic-org/isonomic-harness.git", rev = "9a3809f376e5f7307727f01fad0973b64b8d9e9d" }
-```
-
-**Wire (additive, still version 0)**
-
-- `ModelInfo.recommended` (omitted when false), in `models.list` and `models.info`.
-- `sessions.create { model? }`: the session runs on that model. `proto::auth` lets an app name only a model its `models` capability allows (`capability_denied`), and `agents::model_name` trims it and refuses a blank name, one over 128 characters or 200 bytes, or one with a control character (`bad_request`). `SessionSummary.model` reports it (absent for the preset's model).
-- `session_ended { session, reason }`, the last event of a session stream (`reason: purged`).
-- `approvals.user_action { session, approval, app? }` → `user_action { token }`, shell only.
-- `artifacts.get { offset?, length? }` and `artifact { offset? }`: at most `CHUNK_BYTES` a reply.
-
-**For the engine:**
-- Set `recommended` on the model `models.recommended` would name.
-- On `sessions.create { model }`: answer `unknown_model`, `unsupported`, `model_unavailable`, or `capability_denied` for a remote model without `remote`; otherwise pass the model to the host. Report it in `SessionSummary.model`.
-- End a session stream with `session_ended` when the host's subscription ends.
-- Serve `approvals.user_action` from the UI broker (`proto::auth` refuses it to app tokens).
-- Chunk `artifacts.get` like `blobs.get`.
-
-**For the window:**
-- Mint the token with `Agents::user_action(session, approval, app)` when the person acts on an approval, and hand it to the app.
-- Supply `AppContext::with_window(impl WindowRequests)` and run the download step on `WindowRequest::InstallModel`.
-
-**For apps:**
-- `CreateSession { model }`, `SessionSummary.model` and `ModelInfo.recommended` for the picker.
-- `cx.request(WindowRequest::InstallModel { model })` turns "not installed" into the window's download step.
-- `SessionStream::next` returns `None` after `session_ended`, and reports `SessionUpdate::Gap` on a skipped sequence number.
-- In tests: `TestHost::requests()`.
-
-Earlier entries (from the agents interface back to S0: `system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) are in `docs/CHANGELOG-archive.md`.
+Earlier entries: from the composer (Isonomic UI at 2b8a583) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

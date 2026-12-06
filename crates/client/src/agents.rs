@@ -1,5 +1,5 @@
 // Copyright 2026 Anud Inc.
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The agents interface: agent sessions the engine's host runs for the app.
 //! One method per host call; the session's events arrive on a
@@ -204,8 +204,17 @@ impl Agents {
             approval: approval.clone(),
             decision,
             user_action: user_action.map(str::to_string),
+            remember: None,
         });
         self.done(call).await
+    }
+
+    /// Decide an approval with every field: `remember` keeps an allow for
+    /// the session or for good, within what the request's `remember`
+    /// offers. A remembered answer needs the user-action token like any
+    /// other.
+    pub async fn decide_with(&self, decision: DecideApproval) -> Result<(), ClientError> {
+        self.done(Call::ApprovalsDecide(decision)).await
     }
 
     pub async fn answer(&self, answer: AnswerQuestion) -> Result<(), ClientError> {
