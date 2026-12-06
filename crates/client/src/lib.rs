@@ -477,7 +477,11 @@ impl Client {
             limit,
         };
         match self.call(call).await? {
-            Reply::Logs { lines, .. } => Ok(lines),
+            // Lines of another service are not what was asked for.
+            Reply::Logs {
+                service: answered,
+                lines,
+            } if answered == service => Ok(lines),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

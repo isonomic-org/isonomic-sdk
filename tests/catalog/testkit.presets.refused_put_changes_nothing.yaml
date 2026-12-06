@@ -1,0 +1,11 @@
+id: testkit.presets.refused_put_changes_nothing
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/preset_text.rs::a_refused_put_leaves_the_working_preset_as_it_was
+given: "an app with a stored preset it has made a session on"
+when: "it stores a broken edit of the preset, which is refused, then the sound next version, and a broken text under a built-in's id"
+then: "the stored preset still reads as version 1 and makes sessions, the next version is stored as version 2, and the built-in still works for the app"
+fingerprint: "test engine presets put | refused text under the id of a working preset and of a built in | working preset unchanged next version stored and built in usable"
+generation: 7
+job: "20261206-120001-22010"
+known_failure: "tests/catalog/test-failures.md#testkitpresetsrefused_put_changes_nothing"

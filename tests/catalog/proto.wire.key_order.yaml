@@ -1,0 +1,10 @@
+id: proto.wire.key_order
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/respelled.rs::a_fixture_with_its_keys_in_any_order_is_the_same_message
+given: "every fixture line rewritten with the keys of every object, at every depth, in fourteen other orders"
+when: "each is read by the strict decoder and the lenient one"
+then: "each reads as the message the fixture reads as, and that message writes the fixture's JSON"
+fingerprint: "decode client and server | every fixture with object keys in fourteen other orders at every depth | same message strictly and leniently and written back as the fixture"
+generation: 7
+job: "20261206-120001-22010"

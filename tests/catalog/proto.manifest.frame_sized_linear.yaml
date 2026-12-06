@@ -1,0 +1,10 @@
+id: proto.manifest.frame_sized_linear
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/proto/tests/large_manifest.rs::checking_a_manifest_as_large_as_a_frame_takes_time_in_proportion_to_its_size
+given: "a manifest listing 1,200 kits, models, schemas, other schemas and hosts, and one listing 19,200 of each that still fits one frame as apps.grant"
+when: "each is validated and two calls are authorized under it, and a kit is repeated at three places in the large one"
+then: "the large one takes no more than in proportion to its size, and the repeated kit is refused by name at each place"
+fingerprint: "manifest validate and authorize | manifest listing sixteen times as many names and filling a frame | time in proportion not with the square and a repeated kit still refused"
+generation: 7
+job: "20261206-120001-22010"

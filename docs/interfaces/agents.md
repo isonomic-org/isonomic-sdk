@@ -103,7 +103,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | --- | --- |
 | `capability_denied` | No `agents` capability |
 | `not_found` | No such session, approval, question, preset or artifact for this caller (another app's ids too) |
-| `invalid_preset` | `presets.put` text did not validate; the message lists why |
+| `invalid_preset` | `presets.put` text did not validate; the message lists why. Today the refused text is stored all the same, as the preset's newest version with its diagnostics: `presets.get` returns it, `sessions.create` on the preset answers `invalid_preset` until a sound version above it is stored, and the refusal takes a version number. Open as `testkit.presets.refused_put_changes_nothing` |
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
 | `not_at_turn_boundary` | A fork point inside a turn |
 | `continue_refused` | Nothing to continue, or the model cannot continue it |

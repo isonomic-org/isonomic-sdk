@@ -1,0 +1,10 @@
+id: proto.wire.escapes_and_white_space
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/respelled.rs::a_fixture_respelled_with_escapes_and_white_space_is_the_same_message
+given: "every fixture line rewritten with every character of every key and string as an escape, with spaces, tabs and line ends between tokens, and with both in another key order"
+when: "each is read by the strict decoder and the lenient one"
+then: "each reads as the message the fixture reads as, and that message writes the fixture's JSON"
+fingerprint: "decode client and server | every fixture with all keys and strings escaped and white space between tokens | same message strictly and leniently and written back as the fixture"
+generation: 7
+job: "20261206-120001-22010"

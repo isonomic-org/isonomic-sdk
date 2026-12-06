@@ -1,0 +1,10 @@
+id: testkit.client.many_runtimes
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/many_runtimes.rs::clones_used_from_many_runtimes_get_their_own_answers_and_close_their_streams
+given: "one client whose task runs on a multi-threaded runtime, and six threads each with a single-threaded runtime and an app token of its own"
+when: "each thread stores, reads and deletes its own blob, opens an event stream, hears its own event and drops it, and abandons a subscription before its answer, eighty times at once"
+then: "each thread reads its own bytes and hears its own event, nothing hangs, and every subscription the engine opened is closed once the threads are gone"
+fingerprint: "client and test engine | clones used at once from six threads with runtimes of their own with streams dropped and abandoned | own answers no hang and every opened subscription closed"
+generation: 7
+job: "20261206-120001-22010"

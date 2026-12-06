@@ -1,0 +1,10 @@
+id: app.settings.typed_values
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/app/tests/settings_types.rs::a_setting_reads_back_as_set_and_a_wrong_or_unstorable_type_changes_nothing
+given: "an app's settings"
+when: "values of every shape are set and read back, read as types they are not, replaced by values JSON cannot hold, and removed"
+then: "each reads back as set, a read as another type gives nothing and loses nothing, an unstorable value leaves what was set, and a removed key reads as nothing"
+fingerprint: "app settings | values at the edges of every type read as set as another type replaced by unstorable values and removed | same value back nothing for a wrong type and nothing lost"
+generation: 7
+job: "20261206-120001-22010"

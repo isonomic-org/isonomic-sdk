@@ -1,0 +1,10 @@
+id: conformance.docs.checks_listed
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/rerun.rs::the_document_lists_exactly_the_checks_in_the_order_they_run
+given: "the table of checks in the conformance document and the checks a run takes"
+when: "the table's names are compared with the checks"
+then: "they are the same names in the same order, each once"
+fingerprint: "conformance document | table of checks against the checks a run takes | same names in the same order each once"
+generation: 7
+job: "20261206-120001-22010"

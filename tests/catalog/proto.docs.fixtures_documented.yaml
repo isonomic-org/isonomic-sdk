@@ -1,0 +1,10 @@
+id: proto.docs.fixtures_documented
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/proto/tests/documented.rs::what_a_fixture_shows_is_named_in_its_interface_document
+given: "the fixture files and the interface documents"
+when: "every method, kind of reply, kind of event and error code in each fixture file is looked for in its interface's document"
+then: "each is named there as code; an error code of the wire as a whole may be named in the versioning or conformance document instead"
+fingerprint: "interface documents | every method reply kind event kind and error code in each fixture file | named as code in the document of its interface"
+generation: 7
+job: "20261206-120001-22010"

@@ -166,3 +166,26 @@ change that fixes the bug.
   defensible, the choice is the real engine's to make too, and it shows
   on the wire as a refusal an app must handle. It is the sibling of
   `testkit.streams.outlive_their_grant` and wants the same owner.
+
+## testkit.presets.refused_put_changes_nothing
+
+- **Test:** `crates/testkit/tests/preset_text.rs::a_refused_put_leaves_the_working_preset_as_it_was`
+- **Found by:** job 20261206-120001-22010, generation 7.
+- **What happens:** `presets.put` of text that does not validate answers
+  `invalid_preset` and stores the text all the same, as the preset's
+  newest version. From then on `presets.get` returns the refused text,
+  and `sessions.create` on a preset that worked a moment ago answers
+  `invalid_preset`. The refusal also takes a version number: after a
+  refused edit of version 1, a sound version 2 is refused ("must be
+  greater than the stored version 2"), and that refusal takes version 3,
+  so an app that counts its own versions never catches up; it has to
+  read the stored version first. A refused text under a built-in's id
+  (`chat`) makes the built-in unusable for the app that sent it.
+- **Why not fixed here:** the store is the pinned harness's
+  (`harness-host`, `put_preset`: "an invalid preset is stored (and
+  listed) with its diagnostics"), which the test engine and the real
+  engine both run, and that repository was read-only for this job. It
+  is a choice for its owner: keep invalid text as a draft beside the
+  last sound version instead of over it, or store nothing on a
+  refusal. Until then `docs/interfaces/agents.md` says what a refusal
+  does.

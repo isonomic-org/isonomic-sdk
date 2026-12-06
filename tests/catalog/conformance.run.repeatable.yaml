@@ -1,0 +1,10 @@
+id: conformance.run.repeatable
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/rerun.rs::the_checks_pass_again_on_an_engine_that_already_ran_them
+given: "one test engine"
+when: "every check is run against it four times in a row"
+then: "every check passes each time"
+fingerprint: "conformance run | four runs in a row against one engine | every check passes each time"
+generation: 7
+job: "20261206-120001-22010"

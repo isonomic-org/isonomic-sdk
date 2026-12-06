@@ -20,6 +20,8 @@ Shell only: the window's view of the engine. Every example is a frozen fixture i
 
 Errors: `unknown_service` (logs or retry of a service that does not exist), `not_degraded` (retry of a service that is not degraded), `unknown_subscription`, `capability_denied` (any app token).
 
+On any interface, before a call is looked at: `hello_required` (a request before `hello`), `unsupported_version` (no protocol version in common) and `internal` (the engine itself failed; nothing is known about the call, which may be made again). Each has a fixture line here, so its spelling is frozen like every other code's.
+
 In the testkit, `retries()` lists the services retried, and `on_retry(service, outcome)` scripts where a retry ends after `starting`. Unscripted, the service stays `starting` until the test calls `set_state`.
 
 The client keeps one status subscription open itself and folds its events into `Client::live()`; views await that watch instead of calling `system.status`.

@@ -1,0 +1,10 @@
+id: xtask.fixtures.dash_lines
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/fixtures_hardening.rs::a_removed_line_that_starts_with_dashes_is_counted
+given: "removed lines whose own text starts with dashes or plus signs, or reads like a file header or a hunk header"
+when: "the comparison is read, as text and through git"
+then: "each is counted as a removed line and no file header is"
+fingerprint: "frozen fixtures gate | removed lines that start with dashes or read like file and hunk headers | each counted and no header counted"
+generation: 7
+job: "20261206-120001-22010"

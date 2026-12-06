@@ -25,12 +25,13 @@ mod catalog;
 #[cfg(test)]
 mod catalog_hardening;
 mod failures;
+mod fixtures;
+#[cfg(test)]
+mod fixtures_hardening;
 mod results;
 mod scan;
 #[cfg(test)]
 mod scan_hardening;
-
-const FIXTURES: &str = "crates/proto/fixtures/";
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -90,13 +91,6 @@ fn git(args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// Lines a unified diff removes, without the file headers.
-fn removed_lines(diff: &str) -> Vec<&str> {
-    diff.lines()
-        .filter(|line| line.starts_with('-') && !line.starts_with("---"))
-        .collect()
-}
-
 fn frozen_fixtures(base: Option<String>) {
     let base = base
         .or_else(|| std::env::var("GITHUB_BASE_REF").ok())
@@ -106,8 +100,10 @@ fn frozen_fixtures(base: Option<String>) {
         return;
     };
     git(&["fetch", "--quiet", "--depth=1", "origin", &base]);
-    let diff = git(&["diff", "--unified=0", "FETCH_HEAD", "HEAD", "--", FIXTURES]);
-    let removed = removed_lines(&diff);
+    let removed = fixtures::removed_since(&root(), "FETCH_HEAD", "HEAD").unwrap_or_else(|why| {
+        eprintln!("frozen-fixtures: {why}");
+        exit(1);
+    });
     if removed.is_empty() {
         println!("frozen-fixtures: no existing fixture line changed");
         return;
@@ -124,7 +120,7 @@ fn frozen_fixtures(base: Option<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::removed_lines;
+    use crate::fixtures::removed_lines;
 
     #[test]
     fn only_removed_content_lines_count() {

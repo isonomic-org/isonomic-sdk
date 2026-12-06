@@ -22,3 +22,7 @@
 {"type":"response","id":16,"error":{"code":"not_degraded","message":"search is not degraded"}}
 {"type":"request","id":17,"method":"system.retry","params":{"service":"nope"}}
 {"type":"response","id":17,"error":{"code":"unknown_service","message":"no service named nope"}}
+{"type":"response","id":18,"error":{"code":"unknown_subscription","message":"no such subscription"}}
+{"type":"response","id":19,"error":{"code":"hello_required","message":"send hello first"}}
+{"type":"response","id":20,"error":{"code":"unsupported_version","message":"no protocol version in common"}}
+{"type":"response","id":21,"error":{"code":"internal","message":"the engine could not answer this call"}}

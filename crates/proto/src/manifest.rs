@@ -209,8 +209,11 @@ impl Manifest {
         }
         let named = self.capabilities.agents.as_ref();
         let kits = named.map(|a| a.kits.as_slice()).unwrap_or_default();
-        for (at, kit) in kits.iter().enumerate() {
-            if kit.trim().is_empty() || kits[..at].contains(kit) {
+        // A set, not a search of the kits before: a manifest as large as
+        // a frame names a hundred thousand, and is checked on `apps.grant`.
+        let mut seen = std::collections::HashSet::with_capacity(kits.len());
+        for kit in kits {
+            if kit.trim().is_empty() || !seen.insert(kit.as_str()) {
                 return Err(ManifestError::BadKit(self.id.clone(), kit.clone()));
             }
         }

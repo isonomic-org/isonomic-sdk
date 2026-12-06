@@ -1,0 +1,10 @@
+id: xtask.fixtures.lost_lines_law
+layer: property
+platforms: [linux, macos, windows]
+test: xtask/src/fixtures_hardening.rs::the_gate_reports_exactly_the_lines_a_change_loses
+given: "three fixture files of up to eight lines drawn from five that often repeat, any of them absent"
+when: "ninety changes in a row each replace all three with new such files"
+then: "the gate reports as many lines as the old files hold beyond their longest common subsequence with the new ones: none when lines were only added"
+fingerprint: "frozen fixtures gate | ninety random rewrites of three files of repeating lines some deleted or created | reports old lines beyond the longest common subsequence and none for additions only"
+generation: 7
+job: "20261206-120001-22010"

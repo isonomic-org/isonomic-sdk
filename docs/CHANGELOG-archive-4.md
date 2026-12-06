@@ -2,6 +2,27 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive-3.md`.
 
+## Unreleased: test campaign generation 3, and the bugs it found
+
+**Wire:** no new method, reply, event or field, and no fixture changes. Two things are read more strictly (below): base64 that no encoder writes, and a response that is both a result and an error.
+
+- **`WireError::new` cuts a message at `MAX_MESSAGE_CHARS`** (500 characters, then `…`). A refusal names what it refuses (`app … may not use model …`, `no blob …`), and the caller chose that name: a name nearly a frame long made an answer too large to frame. `proto::auth` refusals and every engine message built with `WireError::new` are covered. An error read off the wire is not cut.
+- **Test engine, answers that do not fit a frame:** its writer stopped at the first message it could not frame, and the connection went silent for every app on it. Now such an answer is `too_large` under the same id, and such an event is not delivered (events are at most once). A shell publish exactly as large as a frame was enough: the event's envelope is longer than the request's once the subscription id has more digits.
+- **Client, a stream dropped after a reconnect:** dropping a stream opened on an earlier connection sent its `unsubscribe` or `cancel` on the new one, where an engine that numbers subscriptions per connection has given the same id to another stream of the same app. That stream stopped, silently. A dropped stream is now closed only on the connection that opened it.
+- **Client, many streams dropped at once:** closes went through the call queue without waiting and were lost when it was full (64): of 300 streams dropped together, 236 ran on at the engine. Closes now have their own queue with no limit.
+- **Client, `blobs().get`:** a chunk with nothing in it before the blob's size is reached is `ClientError::UnexpectedReply`. Before, the bytes so far came back as the whole blob.
+- **Proto, base64:** `blobs::decode` refuses text whose padding hides bits that are not zero (`aGl=` for `aGk=`): one byte string has one spelling. Every encoder writes the canonical one.
+- **Proto, `lenient::decode_server`:** a response that names both `result` and `error`, or one of them twice, is `UnreadableResponse` for its id. Before, the first of the two was taken.
+- **Reports, quote marks:** `scrub::quoted` knows the backtick and the typographic marks (`“ ”`, `„ “`, `‘ ’`, `« »`, `‹ ›`, `「 」`), listed in `scrub::MARKS`. A database or a system that speaks another language quotes values with them, and they came through.
+- **Reports, the home folder:** it becomes `~` when given with a separator at its end, and where a line spells it with the other separator, the other drive-letter case, or `%20` for a space. Before, `/Users/ana/` as the home folder left `/Users/ana` in place.
+- **Reports, the person's ID:** removed with its prefix in any case, and whole when it holds dots, colons or percent escapes.
+- **Reports, `filter::database_log`:** `LOG` lines that carry a statement, its duration or who connected (`statement:`, `execute …:`, `duration:`, `connection authorized: user=…`, `disconnection:`) are dropped. A database set to log them put the person's statements and user name in the report.
+- **Test engine, permissions:** one folder linked under several spellings (`Design/`, `./Design`) is one folder; and a folder linked while a manifest without the `files` kit is approved is never kept.
+- **Conformance:** one new check, `wire.frame_sized_name` (`docs/conformance.md`).
+- **Tests:** 39 new catalog entries as generation 3. `cargo xtask catalog` no longer counts a test inside a block comment, reports a test that is ignored without `known_failure` in its entry, and reads `retired` (`tests/catalog/README.md`). Three more bugs are open and their tests ignored (`tests/catalog/test-failures.md`): an integer past 64 bits is read as a float, manifest names the database or a path reads differently are accepted, and a key with few digits survives scrubbing.
+- **Engine:** move `SDK_REF` and run the conformance checks. An engine that answers with `WireError::new` passes `wire.frame_sized_name` with no change; one that writes its own messages must keep them inside a frame, and must not stop writing when one message cannot be framed. Scrubbed reports change as above.
+- **Window:** nothing to do. Scrubbed messages change as above.
+
 ## Unreleased: test campaign generation 2, and the bugs it found
 
 **Wire:** no new method, reply, event or field, and no fixture changes.
@@ -18,7 +39,6 @@ Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Ol
 - **Tests:** 57 new catalog entries as generation 2 (`tests/catalog/`). `cargo xtask catalog` now finds a test whose attribute has a comment after it. One more bug is open and its test ignored: a manifest name nobody can read is accepted (`tests/catalog/test-failures.md`).
 - **Engine:** move `SDK_REF` and run the conformance checks; an engine that reads frames with `isonomic_proto::lenient` passes the new ones with no change. One that treats a `token` that is not text as no token fails `wire.token_type`. Scrubbed messages and backtraces change as above.
 - **Window:** nothing to do. A view that drops a pending `subscribe`, `live` or `stream` call no longer leaves it running. Scrubbed messages change as above.
-
 ## Unreleased: test campaign generation 1, and the bugs it found
 
 **Wire:** no new method, reply, event or field, and no fixture changes. What changes is how the shared reading code treats broken frames, and how the client treats a broken engine.

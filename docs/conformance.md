@@ -18,7 +18,7 @@ async fn the_engine_conforms() {
 
 On Windows the engine listens on a named pipe instead: pass `isonomic_client::pipe_connector(isonomic_proto::locate::engine_pipe(root))`.
 
-`run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why.
+`run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why. The checks can be run again on an engine that already ran them; `agents.model_rules` leaves two stored presets behind, one version higher each run.
 
 The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, add and remove one tool server connection, link and unlink one empty folder, and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
 
@@ -69,9 +69,9 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `agents.replay` | Start a session's log with `session.start` at seq 1; replay from a seq starting at the next event |
 | `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse purge and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |
 | `agents.purge_own` | Delete the caller's sessions on purge and leave every other app's |
+| `agents.unknown_subscription` | Refuse unsubscribing from a stream that is not open with `unknown_subscription` |
 | `agents.model_rules` | Refuse with `capability_denied` a session on a model outside the app's manifest, whether named on `sessions.create` or reached through a preset the app stored (its reply model or its title model) |
 | `agents.session_ended` | End a session's stream with `session_ended` when the session is purged |
-| `agents.unknown_subscription` | Refuse unsubscribing from a stream that is not open with `unknown_subscription` |
 | `permissions.shell_only` | Refuse `permissions.grant` and `permissions.revoke` to an app whose manifest names the kit, with `capability_denied`, and record nothing |
 | `permissions.scoped` | List a folder and a kit the shell granted one app in that app's list only; refuse an app naming another with `capability_denied`; answer a folder id under another app's name with `not_found` |
 | `permissions.request_needs_person` | Refuse `permissions.request` without a user-action token, or with one never minted, with `missing_user_action`, and leave the kit `not_asked` |

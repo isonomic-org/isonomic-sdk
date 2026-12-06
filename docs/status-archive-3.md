@@ -2,6 +2,16 @@
 
 Moved from `docs/status.md` to keep it under the size limit. Newest first. Older still: `docs/status-archive-2.md`.
 
+## 2026-12-05 · Test campaign, generation 2
+
+- **Catalog:** 340 entries: 57 new tests as generation 2, on top of generation 1 (60) and generation 0 (223). No id or fingerprint repeats; `cargo xtask catalog` passes. This work sits on `test/campaign-gen1`, which was not yet in main when it started.
+- **New tests:** the client under backpressure, abandoned calls, a silent engine and wrong blob chunks (`client/tests/backpressure.rs`), stream routing (`client/tests/stream_routing.rs`), envelope attacks and every fixture cut short, widened or with a param replaced (`proto/tests/envelope_attacks.rs`), `proto::auth` over every fixture and any capabilities (`proto/tests/auth_invariants.rs`), laws of the pure functions (`proto/tests/laws.rs`), report leaks (`reports/tests/leaks.rs`), word entry (`words/tests/entry.rs`), the test engine under attack and under floods (`testkit/tests/engine_attacks.rs`, `connection_floods.rs`), the catalog check itself, and three conformance checks (`wire.empty_frame`, `wire.escaped_id`, `wire.token_type`).
+- **Fixed** (`docs/CHANGELOG.md`): the client and an engine could each wait for the other to read, for ever; an engine that never answered `hello` held every call for ever (`Options::connect_timeout`, new); a subscription whose caller stopped waiting ran on at the engine; a caller could hear `Disconnected` while the live view still said connected; `blobs().get` joined chunks from the wrong offset or past the size; quoted text survived scrubbing after an apostrophe or around an escaped mark; an indented database log line that read like a severity was kept; a Windows backtrace path, or code under the home folder's `src`, kept the user's folder; the catalog scan missed a test whose attribute had a comment after it.
+- **Found, not a bug:** an unknown field is refused in the six objects whose only key names a variant (`result`, a permission's `grant`, and so on); a second key there would be ambiguous. The list is pinned by a test.
+- **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): the two from generation 1, and a manifest name nobody can read (zero-width, control or direction characters) is accepted.
+- **Not done:** the open `test-failure` issues on the hosting service could not be read from this session (no credentials); the list above is the catalog's own. Nothing was run on macOS or Windows.
+- **Changelog and status:** entries from harness at d7d8ab6 down moved to `docs/CHANGELOG-archive-3.md`; status entries from the recovery kit down moved to `docs/status-archive-2.md`.
+
 ## 2026-12-05 · Test campaign, generation 1
 
 - **Catalog:** `tests/catalog/` holds one YAML per test (schema in its README): 283 entries, 223 existing tests as generation 0 and 60 new ones as generation 1. `cargo xtask catalog` runs in CI after the tests (Linux only). It fails on a repeated id, fingerprint or test, on an entry whose test does not exist, and on a test with no entry. `cargo xtask test-results <out>` writes pass or fail per id.
@@ -11,7 +21,6 @@ Moved from `docs/status.md` to keep it under the size limit. Newest first. Older
 - **Left out:** transport tests on a real Unix socket or named pipe, which rule 4 forbids here; the client's two Windows-only pipe tests still have not run on Windows.
 
 Older entries: 4 Dec to 29 Nov, from the client on Windows back to Isonomic UI at cf92803, and 28 to 25 Nov, from permissions and kits on the wire back to Isonomic UI at 6e0c4a5, in `docs/status-archive-3.md`; 16 Nov, from the recovery kit on the wire back to the model picker, in `docs/status-archive-2.md`; 15 Nov and S0 (requests, Isonomic UI through the SDK, installing models, the agents interface and its testkit host, system.retry, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/status-archive.md`.
-
 ## 2026-12-04 · The client builds on Windows
 
 - `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.
@@ -19,17 +28,14 @@ Older entries: 4 Dec to 29 Nov, from the client on Windows back to Isonomic UI a
 - `cargo check --target x86_64-pc-windows-gnu` passes for proto, client, testkit and conformance, and their test binaries link. They were not run on Windows: this session had no Windows runner. The app crate and examples do not build for Windows yet, because Isonomic UI's GPUI build script fails there.
 - **Open, for the engine:** a named-pipe listener on Windows (the changelog entry says how). None exists in this repo, which holds no engine code.
 - **Open:** `locate::default_root` has no Windows branch yet (it gives the Linux path), so on Windows the engine and the window should pass the root explicitly or set `ISONOMIC_CAPSULE_DIR` until one is agreed.
-
 ## 2026-11-29 · Ask widgets re-exported; harness at d9511fb (needs-master)
 
 - Harness moves to d9511fb (harness #67, ask widgets, and #68, the skills loader; schema revision 1). The skills loader needed no SDK change and no skills surface is added here: the test engine's host has no skill store, so it offers none. `isonomic_proto::agents::ask` is the one place apps read the ask specs, register them from and check answers with. No wire shape was added: an ask is a client tool, and its answer rides on `tools.result`. Five fixture exchanges and tests in proto and the test engine cover it.
 - The harness has no Rust types for answers (they are JSON under each spec's answer schema), so none is re-exported and none was made here.
 - Labelled needs-master: it moves the pinned harness.
-
 ## 2026-11-29 · Isonomic UI at cf92803 (#70)
 
 `UI_REF` moves to cf92803, asked for by Chat for its scoped approvals: the permission prompt gains a this-chat choice, a full preview with a diff slot and a deliberate allow key, the approval card reads its shortcut hints for the running platform, and `FormCard` and `RadialDotCycle` are new. Not purely additive on the permission prompt: `PermissionScope::Chat` is a new variant and one of the default choices, and a risky or destructive prompt is allowed only by the modified Enter (`docs/CHANGELOG.md`). Nothing in the SDK builds a permission prompt, so no SDK code changed, and every test passes on it. It rides on #59.
-
 ## 2026-11-28 · Permissions, remembered approvals and kits on the wire; harness at 67c2c14 (#59, needs-master)
 
 Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences from the design are in `docs/kits-deviations.md`.
@@ -40,29 +46,24 @@ Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences fro
 - **Waiting on a decision:** the conformance checks `permissions.revoked`, `kits.remember` and `kits.offered`. Each needs a turn in a session, and no conformance check sends input today.
 - **Open, for the owner:** the design does not say how the window learns that an app called `permissions.request`, nor how the window mints the user-action token for it (`approvals.user_action` is bound to a session and an approval). Neither was invented here. The test engine records requests for tests to read and mints the token from its scripting handle.
 - Labelled needs-master: it adds to the wire and moves the pinned harness.
-
 ## 2026-11-28 · Display widgets re-exported; harness at 982d9fa (#55)
 
 - Harness moves to 982d9fa (harness #58, display widgets, schema revision 1). `isonomic_proto::agents::display` is the one place apps read the specs. The test engine answers `tools.result` on a display call `not_found`, and `FakeAgents::set_profile` tests the profile gate.
 - Labelled needs-master: it moves the pinned session event schema.
-
 ## 2026-11-28 · An app asks the window for the person's token (#64)
 
 - `AppContext::user_action(session, approval)` over a window-supplied `UserActionSource`; `ShellUserActions` for the window; the test host answers it and can refuse. Stable refusal codes `no_user_input`, `unavailable`, `engine` (with the engine's `ErrorCode`), `disconnected`. No wire change.
 - The window decides at the moment of the call, so an app must call it inside the input handler and await afterwards. A kit that calls it inside a future started later will be refused in the window.
 - Labelled needs-master: it is the approvals policy surface between app and window, though the wire is unchanged.
-
 ## 2026-11-27 · Harness at d7d8ab6
 
 - Harness moves to d7d8ab6 (harness #56): a tool can decline a new session (`Tool::offered`), and the connected-app tools decline an app with nothing connected (`Connections::offered`, true by default). No harness-core change, no SDK type or wire change. Engines and windows must pin this same rev.
-
 ## 2026-11-27 · Connections follow-ups from the independent review; harness at ef14f17
 
 - `connections().remove(id)` takes the id out of `changes()` on `done`.
 - The test engine's status stream survives a lagged receiver.
 - `docs/interfaces/connections.md`: credentials go only in `secret`.
 - Harness moves to ef14f17 (harness #55): the connected-app tools live in harness-toolkit, and the chat preset allows them instead of `app_read` and `app_act`, which the engine was to build itself against the plan. No SDK type changes.
-
 ## 2026-11-27 · Tool server connections and the model setup (needs-master)
 
 The orchestrator's three asks, in one change: the `connections` interface, `models.catalogue` with `models.remove`, and harness at 077909e.
@@ -77,7 +78,6 @@ The orchestrator's three asks, in one change: the `connections` interface, `mode
 - **Changelog:** the entries from stricter scrubbing back to the model picker moved to `docs/CHANGELOG-archive-2.md`, to keep the changelog under the size limit.
 
 Not merged here: it waits for the independent reviewer.
-
 ## 2026-11-25 · Isonomic UI at 6e0c4a5
 
 `UI_REF` moves to 6e0c4a5: the stopped run status draws a filled stop, and `ThinkingIndicator` gains `elapsed`, `finished`, `reasoning` (a keyboard disclosure), `default_expanded` and `on_toggle`. Additive only. Nothing in the SDK uses them, and every test passes on it.

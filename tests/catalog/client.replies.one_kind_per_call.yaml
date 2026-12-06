@@ -1,0 +1,10 @@
+id: client.replies.one_kind_per_call
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/reply_kinds.rs::a_typed_call_takes_one_kind_of_reply_whatever_the_engine_answers
+given: "an engine that answers every call with one result, for each different result in the fixtures in turn"
+when: "each of the client's 61 typed calls is made against each"
+then: "no call panics, hangs or fails other than as an unexpected reply, each takes replies of exactly one kind, and each takes at least one"
+fingerprint: "client typed calls | each of 61 calls answered with every different fixture result | unexpected reply or taken and each call takes exactly one kind of reply"
+generation: 7
+job: "20261206-120001-22010"

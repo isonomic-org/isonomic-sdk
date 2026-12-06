@@ -185,7 +185,12 @@ impl Agents {
             app: app.map(AppId::from),
         });
         match self.call(call).await? {
-            Reply::Approvals(pending) => Ok(pending),
+            // Asked for one app's, an approval of another's is not shown.
+            Reply::Approvals(pending)
+                if app.is_none_or(|app| pending.iter().all(|p| p.app.as_str() == app)) =>
+            {
+                Ok(pending)
+            }
             _ => Err(ClientError::UnexpectedReply),
         }
     }
@@ -255,7 +260,7 @@ impl Agents {
             preset: PresetId::new(preset),
         });
         match self.call(call).await? {
-            Reply::Preset(detail) => Ok(*detail),
+            Reply::Preset(detail) if detail.reference.id.as_str() == preset => Ok(*detail),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

@@ -1,0 +1,10 @@
+id: xtask.repo.line_feeds_pinned
+layer: platform
+platforms: [linux, macos, windows]
+test: xtask/src/fixtures_hardening.rs::files_compared_by_bytes_are_checked_out_with_line_feeds_everywhere
+given: "the repository's attributes and five files compared or digested byte for byte: a fixture file, the word list, a catalog document, a source file and the workspace manifest"
+when: "git is asked how each is checked out"
+then: "each is checked out with line feeds whatever the platform or the person's setting, and none holds a carriage return"
+fingerprint: "repository attributes | fixture file word list catalog source and manifest on any platform | checked out with line feeds and no carriage return"
+generation: 7
+job: "20261206-120001-22010"

@@ -95,7 +95,8 @@ fn logs(id: u64, call: &Call) -> ServerMessage {
     // The name's start, then filler: a backlog of these fills the stream.
     let name: String = service.chars().take(16).collect();
     let lines = vec![format!("for {name}"), "x".repeat(1024)];
-    let service = name;
+    // Under the service asked for: the client refuses another's lines.
+    let service = service.clone();
     answer(id, Reply::Logs { service, lines })
 }
 
