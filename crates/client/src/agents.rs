@@ -72,7 +72,8 @@ impl Agents {
             session: session.clone(),
         });
         match self.call(call).await? {
-            Reply::SessionSnapshot(snapshot) => Ok(*snapshot),
+            // Another session's snapshot is not this one's.
+            Reply::SessionSnapshot(snapshot) if &snapshot.summary.id == session => Ok(*snapshot),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

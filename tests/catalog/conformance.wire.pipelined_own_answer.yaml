@@ -1,0 +1,10 @@
+id: conformance.wire.pipelined_own_answer
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/vacuity.rs::answers_under_each_others_ids_fail_the_pipelined_check
+given: "the test engine behind a proxy that sends each pipelined answer under its neighbour's id, and behind one that refuses every call"
+when: "the pipelined check runs against each and against the test engine itself"
+then: "it fails against both proxies and passes on the test engine"
+fingerprint: "conformance pipelined check | engine that answers under neighbouring ids or refuses every call | fails on both passes on the test engine"
+generation: 6
+job: "20261206-060001-32545"

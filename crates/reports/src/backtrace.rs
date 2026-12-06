@@ -6,6 +6,9 @@
 
 /// Backtraces are cut to this many frames.
 pub const FRAMES: usize = 40;
+/// A frame is cut at this many characters when a report is written: room
+/// for a long generic function name and its place.
+pub const FRAME_LIMIT: usize = 500;
 
 /// The backtrace as function names and crate-relative locations.
 pub fn frames(text: &str) -> Vec<String> {

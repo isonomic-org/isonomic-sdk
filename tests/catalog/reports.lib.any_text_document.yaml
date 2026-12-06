@@ -1,0 +1,10 @@
+id: reports.lib.any_text_document
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/any_text.rs::a_report_of_any_text_is_written_whole_and_within_its_limits
+given: "a report whose every text field is any text of marks, paths and multibyte characters, and a home folder that is any text, empty or absent"
+when: "the document is written"
+then: "it is JSON that reads back as itself, and the message, each log line, each frame, the tab, the component id and the exit status are within their limits in characters"
+fingerprint: "report document | any text of any script in every field with any home folder | json reads back as itself and every field within its limit in characters"
+generation: 6
+job: "20261206-060001-32545"

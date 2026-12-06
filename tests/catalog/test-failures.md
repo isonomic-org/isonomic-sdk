@@ -148,3 +148,21 @@ change that fixes the bug.
   subscription an unreadable event was for (a new `FromServer` variant
   in `isonomic-proto`) and the client has to choose per kind. That is
   the wire owner's rule to set.
+
+## testkit.agents.session_outlives_model_grant
+
+- **Test:** `crates/testkit/tests/agent_grants.rs::a_session_on_a_named_model_stops_when_the_app_may_no_longer_use_it`
+- **Found by:** job 20261206-060001-32545, generation 6.
+- **What happens:** `sessions.create { model }` is checked against the
+  app's `models` capability once, when the session is made. When the
+  shell approves the app again with a manifest that no longer names the
+  model, a new session on it is refused, but `sessions.send` to the old
+  one still runs the model, under the new token and the old alike. An
+  app keeps a model for as long as it keeps a session made on it.
+- **Why not fixed here:** the rule for a narrowed manifest is written for
+  kits (`docs/interfaces/permissions.md`: what a dropped kit held ends
+  at that moment) and not for a session's model. Refusing the input,
+  ending the session, or falling back to the preset's model are each
+  defensible, the choice is the real engine's to make too, and it shows
+  on the wire as a refusal an app must handle. It is the sibling of
+  `testkit.streams.outlive_their_grant` and wants the same owner.

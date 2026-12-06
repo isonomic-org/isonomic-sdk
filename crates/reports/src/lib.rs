@@ -152,12 +152,17 @@ impl Report {
         home: Option<&str>,
         unix_secs: u64,
     ) -> Value {
-        let line = |l: &String| scrub::line(l, home);
+        // A name, a version, a tab or an exit status is a short text. One
+        // that is not (a path where a name should be, a megabyte of
+        // either) is cut like a log line, so no field makes the report
+        // too large to show or to send.
+        let line = |l: &String| scrub::cut(&scrub::line(l, home), filter::LINE_LIMIT);
+        let frame = |l: &String| scrub::cut(&scrub::line(l, home), backtrace::FRAME_LIMIT);
         let exit = |e: &Option<String>| e.as_ref().map(line);
         // The limits hold here too, whatever the writer was handed: the
         // top of the stack, and the newest lines, each cut as a filter
         // would have cut it.
-        let log_line = |l: &String| scrub::cut(&line(l), filter::LINE_LIMIT);
+        let log_line = line;
         let newest = &self.log_tail[self.log_tail.len().saturating_sub(LOG_LINES)..];
         let mut extra = Map::new();
         let component = match &self.component {
@@ -210,7 +215,7 @@ impl Report {
             },
             "when": { "unix_secs": unix_secs, "uptime_secs": self.uptime_secs },
             "message": scrub::message(&self.message, home),
-            "backtrace": self.backtrace.iter().take(backtrace::FRAMES).map(line).collect::<Vec<_>>(),
+            "backtrace": self.backtrace.iter().take(backtrace::FRAMES).map(frame).collect::<Vec<_>>(),
             "log_tail": newest.iter().map(log_line).collect::<Vec<_>>(),
             "tab": self.tab.as_ref().map(line),
         });

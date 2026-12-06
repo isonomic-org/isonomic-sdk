@@ -96,7 +96,7 @@ Settings lists models and uninstalls them. Both calls are the shell's, like the 
 {"type":"response","id":162,"error":{"code":"download_running","message":"chat-medium is downloading; cancel the download first"}}
 ```
 
-The client: `client.models().catalogue()` and `client.models().remove(id)`.
+The client: `client.models().catalogue()` and `client.models().remove(id)`. `models().info(id)` and `models().download(id)` take an answer only when it names that model (`UnexpectedReply` otherwise).
 
 ## Errors
 

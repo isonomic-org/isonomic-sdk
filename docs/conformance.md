@@ -33,7 +33,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `wire.unknown_fields` | Ignore fields it does not know, at the top and in `params` |
 | `wire.bad_frame` | Answer a frame that is not a message with `bad_request`, id 0; the connection goes on |
 | `wire.large_id` | Answer a request with id `u64::MAX` under that id |
-| `wire.pipelined` | Answer each of 32 requests sent before any answer is read exactly once, under its own id |
+| `wire.pipelined` | Answer each of 32 requests sent before any answer is read exactly once, under its own id, with the answer to that request (the status or the profile it asked for) |
 | `wire.split_frame` | Read a frame written one byte at a time as one frame |
 | `wire.deep_params` | Answer a request whose params nest 10 000 deep under its own id (`lenient::decode_client` does), and go on |
 | `wire.ambiguous_id` | Answer a request that names `id` twice as a bad frame, `bad_request` with id 0, never under either id |

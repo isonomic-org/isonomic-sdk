@@ -1,0 +1,10 @@
+id: testkit.permissions.token_other_interface
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permission_requests.rs::a_token_minted_for_one_interface_is_no_token_for_the_other
+given: "an approval waiting, a token minted for it and a token minted for a permission request"
+when: "each token is presented to the other interface"
+then: "neither is taken, the approval stays pending and nothing is asked of the window; each then works once where it belongs"
+fingerprint: "test engine user action tokens | approval token presented to permissions request and permission token to approvals decide | missing user action nothing decided or asked and each works once where it belongs"
+generation: 6
+job: "20261206-060001-32545"

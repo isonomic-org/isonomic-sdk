@@ -154,7 +154,12 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
             memory,
             host.register_client_tools(caller, &r.session, r.specs),
         )),
-        Call::ToolsResult(r) if display_call(memory, &r.session, &r.call) => {
+        // Said only to a caller who reaches the session: to anyone else
+        // the host answers as for a session that does not exist.
+        Call::ToolsResult(r)
+            if run(memory, host.open_session(caller, &r.session)).is_ok()
+                && display_call(memory, &r.session, &r.call) =>
+        {
             let message = format!("{} is a display call, which the host answers", r.call);
             return Err(WireError::new(ErrorCode::NotFound, message));
         }
@@ -214,6 +219,20 @@ fn own_preset_models(state: &State, caller: Caller<'_>, preset: &PresetId) -> Ve
     }
 }
 
+/// Every name against the manifest first, then whether each runs.
+fn preset_models_allowed(
+    state: &State,
+    caller: Caller<'_>,
+    models: &[String],
+) -> Result<(), WireError> {
+    models
+        .iter()
+        .try_for_each(|m| authorize_model(caller, m, false))?;
+    models
+        .iter()
+        .try_for_each(|m| crate::models::session_model(state, caller, m))
+}
+
 /// Answer one agents call, or `None` when a subscription answered itself.
 pub(crate) async fn dispatch(
     state: &Arc<State>,
@@ -232,6 +251,17 @@ pub(crate) async fn dispatch(
                 Ok(name) => create.model = Some(name.to_string()),
                 Err(error) => return Some(failure(id, error)),
             }
+            // The named model replaces the reply model of the preset and
+            // nothing else: a title model of the app's own preset still
+            // runs, so it is held to the manifest as without a name.
+            if matches!(caller, Caller::App { .. }) {
+                let models = own_preset_models(state, caller, &create.preset);
+                if let Err(error) =
+                    preset_models_allowed(state, caller, &models[1.min(models.len())..])
+                {
+                    return Some(failure(id, error));
+                }
+            }
             Call::SessionsCreate(create)
         }
         // A preset of the app's own names its model too, and the same rule
@@ -239,16 +269,7 @@ pub(crate) async fn dispatch(
         // Built-in presets are the engine's choice and are not checked.
         Call::SessionsCreate(create) if matches!(caller, Caller::App { .. }) => {
             let models = own_preset_models(state, caller, &create.preset);
-            // Every name against the manifest first, then whether each runs.
-            let named = models
-                .iter()
-                .try_for_each(|m| authorize_model(caller, m, false));
-            let runs = || {
-                models
-                    .iter()
-                    .try_for_each(|m| crate::models::session_model(state, caller, m))
-            };
-            if let Err(error) = named.and_then(|()| runs()) {
+            if let Err(error) = preset_models_allowed(state, caller, &models) {
                 return Some(failure(id, error));
             }
             Call::SessionsCreate(create)

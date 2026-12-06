@@ -1,0 +1,10 @@
+id: client.replies.about_another
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/answers_about_another.rs::an_answer_about_another_app_model_or_session_is_refused
+given: "an engine that answers six typed calls with the right kind of reply about a neighbour: a suffixed, upper-case, padded or empty name"
+when: "the client grants an app, asks for a model's detail and download, lists and grants permissions and opens a session"
+then: "each call is an unexpected reply, and the same answers about what was asked are taken"
+fingerprint: "client typed calls | grant model info download permissions and session answered about another app model or session | unexpected reply and answers about what was asked are taken"
+generation: 6
+job: "20261206-060001-32545"

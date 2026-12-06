@@ -1,0 +1,10 @@
+id: proto.ask.any_json
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/proto/tests/widget_fuzz.rs::an_ask_call_or_answer_of_any_json_is_judged_without_a_panic
+given: "any JSON keyed mostly by the names the widget schemas know, with numbers at the edges of every width and text of every script"
+when: "it is checked as a call and as an answer of each of the five asks and of an unknown one"
+then: "no check panics, each answers the same twice with a small reason and the same after a text round trip, and the unknown ask is refused"
+fingerprint: "ask validate and validate answer | any json keyed by schema names for each ask and an unknown ask | no panic same verdict twice small reason unknown ask refused"
+generation: 6
+job: "20261206-060001-32545"

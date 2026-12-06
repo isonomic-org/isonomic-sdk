@@ -27,6 +27,8 @@ mod catalog_hardening;
 mod failures;
 mod results;
 mod scan;
+#[cfg(test)]
+mod scan_hardening;
 
 const FIXTURES: &str = "crates/proto/fixtures/";
 

@@ -29,9 +29,11 @@ impl Permissions {
         self.client.send(self.token.clone(), call, None).await
     }
 
-    async fn held(&self, call: Call) -> Result<Held, ClientError> {
+    /// What `app` holds, as `call` answers it. What another app holds is
+    /// not an answer; an app's own list names no app to hold it to.
+    async fn held(&self, call: Call, app: Option<&str>) -> Result<Held, ClientError> {
         match self.call(call).await? {
-            Reply::Permissions(held) => Ok(*held),
+            Reply::Permissions(held) if app.is_none_or(|app| held.app.as_str() == app) => Ok(*held),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
@@ -48,14 +50,15 @@ impl Permissions {
     /// that can never be linked is `not_linkable`; a kit the app's manifest
     /// does not name is `capability_denied`.
     pub async fn grant(&self, grant: GrantPermission) -> Result<Held, ClientError> {
-        self.held(Call::PermissionsGrant(grant)).await
+        let app = grant.app.to_string();
+        self.held(Call::PermissionsGrant(grant), Some(&app)).await
     }
 
     /// What an app holds: its own with `None` under an app's token; the
     /// shell names the app.
     pub async fn list(&self, app: Option<&str>) -> Result<Held, ClientError> {
-        let app = app.map(Into::into);
-        self.held(Call::PermissionsList(ListPermissions { app }))
+        let named = app.map(Into::into);
+        self.held(Call::PermissionsList(ListPermissions { app: named }), app)
             .await
     }
 

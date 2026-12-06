@@ -11,6 +11,8 @@ Params: `{ manifest }`. Reply: `granted { app, token }`.
 {"type":"response","id":10,"result":{"granted":{"app":"com.isonomic.hello","token":"tok-hello-1"}}}
 ```
 
+The client's `grant` takes the token only when `app` is the id of the manifest it sent (`UnexpectedReply` otherwise).
+
 Granting the same app again replaces its manifest and keeps its earlier tokens valid. Tokens are meant to survive an engine restart (requested of the engine; see `docs/status.md`).
 
 ## The manifest

@@ -1,0 +1,11 @@
+id: testkit.agents.session_outlives_model_grant
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_grants.rs::a_session_on_a_named_model_stops_when_the_app_may_no_longer_use_it
+given: "a session an app made on a model its manifest names"
+when: "the shell approves the app again with a manifest that names no model, and input is sent to the session under the new token and the old"
+then: "the input is refused with capability_denied and the model is not asked again"
+fingerprint: "test engine agents | input to a session made on a named model after the app is approved again without that model | capability denied and the model is not asked"
+generation: 6
+job: "20261206-060001-32545"
+known_failure: "tests/catalog/test-failures.md#testkitagentssession_outlives_model_grant"

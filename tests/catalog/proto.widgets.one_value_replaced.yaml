@@ -1,0 +1,10 @@
+id: proto.widgets.one_value_replaced
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/proto/tests/widget_fuzz.rs::an_accepted_call_with_one_value_replaced_is_judged_without_a_panic
+given: "an ask call, a display call or an ask answer the checks accept"
+when: "one of its values, at any depth, is replaced by any JSON shaped like a call"
+then: "the check does not panic, answers the same twice with a reason under 600 characters, and judges the value the same after it crossed the wire as text"
+fingerprint: "ask and display validate | accepted call or answer with one value at any depth replaced by any json | no panic same verdict twice small reason and same verdict after a text round trip"
+generation: 6
+job: "20261206-060001-32545"

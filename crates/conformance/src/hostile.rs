@@ -10,7 +10,9 @@
 
 use std::collections::BTreeSet;
 
-use isonomic_proto::{Call, ClientMessage, ErrorCode, ServerMessage, MAX_FRAME_BYTES};
+use isonomic_proto::{
+    Call, ClientMessage, ErrorCode, Outcome as Outcome_, Reply, ServerMessage, MAX_FRAME_BYTES,
+};
 use tokio::io::AsyncWriteExt;
 
 use crate::wire::{expect_error, greeted, next, send, send_raw, still_answers};
@@ -29,7 +31,10 @@ pub async fn large_id(target: Target) -> Outcome {
 }
 
 /// Many requests written before any answer is read are each answered
-/// once, under their own id, whatever the order.
+/// once, under their own id, whatever the order, and each answer is the
+/// answer to its own request: the status for an even id, the profile for
+/// an odd one. An engine that hands one request's answer to another
+/// answers every id and is still wrong.
 pub async fn pipelined(target: Target) -> Outcome {
     const COUNT: u64 = 32;
     let mut stream = greeted(&target).await?;
@@ -49,11 +54,19 @@ pub async fn pipelined(target: Target) -> Outcome {
     let mut answered = BTreeSet::new();
     while answered.len() < COUNT as usize {
         match next(&mut stream).await? {
-            ServerMessage::Response { id, .. } => {
+            ServerMessage::Response { id, outcome } => {
                 ensure((100..100 + COUNT).contains(&id), || {
                     format!("an answer for id {id}, which was never sent")
                 })?;
                 ensure(answered.insert(id), || format!("id {id} answered twice"))?;
+                let own = match &outcome {
+                    Outcome_::Result(Reply::Status(_)) => id % 2 == 0,
+                    Outcome_::Result(Reply::Profile(_)) => id % 2 == 1,
+                    _ => false,
+                };
+                ensure(own, || {
+                    format!("id {id} was answered with {outcome:?}, not its own answer")
+                })?;
             }
             other => return Err(format!("expected answers, got {other:?}")),
         }

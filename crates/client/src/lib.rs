@@ -305,14 +305,14 @@ impl Client {
     }
 
     /// Shell only: record an app's approved manifest and get its token.
+    ///
+    /// A token the engine says is another app's is not taken: every call
+    /// under it would count as that app's.
     pub async fn grant(&self, manifest: Manifest) -> Result<Token, ClientError> {
-        match self
-            .call(Call::AppsGrant {
-                manifest: Box::new(manifest),
-            })
-            .await?
-        {
-            Reply::Granted { token, .. } => Ok(token),
+        let id = manifest.id.clone();
+        let manifest = Box::new(manifest);
+        match self.call(Call::AppsGrant { manifest }).await? {
+            Reply::Granted { app, token } if app == id => Ok(token),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

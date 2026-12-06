@@ -1,0 +1,10 @@
+id: testkit.permissions.request_token_once
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permission_requests.rs::a_request_token_raises_one_question_for_its_own_app
+given: "one user-action token minted for an app's permission request"
+when: "another app, the shell, the app for a kit it does not name, and near misses present it, then twenty callers on four connections present it at once"
+then: "the wrong uses raise no question and do not spend it; of the twenty one question reaches the window and nineteen hear missing_user_action"
+fingerprint: "test engine permissions request | one user action token presented by another app for an unnamed kit as near misses then by twenty callers at once | wrong uses spend nothing and one question is raised"
+generation: 6
+job: "20261206-060001-32545"

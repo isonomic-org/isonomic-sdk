@@ -1,0 +1,10 @@
+id: testkit.agents.odd_arguments_survive
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_isolation.rs::odd_and_enormous_arguments_are_answered_and_the_engine_goes_on
+given: "a session with one turn behind it"
+when: "agents calls carry the largest sequence number, pages of zero and of the most, unknown and enormous cursors, turns that never were, offsets at the largest number, half a megabyte of title and preset text, and names with control characters"
+then: "each is answered with a result or a refusal that is not internal and under 500 characters, the engine goes on answering and the log is unchanged"
+fingerprint: "test engine agents | arguments at the edges of their widths and of enormous size in seventeen calls | each answered without internal error small refusal engine goes on and log unchanged"
+generation: 6
+job: "20261206-060001-32545"

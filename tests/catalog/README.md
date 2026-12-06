@@ -52,7 +52,9 @@ retired: "why the test no longer runs"   # optional: see Retiring a test
   or one section twice.
 
 A test inside a block comment that starts its line (`/*` … `*/`) does not
-run, so it is not counted as a test.
+run, so it is not counted as a test; block comments nest, as the compiler
+reads them. A comment after a test attribute and a visibility on the
+function (`pub(crate)`) do not hide a test.
 
 A pull request that adds a test adds its entry in the same change. Before
 writing the test, search the fingerprints for the behaviour: if one already

@@ -11,16 +11,16 @@ One JSON document per report, written by `Report::to_json(&build, &system, home,
 | `format` | `1` |
 | `id` | The report's own id, 32 lowercase hex characters, made when the report is created (`Report::new`). Optional: files written before ids have none and stay valid. Never scrubbed |
 | `kind` | `panic`, `hang`, `app_failed`, `app_error` (the window); `panic`, `service_failed`, `model_server_failed` (the engine) |
-| `component` | `{ id, version? }`: `window`, an app's id, `engine`, `engine/<service>` or `engine/<runtime>`. Scrubbed |
+| `component` | `{ id, version? }`: `window`, an app's id, `engine`, `engine/<service>` or `engine/<runtime>`. Scrubbed, each cut at `filter::LINE_LIMIT` |
 | `product` | `{ version, build, arch, pins: { sdk, chat, engine } }` |
 | `system` | `{ macos, profile, memory_gb, capsule_format }` (`macos` is format 1's key for the OS version; `System::os_version` in Rust) |
 | `when` | `{ unix_secs, uptime_secs }` |
 | `message` | Scrubbed, cut at 300 characters |
-| `backtrace` | Function names and crate-relative places (`backtrace::frames`), scrubbed. The first `FRAMES` (40) are written |
+| `backtrace` | Function names and crate-relative places (`backtrace::frames`), scrubbed. The first `FRAMES` (40) are written, each cut at `backtrace::FRAME_LIMIT` (500 characters) |
 | `log_tail` | Up to `LOG_LINES` (50) lines, filtered for their source, scrubbed. Of more, the newest 50 are written, each cut at `filter::LINE_LIMIT` |
-| `tab` | The tab on screen (the window), else `null`. Scrubbed |
-| `service` | The engine's `service_failed`: `{ name, version, restarts, last_exit }`. Its texts are scrubbed |
-| `model` | The engine's `model_server_failed`: `{ id, runtime, restarts, last_exit }`. Its texts are scrubbed |
+| `tab` | The tab on screen (the window), else `null`. Scrubbed, cut at `filter::LINE_LIMIT` |
+| `service` | The engine's `service_failed`: `{ name, version, restarts, last_exit }`. Its texts are scrubbed, each cut at `filter::LINE_LIMIT` |
+| `model` | The engine's `model_server_failed`: `{ id, runtime, restarts, last_exit }`. Its texts are scrubbed, each cut at `filter::LINE_LIMIT` |
 
 ## Ids (`id`)
 

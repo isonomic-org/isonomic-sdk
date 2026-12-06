@@ -1,0 +1,10 @@
+id: app.context.settings_near_collisions
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/app/tests/context_races.rs::settings_under_ids_and_keys_that_nearly_collide_stay_apart
+given: "eight app ids and eight keys that would collide if joined by a dot, a colon, a slash or nothing, some empty or padded"
+when: "eight threads set every key for their own app two hundred times at once, then two values are removed"
+then: "each app reads back its own newest value under each key, and a removal takes one value only"
+fingerprint: "app settings | ids and keys that collide under any separator set from eight threads at once then two removed | each app reads its own newest value and a removal takes one value"
+generation: 6
+job: "20261206-060001-32545"

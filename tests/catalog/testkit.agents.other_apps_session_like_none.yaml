@@ -1,0 +1,10 @@
+id: testkit.agents.other_apps_session_like_none
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_isolation.rs::another_apps_session_answers_as_one_that_never_existed
+given: "an app's sessions holding a finished turn, a display call, a client tool call waiting and an approval waiting"
+when: "another app names each of them in every call that takes a session, with a user-action token minted for it where one goes"
+then: "each answer equals, code and words, the answer for a session that never existed, and the sessions are unchanged"
+fingerprint: "test engine agents | another app names a real session display call client call and approval in every session call | answered code and words as a session that never existed and nothing changed"
+generation: 6
+job: "20261206-060001-32545"
