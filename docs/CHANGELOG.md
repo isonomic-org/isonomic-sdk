@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: the harness is fetched over HTTPS
+
+- **Build:** `harness-core`, `harness-host` and `harness-toolkit` now come from `https://github.com/isonomic-org/isonomic-harness.git`, at the same commit as before (d9511fb). No key is needed to build. No type or wire change.
+- **Engine, window and apps:** when moving `SDK_REF` to this commit, spell the harness URL the same way in your own `Cargo.toml`. A different spelling makes cargo build two copies of `harness-core`, whose types do not match.
+- **CI:** the shared workflow has no `harness` input any more, and its `sdk` input needs no secret.
+
 ## Unreleased: remote model providers with the person's own key (needs-master)
 
 **Wire:** additive; the protocol stays at version 0. Three `models` methods, shell only: `models.providers {}` answers `providers [ModelProvider]`; `models.provider_add { name, key?, format, url, secret }` answers `provider ModelProvider`; `models.provider_remove { id }` answers `done {}`. `format` is `chat` or `messages`. New error codes `provider_not_found` and `provider_refused`. New fixture lines in `models.jsonl` (ids 210 to 217). See `docs/interfaces/models.md`, Remote providers.
