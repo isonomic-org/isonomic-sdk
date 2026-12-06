@@ -10,6 +10,14 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-04 · The client builds on Windows
+
+- `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.
+- Review fixes: the connector refuses a pipe served by another user (pipe names are machine-wide, so one could be squatted to collect tokens), and the pipe name no longer depends on `/` versus `\` or a trailing separator. The connector has two Windows-only tests (a same-user pipe carries bytes; a missing pipe fails), not yet run on Windows.
+- `cargo check --target x86_64-pc-windows-gnu` passes for proto, client, testkit and conformance, and their test binaries link. They were not run on Windows: this session had no Windows runner. The app crate and examples do not build for Windows yet, because Isonomic UI's GPUI build script fails there.
+- **Open, for the engine:** a named-pipe listener on Windows (the changelog entry says how). None exists in this repo, which holds no engine code.
+- **Open:** `locate::default_root` has no Windows branch yet (it gives the Linux path), so on Windows the engine and the window should pass the root explicitly or set `ISONOMIC_CAPSULE_DIR` until one is agreed.
+
 ## 2026-11-29 · Remote model providers with the person's own key (needs-master)
 
 - **Built:** `models.providers`, `models.provider_add` and `models.provider_remove`, shell only, with the codes `provider_not_found` and `provider_refused`; the client's three calls; the test engine's in-memory providers; the conformance check `models.provider_unknown`.

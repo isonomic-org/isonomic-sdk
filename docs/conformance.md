@@ -16,6 +16,8 @@ async fn the_engine_conforms() {
 }
 ```
 
+On Windows the engine listens on a named pipe instead: pass `isonomic_client::pipe_connector(isonomic_proto::locate::engine_pipe(root))`.
+
 `run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why.
 
 The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, add and remove one tool server connection, link and unlink one empty folder, and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.

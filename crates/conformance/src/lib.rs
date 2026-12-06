@@ -4,9 +4,11 @@
 //! The SDK's contract as checks that run against any engine connection.
 //!
 //! This repo's CI runs them against the testkit (`tests/testkit.rs`). The
-//! engine runs the same checks against its own socket, from its own tests:
+//! engine runs the same checks against its own socket (its named pipe on
+//! Windows, through `isonomic_client::pipe_connector`), from its own tests:
 //!
 //! ```no_run
+//! # #[cfg(unix)]
 //! # async fn demo() {
 //! let socket = isonomic_client::unix_connector("/tmp/isonomic-test/engine.sock");
 //! let report = isonomic_conformance::run(socket).await;
