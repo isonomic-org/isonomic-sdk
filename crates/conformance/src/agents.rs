@@ -223,6 +223,22 @@ pub async fn purge_shell_only(target: Target) -> Outcome {
     result
 }
 
+/// The shell's purge must name an app: `sessions.purge {}` is `bad_request`,
+/// never a purge of everything, and no session goes.
+pub async fn purge_names_app(target: Target) -> Outcome {
+    let mine = agents(&target, "agents-purge-unnamed").await?;
+    let session = ok(mine.create(PRESET).await, "sessions.create")?;
+    let result = async {
+        let unnamed = target.shell.agents().purge(None).await;
+        let what = "the shell's sessions.purge naming no app";
+        refused(unnamed, ErrorCode::BadRequest, what)?;
+        ok(mine.open(&session).await, "open after the refused purge").map(|_| ())
+    }
+    .await;
+    purge(&target, "agents-purge-unnamed").await?;
+    result
+}
+
 /// Unsubscribing from a stream that is not open is refused.
 pub async fn unknown_subscription(target: Target) -> Outcome {
     let capabilities = Capabilities {
