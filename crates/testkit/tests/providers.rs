@@ -137,11 +137,62 @@ async fn a_bad_provider_is_refused_and_nothing_is_kept() {
         code(models.add_provider(add(" ", None)).await),
         ErrorCode::BadRequest
     );
+    let mut unknown = add("Unknown", None);
+    unknown.format = ProviderFormat::Unrecognized;
+    assert_eq!(
+        code(models.add_provider(unknown).await),
+        ErrorCode::ProviderRefused
+    );
     assert!(models.providers().await.unwrap().is_empty());
-    // Plain http is for this computer alone.
-    let mut own = add("Own", None);
-    own.url = "http://127.0.0.1:8080/v1".into();
-    assert!(models.add_provider(own).await.is_ok());
+}
+
+#[tokio::test]
+async fn plain_http_is_for_this_computer_alone() {
+    let engine = TestEngine::new();
+    let models = engine.client().models();
+    for url in [
+        "http://[::1].example.com/v1",
+        "http://localhost.example.com/v1",
+        "http://127.0.0.1.example.com/v1",
+        "http://[::2]:8080/v1",
+    ] {
+        let mut bad = add("Bad", None);
+        bad.url = url.into();
+        assert_eq!(
+            code(models.add_provider(bad).await),
+            ErrorCode::ProviderRefused,
+            "{url}"
+        );
+    }
+    assert!(models.providers().await.unwrap().is_empty());
+    for url in [
+        "http://127.0.0.1:8080/v1",
+        "http://localhost:8080/v1",
+        "http://[::1]:8080/v1",
+    ] {
+        let mut own = add("Own", None);
+        own.url = url.into();
+        assert!(models.add_provider(own).await.is_ok(), "{url}");
+    }
+    assert_eq!(models.providers().await.unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn an_empty_catalogue_key_falls_back_to_the_name() {
+    let engine = TestEngine::new();
+    let models = engine.client().models();
+    let added = models
+        .add_provider(add("Example Models", Some("")))
+        .await
+        .unwrap();
+    assert_eq!(added.id, "example-models");
+    // The key is kept as given.
+    assert_eq!(added.key.as_deref(), Some(""));
+    let listed = models.list().await.unwrap();
+    assert!(
+        listed.iter().any(|m| m.id == "example-models/chat-remote"),
+        "{listed:?}"
+    );
 }
 
 #[tokio::test]

@@ -108,7 +108,7 @@ pub struct RemoveProvider {
 mod tests {
     use super::*;
 
-    const KEY: &str = "sk-conformance-9c1e";
+    const KEY: &str = "test-key-0001";
 
     #[test]
     fn debug_never_prints_the_key() {

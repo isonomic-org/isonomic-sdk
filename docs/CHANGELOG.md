@@ -148,3 +148,5 @@ No SDK code, test or example builds a permission prompt, so nothing here changed
 - Show every `recovery_refused` message as written. Treat an `unknown_method` answer as an engine that needs updating.
 
 **Testing:** `TestEngine::identity()` adds `set_now`, `set_in_use` and `kit_generation`, and `isonomic_testkit::kit_words(n)` gives a generation's words (public test vectors).
+
+Earlier entries: from the shell header back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

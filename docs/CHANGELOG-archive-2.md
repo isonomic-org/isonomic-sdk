@@ -47,8 +47,6 @@ Move once to this commit, and adopt the shell header (below) in the same change.
 
 Apps that leave `hosts_shell_header` false keep the rail.
 
-Earlier entries: from the composer (Isonomic UI at 2b8a583) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
-
 ## Unreleased: Isonomic UI at 2b8a583 (the composer)
 
 **Wire:** no change. Additive only.
