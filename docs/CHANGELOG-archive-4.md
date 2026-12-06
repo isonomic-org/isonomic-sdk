@@ -2,6 +2,27 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive-3.md`.
 
+## Unreleased: test campaign generation 4, and the bugs it found
+
+**Wire:** no new method, reply, event or field, and no fixture changes.
+
+- **Client, a stream that held the last handle:** dropping a stream both asks for its close and, when it held the last `Client` handle, ends the client. The task took whichever it saw first, so about one time in two the connection closed with the `unsubscribe` or `cancel` unsent (`dropping_a_stream_cancels_it_at_the_engine` failed one run in three). Closes waiting when the last handle goes are now sent before the connection ends. This came in with generation 3's separate queue for closes.
+- **Client, a close and the call after it:** a caller that dropped a stream and then made a call could have the call written first, so the subscription was still open when its answer came (`dropping_a_stream_unsubscribes_and_no_one_else_can` failed one run in three). Closes asked for before a call are now written before it.
+- **Client, `Subscription`:** the raw stream that `Client::subscribe` and `AppClient::subscribe` return closes itself at the engine when dropped, by its own interface's method and under its caller's token. Before, only the typed streams did, and a raw one ran on at the engine unheard. A download's follower still closes nothing.
+- **Client, a subscriber that leaves as its reply lands:** a subscribing call whose future was dropped after the reply was delivered and before it was read left the subscription open at the engine, with no stream to close it. It is closed now. (Generation 2 closed the case where the caller left before the reply.)
+- **Client, status events:** `service_status` and `connection` events are folded into `live()` and `connections().changes()` only under the id the engine gave the client's status subscription. Before, such an event under any id nobody held was believed.
+- **Client, `blobs().put`:** an acknowledgement for fewer bytes than were sent, for another handle, or for a blob of another size is `ClientError::UnexpectedReply`. Before, `put` returned the engine's `BlobInfo` as it came, so a blob stored in part looked stored.
+- **Client, a runtime that goes away:** when the runtime under the background task is shut down, `live()` says not connected. Before, the view kept its last state, `connected: true` included, for ever.
+- **Reports, `scrub::line`:** a line holding many ID prefixes (`isonomic:`, `did:iso:`) took time with the square of its length: 800 kB of them did not finish in a minute. The line is now read once.
+- **Reports, `Report::to_json`:** the tab, the component's id and version, a service's name and a model server's model and runtime are scrubbed like every other text field (`docs/reports.md` said so; the code wrote them as given, so a model named by a path under the home folder put the folder's name in the report). The limits hold when written, whatever the report was handed: the first `backtrace::FRAMES` (40) frames, the newest `LOG_LINES` (50) log lines, each cut at `filter::LINE_LIMIT`.
+- **Test engine, `system.retry`:** two retries of one degraded service at the same moment could both be accepted and recorded. One is; the other answers `not_degraded`.
+- **Test engine, subscriptions:** a subscription ends only by its own interface's method. Before, `sql.unsubscribe` ended an event stream of the same app, and the shell's `system.unsubscribe` ended any subscription on the connection. Each now answers `unknown_subscription`.
+- **Tests:** 27 new catalog entries as generation 4. `cargo xtask test-results` no longer reads what a failing test printed as results, never turns a recorded failure into a pass, and reads tests that must panic under their own names. `cargo xtask catalog` counts a test whose attribute follows a block comment ending on the same line. Two more bugs are open and their tests ignored (`tests/catalog/test-failures.md`): streams go on delivering after their token is revoked or their capability withdrawn, and a user-action token is printed by `Debug`.
+- **Engine:** move `SDK_REF`. An engine should end a subscription only by its own interface's method, as the test engine now does. Scrubbed reports change as above; a report handed more than the limits is cut when written.
+- **Window:** a raw `Subscription` no longer needs closing by hand. Scrubbed reports change as above.
+
+Earlier entries: test campaign generations 3, 2 and 1 in `docs/CHANGELOG-archive-4.md`; from the Windows transport for the client back to tool server connections in `docs/CHANGELOG-archive-3.md`; from the recovery kit (`identity.kit_*`) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+
 ## Unreleased: test campaign generation 3, and the bugs it found
 
 **Wire:** no new method, reply, event or field, and no fixture changes. Two things are read more strictly (below): base64 that no encoder writes, and a response that is both a result and an error.

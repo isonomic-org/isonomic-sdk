@@ -1,0 +1,10 @@
+id: testkit.models.access_rule
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/model_access.rs::every_model_call_follows_the_manifest_the_switch_and_the_models_state
+given: "eight models (local, remote, of either kind, not installed, refused by the memory gate, failing) under nine shapes of the models capability, both states of the remote switch and four default chat models"
+when: "each app lists the models and calls info, stream and embed on every model, on five names that are none, and with no name"
+then: "the list is exactly what the manifest permits, each call answers the code the written rule gives, and no refusal names a model the manifest does not name unless the caller named it"
+fingerprint: "test engine models | every capability shape remote switch and default with models installed remote refused failing missing or nearly named | list info stream and embed follow the rule and no refusal names a model outside the manifest"
+generation: 8
+job: "20261206-180001-14816"

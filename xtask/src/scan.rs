@@ -30,7 +30,12 @@ pub fn scan(root: &Path) -> Vec<Found> {
         for entry in read.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                if path.file_name().is_some_and(|n| n != "target") {
+                // A build directory is not source. Only a real one is
+                // left out: a module that happens to be named `target`
+                // holds tests like any other.
+                let built = path.file_name().is_some_and(|n| n == "target")
+                    && path.join("CACHEDIR.TAG").exists();
+                if !built {
                     stack.push(path);
                 }
             } else if path.extension().is_some_and(|e| e == "rs") {
@@ -54,76 +59,152 @@ pub fn scan(root: &Path) -> Vec<Found> {
     found
 }
 
-fn is_test_attribute(line: &str) -> bool {
-    line == "#[test]" || line.starts_with("#[tokio::test")
+/// The path an attribute names: `test` for `#[test]`, `tokio::test` for
+/// `#[tokio::test(flavor = "…")]`.
+fn attribute_path(attribute: &str) -> &str {
+    let end = attribute.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'));
+    attribute[..end.unwrap_or(attribute.len())].trim_start_matches("::")
 }
 
-fn is_ignore_attribute(line: &str) -> bool {
-    line == "#[ignore]" || line.starts_with("#[ignore ") || line.starts_with("#[ignore=")
-}
-
-/// An attribute line without a comment after it: `#[test] // why` and
-/// `#[test] /* why */` read as `#[test]`. A `//` inside the attribute (a
-/// link in a reason) stays.
-fn code(line: &str) -> &str {
-    if !line.starts_with("#[") {
-        return line;
-    }
-    let mut line = line
-        .match_indices("//")
-        .map(|(at, _)| line[..at].trim_end())
-        .find(|attribute| attribute.ends_with(']'))
-        .unwrap_or(line);
-    let mut attribute = line;
-    while let Some(at) = attribute.rfind("/*").filter(|_| attribute.ends_with("*/")) {
-        attribute = attribute[..at].trim_end();
-    }
-    if attribute.ends_with(']') {
-        line = attribute;
-    }
-    line
-}
-
-/// The file's lines as the scan reads them: trimmed, and without what a
-/// block comment that starts its line holds. A test commented out that
-/// way does not run, so it is not a test; what follows the comment's end
-/// on the same line is code again, so a test there still is one. Block
-/// comments nest, as the compiler reads them: an inner one that closes
-/// does not end the outer one.
-fn lines_of(text: &str) -> Vec<&str> {
-    let mut depth = 0usize;
-    let mut lines = Vec::new();
-    for line in text.lines().map(str::trim) {
-        let mut rest = line;
-        loop {
-            if depth > 0 {
-                match (rest.find("/*"), rest.find("*/")) {
-                    (Some(open), close) if close.is_none_or(|close| open < close) => {
-                        depth += 1;
-                        rest = &rest[open + 2..];
-                    }
-                    (_, Some(close)) => {
-                        depth -= 1;
-                        rest = &rest[close + 2..];
-                        if depth == 0 {
-                            rest = rest.trim_start();
-                        }
-                    }
-                    _ => {
-                        rest = "";
-                        break;
-                    }
-                }
-            } else if let Some(inside) = rest.strip_prefix("/*") {
-                rest = inside;
-                depth = 1;
-            } else {
+/// The attributes a line applies: its own, or for `#[cfg_attr(when, a,
+/// b)]` the ones it applies when its condition holds.
+fn applied(line: &str) -> Vec<&str> {
+    let Some(inner) = line.strip_prefix("#[") else {
+        return Vec::new();
+    };
+    let inner = inner.trim_start();
+    let Some(conditional) = inner.strip_prefix("cfg_attr(") else {
+        return vec![inner];
+    };
+    // Split at the commas outside every bracket; the first part is the
+    // condition.
+    let (mut depth, mut from, mut parts) = (0usize, 0, Vec::new());
+    for (at, c) in conditional.char_indices() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' if depth == 0 => {
+                parts.push(&conditional[from..at]);
+                from = conditional.len();
                 break;
             }
+            ')' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(&conditional[from..at]);
+                from = at + 1;
+            }
+            _ => {}
         }
-        lines.push(code(rest));
     }
-    lines
+    parts.push(&conditional[from..]);
+    parts.into_iter().skip(1).map(str::trim).collect()
+}
+
+/// Whether a line makes the function after it a test: `#[test]` under any
+/// path (`#[tokio::test]`, `#[::core::prelude::v1::test]`), also where a
+/// `cfg_attr` applies it.
+fn is_test_attribute(line: &str) -> bool {
+    applied(line).into_iter().any(|attribute| {
+        let path = attribute_path(attribute);
+        path == "test" || path.ends_with("::test")
+    })
+}
+
+/// `#[ignore]` itself. One a `cfg_attr` applies holds on some platforms
+/// only, so the test still runs and is not counted as ignored.
+fn is_ignore_attribute(line: &str) -> bool {
+    line.strip_prefix("#[")
+        .is_some_and(|inner| attribute_path(inner.trim_start()) == "ignore")
+}
+
+/// The source as the compiler takes it for code: comments left out, and
+/// every string and character literal emptied. What a comment or a
+/// literal holds is never a test, and never opens or closes a comment.
+/// Block comments nest. Line breaks stay where they were.
+fn code_of(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    // Skip to `end`, keeping only the line breaks passed.
+    let skip = |out: &mut String, from: usize, end: usize| {
+        out.extend(
+            chars[from..end.min(chars.len())]
+                .iter()
+                .filter(|c| **c == '\n'),
+        );
+    };
+    while at < chars.len() {
+        let c = chars[at];
+        let next = chars.get(at + 1).copied();
+        match c {
+            '/' if next == Some('/') => {
+                let end = (at..chars.len()).find(|i| chars[*i] == '\n');
+                at = end.unwrap_or(chars.len());
+            }
+            '/' if next == Some('*') => {
+                let (mut depth, mut end) = (1usize, at + 2);
+                while end < chars.len() && depth > 0 {
+                    match (chars[end], chars.get(end + 1)) {
+                        ('/', Some('*')) => (depth, end) = (depth + 1, end + 2),
+                        ('*', Some('/')) => (depth, end) = (depth - 1, end + 2),
+                        _ => end += 1,
+                    }
+                }
+                skip(&mut out, at, end);
+                out.push(' ');
+                at = end;
+            }
+            '"' => {
+                let mut end = at + 1;
+                while end < chars.len() && chars[end] != '"' {
+                    end += 1 + usize::from(chars[end] == '\\');
+                }
+                out.push('"');
+                skip(&mut out, at, end);
+                out.push('"');
+                at = end + 1;
+            }
+            // A raw string, `r"…"` or `r#"…"#`, also after `b` or `c`:
+            // nothing inside it is an escape.
+            'r' if at == 0
+                || !word(chars[at - 1])
+                || (matches!(chars[at - 1], 'b' | 'c') && (at == 1 || !word(chars[at - 2]))) =>
+            {
+                let hashes = chars[at + 1..].iter().take_while(|c| **c == '#').count();
+                if chars.get(at + 1 + hashes) != Some(&'"') {
+                    out.push(c);
+                    at += 1;
+                    continue;
+                }
+                let mut end = at + 2 + hashes;
+                let closes = |end: usize| {
+                    chars[end] == '"'
+                        && chars[end + 1..].iter().take_while(|c| **c == '#').count() >= hashes
+                };
+                while end < chars.len() && !closes(end) {
+                    end += 1;
+                }
+                out.push_str("r\"");
+                skip(&mut out, at, end);
+                out.push('"');
+                at = end + 1 + hashes;
+            }
+            // A character, not a lifetime: escaped, or closed right after.
+            '\'' if next == Some('\\') || chars.get(at + 2) == Some(&'\'') => {
+                let mut end = at + 1;
+                while end < chars.len() && chars[end] != '\'' {
+                    end += 1 + usize::from(chars[end] == '\\');
+                }
+                out.push_str("' '");
+                at = end + 1;
+            }
+            _ => {
+                out.push(c);
+                at += 1;
+            }
+        }
+    }
+    out
 }
 
 /// A function's line without its visibility: `pub`, `pub(crate)`,
@@ -152,7 +233,8 @@ pub fn tests_in(text: &str) -> Vec<String> {
 /// `#[ignore]` may stand before or after the test attribute.
 pub fn found_in(text: &str) -> Vec<(String, bool)> {
     let mut found = Vec::new();
-    let mut lines = lines_of(text).into_iter();
+    let code = code_of(text);
+    let mut lines = code.lines().map(str::trim);
     let mut ignored = false;
     while let Some(line) = lines.next() {
         if !is_test_attribute(line) {

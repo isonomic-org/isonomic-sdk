@@ -39,7 +39,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `wire.ambiguous_id` | Answer a request that names `id` twice as a bad frame, `bad_request` with id 0, never under either id |
 | `wire.empty_frame` | Answer a frame of no bytes with `bad_request`, id 0, each time; the connection goes on |
 | `wire.escaped_id` | Read a key spelled with escapes as the same key (`"\u0069d"` is `id`): answer under it, and treat a request naming `id` once each way as naming it twice |
-| `wire.token_type` | Refuse a request whose `token` is not text with `bad_request` under its id, never run it as the shell's |
+| `wire.token_type` | Refuse a request whose `token` is not text (a number, a list, `null`) with `bad_request` under its id, never run it as the shell's |
 | `wire.frame_sized_name` | Answer, under its id, a request exactly as large as a frame that names a blob the engine does not hold; the connection goes on. An answer that quoted the name whole would not fit a frame |
 | `wire.float_range` | Refuse a `models.stream` whose `temperature` is past the range of a 32-bit float (`1e39`) with `bad_request` under its id; read as it stands it would be an infinity (`lenient::decode_client` refuses it) |
 | `identity.stable` | Answer `identity.get` with the same non-blank ID every time, on a second connection too, and `created: false` after the first |

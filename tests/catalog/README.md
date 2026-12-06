@@ -51,10 +51,15 @@ retired: "why the test no longer runs"   # optional: see Retiring a test
   file has a section no entry points at (a bug fixed and still listed)
   or one section twice.
 
-A test inside a block comment that starts its line (`/*` … `*/`) does not
-run, so it is not counted as a test; block comments nest, as the compiler
-reads them. A comment after a test attribute and a visibility on the
-function (`pub(crate)`) do not hide a test.
+A test inside a comment does not run, so it is not counted as a test,
+wherever the comment starts; block comments nest, as the compiler reads
+them. What a string, raw string, byte string or character literal holds
+is never a test and never opens a comment. A test attribute counts under
+any path that is `test` or ends in `::test` (`#[tokio::test]`, a UI test
+attribute), also when `cfg_attr` applies it. A comment after a test
+attribute and a visibility on the function (`pub(crate)`) do not hide a
+test. A directory named `target` is skipped only when it is a build
+directory (it holds `CACHEDIR.TAG`).
 
 A pull request that adds a test adds its entry in the same change. Before
 writing the test, search the fingerprints for the behaviour: if one already

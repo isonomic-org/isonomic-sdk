@@ -1,0 +1,10 @@
+id: client.routing.model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/client/tests/routing_model.rs::any_run_of_streams_events_and_drops_matches_the_routing_model
+given: "an engine that opens raw subscriptions of six kinds under ids of its choosing, the smallest, the largest and reused ones among them, for the shell and two apps"
+when: "any run of up to seventy opens, events of eight kinds under any id and drops is played"
+then: "each stream delivers exactly the events sent under its id while it was open, in order, up to its own kind's last event, an open stream is quiet and an ended one says so, and the engine is asked to close exactly the streams dropped while open, by their own method and token"
+fingerprint: "client routing | any run of opens events of eight kinds under any id and drops over six kinds of raw subscription with reused and extreme ids | deliveries and closes match a reference model"
+generation: 8
+job: "20261206-180001-14816"

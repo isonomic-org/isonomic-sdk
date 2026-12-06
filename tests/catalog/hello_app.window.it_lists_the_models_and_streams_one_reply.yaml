@@ -1,0 +1,11 @@
+id: hello_app.window.it_lists_the_models_and_streams_one_reply
+layer: integration
+platforms: [linux, macos]
+test: examples/hello-app/tests/window.rs::it_lists_the_models_and_streams_one_reply
+given: "Hello in a headless window, against the in-memory engine; its shell header; and the bundled fonts"
+when: "Hello opens and a prompt is sent"
+then: "it lists the models and streams one reply"
+fingerprint: "hello app window | it lists the models and streams one reply"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261206-180001-14816"

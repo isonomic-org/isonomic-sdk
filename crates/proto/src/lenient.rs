@@ -42,7 +42,7 @@ pub fn decode_client(body: &[u8]) -> FromClient {
     // request whose params nest too deep, or hold a number out of range,
     // still gets its answer. An envelope naming a key twice is ambiguous,
     // so it is garbage: its answer must not go to an id it may not mean.
-    let Some(envelope) = envelope(body) else {
+    let Some(envelope) = envelope::<Envelope>(body) else {
         return FromClient::Garbage(not_a_message());
     };
     let method = envelope.method.as_ref().and_then(Value::as_str);
@@ -76,6 +76,15 @@ struct Envelope {
     method: Option<Value>,
 }
 
+/// The keys of an engine's frame that say which call it answers.
+#[derive(serde::Deserialize)]
+struct ServerEnvelope {
+    #[serde(rename = "type", default)]
+    kind: Option<Value>,
+    #[serde(default)]
+    id: Option<Value>,
+}
+
 /// A frame the client read from the engine.
 #[derive(Debug)]
 pub enum FromServer {
@@ -101,8 +110,9 @@ pub fn decode_server(body: &[u8]) -> FromServer {
         Err(_) => {}
     }
     // As in `decode_client`, only the envelope is read, so a response too
-    // deep or too large in number to parse still fails its call.
-    let Some(envelope) = envelope(body) else {
+    // deep or too large in number to parse still fails its call. A
+    // response has no `method`: one named twice hides nothing here.
+    let Some(envelope) = envelope::<ServerEnvelope>(body) else {
         return FromServer::Skip;
     };
     match (
@@ -116,24 +126,30 @@ pub fn decode_server(body: &[u8]) -> FromServer {
 
 /// The frame's envelope, if it is a JSON object naming each key at most
 /// once (serde would also read a struct from an array).
-fn envelope(body: &[u8]) -> Option<Envelope> {
+fn envelope<E: serde::de::DeserializeOwned>(body: &[u8]) -> Option<E> {
     let is_object = body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
-    let envelope = serde_json::from_slice::<Envelope>(body).ok();
+    let envelope = serde_json::from_slice::<E>(body).ok();
     envelope.filter(|_| is_object)
 }
 
 /// Whether a response names exactly one of `result` and `error`, once.
 fn one_outcome(body: &[u8]) -> bool {
     use serde::de::IgnoredAny;
+    // A key that is there counts, whatever it holds: `"error":null`
+    // beside a result is read by serde or not as the keys happen to be
+    // ordered, and an object's keys have no order.
+    fn named<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+        serde::Deserialize::deserialize(deserializer).map(|_: IgnoredAny| true)
+    }
     #[derive(serde::Deserialize)]
     struct Outcomes {
-        #[serde(default)]
-        result: Option<IgnoredAny>,
-        #[serde(default)]
-        error: Option<IgnoredAny>,
+        #[serde(default, deserialize_with = "named")]
+        result: bool,
+        #[serde(default, deserialize_with = "named")]
+        error: bool,
     }
     match serde_json::from_slice::<Outcomes>(body) {
-        Ok(outcomes) => outcomes.result.is_some() != outcomes.error.is_some(),
+        Ok(outcomes) => outcomes.result != outcomes.error,
         Err(_) => false,
     }
 }

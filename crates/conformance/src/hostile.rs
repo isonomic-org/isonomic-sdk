@@ -146,12 +146,19 @@ pub async fn escaped_id(target: Target) -> Outcome {
     still_answers(&mut stream, 64).await
 }
 
-/// A token that is not text is no token the engine issued, and not the
-/// absence of one either: the request is refused under its id with
+/// A token that is not text, `null` included, is no token the engine
+/// issued, and not the absence of one either: the request is refused under its id with
 /// `bad_request`, never run as the shell's.
 pub async fn token_type(target: Target) -> Outcome {
     let mut stream = greeted(&target).await?;
-    for (id, token) in [(71, "7"), (72, "true"), (73, r#"["t"]"#), (74, "{}")] {
+    let tokens = [
+        (71, "7"),
+        (72, "true"),
+        (73, r#"["t"]"#),
+        (74, "{}"),
+        (76, "null"),
+    ];
+    for (id, token) in tokens {
         let body =
             format!(r#"{{"type":"request","id":{id},"token":{token},"method":"system.status"}}"#);
         send_raw(&mut stream, body.as_bytes()).await?;

@@ -1,0 +1,10 @@
+id: client.streams.unasked_subscription_closed
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/foreign_events.rs::a_subscription_opened_for_a_call_that_asked_for_none_is_closed
+given: "an engine that answers calls that ask for no subscription with each of the six replies that open one"
+when: "six typed calls are made as the shell and as an app, and one raw call, for each kind of opening reply"
+then: "each typed call is an unexpected reply, the raw call is given the reply, and before the next call each subscription is closed by its own kind's method under the caller's token; a download is left running"
+fingerprint: "client calls | call that opens no subscription answered with each of six opening replies | unexpected reply and the subscription closed by its own method under the callers token before the next call"
+generation: 8
+job: "20261206-180001-14816"

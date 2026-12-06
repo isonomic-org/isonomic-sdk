@@ -33,15 +33,15 @@ A receiver drops duplicates by id.
 
 ## Scrubbing (`scrub`)
 
-Every text field goes through `scrub::line` (the message through `scrub::message`), the tab and the component's, service's and model's names included. `product`, `system` and any extra top-level field are the writer's own and are written as given:
+Every text field goes through `scrub::line` (the message through `scrub::message`), the tab and the component's, service's and model's names included. `product`, `system` and any extra top-level field are the writer's own and are written as given; an extra field named like a field the document already has (`message`, `id`, `log_tail` and the rest) is left out, so it never replaces a scrubbed one:
 
-- Paths under the home folder become `~/…`, however the folder is spelled: with a separator at its end, with the other separator, with its drive letter in the other case, or with `%20` for a space (inside a link).
-- Quoted text of any length becomes `[text removed]`, so a short typed value goes too. The kinds of mark are in `scrub::MARKS`: `"`, `'`, the backtick, and the typographic marks other languages quote with (`“ ”`, `„ “`, `‘ ’`, `« »`, `‹ ›`, `「 」`). For each kind of mark, everything from the first on the line to the last goes (as one stretch where stretches overlap). Marks are not paired up: an apostrophe before a quoted value, or an escaped mark inside one, would shift every pair after it and leave the value outside. Prose loses more than it must; one mark alone is left as text.
+- Paths under the home folder become `~/…`, however the folder is spelled: with a separator at its end, with the other separator, with its drive letter in the other case, or percent-encoded inside a link (`%20` for a space, any other script or reserved character, in either case of the hex digits). A home folder cut inside its name by a length limit becomes `~…`.
+- Quoted text of any length becomes `[text removed]`, so a short typed value goes too. The kinds of mark are in `scrub::MARKS`: `"`, `'`, the backtick, and the typographic marks other languages quote with (`“ ”`, `„ “`, `‘ ’`, `« »`, `‹ ›`, `「 」`). For each kind of mark, everything from the first on the line to the last goes (as one stretch where stretches overlap). Marks are not paired up: an apostrophe before a quoted value, or an escaped mark inside one, would shift every pair after it and leave the value outside. Prose loses more than it must; one mark alone is left as text, so a value quoted across two log lines stays: open, `tests/catalog/test-failures.md`.
 - The person's ID becomes `[id removed]` whatever its length: `did:iso:` or the readable `isonomic:` form, in any case, with the characters that follow (dots, colons and percent escapes included; a dot or colon that ends the ID is the sentence's and stays). The window adds the ID back only when the person asks, outside the scrubbed fields.
 - A run of 24 or more key characters (letters, digits, `_ - + / =`) holding at least 6 digits becomes `[key removed]`. That covers tokens, keys and digests. Model and file names have too few digits to match. So does a random key written in base64, about one time in three: open, `tests/catalog/test-failures.md`.
 - A message is cut at 300 characters.
 
-Service logs are filtered further, as below.
+Service logs are filtered further, as below. A filter removes keys and IDs from a line before it cuts the line to its limit, so no part of one is left at the cut.
 
 ## Service logs (`filter`)
 

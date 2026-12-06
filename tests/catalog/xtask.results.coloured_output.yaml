@@ -1,0 +1,10 @@
+id: xtask.results.coloured_output
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/results_attacks.rs::coloured_output_reads_as_plain_output
+given: "cargo test output with colour escape sequences around its own words and the outcomes, and with carriage returns"
+when: "the output is parsed"
+then: "the same lines are read as from the plain output, under the same binaries"
+fingerprint: "test results | output with colour escape sequences and carriage returns | same lines as plain output"
+generation: 8
+job: "20261206-180001-14816"

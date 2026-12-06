@@ -1,0 +1,10 @@
+id: proto.lenient.null_outcome_order
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/null_fields.rs::a_response_with_a_null_outcome_reads_the_same_in_any_key_order
+given: "responses that name result and error, one or both of them null, or neither"
+when: "each is written with its keys in every order"
+then: "each reads the same in every order: an answer only when exactly one of the two is named, an unreadable response under its id otherwise"
+fingerprint: "decode server | response naming result and error with one or both null in every key order | same reading in every order and an answer only when one is named"
+generation: 8
+job: "20261206-180001-14816"

@@ -194,18 +194,47 @@ impl AppContext {
     /// Report a handled problem: the window adds the app's id and version,
     /// scrubs it and shows the person the problem-report notice. `true` when
     /// the window took it. At most one a [`REPORT_INTERVAL`](crate::REPORT_INTERVAL):
-    /// a second within it answers `false` and reaches nothing. One the
-    /// window refused does not count.
+    /// a second within it answers `false` and reaches nothing, and so
+    /// does one made while the window is still being asked about the
+    /// first. One the window refused does not count.
     pub fn report(&self, problem: crate::Problem) -> bool {
-        let mut last = self.reported.lock().unwrap_or_else(|p| p.into_inner());
-        if last.is_some_and(|at| at.elapsed() < crate::REPORT_INTERVAL) {
-            return false;
+        use std::time::Instant;
+        type Slot = std::sync::Mutex<Option<Instant>>;
+        /// The minute, held while the window is asked and given back
+        /// unless it took the report: on a refusal, and on a panic.
+        struct Claim<'a> {
+            slot: &'a Slot,
+            claimed: Instant,
+            before: Option<Instant>,
+            taken: bool,
         }
-        let taken = self.request(crate::WindowRequest::Report(problem));
-        if taken {
-            *last = Some(std::time::Instant::now());
+        impl Drop for Claim<'_> {
+            fn drop(&mut self) {
+                let mut last = self.slot.lock().unwrap_or_else(|p| p.into_inner());
+                if !self.taken && *last == Some(self.claimed) {
+                    *last = self.before;
+                }
+            }
         }
-        taken
+        // The window is asked with the lock released: it may report or
+        // ask again from inside its answer (through a clone of this
+        // context), and that must be refused, not wait for itself.
+        let claimed = Instant::now();
+        let before = {
+            let mut last = self.reported.lock().unwrap_or_else(|p| p.into_inner());
+            if last.is_some_and(|at| at.elapsed() < crate::REPORT_INTERVAL) {
+                return false;
+            }
+            last.replace(claimed)
+        };
+        let mut claim = Claim {
+            slot: &self.reported,
+            claimed,
+            before,
+            taken: false,
+        };
+        claim.taken = self.request(crate::WindowRequest::Report(problem));
+        claim.taken
     }
 
     /// Ask the window to do something only it may, such as installing a

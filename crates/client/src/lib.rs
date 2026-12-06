@@ -30,6 +30,7 @@ mod connections;
 mod events;
 mod models;
 mod permissions;
+mod routes;
 mod scoped;
 mod sql;
 mod transport;
@@ -156,7 +157,7 @@ impl Drop for Opening<'_> {
         // and the background task closes what it opened.
         self.answer.close();
         if let Ok(Ok(reply)) = self.answer.try_recv() {
-            if let Some(call) = actor::closing(&reply) {
+            if let Some(call) = routes::closing(&reply) {
                 let _ = self.closings.send(Closing {
                     token: self.token.clone(),
                     call,
@@ -232,7 +233,7 @@ impl Client {
         let (closings, dropped) = mpsc::unbounded_channel();
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
-        let watches = actor::Watches {
+        let watches = routes::Watches {
             live: live_tx,
             connections: connections_tx,
         };
@@ -370,7 +371,7 @@ impl Client {
         let id = reply
             .opened_subscription()
             .ok_or(ClientError::UnexpectedReply)?;
-        let close = actor::closing(&reply).map(|call| Closer {
+        let close = routes::closing(&reply).map(|call| Closer {
             closings: self.closings.clone(),
             token,
             call,

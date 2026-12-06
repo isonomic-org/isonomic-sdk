@@ -1,0 +1,10 @@
+id: client.routing.foreign_last_event
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/foreign_events.rs::the_last_event_of_another_kind_of_stream_ends_no_stream
+given: "an engine that sends, under the id of each stream it opens, the last event of every other kind of stream and then one event of the stream's own kind"
+when: "an event stream, a live query, a model stream, a session stream, a download and a raw subscription are opened, read and dropped"
+then: "each typed stream reaches its own event instead of ending, the raw one carries all four events, and each drop is still a close by the stream's own method under its token"
+fingerprint: "client routing | last event of another kind of stream sent under the id of each of six kinds of stream | stream goes on to its own event and its drop still closes it at the engine"
+generation: 8
+job: "20261206-180001-14816"

@@ -1,0 +1,10 @@
+id: proto.lenient.frame_cost
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/proto/tests/frame_cost.rs::a_frame_filled_with_any_shape_costs_time_and_memory_in_proportion_to_its_size
+given: "thirty-one hostile shapes of frame, each at a sixteenth of the frame limit and at the limit"
+when: "the lenient decoders read each while every allocation is counted"
+then: "the whole frame takes time in proportion to the small one, never holds more than 160 times its size, and each sound shape is read whole"
+fingerprint: "decode client and server | thirty one shapes filling a frame with digits empty values nesting escapes and repeated keys | time in proportion to size and memory held within 160 times the frame"
+generation: 8
+job: "20261206-180001-14816"

@@ -30,7 +30,8 @@ pub fn parse(output: &str) -> Vec<Line> {
     // what failing tests wrote. A line there that reads like a result is a
     // test's own text, never a result.
     let mut printed = false;
-    for raw in output.lines() {
+    let plain = without_colour(output);
+    for raw in plain.lines() {
         let line = raw.trim();
         // Cargo indents its own lines; a test's output starts where it
         // likes, so only an indented `Running` opens a binary.
@@ -78,35 +79,83 @@ pub fn parse(output: &str) -> Vec<Line> {
     lines
 }
 
-/// The catalog entry a test line reports on, among one package's entries.
-fn owner<'a>(line: &Line, package_dir: &str, entries: &[&'a Entry]) -> Option<&'a Entry> {
-    let name = line.path.rsplit("::").next()?;
-    let candidates: Vec<&Entry> = entries
-        .iter()
-        .copied()
-        .filter(|e| e.target().is_some_and(|(_, f)| f == name))
-        .filter(|e| {
-            let (file, _) = e.target().unwrap();
-            let Some(local) = file.strip_prefix(package_dir) else {
-                return false;
-            };
-            let local = local.trim_start_matches('/');
-            if line.binary.starts_with("tests/") {
-                local == line.binary
-            } else {
-                local.starts_with("src/")
-            }
-        })
+/// `text` without the escape sequences a terminal colours it with
+/// (`ESC [ … letter`): cargo writes them when told to always colour.
+fn without_colour(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.by_ref().find(|c| c.is_ascii_alphabetic());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The modules a test in `local` (a file, from its package's directory)
+/// sits under when it runs in `binary`: none for the binary's own file,
+/// `a::b` for `src/a/b.rs` or `src/a/b/mod.rs`. `None` when the binary
+/// does not hold the file.
+fn modules(local: &str, binary: &str) -> Option<Vec<String>> {
+    if local == binary {
+        return Some(Vec::new());
+    }
+    let integration = binary.starts_with("tests/");
+    // The directory the binary's modules are found from: its own for a
+    // `main.rs` or `mod.rs`, else the one it is in.
+    let (dir, name) = binary.rsplit_once('/')?;
+    let root = match (integration, name, dir) {
+        (true, "main.rs", dir) if dir != "tests" => dir,
+        (true, ..) => "tests",
+        (false, ..) => "src",
+    };
+    let inside = local.strip_prefix(root)?.strip_prefix('/')?;
+    let mut parts: Vec<String> = (inside.strip_suffix(".rs")?.split('/'))
+        .map(str::to_string)
         .collect();
-    match candidates.as_slice() {
-        [one] => Some(one),
-        many => many.iter().copied().find(|e| {
-            let stem = Path::new(e.target().unwrap().0)
-                .file_stem()
-                .unwrap()
-                .to_string_lossy();
-            line.path.split("::").any(|segment| segment == stem)
-        }),
+    // Another file at the top is a binary of its own (`tests/y.rs`), or
+    // the other root of the package (`src/main.rs` beside `src/lib.rs`).
+    let top = parts.len() == 1;
+    if top && (root == "tests" || matches!(inside, "lib.rs" | "main.rs")) {
+        return None;
+    }
+    if parts.last().is_some_and(|last| last == "mod") {
+        parts.pop();
+    }
+    Some(parts)
+}
+
+/// The catalog entry a test line reports on, among one package's entries:
+/// the one for a function of that name in the file whose modules the
+/// test's path starts with, the deepest such file where several do. Two
+/// tests of one name in one binary are told apart by where they are, so
+/// neither's result is read as the other's.
+pub fn owner<'a>(line: &Line, package_dir: &str, entries: &[&'a Entry]) -> Option<&'a Entry> {
+    let mut path: Vec<&str> = line.path.split("::").collect();
+    let name = path.pop()?;
+    let named = entries.iter().copied().filter_map(|e| {
+        let (file, function) = e.target()?;
+        let local = file.strip_prefix(package_dir)?.trim_start_matches('/');
+        (function == name).then_some((e, local))
+    });
+    let named: Vec<(&Entry, &str)> = named.collect();
+    let placed = named.iter().filter_map(|(e, local)| {
+        let modules = modules(local, &line.binary)?;
+        let under = modules.len() <= path.len() && modules.iter().zip(&path).all(|(m, p)| m == p);
+        under.then_some((modules.len(), *e))
+    });
+    if let Some((_, entry)) = placed.max_by_key(|(depth, _)| *depth) {
+        return Some(entry);
+    }
+    // A module kept somewhere its name does not say (`#[path]`): the one
+    // function of that name under `src/`. A test binary holds its own
+    // file's tests, so none is guessed for it.
+    let held = |local: &str| !line.binary.starts_with("tests/") && local.starts_with("src/");
+    match named.iter().filter(|(_, l)| held(l)).collect::<Vec<_>>()[..] {
+        [(only, _)] => Some(only),
+        _ => None,
     }
 }
 
@@ -162,6 +211,7 @@ pub fn write(root: &Path, out: &Path) -> bool {
         eprintln!("test-results: testing {name}");
         let output = Command::new("sh")
             .arg("-c")
+            .env("CARGO_TERM_COLOR", "never")
             .arg(format!(
                 "cargo test -p {name} --all-features --no-fail-fast -- --include-ignored 2>&1"
             ))

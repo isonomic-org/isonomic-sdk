@@ -22,5 +22,6 @@ windows-sys = { version = "0.61", features = [
 
 [dev-dependencies]
 proptest.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+# test-util: a clock the tests can stop, for the reconnect timings.
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 serde_json.workspace = true

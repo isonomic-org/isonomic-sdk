@@ -342,6 +342,22 @@ fn resolve(
             format!("no default {capability} model is set"),
         ));
     };
+    // The user's default is the user's choice, not something the caller
+    // named: an app whose manifest does not name it is refused without
+    // being told which model it is, or whether there is such a model.
+    if let (
+        None,
+        Caller::App {
+            id: app,
+            capabilities,
+        },
+    ) = (named, caller)
+    {
+        if !(capabilities.models.as_ref()).is_some_and(|models| models.names(&id)) {
+            let message = format!("app {app} may not use the default {capability} model");
+            return Err(WireError::new(ErrorCode::CapabilityDenied, message));
+        }
+    }
     let Some(model) = models.models.iter().find(|m| m.info.id == id) else {
         return Err(WireError::new(
             ErrorCode::UnknownModel,

@@ -189,3 +189,59 @@ change that fixes the bug.
   last sound version instead of over it, or store nothing on a
   refusal. Until then `docs/interfaces/agents.md` says what a refusal
   does.
+
+## proto.models.non_finite_temperature
+
+- **Test:** `crates/proto/tests/unwritable.rs::a_non_finite_temperature_is_refused_not_sent_as_the_models_default`
+- **Found by:** job 20261206-180001-14816, generation 8.
+- **What happens:** `StreamRequest::temperature` of `f32::NAN` or an
+  infinity has no JSON form, and serde_json writes it as `null`. The
+  engine reads `null` as no temperature and runs the model at its
+  default: another setting than the app asked for (a division that went
+  wrong in the app looks like a model that ignores the setting), with
+  no error on either side. Reading is already guarded: a number past
+  the 32-bit range is refused (`proto::finite`).
+- **Why not fixed here:** it is the encode-side sibling of
+  `proto.sql.non_finite_float_refused` and wants the same decision from
+  the owner of the wire interface: refusing at encode time makes a call
+  that encoded before fail, and that choice should be made once for
+  both fields.
+
+## reports.filter.quote_across_lines
+
+- **Test:** `crates/reports/tests/cuts_and_spellings.rs::a_value_quoted_across_two_log_lines_goes_from_both`
+- **Found by:** job 20261206-180001-14816, generation 8.
+- **What happens:** quoted text is removed line by line, and one mark
+  alone on a line is left as text. A value a service quotes over two
+  log lines (a database's `unterminated quoted string at or near "…`
+  followed by the rest of the statement, a model server's error about a
+  prompt with a line break) has one mark on each line, so both halves
+  stay: the first on the kept line, the second too wherever the next
+  line is kept (`any_log`, the supervisor's own lines).
+- **Why not fixed here:** a mark alone does not say which side of it the
+  value is on, so the safe rule removes the whole line around any lone
+  mark, and an apostrophe is a lone mark in ordinary prose (`can't`).
+  Where to draw that line (every kind of mark, or all but the two
+  apostrophe kinds; the whole line, or what follows the mark) changes
+  what every report keeps, and `docs/reports.md` says today that one
+  mark alone is left as text. It is the report format owner's choice.
+
+## testkit.sql.schema_claimed_twice
+
+- **Test:** `crates/testkit/tests/sql_model.rs::a_schema_another_app_owns_is_not_granted_to_a_second`
+- **Found by:** job 20261206-180001-14816, generation 8.
+- **What happens:** `apps.grant` accepts a manifest that declares, under
+  `schemas`, a schema another granted app already owns. Both apps then
+  own it: `proto::auth::authorize_schema` lets the second read and
+  write the first app's data as its own, with no `sql.schemas` entry
+  asked for and nothing shown to the person. `Manifest::validate`
+  looks at one manifest only, and the test engine's grant checks
+  nothing across apps.
+- **Why not fixed here:** who owns a schema when two manifests claim it
+  is a rule for every engine at `apps.grant` (refuse the second as
+  `invalid_manifest`, or key schemas by app), and it is not written in
+  `docs/interfaces/sql.md` or `apps.md`. Refusing in the test engine
+  alone would pass apps that the engine then treats otherwise, and a
+  conformance check would be needed with it. It is the sibling of
+  `proto.manifest.names_read_differently` (reserved and overlong
+  schema names) and wants the same owner.

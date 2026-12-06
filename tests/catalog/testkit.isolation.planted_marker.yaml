@@ -1,0 +1,10 @@
+id: testkit.isolation.planted_marker
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/planted_marker.rs::what_one_app_plants_reaches_no_frame_sent_to_another
+given: "an app that planted a marker in a blob, a preset, a session's title, input and reply, a client tool, a linked folder, its events, its sql and its manifest name"
+when: "a second app holding every capability makes every fixture request as written and again naming the first app's blob, session, preset, schema and id, opens every stream it may, and listens while the first app goes on working"
+then: "no frame sent to the second app holds the marker, plain or encoded, the first app still holds everything, and the shell making the same reads finds the marker"
+fingerprint: "test engine isolation | marker planted by one app through every interface then another app makes every fixture request as written and aimed at the first and listens | no frame to the other holds the marker and the shell finds it"
+generation: 8
+job: "20261206-180001-14816"

@@ -1,0 +1,10 @@
+id: xtask.scan.attribute_any_path
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/scan_attacks.rs::a_test_attribute_under_any_path_is_a_test
+given: "source with tests under a macro crate's attribute, the full path of the built-in one, a conditional attribute and an attribute over several lines, among attributes that only read like one"
+when: "the catalog scan reads it"
+then: "exactly the seven functions that run as tests are found, with their ignored state"
+fingerprint: "catalog scan | test attribute under a macro crate path full path conditional attribute or several lines | found as tests and lookalike attributes are not"
+generation: 8
+job: "20261206-180001-14816"

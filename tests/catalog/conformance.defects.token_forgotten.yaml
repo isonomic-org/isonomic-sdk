@@ -1,0 +1,10 @@
+id: conformance.defects.token_forgotten
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/single_defect.rs::forgetting_the_token_on_any_one_method_fails_a_check
+given: "the test engine behind a proxy that passes frames byte for byte and removes the token from requests of one method"
+when: "the checks run with no defect, then once per method of the protocol and once with the token removed everywhere"
+then: "every check passes behind the proxy alone, and for every method at least one token, subscription or preset check fails"
+fingerprint: "conformance checks | engine that forgets the token on any one method or on all | at least one token subscription or preset check fails and none fails behind the proxy alone"
+generation: 8
+job: "20261206-180001-14816"

@@ -1,0 +1,10 @@
+id: client.transport.unix_peer_user
+layer: platform
+platforms: [linux, macos]
+test: crates/client/src/transport.rs::a_socket_served_by_another_user_is_refused_before_a_byte_is_sent
+given: "a Unix socket pair made by this process, and user ids other than its own"
+when: "the connector's check is run on each end, and against each other user id"
+then: "this user's socket passes, every other user id is refused as PermissionDenied in words that name no user, and the check writes nothing"
+fingerprint: "unix connector | socket served by this user or by any other user id | passes for this user and permission denied for another before a byte is sent"
+generation: 8
+job: "20261206-180001-14816"

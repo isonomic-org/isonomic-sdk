@@ -1,0 +1,10 @@
+id: client.streams.closed_route_freed
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/client/tests/leaks.rs::a_closed_stream_leaves_nothing_behind_on_a_long_lived_connection
+given: "one connection that stays up, and an engine that sends no event on the streams it opens"
+when: "7500 streams of five kinds are opened and dropped, each closed before the next call"
+then: "the memory the test binary holds grows by less than 256 KB: the client keeps no route or queue for a stream it closed"
+fingerprint: "client streams | thousands of streams of five kinds opened and dropped on one connection | memory held does not grow with the streams closed"
+generation: 8
+job: "20261206-180001-14816"

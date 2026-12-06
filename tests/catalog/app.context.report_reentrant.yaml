@@ -1,0 +1,10 @@
+id: app.context.report_reentrant
+layer: adversarial
+platforms: [linux, macos]
+test: crates/app/tests/context_reentry.rs::a_window_that_reports_again_while_it_is_asked_is_refused_not_waited_for
+given: "a window that, while it answers a report, reports again and asks for a model through the same app's context"
+when: "the app reports twice to the window refusing and twice to it accepting"
+then: "no call waits for itself, the inner report is refused without reaching the window, the inner request reaches it, a refusal uses up nothing and one report a minute is taken"
+fingerprint: "app context report | window reports again and asks through the same context while answering a report | inner report refused at once no wait and the minute counted as before"
+generation: 8
+job: "20261206-180001-14816"

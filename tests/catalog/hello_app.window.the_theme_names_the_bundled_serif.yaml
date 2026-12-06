@@ -1,0 +1,11 @@
+id: hello_app.window.the_theme_names_the_bundled_serif
+layer: integration
+platforms: [linux, macos]
+test: examples/hello-app/tests/window.rs::the_theme_names_the_bundled_serif
+given: "Hello in a headless window, against the in-memory engine; its shell header; and the bundled fonts"
+when: "the theme is read"
+then: "the theme names the bundled serif"
+fingerprint: "hello app window | the theme names the bundled serif"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261206-180001-14816"

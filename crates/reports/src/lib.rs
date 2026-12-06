@@ -125,7 +125,8 @@ pub struct Report {
     /// The tab on screen when it happened (the window only).
     pub tab: Option<String>,
     pub uptime_secs: u64,
-    /// More top-level fields, written as given.
+    /// More top-level fields, written as given. One named like a field
+    /// of the format (`message`, `id`, `log_tail`, …) is left out.
     pub extra: Map<String, Value>,
 }
 
@@ -224,8 +225,13 @@ impl Report {
                 map.insert("id".into(), Value::String(id.clone()));
             }
             map.extend(extra);
+            // An extra field adds to the format; it never stands in for
+            // one of the format's own, which would put unscrubbed text
+            // where a reader expects scrubbed text.
             for (key, value) in &self.extra {
-                map.insert(key.clone(), value.clone());
+                if !map.contains_key(key) {
+                    map.insert(key.clone(), value.clone());
+                }
             }
         }
         doc

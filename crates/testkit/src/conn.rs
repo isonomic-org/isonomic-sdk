@@ -17,7 +17,9 @@ use isonomic_proto::{
 use tokio::io::DuplexStream;
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
+use crate::faults::Fault;
 use crate::{
     agents, blobs, connections, events, faults, models, permissions, sql, system, CallRecord,
     Grant, State,
@@ -144,21 +146,16 @@ pub(crate) fn result(id: u64, reply: Reply) -> ServerMessage {
     }
 }
 
-/// Answer one request, or `None` when the interface answered it itself.
-async fn dispatch(
-    state: &Arc<State>,
-    conn: &mut Conn,
-    id: u64,
-    token: Option<Token>,
-    call: Call,
-) -> Option<ServerMessage> {
-    let grant: Option<Grant> = match &token {
+/// The grant behind a request's token, once the call is recorded and
+/// found allowed; or the refusal to answer it with.
+fn admit(state: &State, token: Option<&Token>, call: &Call) -> Result<Option<Grant>, WireError> {
+    let grant: Option<Grant> = match token {
         None => None,
         Some(token) => match state.grants.lock().unwrap().get(token).cloned() {
             Some(grant) => Some(grant),
             None => {
-                let error = WireError::new(ErrorCode::UnknownToken, "no app holds this token");
-                return Some(failure(id, error));
+                let message = "no app holds this token";
+                return Err(WireError::new(ErrorCode::UnknownToken, message));
             }
         },
     };
@@ -173,12 +170,39 @@ async fn dispatch(
         app: grant.as_ref().map(|g| g.manifest.id.clone()),
         method: call.method().to_string(),
     });
-    if let Err(error) = authorize(caller, &call) {
-        return Some(failure(id, error));
-    }
-    if let Err(error) = faults::apply(state, call.interface()).await {
-        return Some(failure(id, error));
-    }
+    authorize(caller, call)?;
+    Ok(grant)
+}
+
+/// An admitted request waiting out its interface's delay. Only it waits:
+/// the connection goes on reading, so calls on other interfaces, and by
+/// other apps of the same window, are answered meanwhile.
+struct Parked {
+    due: Instant,
+    id: u64,
+    token: Option<Token>,
+    grant: Option<Grant>,
+    call: Call,
+    error: Option<WireError>,
+}
+
+/// Answer one admitted request, or `None` when the interface answered it
+/// itself.
+async fn dispatch(
+    state: &Arc<State>,
+    conn: &mut Conn,
+    id: u64,
+    token: Option<Token>,
+    grant: Option<Grant>,
+    call: Call,
+) -> Option<ServerMessage> {
+    let caller = match &grant {
+        None => Caller::Shell,
+        Some(grant) => Caller::App {
+            id: &grant.manifest.id,
+            capabilities: &grant.manifest.capabilities,
+        },
+    };
     let app = grant.as_ref().map(|g| g.manifest.id.as_str());
     match call.interface() {
         Interface::Models => return models::dispatch(state, conn, id, caller, token, call).await,
@@ -319,6 +343,16 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
             }
         }
     });
+    // Frames are read by a task of their own: reading one is not safe to
+    // abandon half way, and the loop below also waits for delayed calls.
+    let (frames, mut bodies) = mpsc::channel::<Vec<u8>>(1);
+    let reading = tokio::spawn(async move {
+        while let Ok(Some(body)) = read_frame(&mut reader).await {
+            if frames.send(body).await.is_err() {
+                return;
+            }
+        }
+    });
     let mut online = state.online.subscribe();
     let mut conn = Conn {
         out,
@@ -326,20 +360,41 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
         next_subscription: 1,
     };
     let mut greeted = false;
+    let mut parked: Vec<Parked> = Vec::new();
     loop {
-        // Dropping a half-read frame is fine here: going offline ends the
-        // connection anyway.
+        // The first of the calls due soonest: calls delayed alike are
+        // answered in the order they came.
+        let next = (0..parked.len()).min_by_key(|at| parked[*at].due);
+        let due = next.map_or_else(Instant::now, |at| parked[at].due);
+        // Going offline ends the connection whatever it waits for.
         let body = tokio::select! {
             _ = online.wait_for(|up| !*up) => break,
-            body = read_frame(&mut reader) => match body {
-                Ok(Some(body)) => body,
-                _ => break,
+            _ = tokio::time::sleep_until(due), if next.is_some() => None,
+            body = bodies.recv() => match body {
+                Some(body) => Some(body),
+                None => break,
             },
         };
-        let reply = match decode_client(&body) {
-            FromClient::Garbage(error) => Some(failure(0, error)),
-            FromClient::Rejected { id, error } => Some(failure(id, error)),
-            FromClient::Message(ClientMessage::Hello { versions, .. }) => {
+        let reply = match body.as_deref().map(decode_client) {
+            None => {
+                let waited = parked.remove(next.unwrap_or_default());
+                match waited.error {
+                    Some(error) => Some(failure(waited.id, error)),
+                    None => {
+                        let Parked {
+                            id,
+                            token,
+                            grant,
+                            call,
+                            ..
+                        } = waited;
+                        dispatch(&state, &mut conn, id, token, grant, call).await
+                    }
+                }
+            }
+            Some(FromClient::Garbage(error)) => Some(failure(0, error)),
+            Some(FromClient::Rejected { id, error }) => Some(failure(id, error)),
+            Some(FromClient::Message(ClientMessage::Hello { versions, .. })) => {
                 match negotiate(&versions, &[PROTOCOL_VERSION]) {
                     Some(version) => {
                         greeted = true;
@@ -355,12 +410,35 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
                     )),
                 }
             }
-            FromClient::Message(ClientMessage::Request { id, .. }) if !greeted => Some(failure(
-                id,
-                WireError::new(ErrorCode::HelloRequired, "send hello first"),
-            )),
-            FromClient::Message(ClientMessage::Request { id, token, call }) => {
-                dispatch(&state, &mut conn, id, token, call).await
+            Some(FromClient::Message(ClientMessage::Request { id, .. })) if !greeted => {
+                Some(failure(
+                    id,
+                    WireError::new(ErrorCode::HelloRequired, "send hello first"),
+                ))
+            }
+            Some(FromClient::Message(ClientMessage::Request { id, token, call })) => {
+                let fault = faults::of(&state, call.interface());
+                match (admit(&state, token.as_ref(), &call), fault) {
+                    (Err(refusal), _) => Some(failure(id, refusal)),
+                    (Ok(grant), Some(fault)) if fault.delay.is_some() => {
+                        parked.push(Parked {
+                            due: Instant::now() + fault.delay.unwrap_or_default(),
+                            id,
+                            token,
+                            grant,
+                            call,
+                            error: fault.error,
+                        });
+                        None
+                    }
+                    (
+                        Ok(_),
+                        Some(Fault {
+                            error: Some(error), ..
+                        }),
+                    ) => Some(failure(id, error)),
+                    (Ok(grant), _) => dispatch(&state, &mut conn, id, token, grant, call).await,
+                }
             }
         };
         if let Some(reply) = reply {
@@ -370,5 +448,6 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     for sub in conn.subs.into_values() {
         sub.task.abort();
     }
+    reading.abort();
     writing.abort();
 }

@@ -1,0 +1,10 @@
+id: reports.scrub.home_percent_encoded
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/cuts_and_spellings.rs::a_home_folder_spelled_as_a_link_spells_it_goes_whatever_its_letters
+given: "home folders named in five scripts or with characters a link may not hold, under four parent folders"
+when: "a line names the folder as a link writes it, percent-encoded with hex digits of either case"
+then: "neither the name nor its encoded form is left, and a tilde stands in its place"
+fingerprint: "scrub line and message | home folder of any script percent encoded inside a link in either hex case | name and encoded name gone tilde in place"
+generation: 8
+job: "20261206-180001-14816"

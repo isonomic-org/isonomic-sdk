@@ -62,10 +62,15 @@ pub enum ClientMessage {
     Hello { versions: Vec<u32>, client: String },
     /// One call. `id` is chosen by the client and echoed in the response.
     /// `token` is the calling app's capability token; a call without one
-    /// comes from the shell.
+    /// comes from the shell. A `token` that is `null` is refused, not read
+    /// as no token: a caller that lost its token must not become the shell.
     Request {
         id: u64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "manifest::token_if_named"
+        )]
         token: Option<Token>,
         #[serde(flatten)]
         call: Call,

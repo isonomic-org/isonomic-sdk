@@ -1,0 +1,10 @@
+id: xtask.scan.literals
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/scan_attacks.rs::what_a_literal_holds_is_neither_a_comment_nor_a_test
+given: "source whose strings, raw strings, byte strings and character literals hold comment openers, quote marks and whole test functions"
+when: "the catalog scan reads it whole and cut at every character"
+then: "exactly the five real tests are found, none inside a literal, and no cut panics"
+fingerprint: "catalog scan | strings raw strings and character literals holding comment openers marks and test source | only real tests found and none hidden"
+generation: 8
+job: "20261206-180001-14816"

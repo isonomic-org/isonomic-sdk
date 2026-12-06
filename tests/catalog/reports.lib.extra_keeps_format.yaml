@@ -1,0 +1,10 @@
+id: reports.lib.extra_keeps_format
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/cuts_and_spellings.rs::an_extra_field_never_stands_in_for_a_field_of_the_format
+given: "a window, a service and a model server report with an extra field named after every field the document has, each holding a home path and quoted text"
+when: "the report is written"
+then: "the document's own fields are as without the extras, nothing planted comes out, and extras under other names are written as given"
+fingerprint: "report document | extra field named after each field of the format holding unscrubbed text | format fields unchanged and other extras written as given"
+generation: 8
+job: "20261206-180001-14816"

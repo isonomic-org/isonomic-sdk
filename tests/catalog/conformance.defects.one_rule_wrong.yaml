@@ -1,0 +1,10 @@
+id: conformance.defects.one_rule_wrong
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/single_defect.rs::an_engine_wrong_about_one_rule_fails_the_checks_for_that_rule_only
+given: "four engines each wrong about one rule: any unknown token is taken for the newest issued, anyone may end any subscription, every app is granted every capability, session_ended is never sent"
+when: "all the checks run against each"
+then: "exactly the checks written for that rule fail: one each for the token, the subscription and the ending, seven for the capabilities"
+fingerprint: "conformance checks | engine that takes any token lets anyone close a subscription grants every capability or never sends session ended | exactly the checks for that rule fail"
+generation: 8
+job: "20261206-180001-14816"

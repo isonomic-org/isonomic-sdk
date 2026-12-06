@@ -1,0 +1,10 @@
+id: client.lifecycle.dropped_while_connecting
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/timing.rs::the_last_handle_dropped_while_connecting_ends_the_attempt_at_once
+given: "a stopped clock, a connect limit of an hour, and a connection that never opens or an engine that accepted and has not welcomed"
+when: "the last client handle is dropped while the attempt is under way, with an abandoned call queued behind it"
+then: "the attempt ends at once: what it held is released and the engine sees the connection close within a second, not when the connect limit runs out"
+fingerprint: "client lifecycle | last handle dropped while a connection attempt or its handshake is under way | attempt ends at once and the engine sees the close without waiting for the connect limit"
+generation: 8
+job: "20261206-180001-14816"

@@ -16,13 +16,13 @@
 //!   those as `LOG`).
 //! - [`allow_listed`]: only lines that start with one of the given prefixes
 //!   (for a model server: loading, its start, its errors).
-//! - Both remove quoted text of any length and cut each line at
-//!   [`LINE_LIMIT`] characters.
+//! - Both remove quoted text of any length, keys and IDs, and then cut
+//!   each line at [`LINE_LIMIT`] characters.
 //!
 //! The supervisor's own lines carry no `[stdout] ` or `[stderr] ` tag and are
 //! kept. Every line is scrubbed again when the report is written.
 
-use crate::scrub::{cut, quoted};
+use crate::scrub::{self, cut};
 
 /// A kept log line is cut at this many characters.
 pub const LINE_LIMIT: usize = 200;
@@ -59,7 +59,10 @@ fn kept(lines: &[String], keep: impl Fn(&str) -> Option<String>) -> Vec<String> 
             None => Some(line.clone()),
             Some(text) => keep(text),
         })
-        .map(|line| cut(&quoted(&line, 0), LINE_LIMIT))
+        // Keys and IDs go before the cut, not only when the report is
+        // written: a key cut in two is too short to be seen as one, and
+        // its first half would stay.
+        .map(|line| cut(&scrub::line(&line, None), LINE_LIMIT))
         .collect()
 }
 

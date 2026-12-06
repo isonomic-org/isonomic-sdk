@@ -1,0 +1,11 @@
+id: hello_app.window.the_reply_arrives_chunk_by_chunk_and_failures_show
+layer: integration
+platforms: [linux, macos]
+test: examples/hello-app/tests/window.rs::the_reply_arrives_chunk_by_chunk_and_failures_show
+given: "Hello in a headless window, against the in-memory engine; its shell header; and the bundled fonts"
+when: "the engine answers in chunks, and then fails"
+then: "the reply arrives chunk by chunk and failures show"
+fingerprint: "hello app window | the reply arrives chunk by chunk and failures show"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261206-180001-14816"

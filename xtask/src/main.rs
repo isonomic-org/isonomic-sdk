@@ -29,7 +29,11 @@ mod fixtures;
 #[cfg(test)]
 mod fixtures_hardening;
 mod results;
+#[cfg(test)]
+mod results_attacks;
 mod scan;
+#[cfg(test)]
+mod scan_attacks;
 #[cfg(test)]
 mod scan_hardening;
 

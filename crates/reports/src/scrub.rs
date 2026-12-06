@@ -6,7 +6,8 @@
 //!
 //! - Paths under the home folder become `~/…`, however the folder is
 //!   spelled: with a separator at its end, with the other separator, with
-//!   its drive letter in the other case, or inside a link (`%20`).
+//!   its drive letter in the other case, or inside a link (`%20` for a
+//!   space, `%C3%A9` for a letter a link may not hold).
 //! - Quoted text of any length becomes `[text removed]`: a message or a
 //!   line can carry a value the person typed, however short. Everything
 //!   from the first quote mark of a kind to the last of that kind goes, so
@@ -66,13 +67,8 @@ fn homed(text: &str, home: Option<&str>) -> String {
         return text.to_string();
     }
     let mut forms = vec![home.to_string()];
-    let mut add = |form: String| {
-        if !forms.contains(&form) {
-            forms.push(form);
-        }
-    };
-    add(home.replace('\\', "/"));
-    add(home.replace('/', "\\"));
+    add_distinct(&mut forms, home.replace('\\', "/"));
+    add_distinct(&mut forms, home.replace('/', "\\"));
     // A drive letter is the same drive in either case.
     for form in forms.clone() {
         let mut letters = form.chars();
@@ -82,13 +78,60 @@ fn homed(text: &str, home: Option<&str>) -> String {
             forms.push(format!("{}{rest}", drive.to_ascii_uppercase()));
         }
     }
-    // Inside a link a space is `%20`.
+    // Inside a link a space is `%20`, and so is every other character a
+    // link may not hold: a folder named in another script is written as
+    // its bytes, `%C3%A9` or `%c3%a9`.
     for form in forms.clone() {
         forms.push(form.replace(' ', "%20"));
+        for upper in [true, false] {
+            add_distinct(&mut forms, percent_encoded(&form, upper));
+        }
     }
-    forms.iter().fold(text.to_string(), |text, form| {
-        text.replace(form.as_str(), "~")
-    })
+    let text = cut_inside_home(text, &forms);
+    forms
+        .iter()
+        .fold(text, |text, form| text.replace(form.as_str(), "~"))
+}
+
+/// A line cut (`…`) part way through the home folder's own name still
+/// names it in part: `/Users/om…`. That start of the folder becomes `~`
+/// too. A cut above the folder (`/Users/…`) names nobody and stays.
+fn cut_inside_home(text: &str, forms: &[String]) -> String {
+    let Some(body) = text.strip_suffix('…') else {
+        return text.to_string();
+    };
+    for form in forms {
+        let name = form.rfind(['/', '\\']).map_or(0, |at| at + 1);
+        let starts = form.char_indices().map(|(at, _)| at);
+        let inside = starts.filter(|at| *at > name).rev();
+        for end in inside {
+            if let Some(before) = body.strip_suffix(&form[..end]) {
+                return format!("{before}~…");
+            }
+        }
+    }
+    text.to_string()
+}
+
+fn add_distinct(forms: &mut Vec<String>, form: String) {
+    if !forms.contains(&form) {
+        forms.push(form);
+    }
+}
+
+/// `path` as a link writes it: every byte but letters, digits, `- . _ ~`,
+/// the separators and a drive's colon as `%` and two hex digits.
+fn percent_encoded(path: &str, upper: bool) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => out.push(byte as char),
+            b'-' | b'.' | b'_' | b'~' | b'/' | b'\\' | b':' => out.push(byte as char),
+            _ if upper => out.push_str(&format!("%{byte:02X}")),
+            _ => out.push_str(&format!("%{byte:02x}")),
+        }
+    }
+    out
 }
 
 /// Scrub a report's message: [`line`], then cut to [`MESSAGE_LIMIT`].

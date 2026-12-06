@@ -157,6 +157,15 @@ impl Token {
     }
 }
 
+/// For a request's `token`, with `#[serde(default)]`: a key that is there
+/// holds a token. `null` is not one, so it is refused; only a request
+/// without the key comes from the shell.
+pub(crate) fn token_if_named<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Token>, D::Error> {
+    Token::deserialize(deserializer).map(Some)
+}
+
 impl fmt::Debug for Token {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Token(..)")

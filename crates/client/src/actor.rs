@@ -5,63 +5,56 @@
 //! replies and events, fold status into the live view, and reconnect with
 //! backoff.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::VecDeque;
 
 use isonomic_proto::agents::SchemaVersion;
 use isonomic_proto::frame::{encode, FrameError};
 use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::lenient::{decode_server, FromServer};
 use isonomic_proto::{
-    Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage, Token, WireError,
-    MAX_FRAME_BYTES, PROTOCOL_VERSION,
+    Call, ClientMessage, ErrorCode, ServerMessage, WireError, MAX_FRAME_BYTES, PROTOCOL_VERSION,
 };
 use tokio::io::{AsyncWrite, AsyncWriteExt, ReadHalf};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::mpsc;
 
-use crate::{
-    BoxedStream, ClientError, Closing, ConnectionStates, Connector, Live, Options, Request,
-};
+use crate::routes::{close_of, route, Close, Pending, Routes, Watches, SUBSCRIBE_ID};
+use crate::{BoxedStream, ClientError, Closing, Connector, Options, Request};
 
 /// What the client's handles send the task: calls, and dropped streams.
 pub(crate) type Inbox = (mpsc::Receiver<Request>, mpsc::UnboundedReceiver<Closing>);
 
-/// What the actor keeps current for views.
-pub(crate) struct Watches {
-    pub(crate) live: watch::Sender<Live>,
-    /// The newest state of each connection, from `connection` events.
-    pub(crate) connections: watch::Sender<ConnectionStates>,
+/// The calls waiting for the task, in the order they were made.
+struct Calls {
+    /// Calls taken off the queue while a connection was being opened, to
+    /// learn whether anyone is still there. They are served first.
+    early: VecDeque<Request>,
+    queue: mpsc::Receiver<Request>,
 }
 
-/// The status subscription always uses this id; caller requests start at 1.
-const SUBSCRIBE_ID: u64 = 0;
+/// The most calls held in `Calls::early`: as many as the queue holds.
+const EARLY: usize = 64;
 
-struct Pending {
-    reply: oneshot::Sender<Result<Reply, ClientError>>,
-    events: Option<mpsc::UnboundedSender<Event>>,
-    /// The caller's token, to close what its reply opened if the caller
+impl Calls {
+    async fn recv(&mut self) -> Option<Request> {
+        match self.early.pop_front() {
+            Some(request) => Some(request),
+            None => self.queue.recv().await,
+        }
+    }
+
+    /// Returns once every `Client` handle is gone. Calls that arrive
+    /// meanwhile are kept for `recv`, except those whose caller already
     /// stopped waiting.
-    token: Option<Token>,
-    /// The connection a `connections.remove` names: it leaves the view
-    /// when the engine answers.
-    removes: Option<String>,
-}
-
-/// A call the client makes for itself, with nobody waiting for its answer.
-type Close = (Option<Token>, Call);
-
-/// Per-connection routing state. Dropped on disconnect, which ends every
-/// open subscription and fails every pending call.
-#[derive(Default)]
-struct Routes {
-    pending: HashMap<u64, Pending>,
-    subscriptions: HashMap<u64, mpsc::UnboundedSender<Event>>,
-    /// The id the engine gave the client's own status subscription. Only
-    /// events under it are folded into the views.
-    status: Option<u64>,
-    /// Connections removed here. A change the engine sent just before it
-    /// removed one can arrive after the answer; no event says a
-    /// connection is gone, so such a change must not bring it back.
-    removed: HashSet<String>,
+    async fn abandoned(&mut self) {
+        while self.early.len() < EARLY {
+            match self.queue.recv().await {
+                Some(request) if request.reply.is_closed() => {}
+                Some(request) => self.early.push_back(request),
+                None => return,
+            }
+        }
+        std::future::pending().await
+    }
 }
 
 /// Connect and complete the version handshake.
@@ -111,116 +104,6 @@ fn spawn_reader(
         }
     });
     (incoming, task)
-}
-
-/// The call that ends the subscription `reply` opened. A download has
-/// none: it goes on at the engine whoever follows it.
-pub(crate) fn closing(reply: &Reply) -> Option<Call> {
-    let subscription = reply.opened_subscription()?;
-    match reply {
-        Reply::Subscribed { .. } => Some(Call::SystemUnsubscribe { subscription }),
-        Reply::Stream { .. } => Some(Call::ModelsCancel { subscription }),
-        Reply::Listening { .. } => Some(Call::EventsUnsubscribe { subscription }),
-        Reply::LiveQuery { .. } => Some(Call::SqlUnsubscribe { subscription }),
-        Reply::SessionStream { .. } => Some(Call::SessionsUnsubscribe { subscription }),
-        _ => None,
-    }
-}
-
-/// Route one frame from the engine. Returns the call to make when a reply
-/// opened a subscription whose caller is gone: nobody else can close it.
-fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) -> Option<Close> {
-    let live = &watches.live;
-    let message = match incoming {
-        FromServer::Message(message) => message,
-        FromServer::UnreadableResponse { id } => {
-            if let Some(pending) = routes.pending.remove(&id) {
-                let _ = pending.reply.send(Err(ClientError::UnexpectedReply));
-            }
-            return None;
-        }
-        FromServer::Skip => return None,
-    };
-    match message {
-        ServerMessage::Response {
-            id: SUBSCRIBE_ID,
-            outcome,
-        } => {
-            // The status call is made once per connection, so it has one
-            // answer: a second one must not replace the view, nor move
-            // the subscription whose events are believed.
-            if let (
-                None,
-                Outcome::Result(Reply::Subscribed {
-                    subscription,
-                    snapshot,
-                }),
-            ) = (routes.status, outcome)
-            {
-                routes.status = Some(subscription);
-                live.send_modify(|view| view.system = Some(snapshot));
-            }
-        }
-        ServerMessage::Response { id, outcome } => {
-            let pending = routes.pending.remove(&id)?;
-            let result = match outcome {
-                Outcome::Result(reply) => {
-                    // Register before delivering, so no event can slip past.
-                    if let (Some(events), Some(subscription)) =
-                        (pending.events, reply.opened_subscription())
-                    {
-                        routes.subscriptions.insert(subscription, events);
-                    }
-                    if let (Some(id), Reply::Done {}) = (pending.removes, &reply) {
-                        let gone = |states: &mut ConnectionStates| states.remove(&id).is_some();
-                        watches.connections.send_if_modified(gone);
-                        routes.removed.insert(id);
-                    }
-                    Ok(reply)
-                }
-                Outcome::Error(error) => Err(ClientError::Engine(error)),
-            };
-            // A caller that stopped waiting (its future was dropped) never
-            // gets the stream whose `Drop` would close the subscription,
-            // so it is closed here instead of running on unheard.
-            if let Err(Ok(reply)) = pending.reply.send(result) {
-                if let Some(subscription) = reply.opened_subscription() {
-                    routes.subscriptions.remove(&subscription);
-                }
-                return closing(&reply).map(|call| (pending.token, call));
-            }
-        }
-        ServerMessage::Event {
-            subscription,
-            event,
-        } => {
-            if let Some(events) = routes.subscriptions.get(&subscription) {
-                let last = event.is_final();
-                if events.send(event).is_err() || last {
-                    routes.subscriptions.remove(&subscription);
-                }
-            } else if routes.status == Some(subscription) {
-                // The status subscription: service and connection changes.
-                // An event under any other id belongs to nobody here, and
-                // must not pass for the engine's state.
-                match event {
-                    Event::ServiceStatus(change) => live.send_modify(|view| {
-                        if let Some(system) = &mut view.system {
-                            system.apply(change);
-                        }
-                    }),
-                    Event::Connection(change) if !routes.removed.contains(&change.id) => {
-                        watches.connections.send_modify(|states| {
-                            states.insert(change.id.clone(), change);
-                        })
-                    }
-                    _ => {}
-                }
-            }
-        }
-        ServerMessage::Welcome { .. } => {}
-    }
-    None
 }
 
 /// Why a call could not be framed, as the error its caller sees. The code
@@ -302,7 +185,7 @@ struct Welcome {
 async fn serve(
     stream: BoxedStream,
     welcome: Welcome,
-    (inbox, dropped): &mut Inbox,
+    (inbox, dropped): &mut (Calls, mpsc::UnboundedReceiver<Closing>),
     watches: &Watches,
 ) -> bool {
     let live = &watches.live;
@@ -352,9 +235,7 @@ async fn serve(
             // connection routes to it: one from an earlier connection, or
             // one that already ended, has nothing here to close.
             Some(closing) = dropped.recv() => {
-                if !closing.events.is_closed() {
-                    closes.push((closing.token, closing.call));
-                }
+                closes.extend(close_of(closing, &mut routes));
             }
             request = inbox.recv() => match request {
                 Some(Request { token, call, reply, events }) => {
@@ -362,9 +243,7 @@ async fn serve(
                     // for its close first, so the close goes first: the
                     // caller may count on the subscription being gone.
                     while let Ok(closing) = dropped.try_recv() {
-                        if !closing.events.is_closed() {
-                            closes.push((closing.token, closing.call));
-                        }
+                        closes.extend(close_of(closing, &mut routes));
                     }
                     let closed = flush(
                         &mut closes, &mut next_id, &mut writer, &mut incoming, &mut routes, watches,
@@ -404,9 +283,7 @@ async fn serve(
                 // is waiting in `dropped`, and goes out before the end.
                 None => {
                     while let Ok(closing) = dropped.try_recv() {
-                        if !closing.events.is_closed() {
-                            closes.push((closing.token, closing.call));
-                        }
+                        closes.extend(close_of(closing, &mut routes));
                     }
                     leaving = true;
                 }
@@ -446,7 +323,7 @@ fn disconnected(watches: &Watches) {
 pub(crate) async fn run(
     connector: Connector,
     options: Options,
-    mut inbox: Inbox,
+    (queue, dropped): Inbox,
     watches: Watches,
 ) {
     // If the runtime drops this task, nothing is connected any more: the
@@ -458,14 +335,24 @@ pub(crate) async fn run(
         }
     }
     let _gone = Gone(&watches);
-    let mut delay = options.reconnect_min;
+    let early = VecDeque::new();
+    let mut inbox = (Calls { early, queue }, dropped);
+    // The greatest wait holds even when the least is set above it.
+    let least = options.reconnect_min.min(options.reconnect_max);
+    let mut delay = least;
     loop {
         // An engine that accepts and then says nothing must not hold the
         // calls queued behind the handshake for ever.
         let opening =
             tokio::time::timeout(options.connect_timeout, open(&connector, &options.name));
-        if let Ok(Some((stream, welcome))) = opening.await {
-            delay = options.reconnect_min;
+        let opened = tokio::select! {
+            opened = opening => opened,
+            // Nobody is left to use a connection: stop trying for one,
+            // instead of going on until the attempt runs out.
+            _ = inbox.0.abandoned() => return,
+        };
+        if let Ok(Some((stream, welcome))) = opened {
+            delay = least;
             if serve(stream, welcome, &mut inbox, &watches).await {
                 return;
             }
@@ -488,6 +375,6 @@ pub(crate) async fn run(
                 },
             }
         }
-        delay = (delay * 2).min(options.reconnect_max);
+        delay = delay.saturating_mul(2).min(options.reconnect_max);
     }
 }

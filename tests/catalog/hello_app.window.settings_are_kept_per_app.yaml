@@ -1,0 +1,11 @@
+id: hello_app.window.settings_are_kept_per_app
+layer: integration
+platforms: [linux, macos]
+test: examples/hello-app/tests/window.rs::settings_are_kept_per_app
+given: "Hello in a headless window, against the in-memory engine; its shell header; and the bundled fonts"
+when: "Hello sets a setting"
+then: "settings are kept per app"
+fingerprint: "hello app window | settings are kept per app"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261206-180001-14816"

@@ -1,0 +1,10 @@
+id: xtask.scan.module_named_target
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/scan_attacks.rs::a_module_named_like_the_build_directory_is_scanned
+given: "a tree with tests in modules and folders named target and a build directory holding generated source"
+when: "the catalog scan walks it"
+then: "the tests in the modules are found and only the directory cargo built into is left out"
+fingerprint: "catalog scan | module or test folder named target beside a real build directory | its tests found and only the build directory skipped"
+generation: 8
+job: "20261206-180001-14816"

@@ -13,6 +13,8 @@ Params: `{ manifest }`. Reply: `granted { app, token }`.
 
 The client's `grant` takes the token only when `app` is the id of the manifest it sent (`UnexpectedReply` otherwise).
 
+A request carries the token as text under `token`. A request with no `token` key is the shell's; one whose `token` is `null` or anything but text is `bad_request`, never the shell's.
+
 Granting the same app again replaces its manifest and keeps its earlier tokens valid. Tokens are meant to survive an engine restart (requested of the engine; see `docs/status.md`).
 
 ## The manifest

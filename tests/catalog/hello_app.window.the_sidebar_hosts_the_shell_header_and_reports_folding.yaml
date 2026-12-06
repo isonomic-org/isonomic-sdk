@@ -1,0 +1,11 @@
+id: hello_app.window.the_sidebar_hosts_the_shell_header_and_reports_folding
+layer: integration
+platforms: [linux, macos]
+test: examples/hello-app/tests/window.rs::the_sidebar_hosts_the_shell_header_and_reports_folding
+given: "Hello in a headless window, against the in-memory engine; its shell header; and the bundled fonts"
+when: "the sidebar is drawn and folded"
+then: "the sidebar hosts the shell header and reports folding"
+fingerprint: "hello app window | the sidebar hosts the shell header and reports folding"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261206-180001-14816"

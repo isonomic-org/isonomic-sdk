@@ -1,0 +1,10 @@
+id: client.transport.few_bytes_at_a_time
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/broken_streams.rs::a_transport_that_moves_a_few_bytes_at_a_time_loses_and_mixes_nothing
+given: "a transport that moves at most three bytes per read or write and makes every fourth one wait"
+when: "sixty callers at once ask for logs under names of every length up to kilobytes, and five open event streams"
+then: "each caller gets the answer to its own call and each stream its three events in order"
+fingerprint: "client transport | reads and writes of one to three bytes with every fourth made to wait under sixty concurrent calls and streams | each call gets its own answer and each stream its events in order"
+generation: 8
+job: "20261206-180001-14816"
