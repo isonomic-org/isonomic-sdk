@@ -104,6 +104,7 @@ async fn an_engine_that_ignores_tokens_fails() {
         "events.scoped",
         "sql.schemas",
         "agents.isolated",
+        "agents.purge_own",
         "permissions.shell_only",
         "permissions.scoped",
         "permissions.request_needs_person",

@@ -249,14 +249,21 @@ async fn presets_list_the_built_ins_and_refuse_invalid_text() {
 }
 
 #[tokio::test]
-async fn purge_removes_only_the_callers_sessions() {
+async fn only_the_shell_purges_and_only_the_named_apps_sessions() {
     let engine = TestEngine::new();
     let chat = app(&engine, "com.isonomic.chat").agents();
     let notes = app(&engine, "com.isonomic.notes").agents();
     let mine = chat.create("test").await.unwrap();
     chat.send_text(&mine, "Hi").await.unwrap();
     let theirs = notes.create("test").await.unwrap();
-    let report = chat.purge(None).await.unwrap();
+    // An app purges nothing, its own sessions included.
+    for named in [None, Some("com.isonomic.chat"), Some("com.isonomic.notes")] {
+        let refused = chat.purge(named).await;
+        assert_eq!(code(refused), ErrorCode::CapabilityDenied, "{named:?}");
+    }
+    chat.open(&mine).await.unwrap();
+    let shell = engine.client().agents();
+    let report = shell.purge(Some("com.isonomic.chat")).await.unwrap();
     assert_eq!(report.sessions, 1);
     assert!(report.events > 0);
     assert_eq!(code(chat.open(&mine).await), ErrorCode::NotFound);
@@ -403,7 +410,8 @@ async fn a_purged_sessions_stream_ends() {
     let session = agents.create("test").await.unwrap();
     let mut stream = agents.subscribe(&session, 0).await.unwrap();
     until(&mut stream, "session.start").await;
-    agents.purge(None).await.unwrap();
+    let shell = engine.client().agents();
+    shell.purge(Some("com.isonomic.chat")).await.unwrap();
     let last = tokio::time::timeout(Duration::from_secs(5), async {
         let mut last = None;
         while let Some(update) = stream.next().await {

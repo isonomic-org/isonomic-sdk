@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use isonomic_proto::agents::PurgeSessions;
 use isonomic_proto::auth::Interface;
 use isonomic_proto::manifest::{AgentsAccess, BlobAccess, ModelAccess, SqlAccess};
 use isonomic_proto::{Call, Capabilities, ClientMessage, ErrorCode, Json, Token};
@@ -109,10 +110,14 @@ pub async fn unknown_token(target: Target) -> Outcome {
 /// Even an app with every capability never reaches `system`, `apps`,
 /// `identity`, `connections`, the model install calls (`models.download`,
 /// `download_cancel`, `recommended`, `catalogue`, `remove`),
-/// `approvals.user_action`, `permissions.grant` or `permissions.revoke`. (`system.shutdown` is checked last, on its own.)
+/// `approvals.user_action`, `sessions.purge` (whichever app it names, its
+/// own included), `permissions.grant` or `permissions.revoke`.
+/// (`system.shutdown` is checked last, on its own.)
 pub async fn shell_only(target: Target) -> Outcome {
+    let mut capabilities = everything();
+    capabilities.agents = Some(AgentsAccess::default());
     let app = target
-        .app(manifest("shell-only", everything(), &[]))
+        .app(manifest("shell-only", capabilities, &[]))
         .await?;
     for call in fixture_calls()? {
         let shell_only = call.interface().shell_only() || call.window_only();
@@ -121,6 +126,12 @@ pub async fn shell_only(target: Target) -> Outcome {
         }
         let method = call.method();
         refused(app.call(call).await, ErrorCode::CapabilityDenied, method)?;
+    }
+    // The fixtures name other apps; the app's own name is refused too.
+    for named in [None, Some("com.isonomic.conformance.shell-only".into())] {
+        let purge = Call::SessionsPurge(PurgeSessions { app: named });
+        let result = app.call(purge).await;
+        refused(result, ErrorCode::CapabilityDenied, "sessions.purge")?;
     }
     Ok(())
 }

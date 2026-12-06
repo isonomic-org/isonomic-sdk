@@ -230,13 +230,15 @@ impl Call {
     }
 
     /// Calls only the window makes, whatever an app's capabilities: the
-    /// model install calls, minting a person's user-action token, and
-    /// granting or revoking a permission.
+    /// model install calls, minting a person's user-action token, granting
+    /// or revoking a permission, and purging an app's sessions (which also
+    /// clears the app's usage meter and the record of what it did).
     pub fn window_only(&self) -> bool {
         self.installs_models()
             || matches!(
                 self,
                 Call::ApprovalsUserAction(_)
+                    | Call::SessionsPurge(_)
                     | Call::PermissionsGrant(_)
                     | Call::PermissionsRevoke(_)
             )

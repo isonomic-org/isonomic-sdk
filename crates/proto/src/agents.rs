@@ -151,11 +151,12 @@ pub struct ListSessions {
     pub limit: u32,
 }
 
-/// `sessions.purge`: one app's sessions and what they own. An app's `{}`
-/// means its own; the shell must name the app (never "everything").
+/// `sessions.purge`: one app's sessions and what they own, its usage
+/// meter included. Shell only: every app token is refused, whichever app
+/// it names. The shell must name the app (never "everything").
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PurgeSessions {
-    /// Whose sessions. Only the shell names another app, as for events.
+    /// Whose sessions. The shell always names one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<AppId>,
 }

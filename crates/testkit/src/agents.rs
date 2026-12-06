@@ -122,8 +122,8 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
         }
         Call::SessionsContinue(r) => done(run(memory, host.continue_reply(caller, &r.session))),
         Call::SessionsCancel(r) => done(run(memory, host.cancel(caller, &r.session))),
-        // `proto::auth` has refused another app's name, and the shell's
-        // purge without one; an app's `{}` is its own.
+        // Shell only: `proto::auth` has refused every app token, and the
+        // shell's purge that names no app.
         Call::SessionsPurge(r) => {
             let app = r.app.unwrap_or_else(|| caller.owner());
             run(memory, host.purge(caller, &app)).map(|r| Reply::Purged(map::purged(r)))

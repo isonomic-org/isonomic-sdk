@@ -11,6 +11,17 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: session purge is the shell's alone
+
+**Wire (version 0, no shape changed):** `sessions.purge` is now refused to every app token with `capability_denied`, whether it names no app, the app itself or another one. Before, an app could purge its own sessions. A purge also clears the app's usage meter and the record of what it did, so an app that could purge itself could reset its own budget; only the window purges now, naming the app. There is no separate budget-reset call: the purge is the reset. Four new fixture lines in `agents.jsonl` (ids 208 and 209) show the refusal; the earlier lines are untouched, and the app-token purge among them (id 89) is now a call the engine refuses.
+
+- **Proto:** `Call::window_only()` includes `sessions.purge`, so `proto::auth::authorize` refuses it for `Caller::App`. The shell must still name the app (`bad_request` otherwise).
+- **Client:** `Agents::purge(app)` is for the shell: `client.agents().purge(Some(app))`. On an app's client it now answers `capability_denied`.
+- **Test engine:** refuses it through the same check. Tests purge with `engine.client().agents().purge(Some(app))`.
+- **Conformance:** `tokens.shell_only` now holds the `agents` capability too and sends `sessions.purge` with no app, its own name and another app's; `agents.purge_own` expects the app's own purge refused and the shell's to work; every `agents.` check cleans up through the shell.
+- **Engine:** refuse `sessions.purge` to app tokens (`proto::auth` does it) and purge only for the shell, with the harness host that makes purge shell only (harness #72). Run `tokens.shell_only` and `agents.purge_own`.
+- **Window:** call `sessions.purge { app }` yourself when the person removes an app or clears its history. **Chat and other apps:** drop any call to `agents().purge`; ask the window instead.
+
 ## Unreleased: a Windows transport for the client
 
 **Wire:** unchanged. Only how the bytes travel changes, and only on Windows.
@@ -147,39 +158,4 @@ No SDK code, test or example builds a permission prompt, so nothing here changed
 
 Move once to this commit, and adopt the shell header (below) in the same change.
 
-## Unreleased: the shell header (the rail folded into an app's sidebar)
-
-**Wire:** no change. Additive to `isonomic-app`, plus one change to `test-support`, below.
-
-**What's new:**
-- `App::hosts_shell_header() -> bool`, `false` by default.
-- `Registration::hosts_shell_header()`.
-- `AppContext`:
-  - for the app: `shell_header(window, cx) -> AnyElement`, `shell_inset() -> Pixels`, `set_sidebar(Sidebar)` and `sidebar()`;
-  - for the window: `with_shell(Arc<dyn Shell>)` and `sidebar_changes() -> watch::Receiver<Sidebar>`.
-- The new `shell` module: `Sidebar { Expanded, Collapsed }`, the `Shell` trait (`header(app, sidebar, window, cx)`, `inset(sidebar)`) and `ProductWordmark` (feature `extra`).
-- `TestHost::shell_headers()`, and `OpenApp::sidebar` and `hosts_shell_header`.
-
-**`test-support` change:** `test-support` now turns on `extra`. `TestHost::open` now initialises Isonomic UI (`ui::init`) once per test, as the window does.
-
-**For Chat:**
-1. `fn hosts_shell_header() -> bool { true }`.
-2. In the sidebar's top row:
-   - expanded: `toggle`, then `app.shell_header(window, cx)`;
-   - collapsed: the header, then the toggle under it.
-   - In both, pad by `app.shell_inset()`.
-3. Call `app.set_sidebar(Sidebar::Collapsed | Expanded)` whenever the sidebar folds or opens.
-4. Remove Chat's own wordmark.
-
-**For the window:**
-1. For each registration, `registration.hosts_shell_header()` decides whether to draw the 56-px rail.
-2. Give each context a shell before opening the app:
-   - one app: `cx.with_shell(Arc::new(isonomic_app::shell::ProductWordmark::of(&manifest)))`;
-   - more than one: its own `impl Shell`, the ghost button with a caret and the menu of apps and Home.
-   - `inset(sidebar)` returns the traffic-light room.
-3. Subscribe with `cx.sidebar_changes()` before handing over the context, and draw the collapsed form and the traffic-light position from it.
-4. Turn on `isonomic-app`'s `extra` feature for `ProductWordmark`.
-
-Apps that leave `hosts_shell_header` false keep the rail.
-
-Earlier entries: from the composer (Isonomic UI at 2b8a583) back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+Earlier entries: from the shell header back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
