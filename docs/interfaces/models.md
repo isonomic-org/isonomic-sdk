@@ -18,6 +18,9 @@ Needs the `models` capability. An app sees and uses only the models its manifest
 | `models.recommended` | `{ profile? }` | `recommended { model, profile, size_bytes? }`: the local model to start with. Shell only |
 | `models.catalogue` | `{}` | `catalogue [CatalogueEntry]`: every local model this machine could install or has installed. Shell only |
 | `models.remove` | `{ id }` | `done {}`: the model's file is deleted and it is `not_installed`. Shell only |
+| `models.providers` | `{}` | `providers [ModelProvider]`: the remote providers the person connected. Shell only |
+| `models.provider_add` | `AddProvider` | `provider ModelProvider`: the key is checked and kept, and the provider's models are listed. Shell only |
+| `models.provider_remove` | `{ id }` | `done {}`: the key is forgotten and the provider's models leave the list. Shell only |
 
 `model` left out means the user's default chat (or embeddings) model; the reply names the one chosen.
 
@@ -98,6 +101,28 @@ Settings lists models and uninstalls them. Both calls are the shell's, like the 
 
 The client: `client.models().catalogue()` and `client.models().remove(id)`.
 
+## Remote providers
+
+The person connects a remote model provider in Settings with their own key, and pays the provider themselves. The three calls are the shell's alone; an app never reaches them, and never sees a key.
+
+- **`models.provider_add { name, key?, format, url, secret }`** connects one.
+  - `format` is the wire format the provider speaks: `chat` (chat completions: `POST <url>/chat/completions`, `GET <url>/models`, the key as a bearer token) or `messages` (`POST <url>/messages`, `GET <url>/models`, the key in that format's key header).
+  - `url` is the provider's base address. `https` only; plain `http` is accepted for this computer's own loopback address, for a model server the person runs themselves.
+  - `secret` is the person's key. `AddProvider`'s `Debug` prints `[secret]`; never log the call as JSON.
+  - `key` is the window's own catalogue key (it picks the logo); the engine keeps it as given.
+  - The engine checks the key by listing the provider's models, then keeps it in the computer's key store: never in a file, a log, a reply or an event. `provider_refused` carries plain words to show as given (a URL it will not call, a provider it could not reach, a key turned down); nothing was kept.
+- **`ModelProvider`** is `{ id, name, key?, format, url, state, error?, models }`. The engine mints `id` from the catalogue key, or from the name when the key is missing or empty (lowercase letters, digits and dashes). `state` is `ready`, or `failed` with `error` in plain words when the engine could not list its models when it last tried; its models as last listed stay available.
+- **A provider's models** are in `models.list` with `remote: true`, under the id `<provider id>/<the provider's own model id>`. They are used like any model: `models.stream`, and `sessions.create { model }`. The default model is never a remote one: a caller names it. `models.info` gives one the state `ready`, with no size or license. Embeddings from a remote model answer `unsupported`.
+- **Opt-in.** Connecting a provider is the person's opt-in to remote models; with none connected there is no remote model. An app still needs `remote: true` in its `models` capability to see or use one. An app without it never sees a remote model in `models.list`, and the engine answers `capability_denied` when it names one. `remote_disabled` stays reserved for an engine with a separate switch.
+- **`models.provider_remove { id }`** forgets the key and takes the provider's models off the list. A reply already streaming from one runs to its end. `provider_not_found` for no such id.
+
+```json
+{"type":"request","id":211,"method":"models.provider_add","params":{"name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","secret":"test-key-0001"}}
+{"type":"response","id":211,"result":{"provider":{"id":"example","name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","state":"ready","models":1}}}
+```
+
+The client: `client.models().providers()`, `add_provider(AddProvider)` and `remove_provider(id)`. The test engine calls nothing and drops the key: a provider added there is `ready` with one remote chat model, `<id>/chat-remote`, and adding one turns remote models on.
+
 ## Errors
 
 | Code | When |
@@ -112,6 +137,8 @@ The client: `client.models().catalogue()` and `client.models().remove(id)`.
 | `not_downloading` | `models.download_cancel` for a model with no download running |
 | `not_installed` | `models.remove` for a model whose file is not on the machine |
 | `download_running` | `models.remove` while the model downloads; cancel first |
+| `provider_not_found` | `models.provider_remove` for a provider that is not connected |
+| `provider_refused` | `models.provider_add` the engine refused; the message is plain words to show |
 
 ```json
 {"type":"response","id":27,"error":{"code":"insufficient_memory","message":"not enough free memory to load the model without thrashing; try a smaller model or a remote one","memory":{"required_bytes":21474836480,"available_bytes":6442450944,"reason":"not enough free memory to load the model without thrashing; try a smaller model or a remote one"}}}

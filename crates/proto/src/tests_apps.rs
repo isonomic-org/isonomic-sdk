@@ -335,6 +335,17 @@ fn installing_models_is_the_shells_alone() {
         Call::ModelsRemove(crate::models::RemoveModel {
             id: "chat-small".into(),
         }),
+        Call::ModelsProviders(Default::default()),
+        Call::ModelsProviderAdd(crate::providers::AddProvider {
+            name: "Example".into(),
+            key: None,
+            format: crate::providers::ProviderFormat::Chat,
+            url: "https://models.example.com/v1".into(),
+            secret: crate::connections::ConnectionSecret::new("test-key-0001"),
+        }),
+        Call::ModelsProviderRemove(crate::providers::RemoveProvider {
+            id: "example".into(),
+        }),
     ] {
         assert!(call.installs_models());
         let error = authorize(app, &call).unwrap_err();

@@ -29,6 +29,7 @@ pub mod locate;
 pub mod manifest;
 pub mod models;
 pub mod permissions;
+pub mod providers;
 mod reply;
 pub mod sql;
 pub mod system;
@@ -316,6 +317,15 @@ pub enum Call {
     /// question. Needs a user-action token.
     #[serde(rename = "permissions.request")]
     PermissionsRequest(permissions::RequestPermission),
+    /// Shell only: the remote model providers the person connected.
+    #[serde(rename = "models.providers")]
+    ModelsProviders(providers::ListProviders),
+    /// Shell only: connect a remote model provider with the person's key.
+    #[serde(rename = "models.provider_add")]
+    ModelsProviderAdd(providers::AddProvider),
+    /// Shell only: disconnect a provider and forget its key.
+    #[serde(rename = "models.provider_remove")]
+    ModelsProviderRemove(providers::RemoveProvider),
 }
 
 /// What the engine sends.

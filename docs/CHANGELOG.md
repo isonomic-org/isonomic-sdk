@@ -11,9 +11,11 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
-## Unreleased: session purge is the shell's alone
+## Unreleased: session purge is the shell's alone (behaviour change for apps)
 
-**Wire (version 0, no shape changed):** `sessions.purge` is now refused to every app token with `capability_denied`, whether it names no app, the app itself or another one. Before, an app could purge its own sessions. A purge also clears the app's usage meter and the record of what it did, so an app that could purge itself could reset its own budget; only the window purges now, naming the app. There is no separate budget-reset call: the purge is the reset. Four new fixture lines in `agents.jsonl` (lines 123-126, ids 208 and 209) show the refusal. **Superseded:** the id 89 pair (lines 19-20, an app-token purge answered with `purged`) stays byte for byte, since fixture lines are frozen, but lines 123-126 supersede it: an engine now refuses that request.
+**Behaviour change, version 0:** an app can no longer purge its own sessions, and so can no longer reset its own budget.
+
+**Wire (no shape changed):** `sessions.purge` is now refused to every app token with `capability_denied`, whether it names no app, the app itself or another one. Before, an app could purge its own sessions. A purge also clears the app's usage meter and the record of what it did, so an app that could purge itself could reset its own budget; only the window purges now, naming the app. There is no separate budget-reset call: the purge is the reset. Four new fixture lines in `agents.jsonl` (lines 123-126, ids 208 and 209) show the refusal. **Superseded:** the id 89 pair (lines 19-20, an app-token purge answered with `purged`) stays byte for byte, since fixture lines are frozen, but lines 123-126 supersede it: an engine now refuses that request.
 
 - **Proto:** `Call::window_only()` includes `sessions.purge`, so `proto::auth::authorize` refuses it for `Caller::App`. The shell must still name the app (`bad_request` otherwise).
 - **Client:** `Agents::purge(app)` is for the shell: `client.agents().purge(Some(app))`. On an app's client it now answers `capability_denied`.
@@ -21,6 +23,18 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - **Conformance:** `tokens.shell_only` now holds the `agents` capability too and sends `sessions.purge` with no app, its own name and another app's; `agents.purge_own` is renamed `agents.purge_shell_only` and expects the app's own purge refused and the shell's to work; every `agents.` check cleans up through the shell.
 - **Engine:** refuse `sessions.purge` to app tokens (`proto::auth` does it) and purge only for the shell, with the harness host that makes purge shell only (harness #72). Run `tokens.shell_only` and `agents.purge_shell_only`.
 - **Window:** call `sessions.purge { app }` yourself when the person removes an app or clears its history. **Chat and other apps:** drop any call to `agents().purge`; ask the window instead.
+
+## Unreleased: remote model providers with the person's own key (needs-master)
+
+**Wire:** additive; the protocol stays at version 0. Three `models` methods, shell only: `models.providers {}` answers `providers [ModelProvider]`; `models.provider_add { name, key?, format, url, secret }` answers `provider ModelProvider`; `models.provider_remove { id }` answers `done {}`. `format` is `chat` or `messages`. New error codes `provider_not_found` and `provider_refused`. New fixture lines in `models.jsonl` (ids 210 to 217). See `docs/interfaces/models.md`, Remote providers.
+
+- **Proto:** `isonomic_proto::providers` (`ModelProvider`, `AddProvider`, `RemoveProvider`, `ProviderFormat`, `ProviderState`). The key travels as a `ConnectionSecret`: redacted `Debug`, fixed-text decode errors. `Call::installs_models` covers the three calls, so `proto::auth` refuses them to every app token.
+- **Client:** `client.models().providers()`, `add_provider(..)`, `remove_provider(id)`.
+- **Test engine:** keeps providers in memory and calls nothing; one added is `ready` with the remote model `<id>/chat-remote`, and remote models are on from then.
+- **Conformance:** `models.provider_unknown`.
+- **Engine:** answer the three methods. Check the key by listing the provider's models, keep it in the key store only, list the models as `remote` under `<provider id>/<model id>`, and serve `models.stream` and sessions on them for callers whose manifest has `remote: true`.
+- **The window:** Settings lists providers, adds one (a name, a format, a base URL and the pasted key) and removes one. Show `provider_refused` messages as given. Never keep or log the key.
+- **Chat and other apps:** nothing to call. With `remote: true` in the `models` capability, `models.list` carries the remote models; name one in `sessions.create { model }` or `models.stream`.
 
 ## Unreleased: a Windows transport for the client
 
@@ -125,37 +139,4 @@ No SDK code, test or example builds a permission prompt, so nothing here changed
 
 **Testing:** `TestEngine::connections()` (`list`, `secret`, `set_state`, `set_tools`, `fail_sign_ins`), `SIGN_IN_PAGE`, and `TestEngine::models().describe(model, about, publisher)`.
 
-## Unreleased: the recovery kit (`identity.kit_*`, needs-master)
-
-**Wire (additive, still version 0):**
-- New methods, all shell only: `identity.kit_export { person_asked }`, `identity.kit_restore { kit, words, replace_unused }`, `identity.kit_saved {}` and `identity.kit_status {}`.
-- New replies: `recovery_kit { id, words, kit }`, `kit_restored { id, words, kit, kit_made, note }` and `kit_status { saved_at, exported_at }`. `kit_saved` answers `done {}`.
-- New error code: `recovery_refused`.
-- The kit document never holds the words.
-- `note` is the engine's plain message about the spent kit and anything set aside.
-- Fixtures: `identity.jsonl` lines 144–152.
-- New crate `isonomic-words` (no UI): the standard 2048-word list, pinned by its published SHA-256, with `is_word`, `completions`, `complete` and the 24-word checksum `check`.
-- Spec: `docs/interfaces/identity.md`.
-
-**For the engine:** move `SDK_REF` here and answer the four methods (its plan, isonomic-capsule "Worker reports" at 22:29 UTC, with the words kept out of the document). `proto::auth` already refuses them to app tokens. Refuse an export without `person_asked: true`, and every refusal, with `recovery_refused` and plain words. Write `note` in plain words. Take the word list from `isonomic-words` (or hold your own copy to `LIST_SHA256`). Never log the words: `RecoveryWords`' `Debug` is redacted, and so is the `kit` in `KitRestore`'s `Debug` (a person can pick the wrong file). Log a call or reply only through `Debug`, never as JSON, and never log `reveal()`. Answer a client's frame through `lenient::decode_client` and never quote client input in the engine's own errors. `FrameError::Json` now holds a `DecodeFailure` (category, line and column) instead of serde's error. Run the conformance suite; `identity.kit_apps_refused` and `identity.kit_export_needs_person` are new.
-
-**For the window:**
-- `client.kit_export(true)` only after the person asks. Show the words, save `kit` as a file, then call `kit_saved()` when the person confirms.
-- Check each word as it's typed with `isonomic_words::{is_word, completions, complete}`, and all 24 with `isonomic_words::check` before restoring.
-- `client.kit_restore(KitRestore { kit, words, replace_unused })` from the "I have a recovery kit" path. Show its `note` as written. Its new words and kit replace the spent one, and the person saves them again.
-- `kit_status()` drives the "not saved yet" reminder.
-- Show every `recovery_refused` message as written. Treat an `unknown_method` answer as an engine that needs updating.
-
-**Testing:** `TestEngine::identity()` adds `set_now`, `set_in_use` and `kit_generation`, and `isonomic_testkit::kit_words(n)` gives a generation's words (public test vectors).
-
-## Unreleased: Isonomic UI at fa70c9b
-
-**Wire:** no change. Additive only.
-
-**For Chat and the window:** move `../isonomic-ui` to `fa70c9b016514a73495f946cfd34e2bc5d153007`, the commit in `UI_REF`.
-- A list indent per kind on `TextView`.
-- `MessageActionBar::pager_quiet`.
-
-Move once to this commit, and adopt the shell header (below) in the same change.
-
-Earlier entries: from the shell header back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+Earlier entries: from the recovery kit back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

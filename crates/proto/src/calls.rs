@@ -77,6 +77,9 @@ impl Call {
         "permissions.list",
         "permissions.revoke",
         "permissions.request",
+        "models.providers",
+        "models.provider_add",
+        "models.provider_remove",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -151,6 +154,9 @@ impl Call {
             Call::PermissionsList(_) => "permissions.list",
             Call::PermissionsRevoke(_) => "permissions.revoke",
             Call::PermissionsRequest(_) => "permissions.request",
+            Call::ModelsProviders(_) => "models.providers",
+            Call::ModelsProviderAdd(_) => "models.provider_add",
+            Call::ModelsProviderRemove(_) => "models.provider_remove",
         }
     }
 
@@ -174,7 +180,10 @@ impl Call {
             | Call::ModelsDownloadCancel(_)
             | Call::ModelsRecommended(_)
             | Call::ModelsCatalogue(_)
-            | Call::ModelsRemove(_) => Interface::Models,
+            | Call::ModelsRemove(_)
+            | Call::ModelsProviders(_)
+            | Call::ModelsProviderAdd(_)
+            | Call::ModelsProviderRemove(_) => Interface::Models,
             Call::BlobsPut { .. }
             | Call::BlobsCreate { .. }
             | Call::BlobsWrite { .. }
@@ -244,9 +253,10 @@ impl Call {
             )
     }
 
-    /// `models.download`, `download_cancel`, `recommended`, `catalogue`
-    /// and `remove`: the shell's alone, like `system.*`, whatever the app's
-    /// capabilities.
+    /// `models.download`, `download_cancel`, `recommended`, `catalogue`,
+    /// `remove` and the provider calls (`providers`, `provider_add`,
+    /// `provider_remove`): the shell's alone, like `system.*`, whatever the
+    /// app's capabilities.
     pub fn installs_models(&self) -> bool {
         matches!(
             self,
@@ -255,6 +265,9 @@ impl Call {
                 | Call::ModelsRecommended(_)
                 | Call::ModelsCatalogue(_)
                 | Call::ModelsRemove(_)
+                | Call::ModelsProviders(_)
+                | Call::ModelsProviderAdd(_)
+                | Call::ModelsProviderRemove(_)
         )
     }
 }
