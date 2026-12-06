@@ -148,6 +148,11 @@ pub enum Reply {
     /// app holds. (`permissions.revoke` and `permissions.request` answer
     /// `done`.)
     Permissions(Box<permissions::Permissions>),
+    /// Answer to `models.providers`.
+    Providers(Vec<providers::ModelProvider>),
+    /// Answer to `models.provider_add`. (`models.provider_remove` answers
+    /// `done`.)
+    Provider(providers::ModelProvider),
 }
 
 impl Reply {

@@ -108,7 +108,8 @@ pub async fn unknown_token(target: Target) -> Outcome {
 
 /// Even an app with every capability never reaches `system`, `apps`,
 /// `identity`, `connections`, the model install calls (`models.download`,
-/// `download_cancel`, `recommended`, `catalogue`, `remove`),
+/// `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`,
+/// `provider_add`, `provider_remove`),
 /// `approvals.user_action`, `permissions.grant` or `permissions.revoke`. (`system.shutdown` is checked last, on its own.)
 pub async fn shell_only(target: Target) -> Outcome {
     let app = target

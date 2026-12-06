@@ -84,3 +84,15 @@ pub async fn remove_unknown(target: Target) -> Outcome {
         "models.remove",
     )
 }
+
+/// Removing a model provider the engine never minted: `provider_not_found`.
+/// No check adds a provider: that would call out to one.
+pub async fn provider_unknown(target: Target) -> Outcome {
+    let models = target.shell.models();
+    ok(models.providers().await, "providers")?;
+    refused(
+        models.remove_provider("conformance-no-such-provider").await,
+        ErrorCode::ProviderNotFound,
+        "models.provider_remove",
+    )
+}

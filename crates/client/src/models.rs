@@ -7,6 +7,7 @@ use isonomic_proto::models::{
     CatalogueEntry, DownloadModel, DownloadProgress, GetCatalogue, ModelChunk, ModelDetail,
     ModelInfo, RecommendModel, Recommendation, RemoveModel, StopReason, StreamRequest,
 };
+use isonomic_proto::providers::{AddProvider, ListProviders, ModelProvider, RemoveProvider};
 use isonomic_proto::{Call, Event, Reply, Token, WireError};
 
 use crate::{Client, ClientError, Subscription};
@@ -148,6 +149,41 @@ impl Models {
         let call = Call::ModelsRemove(RemoveModel {
             id: model.to_string(),
         });
+        match self.call(call).await? {
+            Reply::Done {} => Ok(()),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+}
+
+/// Remote model providers the person connects with their own key: the
+/// shell's alone.
+impl Models {
+    /// Every provider the person connected. Never carries a key.
+    pub async fn providers(&self) -> Result<Vec<ModelProvider>, ClientError> {
+        match self.call(Call::ModelsProviders(ListProviders {})).await? {
+            Reply::Providers(providers) => Ok(providers),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Connect a provider. The engine checks the key by listing the
+    /// provider's models, keeps it in the computer's key store, and lists
+    /// those models in [`list`](Self::list) as `remote`, under ids that
+    /// start with the provider's id and a slash. `provider_refused`
+    /// carries plain words to show as given; nothing was kept. The
+    /// secret's `Debug` is redacted; never log the call as JSON.
+    pub async fn add_provider(&self, add: AddProvider) -> Result<ModelProvider, ClientError> {
+        match self.call(Call::ModelsProviderAdd(add)).await? {
+            Reply::Provider(provider) => Ok(provider),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Disconnect a provider: the engine forgets its key and its models
+    /// leave the list. `provider_not_found` for no such provider.
+    pub async fn remove_provider(&self, id: &str) -> Result<(), ClientError> {
+        let call = Call::ModelsProviderRemove(RemoveProvider { id: id.to_string() });
         match self.call(call).await? {
             Reply::Done {} => Ok(()),
             _ => Err(ClientError::UnexpectedReply),
