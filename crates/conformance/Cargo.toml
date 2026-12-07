@@ -14,4 +14,5 @@ tokio.workspace = true
 
 [dev-dependencies]
 isonomic-testkit.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+# test-util: a clock the tests can stop, for an engine that never answers.
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }

@@ -1,0 +1,10 @@
+id: client.connector.fails_every_way
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/broken_connectors.rs::a_connector_that_fails_in_every_way_but_panicking_is_tried_again
+given: "a connector that gives an error, a future that never ends, a closed stream and a silent stream in turn"
+when: "calls are made while it fails and then it works"
+then: "each call ends with an answer or disconnected, the working connection is taken and no attempt follows it"
+fingerprint: "client connector | error pending future closed stream and silent stream in turn then one that works | calls end meanwhile and the working one is taken with no attempt beyond it"
+generation: 10
+job: "20261207-060001-12168"

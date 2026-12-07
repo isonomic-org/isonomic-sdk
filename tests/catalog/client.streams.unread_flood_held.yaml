@@ -1,0 +1,11 @@
+id: client.streams.unread_flood_held
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/client/tests/unread_streams.rs::a_stream_nobody_reads_holds_a_bounded_amount_however_much_is_sent
+given: "an event stream open and never read"
+when: "the engine sends forty thousand events on it and then answers a call"
+then: "the call is answered and the client holds a bounded amount for the stream"
+fingerprint: "client streams | forty thousand events sent on a stream nobody reads | memory held stays bounded and other calls are answered"
+generation: 10
+job: "20261207-060001-12168"
+known_failure: "tests/catalog/test-failures.md#clientstreamsunread_flood_held"

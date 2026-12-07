@@ -1,0 +1,10 @@
+id: xtask.scan.attributes_share_a_line
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/scan_lines.rs::a_test_sharing_a_line_with_its_attributes_is_found_with_its_ignored_state
+given: "source inside a macro, where the formatter does not reach"
+when: "a test attribute shares its line with the function, an ignore, another attribute or a second test"
+then: "each test is found with its ignored state and no neighbouring function is taken for one"
+fingerprint: "catalog scan | test attribute sharing its line with the function an ignore or another attribute inside a macro | each test found with its ignored state and no neighbour taken for one"
+generation: 10
+job: "20261207-060001-12168"

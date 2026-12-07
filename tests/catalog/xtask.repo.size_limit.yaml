@@ -1,0 +1,10 @@
+id: xtask.repo.size_limit
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/repo_rules.rs::no_source_or_doc_file_is_over_the_size_the_file_check_allows
+given: "every file git tracks or would add"
+when: "source, doc and settings files are measured"
+then: "none is over the limit, and the limit is the one the workflow's file check uses"
+fingerprint: "repository files | every source doc and settings file tracked or new | within the size the file check allows and the same limit as the workflow"
+generation: 10
+job: "20261207-060001-12168"

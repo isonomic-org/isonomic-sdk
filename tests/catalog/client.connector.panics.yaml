@@ -1,0 +1,10 @@
+id: client.connector.panics
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/broken_connectors.rs::a_connector_that_panics_leaves_no_call_waiting_and_no_view_connected
+given: "a client whose connector panics when called or inside its future, at once or after a connection was lost"
+when: "calls are made before, while and after it breaks"
+then: "every call ends disconnected within the limit and the view says disconnected"
+fingerprint: "client connector | closure or its future panics at the first attempt or after a lost connection | every call ends disconnected none waits and the view says disconnected"
+generation: 10
+job: "20261207-060001-12168"

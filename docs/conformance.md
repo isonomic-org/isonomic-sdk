@@ -61,7 +61,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `blobs.chunked` | Take a blob larger than one chunk in pieces and return it whole |
 | `blobs.private` | Answer another app's reads and deletes of a handle with `unknown_blob` |
 | `blobs.max_bytes` | Refuse a blob over the manifest's `max_bytes` with `too_large`, in one call or announced up front |
-| `events.round_trip` | Deliver an app's events to its own subscribers with the sender; keep topic filters |
+| `events.round_trip` | Deliver an app's events to its own subscribers once each, in the order published, with the sender; keep topic filters |
 | `events.scoped` | Never deliver another app's events, even on the same topic |
 | `events.shell_reaches_app` | Deliver the shell's event to the app whose scope it names |
 | `subscriptions.owner_only` | Let only the token that opened a subscription end it, even on the same connection |

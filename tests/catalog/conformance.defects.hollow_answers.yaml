@@ -1,0 +1,10 @@
+id: conformance.defects.hollow_answers
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/hollow_answers.rs::an_engine_that_answers_done_and_does_nothing_fails_a_check_of_the_effect
+given: "the test engine behind a proxy that answers one call as done and never passes it on"
+when: "every check is run with a blob delete, an events unsubscribe, a connection remove, a purge, an archive or a permission revoke answered so"
+then: "a check that looks again after the call fails, not counting the checks of refusals"
+fingerprint: "conformance checks | engine that answers a delete an events unsubscribe a connection remove a purge an archive or a revoke as done and does nothing | a check of the effect fails beside the refusal checks"
+generation: 10
+job: "20261207-060001-12168"

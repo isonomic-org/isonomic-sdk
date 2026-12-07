@@ -1,0 +1,11 @@
+id: conformance.defects.hollow_unchecked
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/hollow_answers.rs::an_engine_that_only_says_it_cancelled_unsubscribed_or_removed_fails_a_check
+given: "the test engine behind a proxy that answers one call as done and never passes it on"
+when: "every check is run with a session or sql unsubscribe, a provider or model remove, or a model cancel answered so"
+then: "a check that looks again after the call fails, not counting the checks of refusals"
+fingerprint: "conformance checks | engine that answers a session or sql unsubscribe a provider or model remove or a model cancel as done and does nothing | a check of the effect fails beside the refusal checks"
+generation: 10
+job: "20261207-060001-12168"
+known_failure: "tests/catalog/test-failures.md#conformancedefectshollow_unchecked"

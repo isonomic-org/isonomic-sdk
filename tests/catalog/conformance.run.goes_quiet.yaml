@@ -1,0 +1,10 @@
+id: conformance.run.goes_quiet
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/unanswering.rs::an_engine_that_goes_quiet_part_way_fails_every_check_after_that
+given: "the test engine behind a proxy that stops sending after 3, 40, 150 or 400 frames"
+when: "every check is run on a stopped clock"
+then: "only a run of the first checks passes, and every result comes within its limit"
+fingerprint: "conformance run | engine that stops sending after 3 40 150 or 400 frames | only a run of the first checks passes and every result comes within its limit"
+generation: 10
+job: "20261207-060001-12168"

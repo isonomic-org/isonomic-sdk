@@ -229,11 +229,48 @@ pub fn tests_in(text: &str) -> Vec<String> {
     found_in(text).into_iter().map(|(name, _)| name).collect()
 }
 
+/// The code with each attribute on lines of its own, as the formatter
+/// leaves it. The formatter does not reach the body of a macro, where
+/// `#[test] fn f()` and `#[ignore] #[test]` may share a line; read as
+/// written, the first hid its test and the second its attribute.
+fn attributes_apart(code: &str) -> String {
+    let chars: Vec<char> = code.chars().collect();
+    let mut out = String::with_capacity(code.len());
+    let mut at = 0;
+    while at < chars.len() {
+        if chars[at] != '#' || chars.get(at + 1) != Some(&'[') {
+            out.push(chars[at]);
+            at += 1;
+            continue;
+        }
+        let (mut depth, mut end) = (0usize, at + 1);
+        while end < chars.len() {
+            match chars[end] {
+                '[' | '(' | '{' => depth += 1,
+                ']' | ')' | '}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            end += 1;
+            if depth == 0 {
+                break;
+            }
+        }
+        let line = out.rsplit('\n').next().unwrap_or_default();
+        if !line.trim().is_empty() {
+            out.push('\n');
+        }
+        out.extend(&chars[at..end]);
+        out.push('\n');
+        at = end;
+    }
+    out
+}
+
 /// The test functions in one file's text, and whether each is ignored:
 /// `#[ignore]` may stand before or after the test attribute.
 pub fn found_in(text: &str) -> Vec<(String, bool)> {
     let mut found = Vec::new();
-    let code = code_of(text);
+    let code = attributes_apart(&code_of(text));
     let mut lines = code.lines().map(str::trim);
     let mut ignored = false;
     while let Some(line) = lines.next() {
@@ -264,7 +301,7 @@ pub fn found_in(text: &str) -> Vec<(String, bool)> {
             if let Some(rest) = rest {
                 let name: String = rest
                     .chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
                     .collect();
                 found.push((name, ignored));
             }

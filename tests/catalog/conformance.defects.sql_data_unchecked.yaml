@@ -1,0 +1,11 @@
+id: conformance.defects.sql_data_unchecked
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/carried_data.rs::an_engine_that_damages_the_rows_it_answers_fails_a_sql_check
+given: "the test engine behind a proxy that changes the rows of a query or the count of rows a statement changed"
+when: "every check is run"
+then: "at least one sql check fails"
+fingerprint: "conformance checks | engine that answers other rows or another count of rows changed | a sql check fails"
+generation: 10
+job: "20261207-060001-12168"
+known_failure: "tests/catalog/test-failures.md#conformancedefectssql_data_unchecked"

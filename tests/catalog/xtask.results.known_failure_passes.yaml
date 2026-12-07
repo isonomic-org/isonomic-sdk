@@ -1,0 +1,10 @@
+id: xtask.results.known_failure_passes
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/results_attacks.rs::a_known_failure_that_passes_does_not_leave_the_run_clean
+given: "entries that are plain, a known failure, retired or for another platform"
+when: "each is judged with every outcome a test can have"
+then: "a known failure that passes and a failure nobody knows leave the run not clean, with the status the outcome has"
+fingerprint: "test results | every outcome for a plain known failing retired or other platform entry | known failure that passes and unknown failure leave the run not clean"
+generation: 10
+job: "20261207-060001-12168"

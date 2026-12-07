@@ -1,0 +1,10 @@
+id: xtask.scan.non_ascii_names
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/scan_lines.rs::a_test_name_is_read_whole_whatever_letters_it_holds
+given: "test functions named with letters beyond ASCII"
+when: "the file is scanned"
+then: "each name is read whole, so two that start alike stay two"
+fingerprint: "catalog scan | test functions named in letters beyond ascii | each name read whole"
+generation: 10
+job: "20261207-060001-12168"

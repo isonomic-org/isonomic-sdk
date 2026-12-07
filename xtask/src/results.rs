@@ -171,6 +171,22 @@ fn record(outcomes: &mut BTreeMap<String, String>, id: &str, outcome: String) {
     }
 }
 
+/// An entry's status from its test's outcome on `platform`, and whether
+/// that leaves the run clean. Not clean: a failure that is not a known
+/// one, a test that did not run where it should, and a known failure
+/// that passes (its bug is fixed, and its entry still says otherwise).
+pub fn judge(entry: &Entry, outcome: Option<&str>, platform: &str) -> (&'static str, bool) {
+    let known = entry.known_failure.is_some();
+    match outcome {
+        _ if entry.retired.is_some() => ("retired", true),
+        Some("ok") => ("pass", !known),
+        Some("FAILED") => ("fail", known),
+        Some(_) => ("not_run", false),
+        None if !entry.platforms.iter().any(|p| p == platform) => ("skipped_platform", true),
+        None => ("not_run", false),
+    }
+}
+
 fn this_platform() -> &'static str {
     if cfg!(target_os = "macos") {
         "macos"
@@ -230,17 +246,16 @@ pub fn write(root: &Path, out: &Path) -> bool {
     let mut tally: BTreeMap<&str, u32> = BTreeMap::new();
     let mut clean = true;
     for entry in &entries {
-        let status = match outcomes.get(&entry.id).map(String::as_str) {
-            _ if entry.retired.is_some() => "retired",
-            Some("ok") => "pass",
-            Some("FAILED") => "fail",
-            Some(_) => "not_run",
-            None if !entry.platforms.iter().any(|p| p == platform) => "skipped_platform",
-            None => "not_run",
-        };
-        if (status == "fail" && entry.known_failure.is_none()) || status == "not_run" {
-            clean = false;
+        let outcome = outcomes.get(&entry.id).map(String::as_str);
+        let (status, sound) = judge(entry, outcome, platform);
+        if !sound && status == "pass" {
+            eprintln!(
+                "test-results: {} passes; remove its known_failure, its #[ignore] and its \
+                 section of test-failures.md",
+                entry.id
+            );
         }
+        clean &= sound;
         *tally.entry(status).or_default() += 1;
         let mut result = json!({
             "id": entry.id,

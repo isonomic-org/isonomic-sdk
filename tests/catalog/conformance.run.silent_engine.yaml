@@ -1,0 +1,10 @@
+id: conformance.run.silent_engine
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/unanswering.rs::an_engine_that_welcomes_and_then_says_nothing_passes_no_check_but_the_welcome
+given: "an engine that welcomes every connection and then answers nothing, or hangs up"
+when: "every check is run on a stopped clock"
+then: "the run ends within the checks' limits with a result per check, or one failure to connect, and nothing but the welcome passes"
+fingerprint: "conformance run | engine that welcomes and then answers nothing or hangs up | ends within the limits with every check failed but the welcome or one failure to connect"
+generation: 10
+job: "20261207-060001-12168"

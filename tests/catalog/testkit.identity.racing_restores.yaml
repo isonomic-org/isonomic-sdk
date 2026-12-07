@@ -1,0 +1,10 @@
+id: testkit.identity.racing_restores
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity_races.rs::a_kit_restored_by_many_windows_at_once_is_spent_once
+given: "a kit exported on one engine and a fresh engine"
+when: "twelve callers restore the kit at once, then twelve restore the kit that replaced it"
+then: "each kit is taken by exactly one restore, the others are refused, and neither spent kit restores again"
+fingerprint: "test engine kit restore | one kit and then its replacement restored by twelve callers at once | each spent by exactly one restore and neither comes back"
+generation: 10
+job: "20261207-060001-12168"

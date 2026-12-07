@@ -130,9 +130,14 @@ fn scratch_root() -> PathBuf {
 /// opened or resolved.
 fn linkable(path: &str) -> bool {
     let path = Path::new(path);
-    let plain = path
-        .components()
-        .all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
+    // A drive or share prefix is part of every absolute path on Windows;
+    // `starts_with` below compares it with the root's.
+    let plain = path.components().all(|c| {
+        matches!(
+            c,
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_)
+        )
+    });
     let root = scratch_root();
     path.is_absolute() && plain && path.starts_with(&root) && path != root
 }

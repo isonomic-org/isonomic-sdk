@@ -1,0 +1,10 @@
+id: conformance.defects.carried_data
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/carried_data.rs::an_engine_that_damages_what_it_carries_fails_a_check_of_that_interface
+given: "the test engine behind a proxy that keeps every rule and damages one kind of data"
+when: "every check is run against each of ten defects"
+then: "at least one check of the damaged interface fails and no check of another"
+fingerprint: "conformance checks | engine that damages blob bytes or sizes event payloads topics senders or counts the id or a session event number | a check of that interface fails and none of another"
+generation: 10
+job: "20261207-060001-12168"

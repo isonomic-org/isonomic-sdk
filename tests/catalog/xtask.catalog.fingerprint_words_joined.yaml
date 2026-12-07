@@ -1,0 +1,10 @@
+id: xtask.catalog.fingerprint_words_joined
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/scan_lines.rs::a_fingerprint_with_words_joined_or_split_is_the_same_fingerprint
+given: "a catalog whose entries each name a test of their own"
+when: "four fingerprints hold the same letters with words joined, split or the clause mark inside a word"
+then: "they are reported as one fingerprint, and other words or another order are not"
+fingerprint: "catalog check | fingerprints of the same letters with words joined split or cut elsewhere | reported as one fingerprint and other words or another order are not"
+generation: 10
+job: "20261207-060001-12168"

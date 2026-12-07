@@ -1,0 +1,10 @@
+id: testkit.permissions.model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permission_model.rs::any_run_of_links_switches_revokes_and_approvals_matches_a_model
+given: "two apps approved with the files and web kits"
+when: "any run of folder links under sixteen spellings, web switches, revokes and approvals with other kits is made"
+then: "each list, as the shell and as the app read it, and the host's grants are what a reference model says, names are unique and no folder id is given twice"
+fingerprint: "test engine permissions | any sequence of folder links under sixteen spellings web switches revokes and manifests with other kits for two apps | lists and host grants match a reference model names unique and no folder id twice"
+generation: 10
+job: "20261207-060001-12168"

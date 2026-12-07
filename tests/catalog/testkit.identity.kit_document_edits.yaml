@@ -1,0 +1,10 @@
+id: testkit.identity.kit_document_edits
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity_races.rs::an_edited_kit_document_restores_what_the_whole_one_holds_or_nothing
+given: "an exported kit document and its words"
+when: "the document is restored with up to three characters changed, added, removed or repeated, with a second value for a key, or wrapped"
+then: "it restores the same ID and time the whole document holds, or is refused in words that quote nothing and nothing is changed"
+fingerprint: "test engine kit restore | kit document with any three edits a second value for any key or wrapped | restores what the whole one holds or refused quoting nothing with nothing changed"
+generation: 10
+job: "20261207-060001-12168"

@@ -281,3 +281,50 @@ change that fixes the bug.
   the input, end the session, or fall back to the preset's model) is
   one decision for a narrowed manifest and a removed provider, and it
   shows on the wire as a refusal an app must handle.
+
+## client.streams.unread_flood_held
+
+- **Test:** `crates/client/tests/unread_streams.rs::a_stream_nobody_reads_holds_a_bounded_amount_however_much_is_sent`
+- **Found by:** job 20261207-060001-12168, generation 10.
+- **What happens:** every stream's events wait in a queue without a
+  limit until its holder reads them. The client's task reads the
+  connection for all streams, so the engine never sees a slow reader
+  and its own limit per subscriber never applies. 40,000 events of
+  400 bytes on a stream nobody reads cost the client 49 MB; a tab kept
+  in the background with a live query or an event stream grows the
+  window for as long as its data changes.
+- **Why not fixed here:** a limit needs a rule for what is dropped, and
+  it differs by kind: a live query needs only its newest result, a
+  session stream can name a `Gap`, a model stream and app events have
+  nothing to say a loss with. Which to drop, and whether a stream ends
+  instead, is the wire owner's choice, with
+  `client.models.unreadable_last_chunk`.
+
+## conformance.defects.sql_data_unchecked
+
+- **Test:** `crates/conformance/tests/carried_data.rs::an_engine_that_damages_the_rows_it_answers_fails_a_sql_check`
+- **Found by:** job 20261207-060001-12168, generation 10.
+- **What happens:** no conformance check reads what `sql` answers.
+  `sql.schemas` checks who may read and write where; an engine that
+  answers a query's rows reversed with one more, or reports one more
+  row changed than a statement changed, passes every check.
+- **Why not fixed here:** a check of the data needs statements both the
+  engine's database and the test engine run, and the test engine only
+  plays back scripted answers: it has no tables. The check needs either
+  a scripting hook conformance may use, or a small fixed vocabulary of
+  statements the test engine understands. That is a choice for the
+  owner of the conformance suite.
+
+## conformance.defects.hollow_unchecked
+
+- **Test:** `crates/conformance/tests/hollow_answers.rs::an_engine_that_only_says_it_cancelled_unsubscribed_or_removed_fails_a_check`
+- **Found by:** job 20261207-060001-12168, generation 10.
+- **What happens:** an engine that answers `sessions.unsubscribe`,
+  `sql.unsubscribe`, `models.cancel`, `models.remove` or
+  `models.provider_remove` as done and does nothing passes every check
+  but those of refusals: no check looks again after the call.
+- **Why not fixed here:** looking again needs a turn in a session, a
+  changing table, a running model stream, an installed model or a
+  connected provider, and no check makes one today (the same wait as
+  `permissions.revoked`, `kits.remember` and `kits.offered`). It goes
+  with `conformance.defects.sql_data_unchecked` to the suite's owner.

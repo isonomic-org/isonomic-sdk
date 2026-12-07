@@ -1,0 +1,10 @@
+id: testkit.identity.racing_first_get
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity_races.rs::an_id_asked_for_first_by_many_windows_at_once_is_made_once
+given: "an engine with no ID made and four connections"
+when: "sixteen callers call identity.get at once, forty times over"
+then: "exactly one call answers created and every call answers the same id"
+fingerprint: "test engine identity get | sixteen callers on four connections ask first at once forty times | made by exactly one call and the same id for all"
+generation: 10
+job: "20261207-060001-12168"

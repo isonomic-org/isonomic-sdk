@@ -121,8 +121,8 @@ fn none() -> Capabilities {
     Capabilities::default()
 }
 
-/// What an app publishes reaches its own subscribers, with its sender, and
-/// a topic filter holds.
+/// What an app publishes reaches its own subscribers once, in order, with
+/// its sender, and a topic filter holds.
 pub async fn events_round_trip(target: Target) -> Outcome {
     let app = target.app(manifest("events", none(), &[])).await?;
     let mut filtered = ok(
@@ -148,7 +148,14 @@ pub async fn events_round_trip(target: Target) -> Outcome {
     let b = next(&mut filtered).await?;
     ensure(b.topic == "conformance.b" && b.data == second, || {
         format!("the filter let through {b:?}")
-    })
+    })?;
+    // Each event once, in the order published: what follows the first
+    // is the second, not the first again.
+    let after = next(&mut all).await?;
+    ensure(
+        after.topic == "conformance.b" && after.data == second,
+        || format!("expected conformance.b after conformance.a, once each, got {after:?}"),
+    )
 }
 
 /// Another app's events on the same topic never arrive.

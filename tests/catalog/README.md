@@ -42,7 +42,8 @@ retired: "why the test no longer runs"   # optional: see Retiring a test
 - a file does not parse, has an unknown field, or breaks a rule above;
 - two entries share an id, a fingerprint or a test;
 - two fingerprints hold the same words in the same order, with the
-  clause marks in other places;
+  clause marks in other places, or the same letters with words joined
+  or split (`eof error`, `eoferror`);
 - a fingerprint of generation 1 or later does not have exactly three
   clauses, or one of generation 0 has fewer than two;
 - an id's area is not the crate its test is in (`crates/<area>/`,
@@ -66,7 +67,9 @@ is never a test and never opens a comment. A test attribute counts under
 any path that is `test` or ends in `::test` (`#[tokio::test]`, a UI test
 attribute), also when `cfg_attr` applies it. A comment after a test
 attribute and a visibility on the function (`pub(crate)`) do not hide a
-test. A directory named `target` is skipped only when it is a build
+test, nor does an attribute or the function sharing a line with the test
+attribute (inside a macro, where the formatter does not reach). A test's
+name is read whole, whatever letters it holds. A directory named `target` is skipped only when it is a build
 directory (it holds `CACHEDIR.TAG`).
 
 A pull request that adds a test adds its entry in the same change. Before
@@ -86,4 +89,7 @@ never used again.
 `cargo xtask test-results <out.json>` runs every package's tests, ignored
 ones included, and writes one result per id: `pass`, `fail`,
 `skipped_platform` (not for this platform), `retired` or `not_run`. A `fail` with
-`known_failure` set is an open bug, listed in `test-failures.md`.
+`known_failure` set is an open bug, listed in `test-failures.md`. The task
+fails on a `fail` that is not a known failure, on a `not_run`, and on a
+`pass` whose entry still carries `known_failure`: the bug is fixed, and
+the entry, the `#[ignore]` and the section must go.

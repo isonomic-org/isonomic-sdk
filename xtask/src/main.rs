@@ -10,7 +10,8 @@
 //!   request's base branch; outside a pull request there is nothing to
 //!   compare.
 //! - `catalog`: fail if a catalog entry under `tests/catalog/` is malformed,
-//!   repeats another's id, fingerprint (also with its clause marks moved)
+//!   repeats another's id, fingerprint (also with its clause marks moved
+//!   or its words joined or split)
 //!   or test, is filed under another crate, or names a test that does
 //!   not exist, if a test has no entry, if a test is ignored without its
 //!   entry saying why, or if a known failure and its section of
@@ -32,6 +33,8 @@ mod failures;
 mod fixtures;
 #[cfg(test)]
 mod fixtures_hardening;
+#[cfg(test)]
+mod repo_rules;
 mod results;
 #[cfg(test)]
 mod results_attacks;
@@ -40,6 +43,8 @@ mod scan;
 mod scan_attacks;
 #[cfg(test)]
 mod scan_hardening;
+#[cfg(test)]
+mod scan_lines;
 
 fn main() {
     let mut args = std::env::args().skip(1);

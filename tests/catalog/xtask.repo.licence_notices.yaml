@@ -1,0 +1,10 @@
+id: xtask.repo.licence_notices
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/repo_rules.rs::every_source_file_and_crate_names_the_licence
+given: "every file git tracks or would add"
+when: "Rust sources and crate manifests are read"
+then: "each source starts with the copyright and licence lines, each manifest carries the licence, and the licence text is at the root"
+fingerprint: "repository files | every rust source and crate manifest tracked or new | starts with the copyright and licence lines or carries the licence"
+generation: 10
+job: "20261207-060001-12168"

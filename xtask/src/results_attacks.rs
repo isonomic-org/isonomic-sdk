@@ -6,7 +6,7 @@
 //! and output cargo was told to colour.
 
 use crate::catalog::Entry;
-use crate::results::{owner, parse, Line};
+use crate::results::{judge, owner, parse, Line};
 
 fn entry(id: &str, test: &str) -> Entry {
     let text = format!(
@@ -140,4 +140,47 @@ test src/lib.rs - (line 10) ... ok
     assert_eq!(parse(&coloured), expected);
     assert_eq!(parse(&coloured.replace('\n', "\r\n")), expected);
     assert_eq!(parse(&plain.replace('\n', "\r\n")), expected);
+}
+
+/// Every outcome a test can have, for an entry that is plain, a known
+/// failure, retired, or for another platform: what the run reports and
+/// whether it may end clean. A known failure that passes is a bug fixed
+/// with its entry left behind, and nothing else would ever say so.
+#[test]
+fn a_known_failure_that_passes_does_not_leave_the_run_clean() {
+    let plain = entry("x.a.plain", "crates/x/src/a.rs::t");
+    let mut known = plain.clone();
+    known.known_failure = Some("tests/catalog/test-failures.md#xaplain".into());
+    let mut retired = plain.clone();
+    retired.retired = Some("removed".into());
+    let mut elsewhere = plain.clone();
+    elsewhere.platforms = vec!["windows".into()];
+    let mut known_elsewhere = known.clone();
+    known_elsewhere.platforms = vec!["windows".into()];
+    let cases = [
+        (&plain, Some("ok"), ("pass", true)),
+        (&plain, Some("FAILED"), ("fail", false)),
+        (&plain, Some("ignored"), ("not_run", false)),
+        (&plain, None, ("not_run", false)),
+        (&known, Some("ok"), ("pass", false)),
+        (&known, Some("FAILED"), ("fail", true)),
+        (&known, Some("ignored"), ("not_run", false)),
+        (&known, None, ("not_run", false)),
+        (&retired, Some("ok"), ("retired", true)),
+        (&retired, Some("FAILED"), ("retired", true)),
+        (&retired, None, ("retired", true)),
+        (&elsewhere, None, ("skipped_platform", true)),
+        (&elsewhere, Some("ok"), ("pass", true)),
+        (&elsewhere, Some("FAILED"), ("fail", false)),
+        (&known_elsewhere, None, ("skipped_platform", true)),
+        (&known_elsewhere, Some("ok"), ("pass", false)),
+    ];
+    for (entry, outcome, want) in cases {
+        assert_eq!(
+            judge(entry, outcome, "linux"),
+            want,
+            "{} {outcome:?}",
+            entry.id
+        );
+    }
 }
