@@ -1,0 +1,10 @@
+id: testkit.downloads.crowd_of_followers
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/closing_rules.rs::a_crowd_following_one_download_each_see_it_rise_and_end_once
+given: "a scripted download held at three gates, and three connections"
+when: "45 followers join in three waves racing the gates; then the same crowd follows a download that is cancelled"
+then: "each follower sees progress that never falls or passes the size and exactly one outcome: installed for all, then cancelled for all, with nothing installed"
+fingerprint: "test engine downloads | forty five followers on three connections join one download in waves then one is cancelled | each sees progress rise within the size and one outcome the same for all"
+generation: 4
+job: "20261205-180001-20614"

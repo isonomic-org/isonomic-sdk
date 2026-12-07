@@ -1,0 +1,10 @@
+id: client.connections.removed_stays_out
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/removed_connections.rs::a_removed_connection_stays_out_of_the_view_until_the_engine_connection_is_new
+given: "a scripted engine that sends changes of a connection after answering its removal, refuses one removal, answers another with a reply of another kind, then drops the connection"
+when: "the window removes, calls and reconnects"
+then: "the removed connection leaves the view with the answer and late changes do not bring it back; a refused or oddly answered removal removes nothing; after a reconnect the same id counts again"
+fingerprint: "client connection states | changes for a connection arrive after its removal was answered then a reconnect | stays out until the connection is new and refused removals remove nothing"
+generation: 5
+job: "20261206-000001-12809"

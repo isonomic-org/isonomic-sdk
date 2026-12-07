@@ -1,0 +1,10 @@
+id: testkit.retry.racing_retries
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/closing_rules.rs::a_degraded_service_retried_by_many_at_once_starts_again_once
+given: "a degraded service and twelve connections"
+when: "all twelve call system.retry at the same moment, sixty rounds"
+then: "exactly one retry is accepted and recorded each round, the rest answer not_degraded, and the service is starting"
+fingerprint: "test engine system retry | twelve connections retry one degraded service at the same moment sixty times | exactly one retry accepted the rest not degraded"
+generation: 4
+job: "20261205-180001-20614"

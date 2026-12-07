@@ -1,0 +1,11 @@
+id: testkit.agents_picker.an_apps_own_preset_cannot_reach_a_model_its_manifest_does_not_allow
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_picker.rs::an_apps_own_preset_cannot_reach_a_model_its_manifest_does_not_allow
+given: "Sessions on a model the app picks"
+when: "an apps own preset"
+then: "cannot reach a model its manifest does not allow"
+fingerprint: "testkit agents picker | an apps own preset cannot reach a model its manifest does not allow"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

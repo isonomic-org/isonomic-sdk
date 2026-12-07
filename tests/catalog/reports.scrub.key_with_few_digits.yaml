@@ -1,0 +1,11 @@
+id: reports.scrub.key_with_few_digits
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/other_marks.rs::a_random_key_goes_however_few_digits_it_holds
+given: "32 to 48 random bytes written in the base64 alphabet, bare or behind a usual prefix"
+when: "the line is scrubbed"
+then: "the key is removed, however few digits it holds"
+fingerprint: "scrub line | random 32 to 48 character base64 key with any number of digits | key removed"
+generation: 3
+job: "20261205-120001-28355"
+known_failure: "tests/catalog/test-failures.md#reportsscrubkey_with_few_digits"

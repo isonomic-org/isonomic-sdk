@@ -1,0 +1,10 @@
+id: testkit.tokens.model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/token_model.rs::any_run_of_approvals_and_withdrawals_answers_each_token_by_the_rule
+given: "three apps with ids near each other on a test engine"
+when: "they are approved and approved again with other capabilities, every token is withdrawn, and any token ever issued makes one of five calls, in any order"
+then: "a withdrawn token answers unknown_token for ever, a live one is held to its app's newest manifest, a call under a live token is recorded once under its own app, and no token text is issued twice"
+fingerprint: "test engine tokens | any sequence of approvals with other capabilities withdrawals and calls under every token ever issued | answers and call records match a reference model and no token repeats"
+generation: 7
+job: "20261206-120001-22010"

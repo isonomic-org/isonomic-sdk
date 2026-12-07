@@ -1,0 +1,10 @@
+id: proto.lenient.frame_nested_to_limit
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_whole_frame_nested_to_the_frame_limit_does_not_overflow_the_stack
+given: "a frame of half a mebibyte of nested arrays, and an object holding one"
+when: "both decoders read them"
+then: "they are garbage and skipped, with no stack overflow"
+fingerprint: "decode client and server | whole frame nested to frame limit | no stack overflow"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.lenient.largest_id
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::the_largest_id_is_answered_with_itself
+given: "a request with id u64::MAX naming an unknown method"
+when: "decode_client reads it"
+then: "it is rejected unknown_method under id u64::MAX"
+fingerprint: "decode client | id u64 max | rejected under the same id"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: testkit.retry.only_degraded_services_and_only_the_shell
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/retry.rs::only_degraded_services_and_only_the_shell
+given: "`system.retry`"
+when: "only degraded services and"
+then: "only the shell"
+fingerprint: "testkit retry | only degraded services and only the shell"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

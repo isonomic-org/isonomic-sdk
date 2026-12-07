@@ -1,0 +1,10 @@
+id: testkit.faults.offline_ends_held_call
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/slow_calls.rs::going_offline_ends_a_call_a_slow_interface_holds
+given: "a test engine holding an app's blobs.put for two minutes"
+when: "the engine goes offline, then comes back with the delay lifted"
+then: "the caller hears Disconnected at once and not when the delay ends, the held call never ran, and the same client is served again"
+fingerprint: "test engine offline | engine goes offline while a call waits out a delay | caller hears disconnected at once nothing ran and client served again after"
+generation: 8
+job: "20261206-180001-14816"

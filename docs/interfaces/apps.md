@@ -11,6 +11,10 @@ Params: `{ manifest }`. Reply: `granted { app, token }`.
 {"type":"response","id":10,"result":{"granted":{"app":"com.isonomic.hello","token":"tok-hello-1"}}}
 ```
 
+The client's `grant` takes the token only when `app` is the id of the manifest it sent (`UnexpectedReply` otherwise).
+
+A request carries the token as text under `token`. A request with no `token` key is the shell's; one whose `token` is `null` or anything but text is `bad_request`, never the shell's.
+
 Granting the same app again replaces its manifest and keeps its earlier tokens valid. Tokens are meant to survive an engine restart (requested of the engine; see `docs/status.md`).
 
 ## The manifest
@@ -43,3 +47,5 @@ Granting the same app again replaces its manifest and keeps its earlier tokens v
 {"type":"response","id":11,"error":{"code":"invalid_manifest","message":"version \"1.2\" is not major.minor.patch"}}
 {"type":"response","id":12,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call system.shutdown"}}
 ```
+
+An error's `message` is for a person. One built with `WireError::new` is cut at 500 characters (`MAX_MESSAGE_CHARS`) and marked `…`: a refusal names what it refuses, the caller chose that name, and without a limit one long name makes an answer too large to frame.

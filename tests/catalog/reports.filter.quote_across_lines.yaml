@@ -1,0 +1,11 @@
+id: reports.filter.quote_across_lines
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/cuts_and_spellings.rs::a_value_quoted_across_two_log_lines_goes_from_both
+given: "a database log, a model server's log and a supervisor's own lines where a value is quoted on one line and closed on the next, in six kinds of mark"
+when: "each log filter runs and the report is written"
+then: "no part of the value is left on either line"
+fingerprint: "log filters | value quoted on one log line and closed on the next | no part of the value left on either line"
+generation: 8
+job: "20261206-180001-14816"
+known_failure: "tests/catalog/test-failures.md#reportsfilterquote_across_lines"

@@ -1,0 +1,11 @@
+id: testkit.models.one_app_cannot_cancel_another_apps_stream
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::one_app_cannot_cancel_another_apps_stream
+given: "The models interface against the fake"
+when: "one app"
+then: "cannot cancel another apps stream"
+fingerprint: "testkit models | one app cannot cancel another apps stream"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

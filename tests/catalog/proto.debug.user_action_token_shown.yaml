@@ -1,0 +1,11 @@
+id: proto.debug.user_action_token_shown
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/proto/tests/debug_redaction.rs::debug_of_a_fixture_message_shows_no_user_action_token
+given: "every frozen fixture line that carries a user-action token, decoded"
+when: "the message is printed with Debug"
+then: "the token is not in the text"
+fingerprint: "debug of wire messages | every fixture line holding a user action token | debug text does not show it"
+generation: 4
+job: "20261205-180001-20614"
+known_failure: "tests/catalog/test-failures.md#protodebuguser_action_token_shown"

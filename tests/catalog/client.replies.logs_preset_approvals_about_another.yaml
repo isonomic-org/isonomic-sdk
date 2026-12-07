@@ -1,0 +1,10 @@
+id: client.replies.logs_preset_approvals_about_another
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/reply_kinds.rs::logs_a_preset_and_approvals_about_another_are_refused
+given: "an engine that answers system.logs, presets.get and the shell's approvals.list with the right kind of reply about a neighbouring service, preset or app"
+when: "the three typed calls are made, and an app's own approvals.list that names nobody"
+then: "each is refused as an unexpected reply, the same answers about what was asked are taken, and the app's own list is taken as given"
+fingerprint: "client typed calls | logs preset and shell approvals answered about another service preset or app | unexpected reply and answers about what was asked are taken"
+generation: 7
+job: "20261206-120001-22010"

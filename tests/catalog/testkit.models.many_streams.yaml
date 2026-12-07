@@ -1,0 +1,10 @@
+id: testkit.models.many_streams
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/racing_callers.rs::many_model_streams_at_once_each_carry_their_own_answer
+given: "one app on three connections"
+when: "it opens 60 model streams at once and abandons a third after the first chunk"
+then: "every stream read to its end carries its own answer and one end; abandoned ones are cancelled at most once; every connection still answers"
+fingerprint: "test engine models | sixty streams at once over three connections a third abandoned | each finished stream carries its own answer and one end"
+generation: 3
+job: "20261205-120001-28355"

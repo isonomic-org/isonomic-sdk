@@ -19,3 +19,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Pipes",
     "Win32_System_Threading",
 ] }
+
+[dev-dependencies]
+proptest.workspace = true
+# test-util: a clock the tests can stop, for the reconnect timings.
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+serde_json.workspace = true

@@ -1,0 +1,10 @@
+id: conformance.wire.no_vacuous_check
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/vacuity.rs::every_check_fails_against_an_engine_that_never_refuses_or_one_that_never_agrees
+given: "the test engine behind a proxy that turns every refusal into done, and behind one that turns every result into a refusal"
+when: "every conformance check runs against each"
+then: "the twenty checks about refusals fail against the first, and no check but the welcome passes against both"
+fingerprint: "conformance checks | engine that never refuses and engine that never agrees | refusal checks fail on the first and only the welcome passes on both"
+generation: 6
+job: "20261206-060001-32545"

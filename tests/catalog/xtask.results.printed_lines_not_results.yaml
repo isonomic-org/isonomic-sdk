@@ -1,0 +1,10 @@
+id: xtask.results.printed_lines_not_results
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/results.rs::what_a_failing_test_printed_is_never_read_as_a_result
+given: "cargo test output where a failing test printed lines shaped like results for itself and another test, and like a new binary"
+when: "the output is parsed and outcomes are recorded"
+then: "what the test printed is not a result or a binary, and a recorded failure is never overwritten by a later pass"
+fingerprint: "test results | failing test prints lines shaped like results and like a new binary | not read as results and a recorded failure is never overwritten"
+generation: 4
+job: "20261205-180001-20614"

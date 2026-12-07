@@ -2,6 +2,97 @@
 
 Moved from `docs/status.md` to keep it under the size limit. Newest first. Older still: `docs/status-archive.md`.
 
+## 2026-11-16 · The recovery kit on the wire (needs-master)
+
+`identity.kit_export`, `kit_restore`, `kit_saved` and `kit_status`, all shell only, with the new error code `recovery_refused`. These are the shapes from the engine's plan, with the orchestrator's decision applied: **the kit document holds the ID, the key log and a fingerprint of the recovery key, never the words.**
+
+- **The restore reply** carries `note`, the engine's plain message, so the wording lives in one place.
+- **The word list:** the new crate `isonomic-words` bundles the standard 2048-word English list. It's pinned by its published SHA-256 (`2f5eed53…dbda`), and a test holds the file to that hash. It gives `is_word`, `completions`, `complete` and the 24-word checksum `check`. The engine has no list yet, so it takes this one. The test engine checks words with it too.
+- **The words:** `identity::RecoveryWords`, a JSON array.
+  - Its `Debug` prints only a count, so every call, reply and assertion that holds words prints redacted.
+  - `Serialize` stays transparent, so a JSON log would print the words (documented).
+  - Its hand-written `Deserialize` refuses in fixed text.
+  - `decode_client` never quotes an undecodable frame, whatever it holds: only fixed text, serde's category, and the line and column. An unknown method is never named back, since words joined by dots look like one. The strict decoder's `FrameError` says the same and no more, in `Display` and in `Debug`.
+- **First review (DO NOT MERGE), fixed in the second push:**
+  - A string-valued `words` was echoed in the `bad_request` message. Params sent as one string were echoed too, which the review did not list.
+  - New lines named the computer by its maker's product name; they now say "this computer".
+  - The test engine's document had no check; it now has one, and an edited ID is refused.
+  - The generation now uses `checked_add`.
+  - `sha2` is a workspace dependency.
+  - Tests cover every leak path found.
+- **Second review (DO NOT MERGE), fixed in the third push:**
+  - The kit-only guard guessed the method from the frame. A duplicate `method`, the frame as a string or an array, words in a non-kit request, in `hello` or in the method name all still came back.
+  - Every undecodable frame is now content-free, and the strict path too.
+  - `words_never_echo.rs` sends all of these; against the second push's decoder it fails.
+  - Fixture 149's new kit carries its own check, and the last test name says "computer".
+  - Constant-time comparison and zeroing on drop are a follow-up for the engine: isonomic-capsule #81.
+- **Fixtures** use only the word-list standard's public 256-bit test vectors.
+- **The test engine's kit:** deterministic (public vectors by generation, its own JSON document, an injected kit clock). It restores across test engines and refuses wrong words, damaged or spent kits, a used computer, and an unused one without `replace_unused`.
+- **Conformance:** the checks `identity.kit_apps_refused` and `identity.kit_export_needs_person`. No check exports a kit.
+- **Consumers on the old wire:** an older engine answers `unknown_method`. An older client never sends these calls, and would read `recovery_refused` as `unrecognized`.
+
+Not merged here: it waits for the independent reviewer.
+
+## 2026-11-16 · Isonomic UI at fa70c9b
+
+`UI_REF` moves to fa70c9b: a list indent per kind on `TextView` and `MessageActionBar::pager_quiet`. Additive only. Nothing in the SDK uses them, and every test passes on it.
+
+## 2026-11-16 · The shell header
+
+The window's rail can fold into an app's sidebar (the window worker's sketch, isonomic-desktop's "Worker reports" at 12:54 UTC). An app opts in with `App::hosts_shell_header`. It places `AppContext::shell_header` beside its sidebar toggle and reports folding with `set_sidebar`. The window supplies the element through the `Shell` trait (`with_shell`) and follows `sidebar_changes`.
+
+- **One app:** `shell::ProductWordmark` gives "Isonomic <name>" through `Wordmark::product` when expanded, and the app's icon when collapsed.
+- **No flicker:** the opt-in is static, so the window decides on its rail before the first frame. Apps that don't opt in keep the rail.
+- **hello-app:** it hosts the header, with a toggle, and tests it.
+- **`TestHost`:** it supplies the one-app header and records each draw.
+- **Deviations:**
+  - `TestHost::open` now runs `ui::init` once, because a component that reads the theme (the wordmark) panicked without it. The window has always done this.
+  - `test-support` turns on `extra`.
+  - The `request` and `report` docs on `AppContext` were swapped; they're fixed.
+  - **CI ran out of disk** linking this change's two new test binaries. Every test binary links the whole interface stack, so:
+    - `crates/app/tests/{extra,shell}.rs` are now modules of `context.rs`;
+    - hello-app's `tests/{fonts,shell}.rs` are now modules of `window.rs`;
+    - That leaves two such binaries for the app crate and hello-app, where main had four.
+    - Building dependencies without debug info was tried and dropped. It rebuilt every dependency next to CI's restored cache, and the cache save then ran out of disk. Trimming debug info needs a fresh cache, which means a change to the shared workflow.
+
+## 2026-11-16 · Isonomic UI at 2b8a583
+
+`UI_REF` moves to 2b8a583. New: `PromptComposer::set_quiet_focus`. The comfortable composer is 96 high when empty, the escape hint reads "Esc", and `Ban` and the photos item use the set's own drawings. Additive only. Nothing in the SDK uses them, and every test passes on it.
+
+## 2026-11-16 · Isonomic UI at 527d955
+
+`UI_REF` moves to 527d955: stable ids for sidebar rows, menu items, palette rows (`command-<command id>`) and model picker rows (from the picker's id). The changed ids and `PopupMenuItem::Item`'s new `id` touch nothing in the SDK, its tests or hello-app. Every test passes on it.
+
+## 2026-11-16 · Isonomic UI at a1b30e1
+
+`UI_REF` moves to a1b30e1: the sans in Light, and `Wordmark` in `isonomic_ui_extra::wordmark`. Additive only.
+
+- `Wordmark` reaches apps as `isonomic_app::extra::wordmark::Wordmark`. The new `crates/app/tests/extra.rs` draws one in a test window through that path.
+- hello-app's fonts test now also checks that the bundled files carry the sans in Light.
+- The older changelog entries, from the agents interface down, moved to `docs/CHANGELOG-archive.md` to keep the changelog under the size limit.
+
+## 2026-11-16 · Isonomic UI at 0a8f39d
+
+`UI_REF` moves to 0a8f39d: a bundled serif (`Theme::serif_font_family`, `assets::SERIF`) and an `icon_size` on the clipboard and the message action bar. Additive only.
+
+The serif reaches apps through `isonomic_app::ui`. Isonomic UI's `init` registers the bundled files. hello-app's new `tests/fonts.rs` checks that the files carry all three families and that the theme names the serif. GPUI's headless test platform lists no fonts, so the test checks the files handed to `add_fonts`, not the platform's list. Under that platform the sans also resolves to a system font, so the test doesn't assert it.
+
+## 2026-11-16 · Isonomic UI at ecd21d1
+
+`UI_REF` moves to ecd21d1: palette rows take any catalog icon, `list_indent` reaches its value, icon buttons get `icon_size`. The one non-additive point, `PaletteCommand::icon` as the icon's path, touches nothing in the SDK. hello-app and every test pass on it.
+
+## 2026-11-16 · Report ids
+
+Format 1 gains an optional top-level `id` (32 hex characters, made by `Report::new`, never scrubbed). `id::report_id` returns it, or for an older file derives a stable one from the file name and the Capsule's id. There is no random-number dependency: the bits come from the standard library's random hasher keys, so an id is unique, not secret.
+
+## 2026-11-16 · Isonomic UI at 4f1207b
+
+`UI_REF` moves to 4f1207b, with the options Chat needs to match the design. The three non-additive points (`PaletteCommand`'s `icon` and `meta`, `PopupMenuItem::Item`'s `destructive`, `IconName`'s derives) touch nothing in the SDK. hello-app and every test pass on it, and a crate outside the workspace still builds against `isonomic-app` alone.
+
+## 2026-11-16 · Isonomic UI at 66e93d3
+
+`UI_REF` moves to 66e93d3: the run status bar matches the design (`Running`, `Done`, `RunStatusButton`, `.elapsed`), and the ban icon is fixed. No SDK code matches `RunStatus`. hello-app and every test pass on it, and a crate outside the workspace still names `RunStatusBar` through `isonomic_app::extra`.
+
 ## 2026-11-16 · Problem reports, shared (issue #35)
 
 **Built:**

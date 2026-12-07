@@ -1,0 +1,10 @@
+id: testkit.subscriptions.guessed_ids
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/engine_attacks.rs::another_app_guessing_subscription_ids_closes_nothing
+given: "one app's events stream and the shell's status stream on one connection"
+when: "another app with every capability tries every closing method on every id up to three past the highest"
+then: "each is refused, the owner still hears its events, and the shell's live view still follows"
+fingerprint: "test engine | another app tries every closing method on every low subscription id | none closes owner and shell streams go on"
+generation: 2
+job: "20261205-060001-2906"

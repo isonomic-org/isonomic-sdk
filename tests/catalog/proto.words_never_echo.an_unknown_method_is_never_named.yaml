@@ -1,0 +1,11 @@
+id: proto.words_never_echo.an_unknown_method_is_never_named
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/words_never_echo.rs::an_unknown_method_is_never_named
+given: "A frame that does not decode is refused without its content"
+when: "An unknown method is never named back, not even in a method's form: words joined by dots have that form"
+then: "is never named"
+fingerprint: "proto words never echo | an unknown method is never named"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

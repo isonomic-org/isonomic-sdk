@@ -1,0 +1,10 @@
+id: proto.models.float_range_refused
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/number_edges.rs::a_float_past_the_32_bit_range_is_refused_where_the_field_is_32_bits
+given: "a models.stream request and an embeddings response inside whole frames"
+when: "the temperature or a vector value is past the range of a 32-bit float"
+then: "the request is rejected bad_request under its id without quoting the number, the response is unreadable for its id, and values at the edge of the range are read"
+fingerprint: "decode client and server | temperature or embedding value past the 32 bit float range inside a frame | rejected under own id or unreadable response never an infinity"
+generation: 5
+job: "20261206-000001-12809"

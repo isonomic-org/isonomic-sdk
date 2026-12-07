@@ -1,0 +1,11 @@
+id: testkit.agents_picker.the_picked_model_runs_the_session_and_shows_on_its_summary
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_picker.rs::the_picked_model_runs_the_session_and_shows_on_its_summary
+given: "Sessions on a model the app picks"
+when: "the picked model"
+then: "runs the session and shows on its summary"
+fingerprint: "testkit agents picker | the picked model runs the session and shows on its summary"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

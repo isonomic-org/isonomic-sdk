@@ -1,0 +1,11 @@
+id: testkit.identity.apps_never_see_the_id
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/identity.rs::apps_never_see_the_id
+given: "The person's Isonomic ID"
+when: "apps"
+then: "never see the id"
+fingerprint: "testkit identity | apps never see the id"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

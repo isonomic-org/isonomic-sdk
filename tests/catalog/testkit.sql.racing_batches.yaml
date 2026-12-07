@@ -1,0 +1,10 @@
+id: testkit.sql.racing_batches
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/racing_callers.rs::racing_batches_are_each_whole_or_absent_and_never_interleaved
+given: "eight writers on their own connections"
+when: "each runs 40 batches of five statements, a third of them with a failing last statement"
+then: "the log holds each successful batch as five statements side by side in order, and nothing of a failed one"
+fingerprint: "test engine sql | eight writers race batches some failing | each batch whole contiguous and in order or absent"
+generation: 3
+job: "20261205-120001-28355"

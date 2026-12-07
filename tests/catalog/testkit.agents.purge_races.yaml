@@ -1,0 +1,10 @@
+id: testkit.agents.purge_races
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_races.rs::a_purge_racing_senders_and_streams_ends_each_stream_and_leaves_no_half_session
+given: "three sessions of one app with a stream on each, and another app's session and stream"
+when: "the app's sessions are purged while six callers send into them and two go on creating sessions, twelve times"
+then: "every stream of a purged session ends as purged, a send is taken or not_found, each session made is whole or gone from open, list and log alike, and the other app's stream is untouched"
+fingerprint: "test engine agents | purge racing six senders three streams and two session makers | streams end as purged sends taken or not found no half session and other app untouched"
+generation: 6
+job: "20261206-060001-32545"

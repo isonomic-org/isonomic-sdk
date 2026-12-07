@@ -1,0 +1,10 @@
+id: proto.widgets.fuzz_seeds_accepted
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/widget_fuzz.rs::the_seeds_of_the_fuzz_are_accepted
+given: "the seven calls and answers the widget fuzz spoils"
+when: "each is checked as written"
+then: "each is accepted, so a spoiled one is judged past the first check"
+fingerprint: "ask and display validate | seven seed calls and answers of the fuzz as written | each accepted"
+generation: 6
+job: "20261206-060001-32545"

@@ -1,0 +1,10 @@
+id: proto.lenient.lone_surrogate
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_lone_surrogate_in_params_still_gets_its_answer
+given: "a request whose params hold the escape \\ud800 with no pair"
+when: "decode_client reads it"
+then: "it is rejected bad_request under its own id"
+fingerprint: "decode client | lone surrogate escape in params | rejected under own id"
+generation: 1
+job: "20261205-011128-28691"

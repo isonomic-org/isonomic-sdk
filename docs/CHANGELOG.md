@@ -11,6 +11,22 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: test campaign generation 8, and the bugs it found
+
+- **Proto, a `null` token:** a request with `"token":null` was read as a request with no token, the shell's. An app whose token was lost and whose JSON library writes `null` made every call as the shell. It is `bad_request` under the request's id, in `frame::decode` and `lenient::decode_client`; this crate never wrote one.
+- **Proto, a `null` outcome:** a response naming both `result` and `error`, one of them `null`, was an answer when the real one came first and failed its call when the `null` did. It fails its call in any order (`lenient::decode_server`). An unreadable response that named `method` twice was skipped, leaving its call waiting; it fails its call.
+- **Client, the Unix socket's server:** `unix_connector` checks, before a byte is sent, that the socket is served by this user, and fails with `PermissionDenied` otherwise, as `pipe_connector` does. A deep capsule root puts the socket under `/tmp`, in a directory anyone can make first.
+- **Client, streams:** a stream closed by dropping it kept its route and queue until the connection ended (about 6.5 KB each). A last event of another kind (`model_chunk` with `stop` on a live query, say) ended a stream silently and left its subscription open at the engine; only a stream's own kind of last event ends it. A subscription opened in answer to a call that asked for none (and to a raw `Client::call` or `AppClient::call`, which has no stream to read it) is closed at once by its own kind's method.
+- **Client, connecting:** `reconnect_min` above `reconnect_max` waited `reconnect_min`; the wait is held to the maximum. Dropping the last handle during a connection attempt ends the attempt at once, not at `connect_timeout`.
+- **Reports:** a log filter cut a line before keys were removed, so up to 23 characters of a key stayed at the cut, and a home path cut inside the folder's name kept its start; a home folder percent-encoded in a link stayed when it held more than spaces; an extra field named like a field of the document replaced the scrubbed one. All three are closed (`docs/reports.md`).
+- **App:** `AppContext::report` held its lock while asking the window, so a window that reported again from inside its answer hung. A report made while another is being asked about answers `false` without reaching the window.
+- **`cargo xtask catalog` and `test-results`:** the scan missed every test under a UI test attribute (seven tests ran with no entry; they have one now), read a string holding `/*` or test source as code, and skipped a module named `target`. `test-results` gave two tests of one name in one package to the first entry, gave none to tests in a folder under `tests/`, and read nothing from coloured output (`tests/catalog/README.md`).
+- **Test engine:** `TestEngine::slow` held every call on the connection, not only the slow interface's, and `go_offline` did not end a call held by a delay. An app without the default model was told its name in the refusal; it is told "the default chat model".
+- **Conformance:** `wire.token_type` also sends `"token":null`.
+- **Tests:** 39 new catalog entries as generation 8, among them reference models of the lenient decoders, the client's routes and the test engine's SQL, engines with one defect each against the conformance checks, and the cost of a frame in time and memory. Three more bugs are open and their tests ignored (`tests/catalog/test-failures.md`): a schema two apps declare, a temperature that is not a number, a value quoted across two log lines.
+- **Engine:** move `SDK_REF`. Refuse a `null` token (reading frames with `lenient::decode_client` does), and name no model in a refusal for the default one. Make the socket's directory under `/tmp` owned by the user and closed to others; the client now refuses a socket another user serves. Decide who owns a schema two manifests declare.
+- **Window:** move `SDK_REF`. A raw `call` that opens a subscription has it closed at once: use the typed subscribe calls. Nothing else to change.
+
 ## Unreleased: remote model providers with the person's own key (needs-master)
 
 **Wire:** additive; the protocol stays at version 0. Three `models` methods, shell only: `models.providers {}` answers `providers [ModelProvider]`; `models.provider_add { name, key?, format, url, secret }` answers `provider ModelProvider`; `models.provider_remove { id }` answers `done {}`. `format` is `chat` or `messages`. New error codes `provider_not_found` and `provider_refused`. New fixture lines in `models.jsonl` (ids 210 to 217). See `docs/interfaces/models.md`, Remote providers.
@@ -23,130 +39,47 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - **The window:** Settings lists providers, adds one (a name, a format, a base URL and the pasted key) and removes one. Show `provider_refused` messages as given. Never keep or log the key.
 - **Chat and other apps:** nothing to call. With `remote: true` in the `models` capability, `models.list` carries the remote models; name one in `sessions.create { model }` or `models.stream`.
 
-## Unreleased: a Windows transport for the client
+## Unreleased: test campaign generation 7, and the bugs it found
 
-**Wire:** unchanged. Only how the bytes travel changes, and only on Windows.
+**Wire:** no new method, reply, event or field, and no fixture line edited. Four lines were added to `fixtures/v0/system.jsonl`: the codes `unknown_subscription`, `hello_required`, `unsupported_version` and `internal` had no fixture line, so nothing froze their spelling. The client refuses three more answers, and one conformance check changed what it stores.
 
-- **Client:** `pipe_connector(name)`, behind `cfg(windows)`, connects over a named pipe and waits briefly while every pipe instance is busy. Before sending anything it checks that the pipe's server runs as the same user, and fails with `PermissionDenied` otherwise, since anyone on the machine can create a pipe name first. `unix_connector` is unchanged on macOS and Linux, and now exists only on Unix.
-- **Proto:** `locate::engine_pipe(root)` names the pipe, `\\.\pipe\com.isonomic.engine-<hash>`, from the Capsule root (ASCII case ignored, `/` read as `\`, trailing separators dropped). Pure, so it builds and is tested on every platform; the name is frozen by a test.
-- **Engine:** on Windows, listen on `engine_pipe(root)` with `tokio::net::windows::named_pipe::ServerOptions`: `first_pipe_instance(true)`, `reject_remote_clients(true)`, access limited to the user, and a new instance opened before each accepted one is served. No listener lives in this repo.
-- **Window:** on Windows, connect with `pipe_connector(engine_pipe(root))`.
+- **`cargo xtask frozen-fixtures`, the gate of rule 1:** it read git's default comparison, which prints no removed line for a file that was moved or renamed (also with a line edited on the way), for a file git takes for binary (a NUL byte, or a `.gitattributes` the change itself brings with `binary` or `-diff`), or under a colour or diff driver set in the configuration; and it took a removed line that starts with `--` for a file header. Each let a change take a fixture line away with the check green. The comparison is now asked for as text, line by line, with renames, colours, drivers and conversions off (`xtask/src/fixtures.rs`), and a line that was only added to never shows as removed.
+- **Client, an answer about something else:** `logs` answered with another service's lines, `agents().preset` with another preset, and the shell's `agents().approvals(Some(app))` with an approval waiting in another app are `ClientError::UnexpectedReply`. Generation 6 left these three out. `crates/client/tests/reply_kinds.rs` also answers each of the client's 61 typed calls with every result in the fixtures: each takes exactly one kind of reply.
+- **Conformance, a second run:** `agents.model_rules` stored its two presets as version 1 every time, so every run after the first on one engine failed (`must be greater than the stored version`). It now stores one version above what the engine holds. `docs/conformance.md` lists the checks in the order they run.
+- **`Manifest::validate`, a manifest as large as a frame:** the check for a kit named twice searched the kits before it for each kit: 1.5 s for 19,200 kits, and most of a minute for what one `apps.grant` frame can carry. It is a set now, and takes time in proportion.
+- **Line ends:** `.gitattributes` pins every text file to line feeds. A checkout that converted them changed the bytes of the word list, which is held to a digest.
+- **Documents:** `docs/interfaces/system.md` names `hello_required`, `unsupported_version` and `internal` (`internal` was in no document). `docs/interfaces/agents.md` says what a refused `presets.put` does today.
+- **Tests:** 22 new catalog entries as generation 7: the gate, any key order, escapes and white space in every fixture, the documents against the fixtures, events and tokens against reference models, preset text of any kind, one client on many runtimes, conformance over a connection that keeps dropping. One more bug is open and its test ignored: a refused `presets.put` is stored over the working preset and takes a version (`testkit.presets.refused_put_changes_nothing`).
+- **Engine:** move `SDK_REF`. Answer `system.logs` with the service name asked for, `presets.get` with the preset asked for, and the shell's `approvals.list { app }` with that app's approvals only; an engine that echoes what it was asked passes unchanged. The conformance checks can now be run again on an engine that already ran them. Decide, with the harness, what a refused `presets.put` leaves behind (`tests/catalog/test-failures.md`).
+- **Window:** `Client::logs`, `agents().preset` and `agents().approvals(Some(app))` can now answer `UnexpectedReply`. Until the open bug is settled, read the stored version with `presets.get` before storing a preset again after a refusal.
 
-## Unreleased: ask widgets re-exported; harness at d9511fb (needs-master)
+## Unreleased: test campaign generation 6, and the bugs it found
 
-**Wire:** no new method, reply, event or field, and the protocol stays at version 0. An ask is a client tool: its call is a `tool.call` of kind `client`, and its answer is the `content` of `tools.result`. New fixture lines in `agents.jsonl` (ids 203 to 207) show an ask registered, called, answered, skipped, answered in text, unreadable (`ask.unreadable`) and refused (`ask.invalid`).
+**Wire:** no new method, reply, event or field, and no fixture changes. `isonomic-proto` gained tests only. One conformance check is stricter (`wire.pipelined`), and the client refuses four kinds of answer it used to take.
 
-- **Harness:** `harness-core`, `harness-host` and `harness-toolkit` move to d9511fb (harness #67, ask widgets, and #68, the skills loader, which adds nothing to the SDK yet). The session event schema stays at revision 1; the `chat` preset is version 8 and lists four ask tools.
-- **Proto:** `isonomic_proto::agents::ask` re-exports harness-core's `ASK_SPECS`, `AskSpec`, `ask_spec`, `ask_tool_spec`, `validate`, `validate_answer` and `AskError` (`docs/interfaces/agents.md`, Ask widgets). The answer has no Rust type in the harness: it is JSON, checked by `validate_answer`.
-- **Chat and the window:** register the asks you can show from `ask_tool_spec` with `tools.register_client`; return the person's answer as one JSON text block. `ask_time_slot` takes `booked_minutes`; the three typed asks are answered typed or with `text`, never both.
-- **Engine:** pin harness d9511fb with this SDK_REF. Nothing new to serve.
+- **Conformance, `wire.pipelined`:** each of the 32 answers must be the answer to its own request (the status for an even id, the profile for an odd one). Before, any response under each id passed, so an engine that handed one request's answer to another, or refused them all, passed. `crates/conformance/tests/vacuity.rs` now runs every check against an engine that never refuses and one that never agrees: no check on a response passes against both.
+- **Client, an answer about something else:** `grant` answered with a token for another app, `models().info` and `models().download` answered about another model, `permissions().grant` and `permissions().list(Some(app))` answered with another app's permissions, and `agents().open` answered with another session's snapshot are `ClientError::UnexpectedReply`. Before, each was handed to the caller: a window would have run one app under another app's token. `logs` is not held to its service name.
+- **Reports, every text field is bounded:** a backtrace frame is cut at `backtrace::FRAME_LIMIT` (500 characters), and the tab, the component's id and version, a service's name, version and `last_exit`, and a model's id, runtime and `last_exit` are cut at `filter::LINE_LIMIT` (200), each after scrubbing. Before, only the message, the number of frames and the log lines were limited, so one long frame or name made a report of any size.
+- **Test engine, another app's display call:** `tools.result` naming a display call in a session of another app answered `not_found` with words of its own ("… is a display call, which the host answers"), which told the caller that the session and the call exist. It now answers exactly as for a session that does not exist; only a caller that reaches the session is told.
+- **Test engine, a title model behind a named model:** `sessions.create { model }` on an app's own preset checked the named model and nothing else, so the preset's `title_model` ran even when the manifest did not allow it. The named model replaces the reply model only; the title model is now held to the manifest as it is without a named model (`capability_denied`).
+- **`cargo xtask catalog`, the scan:** a test whose attribute has a block comment after it (`#[test] /* why */`) and a test function that is `pub(crate)`, `pub(super)` or `pub(in …)` were not seen, so they could run with no catalog entry. A test inside a block comment was counted once a nested comment had closed. All three are read as the compiler reads them.
+- **Tests:** 25 new catalog entries as generation 6, most of them on the agents interface of the test engine (isolation between apps, user-action tokens, racing inputs, purge, paging, resuming a stream). One more bug is open and its test ignored: a session made on a named model goes on running it after the app is approved again without that model (`testkit.agents.session_outlives_model_grant`).
+- **Engine:** move `SDK_REF`. Run the stricter `wire.pipelined`. Answer `tools.result` for a display call of a session the caller does not reach as for any session it does not reach, and hold an own preset's `title_model` to the manifest when `sessions.create` names a model. Decide what a session does when its app loses the model it was made on (`tests/catalog/test-failures.md`).
+- **Window:** `Client::grant`, `models().info`, `models().download`, `permissions()` and `agents().open` can now answer `UnexpectedReply` where they answered with the wrong thing. A report's frames and names may end in the cut mark.
 
-## Unreleased: Isonomic UI at cf92803 (the permission prompt's choices; #70)
+## Unreleased: test campaign generation 5, and the bugs it found
 
-**Wire:** no change.
+**Wire:** no new method, reply, event or field, and no fixture changes. One thing is read more strictly: a number past the range of a 32-bit float in `temperature` (`models.stream`) or in an embedding (`models.embed`'s reply) is refused. Inside a frame it used to be read as an infinity, which then had no JSON form to be written in.
 
-**For Chat and the window:** move `../isonomic-ui` to `cf928039a3d50bc71a632a706765a7f13a4107b0`, the commit in `UI_REF`. All in `isonomic_app::extra`:
-- `PermissionPrompt`: a this-chat choice (`PermissionScope::Chat`), `preview(PermissionPreview)` for long text shown whole with a `diff` slot, and `deliberate_allow`.
-- `ApprovalCard` reads its shortcut hints for the running platform.
-- New components `FormCard` and `RadialDotCycle`.
-
-**Not purely additive**, all on the permission prompt:
-- `PermissionScope` gains `Chat`, so a match that names every choice needs it.
-- The default choices are once, this chat, timed and always. A prompt that never calls `.scopes(..)` now offers this chat and can answer with it.
-- A risky or destructive prompt (risky is the default) is allowed only by the modified Enter, Command on a Mac and Control elsewhere. A plain Enter does nothing, also on a focused Allow button. `deliberate_allow(false)` brings the plain Enter back.
-- The modified Enter allows from anywhere inside the prompt. Before, it was ignored.
-
-No SDK code, test or example builds a permission prompt, so nothing here changed. hello-app and every test pass on it.
-
-## Unreleased: the permissions interface, remembered approvals and kits; harness at 67c2c14 (#59, needs-master)
-
-- **Harness:** `harness-core` and `harness-host` move to 67c2c14 (harness #61, the tool-kit frame, and #62, the files kit), and the testkit also takes `harness-toolkit` at that commit for its in-memory grants and file store. The session event schema stays at revision 1: the kit fields are additive in it (effect `modifies_data`, rule `grant`, `scope`, `preview`, `reversible` and `remember` on `approval.request`, `remember` on `approval.decision`, `meta` on `tool.result`, `folders` on the context record).
-- **New interface `permissions`** (`docs/interfaces/permissions.md`): `permissions.grant` and `permissions.revoke`, the window's alone; `permissions.list`, an app's own or any app's for the shell; `permissions.request`, an app's, refused with `missing_user_action` without a user-action token. One new reply, `permissions`. One new error code, `not_linkable`.
-- **`approvals.decide`** takes an optional `remember` (`session` or `always`). The engine holds it to what the request offers and keeps it only for an allow with a verified token.
-- **Manifest:** `agents: { kits: [...] }` names the kits an app may ever be offered. `proto::auth` refuses an app a request for a kit it does not name, and `auth::authorize_kit` is the check an engine makes before it records any permission for an app.
-- **Proto:** `isonomic_proto::agents::kits` re-exports harness-core's kit types (`Scope`, `PreviewItem`, `Access`, `GrantAnswer`, `HeldGrant`, `grant_effect`, `Remember`, `ScopeKind`, `Effect`, `ApprovalRule`, `offer`, `Offer`, `admit`, `KITS`) and its kit tool specs (`FILES_SPECS`, `kit_spec`, `KitSpec`, `KitField`, and the `files.*` error codes as `files_errors`).
-- **Narrowed manifest:** approving an app again with fewer kits ends what it held for the dropped ones (folders, switches, grants, remembered approvals); naming a kit again asks anew. A manifest naming a kit twice, or an empty kit, is invalid (`ManifestError::BadKit`). A grant's end time is `expires_at`; a remembered approval's `effect` and `scope` are optional to a client.
-- **Client:** `Client::permissions()` and `AppClient::permissions()`; `Agents::decide_with(DecideApproval)`.
-- **Test engine:** `TestEngine::permissions()`. Grants live in the agent host's own in-memory grants; a folder is linkable only from strictly inside the scratch root (the temporary directory; nothing is opened), anything else is `not_linkable`. Its host carries the files kit over an in-memory store, so a session of an app with a linked folder is offered the files tools, and an app whose manifest does not name the kit never is. It does not model a grant for one session or until a time (`unsupported`) and lists no remembered approvals.
-- **Conformance:** `permissions.shell_only`, `permissions.scoped`, `permissions.request_needs_person`, each failing against the token-stripping proxy. `permissions.revoked`, `kits.remember` and `kits.offered` wait: each needs a turn, and no check sends input (`docs/conformance.md`).
-- **Breaking for Rust:** `AgentsAccess` gains `kits` (write `AgentsAccess::default()`), `DecideApproval` gains `remember`, harness-core's `ToolSpec` gains `scope`, and the host's `decide_approval` takes `remember` before the token.
-- **Engine:** pin harness 67c2c14 with this SDK_REF; serve the four calls, answer `not_linkable` for a place that can never be linked, check `authorize_kit` before recording a permission, and pass `remember` to the host. **Window:** call `permissions.grant` and `permissions.revoke` after the person acts; apps that name kits must list them in their manifest. Two things are not settled by this change: how the window learns of a `permissions.request`, and how it mints the token for one (`docs/interfaces/permissions.md`, Open points).
-
-## Unreleased: display widgets, harness at 982d9fa (#55, needs-master)
-
-- **Harness:** `harness-core` and `harness-host` move to 982d9fa (harness #58, merge of 928f2e6): display widgets and session event schema revision 1, additive (tool kind `display`, `tool.result.display`). `SchemaVersion::CURRENT.revision` is now 1. `ToolResult` gains `display`, so a struct literal of it needs `display: None`.
-- **Proto:** `isonomic_proto::agents::display` re-exports the specs (`DisplaySpec`, `DISPLAY_SPECS`, `display_spec`, `display_tool_spec`, `validate`, `display_capable`), and `agents` re-exports `ToolKind`. No new wire types or methods; fixture lines added for a display call, its `shown` and `fallback` results, and `tools.result` on it answering `not_found`.
-- **Test engine:** `tools.result` for a display call answers `not_found`; `FakeAgents::set_profile` runs the host under another hardware profile (`standard` by default).
-- **Engine:** pin harness 982d9fa with this SDK_REF; answer `tools.result` for a display call `not_found`. **Window:** nothing to do. Apps render display calls (`docs/interfaces/agents.md`, Display tools).
-
-## Unreleased: an app asks the window for the person's token (#64)
-
-- **App crate:** `AppContext::user_action(session, approval)` asks the window for the user-action token `approvals.decide` needs, for an approval the person answered in the app's own view. The window supplies a `UserActionSource` (`AppContext::with_user_actions`) and owns the policy: it decides when the call is made, not when the future is polled. `ShellUserActions::new(shell_agents, acting)` is a ready-made source: `acting(app)` says whether the person is acting in that app's focused tab right now, and it mints with `approvals.user_action { app }`. Refusals are `UserActionError` with a stable `code()`: `no_user_input`, `unavailable`, `engine` (with the engine's `ErrorCode`), `disconnected`.
-- **Test host:** `TestHost` answers `user_action` through the testkit only inside `host.user_input(|| ..)`, the stand-in for the app's input handler, and refuses with `no_user_input` elsewhere (so a token asked for in a later future fails in tests as in the window). `set_user_input(true)` holds it on; `user_actions_asked()` lists who asked.
-- **No wire change:** `approvals.user_action` already exists and stays shell only.
-- **Window:** install a source on each app's context, `cx.with_user_actions(Arc::new(ShellUserActions::new(client.agents(), acting)))`, where `acting(app)` is true only while that app's tab is on screen and focused and a click or key press is being handled, and at most once per input event. Without one, apps get `unavailable` and approvals answered in an app stay pending.
-- **Engine:** nothing to do.
-
-## Unreleased: harness at d7d8ab6
-
-- **Harness:** `harness-core` and `harness-host` move to d7d8ab6, harness main after its #56: the host leaves a tool out of a new session when `Tool::offered(app)` is false, and the connected-app tools forward to `Connections::offered(owner)`. No wire change. Engines and windows must pin this same rev.
-
-## Unreleased: connections follow-ups, harness at ef14f17
-
-- **Client:** `connections().remove(id)` drops the id from `changes()` once the engine answers `done`; before, a removed connection stayed there until the next reconnect.
-- **Test engine:** a lagged status subscriber skips what it missed instead of ending the stream.
-- **Docs:** credentials go only in a connection's `secret`, never in its `url`.
-- **Harness:** `harness-core` and `harness-host` move to ef14f17, harness main after its #55: the connected-app tools (`connections`, `connection_read`, `connection_act`) are in harness-toolkit over `services::Connections`, and the chat preset (version 5) allows them in place of `app_read` and `app_act`. No harness-core or host API change. Engines and windows must pin this same rev.
-
-## Unreleased: tool server connections, the model setup, harness at 077909e (needs-master)
-
-**Wire (additive, still version 0):**
-- New interface `connections`, shell only (`auth::Interface::Connections`):
-  - `connections.list {}` answers `connections [Connection]`;
-  - `connections.add { name, key?, server, secret? }` answers `connection Connection`;
-  - `connections.sign_in { id }` answers `sign_in { url }`;
-  - `connections.remove { id }` answers `done {}`;
-  - `connections.tools { id }` answers `connection_tools [{ name, description }]`.
-- `server` is `{ kind: remote, url }` or `{ kind: local, command, args }`. `state` is `needs_sign_in`, `connecting`, `ready` or `failed`.
-- New event `connection` (the whole `Connection`), sent to the shell on its `system.subscribe` subscription whenever one changes state.
-- New `models` methods, shell only: `models.catalogue {}` answers `catalogue [CatalogueEntry]` (a `ModelDetail` flattened, with `about?`, `publisher?`, `fits` and `fit_reason?`, a sentence on why it is or isn't recommended for this machine); `models.remove { id }` answers `done {}`.
-- New error codes: `connection_not_found`, `sign_in_failed`, `not_installed`, `download_running`.
-- Fixtures: `connections.jsonl` lines 1–24, `models.jsonl` lines 59–70. Specs: `docs/interfaces/connections.md`, `docs/interfaces/models.md`.
-
-**Harness:** `harness-core` and `harness-host` move to 077909e (the chat preset allows the engine tools `app_read` and `app_act`; no API change). **Engines and windows must pin this same harness rev** as the SDK, or the preset the testkit checks differs from the one the engine runs.
-
-**For the engine:** move `SDK_REF` and the harness rev here. Answer the seven methods; `proto::auth` already refuses them to app tokens. Mint stable connection ids. Keep secrets out of logs: `ConnectionSecret`'s `Debug` prints `[secret]`; log calls only through `Debug`, never as JSON, and never log `reveal()`. Publish `connection` on every shell status subscription when a state changes. Refuse `models.remove` while a download runs. Run the conformance suite; `connections.round_trip`, `connections.unknown_id`, `models.catalogue_local` and `models.remove_unknown` are new.
-
-**For the window:**
-- Settings, connections: `client.connections()` with `list`, `add`, `sign_in` (open the `url` it answers), `remove`, `tools`, and `changes()`, a watch of the newest state per id. Pick the logo by `key`. Show `error` and every `sign_in_failed` message as written.
-- Settings, models: `client.models().catalogue()` lists the rows; `remove(id)` uninstalls (cancel a running download first).
-- Treat `unknown_method` as an engine that needs updating.
-
-**Breaking for Rust:** none. `Call`, `Reply`, `Event`, `ErrorCode` and `Interface` are `#[non_exhaustive]`; so are the new `Server` and `ConnectionState`.
-
-**Testing:** `TestEngine::connections()` (`list`, `secret`, `set_state`, `set_tools`, `fail_sign_ins`), `SIGN_IN_PAGE`, and `TestEngine::models().describe(model, about, publisher)`.
-
-## Unreleased: the recovery kit (`identity.kit_*`, needs-master)
-
-**Wire (additive, still version 0):**
-- New methods, all shell only: `identity.kit_export { person_asked }`, `identity.kit_restore { kit, words, replace_unused }`, `identity.kit_saved {}` and `identity.kit_status {}`.
-- New replies: `recovery_kit { id, words, kit }`, `kit_restored { id, words, kit, kit_made, note }` and `kit_status { saved_at, exported_at }`. `kit_saved` answers `done {}`.
-- New error code: `recovery_refused`.
-- The kit document never holds the words.
-- `note` is the engine's plain message about the spent kit and anything set aside.
-- Fixtures: `identity.jsonl` lines 144–152.
-- New crate `isonomic-words` (no UI): the standard 2048-word list, pinned by its published SHA-256, with `is_word`, `completions`, `complete` and the 24-word checksum `check`.
-- Spec: `docs/interfaces/identity.md`.
-
-**For the engine:** move `SDK_REF` here and answer the four methods (its plan, isonomic-capsule "Worker reports" at 22:29 UTC, with the words kept out of the document). `proto::auth` already refuses them to app tokens. Refuse an export without `person_asked: true`, and every refusal, with `recovery_refused` and plain words. Write `note` in plain words. Take the word list from `isonomic-words` (or hold your own copy to `LIST_SHA256`). Never log the words: `RecoveryWords`' `Debug` is redacted, and so is the `kit` in `KitRestore`'s `Debug` (a person can pick the wrong file). Log a call or reply only through `Debug`, never as JSON, and never log `reveal()`. Answer a client's frame through `lenient::decode_client` and never quote client input in the engine's own errors. `FrameError::Json` now holds a `DecodeFailure` (category, line and column) instead of serde's error. Run the conformance suite; `identity.kit_apps_refused` and `identity.kit_export_needs_person` are new.
-
-**For the window:**
-- `client.kit_export(true)` only after the person asks. Show the words, save `kit` as a file, then call `kit_saved()` when the person confirms.
-- Check each word as it's typed with `isonomic_words::{is_word, completions, complete}`, and all 24 with `isonomic_words::check` before restoring.
-- `client.kit_restore(KitRestore { kit, words, replace_unused })` from the "I have a recovery kit" path. Show its `note` as written. Its new words and kit replace the spent one, and the person saves them again.
-- `kit_status()` drives the "not saved yet" reminder.
-- Show every `recovery_refused` message as written. Treat an `unknown_method` answer as an engine that needs updating.
-
-**Testing:** `TestEngine::identity()` adds `set_now`, `set_in_use` and `kit_generation`, and `isonomic_testkit::kit_words(n)` gives a generation's words (public test vectors).
-
-Earlier entries: from the shell header back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+- **`isonomic-proto`, 32-bit floats:** `lenient::decode_client` answers such a request `bad_request` under its id, and `lenient::decode_server` reads such a reply as unreadable for its id. Every finite 32-bit float still crosses bit for bit. Conformance check `wire.float_range` holds engines to it.
+- **Client, `agents().artifact`:** a chunk with nothing in it before the body's size was reached ended the read, and the part read so far came back as the artifact. It is `ClientError::UnexpectedReply` now, and so is a chunk of another artifact or version than was asked for, or one that says something else of the artifact (its size, say) than the first chunk did.
+- **Client, `blobs().get` and `blobs().info`:** a chunk of another blob, of a blob the engine holds only part of, or giving another size than the chunk before it, is `UnexpectedReply`; so is `info` answered about another blob. Before, another blob's bytes came back under the handle asked for.
+- **Client, `models().embed`:** an answer with fewer or more vectors than inputs is `UnexpectedReply`. Before, the caller got them as they came, with nothing to match them to its inputs by.
+- **Client, `events().subscribe`:** a reply that opens a subscription of another kind is `UnexpectedReply`, and that subscription is closed by its own method, as every other typed call already did. Before, it was taken for an event stream and closed with `events.unsubscribe`.
+- **Client, the status call answered twice:** only the first answer to the client's own `system.subscribe` sets `live()` and the subscription whose events are believed. Before, a second answer replaced both.
+- **Client, a removed connection:** the id leaves `connections().changes()` when the engine answers `connections.remove` with `done` (for a raw `Client::call` too), and stays out until the engine connection is a new one. Before, a `connection` event made just before the removal and arriving after its answer (a sign-in ending as the person removes the server) put the connection back in the view for good.
+- **Test engine, a subscriber that falls behind:** a status subscription or a live query that lost changes (more than its stream holds arrived before it ran) went on with later ones only, so a service, a connection or a query whose last change was among the lost stayed wrong in the client's view until the next reconnect. A status subscription is now told where every service and connection stands, and a live query reads its result again.
+- **Test engine, changes at the same moment:** a service or connection change is told to subscribers under the lock it is applied under, so two changes made at once arrive in the order they were applied, and `set_state` reads and writes the service in one step.
+- **Tests:** 24 new catalog entries as generation 5. `cargo xtask catalog` also fails when an entry's `known_failure` and its section of `tests/catalog/test-failures.md` do not name each other. One more bug is open and its test ignored: a model stream or download whose last event this build cannot read never ends (`client.models.unreadable_last_chunk`).
+- **Engine:** move `SDK_REF`. Refuse the out-of-range floats above (reading frames with `lenient::decode_client` does it), and send nothing about a connection after answering its removal. A subscriber that falls behind must still end up with the newest state: send it again rather than dropping what was missed.
+- **Window:** nothing to change. `connections().remove` no longer needs a `list()` afterwards to be rid of a ghost.

@@ -1,0 +1,11 @@
+id: reports.id.the_derived_id_never_changes
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/id.rs::the_derived_id_never_changes
+given: "A report's own id, so a receiver can drop duplicates"
+when: "the derived id"
+then: "never changes"
+fingerprint: "reports id | the derived id never changes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.replies.stream_tables
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/stream_tables.rs::every_reply_that_opens_a_stream_says_so_and_only_last_events_end_one
+given: "every fixture response and event"
+when: "each result is asked which subscription it opened, with the number moved to 0 and the largest, and each event whether it is the last"
+then: "exactly the results that name a subscription open it, each has a closing call in its interface, and only stop chunks, download outcomes and session endings are last"
+fingerprint: "opened subscription and is final | every fixture result and event with subscription numbers at the edges | opens iff it names a subscription with a closing call and ends iff a last event"
+generation: 8
+job: "20261206-180001-14816"

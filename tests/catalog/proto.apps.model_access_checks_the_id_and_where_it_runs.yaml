@@ -1,0 +1,11 @@
+id: proto.apps.model_access_checks_the_id_and_where_it_runs
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::model_access_checks_the_id_and_where_it_runs
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "model access checks the id and where it"
+then: "runs"
+fingerprint: "proto apps | model access checks the id and where it runs"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

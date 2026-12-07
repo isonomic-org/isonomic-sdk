@@ -1,0 +1,10 @@
+id: proto.lenient.param_replaced_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_attacks.rs::a_fixture_request_with_one_param_replaced_keeps_its_id
+given: "a fixture request with a generated id and one param replaced by generated JSON"
+when: "decode_client reads it"
+then: "a message or a bad_request rejection, under that id"
+fingerprint: "decode client | any fixture request with one param replaced by any json | message or bad request under own id"
+generation: 2
+job: "20261205-060001-2906"

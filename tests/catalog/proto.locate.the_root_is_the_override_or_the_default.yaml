@@ -1,0 +1,11 @@
+id: proto.locate.the_root_is_the_override_or_the_default
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/locate.rs::the_root_is_the_override_or_the_default
+given: "Where a Capsule lives and where its engine listens"
+when: "the root"
+then: "is the override or the default"
+fingerprint: "proto locate | the root is the override or the default"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

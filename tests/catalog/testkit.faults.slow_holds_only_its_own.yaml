@@ -1,0 +1,10 @@
+id: testkit.faults.slow_holds_only_its_own
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/slow_calls.rs::a_slow_interface_holds_only_its_own_calls
+given: "a test engine whose sql interface is slowed by two minutes, and the shell and two apps on one connection"
+when: "one app's sql call is held while the shell and both apps call status, events and blobs, a stream opened before is read, and the delay is then lifted"
+then: "every other call is answered at once and the stream delivers, the held call stays held, and a sql call made after the delay was lifted is not delayed"
+fingerprint: "test engine slow interface | one apps call held by a long delay while the shell and another app call other interfaces on the same connection | others answered at once held call stays held and a call after recovery is not delayed"
+generation: 8
+job: "20261206-180001-14816"

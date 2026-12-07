@@ -1,0 +1,10 @@
+id: proto.models.float_round_trip
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/number_edges.rs::every_finite_32_bit_float_crosses_the_wire_unchanged
+given: "any finite 32-bit floats, the largest, smallest and both zeros included"
+when: "each is sent as a temperature in a request frame and in an embeddings response frame"
+then: "each is read back bit for bit"
+fingerprint: "encode and decode frame | any finite 32 bit float as temperature and embedding value | read back bit for bit"
+generation: 5
+job: "20261206-000001-12809"

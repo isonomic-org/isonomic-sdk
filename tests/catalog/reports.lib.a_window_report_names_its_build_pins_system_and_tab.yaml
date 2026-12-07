@@ -1,0 +1,11 @@
+id: reports.lib.a_window_report_names_its_build_pins_system_and_tab
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/lib.rs::a_window_report_names_its_build_pins_system_and_tab
+given: "Problem reports in format 1, shared by the window and the engine"
+when: "a window"
+then: "report names its build pins system and tab"
+fingerprint: "reports lib | a window report names its build pins system and tab"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

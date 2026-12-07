@@ -1,0 +1,10 @@
+id: proto.wire.repeated_key
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/repeated_keys.rs::a_frame_that_names_a_key_twice_is_not_a_message
+given: "every fixture line, and every key of every object in it at every depth"
+when: "the key is written twice: with its value both times, with another value of the same type first, and with another value last"
+then: "wherever the object is one of the crate's own types the frame is not read as a message; inside a carried JSON value it is read as the last value or not at all"
+fingerprint: "decode client and server | every key of every fixture object at every depth written twice with the same or another value in either order | not a message outside carried json and the last value inside it"
+generation: 8
+job: "20261206-180001-14816"

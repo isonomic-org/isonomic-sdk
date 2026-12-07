@@ -1,0 +1,11 @@
+id: proto.words_never_echo.a_string_valued_words_is_refused_in_fixed_text_by_the_type
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/words_never_echo.rs::a_string_valued_words_is_refused_in_fixed_text_by_the_type
+given: "A frame that does not decode is refused without its content"
+when: "The words field alone is safe, even through the strict decoder and the tagged enums' buffering: the reviewer's case quotes nothing"
+then: "is refused in fixed text by the type"
+fingerprint: "proto words never echo | a string valued words is refused in fixed text by the type"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

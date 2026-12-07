@@ -1,0 +1,10 @@
+id: proto.frame.calls_round_trip
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::every_generated_call_round_trips_through_a_frame
+given: "generated system.logs, events.publish, sql.query, blobs.put and system.unsubscribe calls with any id"
+when: "each is framed and decoded again"
+then: "the prefix gives the body length and the message comes back equal"
+fingerprint: "encode and decode frame | generated calls | round trip equal"
+generation: 1
+job: "20261205-011128-28691"

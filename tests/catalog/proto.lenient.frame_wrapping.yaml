@@ -1,0 +1,10 @@
+id: proto.lenient.frame_wrapping
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/strict_values.rs::a_frame_with_a_byte_order_mark_a_second_object_or_a_tail_is_no_message
+given: "a valid request and a valid response"
+when: "each is sent with a byte order mark, a second object, trailing bytes, array brackets or a comment around it"
+then: "decode_client says garbage and decode_server skips; JSON whitespace around the object is still the message"
+fingerprint: "decode client and server | frame with byte order mark second object trailing bytes or comment | garbage or skip never a message"
+generation: 3
+job: "20261205-120001-28355"

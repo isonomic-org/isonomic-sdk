@@ -1,0 +1,10 @@
+id: xtask.scan.trailing_comment_visibility
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/scan_hardening.rs::a_test_behind_a_trailing_block_comment_or_a_narrow_visibility_is_still_a_test
+given: "test functions whose attribute has block comments after it, or that are pub(crate), pub(super) or pub(in path), some ignored"
+when: "the catalog scan reads the file"
+then: "each is found with its ignored state, and a macro call after a test attribute is not"
+fingerprint: "catalog scan | test attribute followed by block comments or a test function of restricted visibility | still counted with its ignored state"
+generation: 6
+job: "20261206-060001-32545"

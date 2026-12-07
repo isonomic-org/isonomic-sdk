@@ -1,0 +1,10 @@
+id: proto.lenient.server_skips_non_responses
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::unreadable_server_frames_other_than_responses_are_skipped
+given: "non-JSON, an unknown event, a response with no id, an array and an unknown type"
+when: "decode_server reads each"
+then: "each is skipped"
+fingerprint: "decode server | unreadable frame that is not a response with id | skipped"
+generation: 1
+job: "20261205-011128-28691"

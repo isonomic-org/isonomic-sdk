@@ -1,0 +1,10 @@
+id: testkit.subscriptions.thousands_on_one_connection
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/closing_rules.rs::thousands_of_subscriptions_on_one_connection_each_hear_once_and_no_id_returns
+given: "3000 event subscriptions of one app on one connection"
+when: "an event is published, half the streams are dropped, 200 more are opened, two more events are published"
+then: "every stream hears each event once in order, and no subscription id is ever given twice"
+fingerprint: "test engine events | three thousand subscriptions on one connection half dropped and more opened | each hears each event once in order and no subscription id is given twice"
+generation: 4
+job: "20261205-180001-20614"

@@ -1,0 +1,10 @@
+id: client.lifecycle.mass_drop_closed
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/client/tests/exhaustion.rs::hundreds_of_streams_dropped_at_once_are_each_closed_at_the_engine
+given: "300 open event streams on one connection and a single-threaded runtime"
+when: "all are dropped with no await between"
+then: "the engine receives 300 unsubscribes; none is lost to a full queue"
+fingerprint: "client streams | hundreds dropped at once with no await between | each closed at the engine"
+generation: 3
+job: "20261205-120001-28355"

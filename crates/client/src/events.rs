@@ -46,7 +46,12 @@ impl Events {
             topics: topics.iter().map(|t| t.to_string()).collect(),
             app: None,
         };
-        let (_, events) = self.client.open(self.token.clone(), call).await?;
+        let (reply, events) = self.client.open(self.token.clone(), call).await?;
+        // A subscription of another kind is not this one: dropping it
+        // here closes it as what it is.
+        let Reply::Listening { .. } = reply else {
+            return Err(ClientError::UnexpectedReply);
+        };
         Ok(EventStream {
             events,
             client: self.client.clone(),
@@ -90,6 +95,7 @@ impl Drop for EventStream {
         let call = Call::EventsUnsubscribe {
             subscription: self.events.id(),
         };
-        self.client.send_now(self.token.clone(), call);
+        self.client
+            .close_now(self.token.clone(), call, &mut self.events);
     }
 }

@@ -142,7 +142,7 @@ let data = Json::new(&json!({ "thread": 42 }))?;
 app.client().events().publish("chat.thread-renamed", data, Some(&tab_id)).await?;
 ```
 
-Never block the foreground thread, and never poll: await the client, and call `cx.notify()` when state changes. Dropping a `ModelStream` cancels it; dropping a `LiveQuery` or an `EventStream` unsubscribes. Copy what you need out of `client().live()` and drop the borrow at once: while one is held, the client cannot update the view.
+Never block the foreground thread, and never poll: await the client, and call `cx.notify()` when state changes. Dropping a `ModelStream` cancels it; dropping a `LiveQuery` or an `EventStream` unsubscribes. The raw `Subscription` from `subscribe(call)` closes itself the same way when dropped. Copy what you need out of `client().live()` and drop the borrow at once: while one is held, the client cannot update the view.
 
 Errors are typed. `ClientError::Engine(error)` carries a stable `error.code` (`capability_denied`, `insufficient_memory`, ...) and a readable `error.message`; `ClientError::Disconnected` means the engine is restarting, and the client reconnects by itself. `cx.client().live()` tells a view when it is back.
 

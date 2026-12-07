@@ -1,0 +1,11 @@
+id: proto.apps.connections_are_the_shells_alone
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::connections_are_the_shells_alone
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "connections"
+then: "are the shells alone"
+fingerprint: "proto apps | connections are the shells alone"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

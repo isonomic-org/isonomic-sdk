@@ -1,0 +1,11 @@
+id: reports.scrub.an_unclosed_quote_is_left_as_text
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/scrub.rs::an_unclosed_quote_is_left_as_text
+given: "What never goes in a report"
+when: "an unclosed quote"
+then: "is left as text"
+fingerprint: "reports scrub | an unclosed quote is left as text"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

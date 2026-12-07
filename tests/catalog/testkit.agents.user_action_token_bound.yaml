@@ -1,0 +1,10 @@
+id: testkit.agents.user_action_token_bound
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_isolation.rs::a_persons_token_decides_its_own_approval_once
+given: "three approvals waiting in two apps and one user-action token minted for one of them"
+when: "the token is presented for another session, by another app, by the shell, cut, padded and in another case, then by sixteen callers at once for its own approval"
+then: "the wrong uses decide nothing and never quote the token; of the sixteen one is taken and fifteen hear already_decided"
+fingerprint: "test engine approvals | one user action token presented for another session app or spelling then by sixteen callers at once | wrong uses decide nothing and exactly one decision is taken"
+generation: 6
+job: "20261206-060001-32545"

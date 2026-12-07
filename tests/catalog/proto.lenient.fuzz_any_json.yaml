@@ -1,0 +1,10 @@
+id: proto.lenient.fuzz_any_json
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::client_decoder_never_panics_on_any_json
+given: "arbitrary JSON values up to four levels deep"
+when: "both decoders read them"
+then: "neither panics"
+fingerprint: "decode client and server | arbitrary json values | never panics"
+generation: 1
+job: "20261205-011128-28691"

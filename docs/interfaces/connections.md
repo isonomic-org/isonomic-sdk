@@ -43,7 +43,7 @@ The engine sends a `connection` event, carrying the whole `Connection`, whenever
 {"type":"event","subscription":7,"event":"connection","data":{"id":"conn-1","name":"Design files","key":"design","server":{"kind":"remote","url":"https://tools.example.com/api"},"state":"ready","tools":12}}
 ```
 
-The client folds these events into `client.connections().changes()`, a watch of the newest state per id. `remove(id)` takes the id out of it once the engine answers, since no event says a connection is gone. It is emptied when the connection to the engine drops; call `list()` again after a reconnect.
+The client folds these events into `client.connections().changes()`, a watch of the newest state per id. The id leaves it when the engine answers `connections.remove` with `done`, since no event says a connection is gone, and it stays out for the rest of that engine connection: a change the engine made just before the removal (a sign-in that ended in the same moment) can arrive after the answer, and does not bring the connection back. An engine should send nothing about a connection once it has answered its removal. It is emptied when the connection to the engine drops; call `list()` again after a reconnect.
 
 ## Errors
 

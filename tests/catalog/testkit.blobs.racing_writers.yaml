@@ -1,0 +1,10 @@
+id: testkit.blobs.racing_writers
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/engine_attacks.rs::two_writers_racing_on_one_blob_never_mix_their_chunks
+given: "one open blob of 32 chunks and two writers with different bytes"
+when: "both write the next chunk until the blob is complete"
+then: "32 writes are accepted in all, and every chunk holds one writer's bytes"
+fingerprint: "test engine blobs | two writers race on one blob | each chunk accepted once and whole"
+generation: 2
+job: "20261205-060001-2906"

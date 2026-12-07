@@ -1,0 +1,10 @@
+id: client.transport.write_fails_mid_frame
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/broken_streams.rs::a_write_that_fails_inside_a_frame_ends_that_connection_and_only_it
+given: "a first connection whose writes fail part way into the frame of a call"
+when: "the call is made, and made again once the client has reconnected"
+then: "the first call fails as disconnected, nothing of the broken frame or after it is read as a call on that connection, and the same call is answered whole on the next connection"
+fingerprint: "client transport | write fails part way into a calls frame | call fails disconnected nothing more is written on that connection and the next connection answers the same call"
+generation: 8
+job: "20261206-180001-14816"

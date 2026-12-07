@@ -1,0 +1,10 @@
+id: conformance.wire.frame_sized_name
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/hostile.rs::a_request_as_large_as_a_frame_is_answered_by_the_testkit_and_not_by_a_silent_engine
+given: "the wire.frame_sized_name check"
+when: "it runs against the test engine, and against an engine that says nothing to a request that large"
+then: "the test engine passes; the silent engine fails that check and no other"
+fingerprint: "conformance frame sized name check | test engine and an engine silent on large requests | passes on the first fails on the second"
+generation: 3
+job: "20261205-120001-28355"

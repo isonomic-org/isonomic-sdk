@@ -1,0 +1,10 @@
+id: testkit.tokens.near_miss
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/engine_attacks.rs::a_token_that_is_nearly_right_is_unknown_and_never_quoted
+given: "an issued token, and 14 near misses: padded, cased, cut, extended, doubled, lookalike, huge, empty"
+when: "each makes the one call an app needs no capability for"
+then: "unknown_token, a short message without the app's name, and no call recorded"
+fingerprint: "test engine | near miss of an issued token padded cased cut doubled or lookalike | unknown token nothing recorded or quoted"
+generation: 2
+job: "20261205-060001-2906"

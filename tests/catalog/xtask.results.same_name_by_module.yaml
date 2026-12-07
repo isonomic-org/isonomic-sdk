@@ -1,0 +1,10 @@
+id: xtask.results.same_name_by_module
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/results_attacks.rs::tests_of_one_name_in_one_package_each_get_their_own_result
+given: "one package with a function of the same name in eleven files: nested modules, both roots, test binaries, a shared test module and a test folder"
+when: "result lines for each are matched to catalog entries, and lines for a test with no entry"
+then: "each line is read for the entry of the file the test is in and a test with no entry lends its result to nobody"
+fingerprint: "test results | function of one name in eleven files of one package | each result read for its own file and none lent to another entry"
+generation: 8
+job: "20261206-180001-14816"

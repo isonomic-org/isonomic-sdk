@@ -1,0 +1,10 @@
+id: reports.id.concurrent_new_ids
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/reports/tests/leaks.rs::ids_made_on_many_threads_at_once_are_all_different
+given: "8 threads"
+when: "each makes 2000 ids at once"
+then: "all 16 000 are well formed and different"
+fingerprint: "new id | 8 threads make 2000 each at once | all well formed and distinct"
+generation: 2
+job: "20261205-060001-2906"

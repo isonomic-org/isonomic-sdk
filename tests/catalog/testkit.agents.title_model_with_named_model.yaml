@@ -1,0 +1,10 @@
+id: testkit.agents.title_model_with_named_model
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_isolation.rs::naming_a_model_does_not_carry_a_presets_title_model_past_the_manifest
+given: "an app's own preset whose title model its manifest does not allow"
+when: "the app creates a session on it naming a model it may use"
+then: "the session is refused with capability_denied, and with an allowed title model only models the manifest names are asked"
+fingerprint: "test engine agents | session on an own preset with a disallowed title model created with an allowed named model | capability denied and no model outside the manifest is asked"
+generation: 6
+job: "20261206-060001-32545"

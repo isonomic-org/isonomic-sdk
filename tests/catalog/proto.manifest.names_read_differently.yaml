@@ -1,0 +1,11 @@
+id: proto.manifest.names_read_differently
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/strict_values.rs::a_manifest_name_the_database_or_a_path_reads_differently_is_refused
+given: "an otherwise valid manifest"
+when: "a schema is the database's own, starts with a digit, is over 63 bytes or is named twice; an id part starts or ends with a dash or the id is overlong; a version number has a leading zero or is past u64; a kit differs only by padding or case"
+then: "validate refuses each"
+fingerprint: "manifest validate | schema reserved numeric overlong or repeated id part with edge dash or overlong version with leading zero or past u64 padded kit | each refused"
+generation: 3
+job: "20261205-120001-28355"
+known_failure: "tests/catalog/test-failures.md#protomanifestnames_read_differently"

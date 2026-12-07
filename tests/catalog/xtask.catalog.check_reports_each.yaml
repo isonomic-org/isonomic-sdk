@@ -1,0 +1,10 @@
+id: xtask.catalog.check_reports_each
+layer: integration
+platforms: [linux, macos, windows]
+test: xtask/src/catalog.rs::a_shared_fingerprint_a_shared_test_a_missing_test_and_a_stray_test_are_each_reported
+given: "a temporary tree whose catalog shares a fingerprint, shares a test, names a missing test, and misses a test defined twice"
+when: "the catalog is checked, then a sound tree"
+then: "exactly those five problems, and none for the sound tree"
+fingerprint: "catalog check | tree with shared fingerprint shared test missing test and stray duplicate test | each reported and sound tree clean"
+generation: 2
+job: "20261205-060001-2906"

@@ -1,0 +1,11 @@
+id: reports.scrub.the_persons_id_goes_in_either_form_at_any_length
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/scrub.rs::the_persons_id_goes_in_either_form_at_any_length
+given: "What never goes in a report"
+when: "the persons id"
+then: "goes in either form at any length"
+fingerprint: "reports scrub | the persons id goes in either form at any length"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

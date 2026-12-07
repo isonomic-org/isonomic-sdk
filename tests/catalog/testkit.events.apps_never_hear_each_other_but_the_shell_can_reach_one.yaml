@@ -1,0 +1,11 @@
+id: testkit.events.apps_never_hear_each_other_but_the_shell_can_reach_one
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/events.rs::apps_never_hear_each_other_but_the_shell_can_reach_one
+given: "The events interface against the fake"
+when: "apps"
+then: "never hear each other but the shell can reach one"
+fingerprint: "testkit events | apps never hear each other but the shell can reach one"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

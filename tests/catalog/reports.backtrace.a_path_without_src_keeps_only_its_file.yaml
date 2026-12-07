@@ -1,0 +1,11 @@
+id: reports.backtrace.a_path_without_src_keeps_only_its_file
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/backtrace.rs::a_path_without_src_keeps_only_its_file
+given: "Backtraces as function names and crate-relative places"
+when: "a path without src"
+then: "keeps only its file"
+fingerprint: "reports backtrace | a path without src keeps only its file"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.auth.blob_limit_boundary
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/auth_invariants.rs::a_blob_limit_holds_at_its_boundary
+given: "manifests with blob limits of 0, 1, 4096, u64::MAX and none"
+when: "blobs.put and blobs.create at the limit, one over, and u64::MAX"
+then: "at the limit passes, one over is too_large"
+fingerprint: "authorize | blob put and create at the manifest limit and one over | allowed at limit too large over"
+generation: 2
+job: "20261205-060001-2906"

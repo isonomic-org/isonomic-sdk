@@ -1,0 +1,10 @@
+id: proto.manifest.lookalike_identity
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/auth_invariants.rs::a_manifest_identity_that_only_looks_right_is_refused
+given: "ids, versions and schema names with lookalike letters, other digits, controls, separators and spaces"
+when: "each manifest is validated"
+then: "each is refused"
+fingerprint: "manifest validate | ids versions and schemas with lookalikes controls and separators | each refused"
+generation: 2
+job: "20261205-060001-2906"

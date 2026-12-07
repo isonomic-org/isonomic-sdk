@@ -1,0 +1,10 @@
+id: reports.lib.limits_enforced
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/whole_report.rs::a_report_given_far_too_much_is_written_within_its_limits
+given: "a report with a 1 MiB message, 5000 backtrace frames and 5000 log lines of 4000 characters"
+when: "it is written"
+then: "the message is cut, the first 40 frames and the newest 50 log lines are kept, each line cut, and the document is under 64 kB; a report within the limits is written whole"
+fingerprint: "report document | megabyte message five thousand frames and five thousand long log lines | message cut forty frames newest fifty lines each cut and document under 64 kb"
+generation: 4
+job: "20261205-180001-20614"

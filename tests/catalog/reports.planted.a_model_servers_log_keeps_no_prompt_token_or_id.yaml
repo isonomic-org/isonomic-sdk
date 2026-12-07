@@ -1,0 +1,11 @@
+id: reports.planted.a_model_servers_log_keeps_no_prompt_token_or_id
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/planted.rs::a_model_servers_log_keeps_no_prompt_token_or_id
+given: "Planted content never reaches a report"
+when: "a model servers log"
+then: "keeps no prompt token or id"
+fingerprint: "reports planted | a model servers log keeps no prompt token or id"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

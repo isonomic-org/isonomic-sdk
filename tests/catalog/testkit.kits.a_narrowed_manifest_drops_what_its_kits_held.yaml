@@ -1,0 +1,11 @@
+id: testkit.kits.a_narrowed_manifest_drops_what_its_kits_held
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/kits.rs::a_narrowed_manifest_drops_what_its_kits_held
+given: "Kits through the test engine, turn by turn against its scripted model"
+when: "The shell approves the app again with fewer kits: what the dropped kits held is gone, from the list, from the host's grants and from the tools the next session is offered. Naming the kit again brings nothing back"
+then: "drops what its kits held"
+fingerprint: "testkit kits | a narrowed manifest drops what its kits held"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

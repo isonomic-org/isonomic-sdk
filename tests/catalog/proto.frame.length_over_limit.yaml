@@ -1,0 +1,10 @@
+id: proto.frame.length_over_limit
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_length_over_the_limit_is_refused_before_reading_the_body
+given: "a prefix announcing MAX_FRAME_BYTES + 1 or u32::MAX bytes and no body"
+when: "read_frame reads it"
+then: "it fails TooLarge with the announced length, without waiting for or allocating the body"
+fingerprint: "read frame | announced length over the limit | too large before reading body"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: conformance.wire.mangled_answers_fail
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/hostile.rs::an_engine_that_mangles_answers_fails_the_hostile_checks
+given: "a proxy that truncates response ids to 32 bits and sends every response twice"
+when: "the hostile checks run through it"
+then: "wire.large_id and wire.pipelined fail while wire.welcome passes"
+fingerprint: "conformance hostile wire checks | engine mangles response ids and repeats | checks fail"
+generation: 1
+job: "20261205-011128-28691"

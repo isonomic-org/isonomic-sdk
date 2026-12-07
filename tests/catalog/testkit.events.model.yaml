@@ -1,0 +1,10 @@
+id: testkit.events.model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/events_model.rs::any_run_of_subscribing_and_publishing_delivers_what_the_scope_rule_says
+given: "the shell and two apps on a test engine"
+when: "they subscribe, publish and drop streams in any order, in their own scope or a named app's, on one topic, several or all, with a bad topic now and then"
+then: "each call is answered as the scope rule says, and each stream hears exactly the events of its scope and topics published after it opened, in order, with their data and sender"
+fingerprint: "test engine events | any sequence of subscribe publish and drop by the shell and two apps in own and named scopes | answers and deliveries match a reference model in order"
+generation: 7
+job: "20261206-120001-22010"

@@ -1,0 +1,3 @@
+# Compared by bytes (fixture lines, the word list and its digest): the
+# same line ends on every platform, whatever the checkout is set to.
+* text=auto eol=lf

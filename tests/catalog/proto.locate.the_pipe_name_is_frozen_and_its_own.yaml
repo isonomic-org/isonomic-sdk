@@ -1,0 +1,11 @@
+id: proto.locate.the_pipe_name_is_frozen_and_its_own
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/locate.rs::the_pipe_name_is_frozen_and_its_own
+given: "Where a Capsule lives and where its engine listens"
+when: "the pipe"
+then: "name is frozen and its own"
+fingerprint: "proto locate | the pipe name is frozen and its own"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

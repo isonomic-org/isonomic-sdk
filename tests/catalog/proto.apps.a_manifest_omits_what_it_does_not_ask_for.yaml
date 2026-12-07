@@ -1,0 +1,11 @@
+id: proto.apps.a_manifest_omits_what_it_does_not_ask_for
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::a_manifest_omits_what_it_does_not_ask_for
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "a manifest omits what it"
+then: "does not ask for"
+fingerprint: "proto apps | a manifest omits what it does not ask for"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

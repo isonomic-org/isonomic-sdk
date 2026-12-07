@@ -1,0 +1,11 @@
+id: reports.scrub.a_long_message_is_cut
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/scrub.rs::a_long_message_is_cut
+given: "What never goes in a report"
+when: "a long message"
+then: "is cut"
+fingerprint: "reports scrub | a long message is cut"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

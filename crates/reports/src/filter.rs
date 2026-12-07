@@ -11,16 +11,18 @@
 //! - [`database_log`]: only `LOG`, `WARNING`, `ERROR`, `FATAL` and `PANIC`
 //!   lines, as their severity and first sentence. `STATEMENT`, `DETAIL`,
 //!   `CONTEXT`, `HINT` and `QUERY` lines, and every line that continues
-//!   one, are dropped.
+//!   one, are dropped. So is a line that says what ran or who connected
+//!   (a database set to log statements, durations or connections writes
+//!   those as `LOG`).
 //! - [`allow_listed`]: only lines that start with one of the given prefixes
 //!   (for a model server: loading, its start, its errors).
-//! - Both remove quoted text of any length and cut each line at
-//!   [`LINE_LIMIT`] characters.
+//! - Both remove quoted text of any length, keys and IDs, and then cut
+//!   each line at [`LINE_LIMIT`] characters.
 //!
 //! The supervisor's own lines carry no `[stdout] ` or `[stderr] ` tag and are
 //! kept. Every line is scrubbed again when the report is written.
 
-use crate::scrub::{cut, quoted};
+use crate::scrub::{self, cut};
 
 /// A kept log line is cut at this many characters.
 pub const LINE_LIMIT: usize = 200;
@@ -28,6 +30,21 @@ pub const LINE_LIMIT: usize = 200;
 /// What a database says that a report keeps.
 const DATABASE_KEPT: &[&str] = &["LOG", "WARNING", "ERROR", "FATAL", "PANIC"];
 
+/// How a kept severity's message starts when it carries a statement or
+/// the name of who connected. Such a line is dropped whole.
+const DATABASE_DROPPED: &[&str] = &[
+    "statement:",
+    "execute ",
+    "parse ",
+    "bind ",
+    "duration:",
+    "fastpath function call:",
+    "connection received:",
+    "connection authorized:",
+    "connection authenticated:",
+    "replication connection authorized:",
+    "disconnection:",
+];
 /// A line the service printed, without the supervisor's tag; `None` for the
 /// supervisor's own lines.
 fn printed(line: &str) -> Option<&str> {
@@ -42,7 +59,10 @@ fn kept(lines: &[String], keep: impl Fn(&str) -> Option<String>) -> Vec<String> 
             None => Some(line.clone()),
             Some(text) => keep(text),
         })
-        .map(|line| cut(&quoted(&line, 0), LINE_LIMIT))
+        // Keys and IDs go before the cut, not only when the report is
+        // written: a key cut in two is too short to be seen as one, and
+        // its first half would stay.
+        .map(|line| cut(&scrub::line(&line, None), LINE_LIMIT))
         .collect()
 }
 
@@ -70,9 +90,19 @@ pub fn any_log(lines: &[String]) -> Vec<String> {
 /// A database line as its severity and first sentence, if it is kept.
 /// Lines without a severity continue a statement and are dropped.
 fn database(text: &str) -> Option<String> {
+    // A database indents every line that continues a statement or a
+    // detail. Such a line is the person's text even where it imitates a
+    // severity (`… ERROR:  …`), so it never counts as one.
+    if text.starts_with(char::is_whitespace) {
+        return None;
+    }
     let (head, rest) = text.split_once(":  ")?;
     let severity = head.rsplit(' ').next()?;
     if !DATABASE_KEPT.contains(&severity) {
+        return None;
+    }
+    let said = rest.trim_start();
+    if DATABASE_DROPPED.iter().any(|start| said.starts_with(start)) {
         return None;
     }
     let sentence = match rest.find(". ") {

@@ -1,0 +1,11 @@
+id: testkit.agents.equal_approval_ids_in_two_apps_stay_apart
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents.rs::equal_approval_ids_in_two_apps_stay_apart
+given: "The agents interface against the testkit's host (harness-host's `MemoryHost`)"
+when: "equal approval ids in two apps"
+then: "stay apart"
+fingerprint: "testkit agents | equal approval ids in two apps stay apart"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

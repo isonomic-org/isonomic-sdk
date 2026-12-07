@@ -1,0 +1,10 @@
+id: testkit.faults.delayed_order
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/slow_calls.rs::delayed_calls_keep_their_order_and_a_faster_one_overtakes
+given: "a test engine with blobs and sql delayed alike, sql also failing, and events not delayed"
+when: "twelve calls are made in turn across the three interfaces on one connection"
+then: "the delayed calls are answered in the order made and not before the delay, the failing ones with their error, and the undelayed ones overtake them all, in order"
+fingerprint: "test engine slow interface | twelve calls on two delayed interfaces one failing and one undelayed made in turn | delayed answered in order after the delay with the error and undelayed overtake"
+generation: 8
+job: "20261206-180001-14816"

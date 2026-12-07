@@ -1,0 +1,10 @@
+id: reports.scrub.home_spellings
+layer: platform
+platforms: [linux, macos, windows]
+test: crates/reports/tests/other_marks.rs::a_home_folder_spelled_another_way_still_becomes_a_tilde
+given: "a home folder given with a trailing separator, or text that spells it with the other separator, the other drive letter case or a percent-encoded space"
+when: "a line holding the path is scrubbed"
+then: "the folder's name is gone and a tilde stands in; a root alone changes nothing"
+fingerprint: "scrub line | home folder with trailing separator other separator other drive letter case or percent encoded space | folder name gone tilde in place"
+generation: 3
+job: "20261205-120001-28355"

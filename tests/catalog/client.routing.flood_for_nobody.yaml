@@ -1,0 +1,10 @@
+id: client.routing.flood_for_nobody
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/client/tests/exhaustion.rs::a_flood_of_frames_for_nobody_does_not_delay_or_change_an_answer
+given: "a call in flight"
+when: "the engine sends 30000 stray replies, events for unknown subscriptions and welcomes, then the answer"
+then: "the answer arrives; the live view stays connected, with the first engine name and no status"
+fingerprint: "client routing | tens of thousands of stray replies events and welcomes before an answer | answer delivered and live view unchanged"
+generation: 3
+job: "20261205-120001-28355"

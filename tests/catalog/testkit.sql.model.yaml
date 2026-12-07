@@ -1,0 +1,10 @@
+id: testkit.sql.model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/sql_model.rs::any_run_of_sql_calls_is_answered_logged_and_pushed_as_the_schema_rule_says
+given: "the shell and four apps: one with two schemas that may read another's, one with one schema, one with none of its own that may read, one without the sql capability"
+when: "any sequence of queries, writes, batches and live queries in schemas named or not, with results, row counts and failing statements scripted between them and live queries dropped"
+then: "every answer, the statement log and what each live query hears match a reference model: the schema rule before a statement's failure, a failing batch whole, results by schema and statement whatever the spacing"
+fingerprint: "test engine sql | any sequence of query execute batch live respond affect and fail by the shell and four apps in own listed and foreign schemas | answers log and live results match a reference model"
+generation: 8
+job: "20261206-180001-14816"

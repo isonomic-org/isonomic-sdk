@@ -1,0 +1,10 @@
+id: proto.frame.encode_over_limit
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::encode_refuses_a_message_over_the_limit
+given: "a hello whose client name alone is MAX_FRAME_BYTES long"
+when: "frame::encode encodes it"
+then: "it fails TooLarge"
+fingerprint: "encode frame | message over the limit | too large"
+generation: 1
+job: "20261205-011128-28691"

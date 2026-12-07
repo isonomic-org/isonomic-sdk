@@ -1,0 +1,10 @@
+id: reports.scrub.typographic_marks
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/other_marks.rs::a_value_inside_typographic_marks_or_backticks_is_removed
+given: "a typed value inside curly, low, angle or corner quote marks or backticks, alone or mixed with plain marks"
+when: "the line, the message and a service log are scrubbed"
+then: "the value is removed; one mark alone stays as text"
+fingerprint: "scrub line and message | value inside typographic marks guillemets corner brackets or backticks | value removed"
+generation: 3
+job: "20261205-120001-28355"

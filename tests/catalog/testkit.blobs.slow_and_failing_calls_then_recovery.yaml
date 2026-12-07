@@ -1,0 +1,11 @@
+id: testkit.blobs.slow_and_failing_calls_then_recovery
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blobs.rs::slow_and_failing_calls_then_recovery
+given: "The blobs interface against the fake"
+when: "the case slow and failing calls then recovery"
+then: "slow and failing calls then recovery"
+fingerprint: "testkit blobs | slow and failing calls then recovery"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

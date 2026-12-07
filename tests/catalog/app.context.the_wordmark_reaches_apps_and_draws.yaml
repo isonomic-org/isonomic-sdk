@@ -1,0 +1,11 @@
+id: app.context.the_wordmark_reaches_apps_and_draws
+layer: integration
+platforms: [linux, macos]
+test: crates/app/tests/context.rs::the_wordmark_reaches_apps_and_draws
+given: "The context an app is given, without a window; the shell header's slot; and the extra components drawn through `isonomic_app::extra`"
+when: "an app draws the wordmark from the extra components"
+then: "the wordmark reaches apps and draws"
+fingerprint: "app context | the wordmark reaches apps and draws"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261206-180001-14816"

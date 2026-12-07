@@ -12,16 +12,30 @@ use crate::frame::{self, FrameError};
 
 /// Read one frame's body without decoding it, so a caller can decode
 /// leniently (see [`crate::lenient`]). `Ok(None)` means the peer closed the
-/// connection cleanly between frames.
+/// connection cleanly between frames; a close part way through a frame,
+/// its length prefix included, is an `UnexpectedEof` error.
 pub async fn read_frame<R>(reader: &mut R) -> Result<Option<Vec<u8>>, FrameError>
 where
     R: AsyncRead + Unpin,
 {
+    // A close before the first byte is clean; a close inside the prefix
+    // is a truncated frame, and says so.
     let mut prefix = [0u8; 4];
-    match reader.read_exact(&mut prefix).await {
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
-        Err(error) => return Err(error.into()),
+    let mut filled = 0;
+    while filled < prefix.len() {
+        match reader.read(&mut prefix[filled..]).await {
+            Ok(0) if filled == 0 => return Ok(None),
+            Ok(0) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "the connection closed inside a frame's length prefix",
+                )
+                .into())
+            }
+            Ok(read) => filled += read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.into()),
+        }
     }
     let mut body = vec![0u8; frame::body_len(prefix)?];
     reader.read_exact(&mut body).await?;

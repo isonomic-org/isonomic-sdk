@@ -1,0 +1,11 @@
+id: proto.locate.pipe_non_ascii_case
+layer: platform
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::pipe_names_ignore_case_beyond_ascii
+given: "two Windows roots differing only in the case of a non-ASCII letter"
+when: "engine_pipe names each"
+then: "both name the same pipe, as Windows treats them as one directory"
+fingerprint: "engine pipe | root differs in non ascii case | same pipe"
+generation: 1
+job: "20261205-011128-28691"
+known_failure: "tests/catalog/test-failures.md#protolocatepipe_non_ascii_case"

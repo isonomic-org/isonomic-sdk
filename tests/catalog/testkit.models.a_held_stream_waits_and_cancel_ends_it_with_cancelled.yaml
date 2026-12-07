@@ -1,0 +1,11 @@
+id: testkit.models.a_held_stream_waits_and_cancel_ends_it_with_cancelled
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::a_held_stream_waits_and_cancel_ends_it_with_cancelled
+given: "The models interface against the fake"
+when: "a held"
+then: "stream waits and cancel ends it with cancelled"
+fingerprint: "testkit models | a held stream waits and cancel ends it with cancelled"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

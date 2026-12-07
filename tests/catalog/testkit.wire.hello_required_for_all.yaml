@@ -1,0 +1,10 @@
+id: testkit.wire.hello_required_for_all
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/wire_invariants.rs::every_request_shape_before_hello_is_refused_with_its_id
+given: "a fresh connection and every request shape in the frozen fixtures"
+when: "each is sent before hello"
+then: "each is answered hello_required under its own id and none runs"
+fingerprint: "test engine | every fixture request before hello | hello required under own id"
+generation: 1
+job: "20261205-011128-28691"

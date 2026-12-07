@@ -1,0 +1,10 @@
+id: testkit.agents.paging_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_races.rs::pages_of_any_size_cover_every_session_exactly_once
+given: "a hundred and thirty sessions of one app, a fifth of them archived"
+when: "they are listed with pages of one, seven, fifty, the default, around the count and the largest, with and without the archived filter, and while more sessions are made"
+then: "following each cursor to its end gives every session exactly once, no page is larger than asked, the filter splits them cleanly and no session is listed twice"
+fingerprint: "test engine sessions list | pages of nine sizes followed to the end with archived filters and sessions made meanwhile | every session exactly once no page over its size none twice"
+generation: 6
+job: "20261206-060001-32545"

@@ -1,0 +1,10 @@
+id: proto.lenient.id_not_u64
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_request_id_that_is_not_a_u64_is_garbage
+given: "requests whose id is negative, fractional, above u64::MAX, a string, null or a boolean"
+when: "decode_client reads each"
+then: "each is garbage, answered with id 0"
+fingerprint: "decode client | request id not a u64 | garbage"
+generation: 1
+job: "20261205-011128-28691"

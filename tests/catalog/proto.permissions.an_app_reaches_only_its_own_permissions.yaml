@@ -1,0 +1,11 @@
+id: proto.permissions.an_app_reaches_only_its_own_permissions
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/permissions.rs::an_app_reaches_only_its_own_permissions
+given: "The permissions interface and kits under `proto::auth`"
+when: "an app"
+then: "reaches only its own permissions"
+fingerprint: "proto permissions | an app reaches only its own permissions"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

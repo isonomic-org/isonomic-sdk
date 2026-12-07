@@ -1,0 +1,10 @@
+id: testkit.wire.garbage_flood
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connection_floods.rs::thousands_of_garbage_frames_are_each_answered_and_the_connection_goes_on
+given: "a greeted connection"
+when: "5000 garbage frames of six kinds, then a status request"
+then: "5000 bad_request answers under id 0, then the status; no shutdown, one call recorded"
+fingerprint: "test engine | thousands of garbage frames then a request | each answered bad request id 0 and request served"
+generation: 2
+job: "20261205-060001-2906"

@@ -1,0 +1,10 @@
+id: proto.lenient.null_token
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/null_fields.rs::a_null_token_is_refused_not_read_as_the_shell
+given: "every fixture request"
+when: "its token is written as null, first, last, spaced or with an escaped key, then left out, then given as text"
+then: "the null token is bad_request under the request's own id by the strict and the lenient decoder, never a shell call; no token is the shell and a text token is that token"
+fingerprint: "decode client | token written as null in every fixture request | bad request under own id never read as the shell"
+generation: 8
+job: "20261206-180001-14816"

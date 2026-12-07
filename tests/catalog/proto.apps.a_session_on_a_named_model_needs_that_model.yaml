@@ -1,0 +1,11 @@
+id: proto.apps.a_session_on_a_named_model_needs_that_model
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::a_session_on_a_named_model_needs_that_model
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "a session on a named model"
+then: "needs that model"
+fingerprint: "proto apps | a session on a named model needs that model"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

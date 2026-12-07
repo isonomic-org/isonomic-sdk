@@ -1,0 +1,11 @@
+id: proto.apps.the_client_can_skip_what_a_newer_engine_sends
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::the_client_can_skip_what_a_newer_engine_sends
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "the client"
+then: "can skip what a newer engine sends"
+fingerprint: "proto apps | the client can skip what a newer engine sends"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

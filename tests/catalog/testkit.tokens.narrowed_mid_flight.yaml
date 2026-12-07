@@ -1,0 +1,10 @@
+id: testkit.tokens.narrowed_mid_flight
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/racing_callers.rs::capabilities_withdrawn_mid_flight_hold_for_every_token_at_once
+given: "three tokens of one app with calls in flight"
+when: "the app's manifest is approved again with no capabilities"
+then: "no caller is allowed again after its first refusal, and every token, old and new, is refused afterwards"
+fingerprint: "test engine | manifest approved again without capabilities while calls on earlier tokens are in flight | no call allowed after a refusal and every token refused afterwards"
+generation: 3
+job: "20261205-120001-28355"

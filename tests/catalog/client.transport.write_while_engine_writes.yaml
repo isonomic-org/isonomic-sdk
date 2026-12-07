@@ -1,0 +1,10 @@
+id: client.transport.write_while_engine_writes
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/backpressure.rs::a_large_call_is_written_while_the_engine_answers_a_backlog
+given: "200 calls held by an engine that answers them all before it reads on, over a stream smaller than the answers"
+when: "a call larger than the stream is made while the answers are written"
+then: "every call is answered: the client keeps reading while it writes"
+fingerprint: "client transport | engine answers a backlog while a large call is being written | no deadlock every call answered"
+generation: 2
+job: "20261205-060001-2906"

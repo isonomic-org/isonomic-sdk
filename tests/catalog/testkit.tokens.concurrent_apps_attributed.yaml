@@ -1,0 +1,10 @@
+id: testkit.tokens.concurrent_apps_attributed
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/wire_invariants.rs::concurrent_apps_on_one_connection_are_each_recorded_as_themselves
+given: "eight apps sharing one shell connection, 25 concurrent calls each"
+when: "every call is answered"
+then: "the engine records exactly 25 calls under each app's own id"
+fingerprint: "test engine | concurrent apps on one connection | each call attributed to its app"
+generation: 1
+job: "20261205-011128-28691"

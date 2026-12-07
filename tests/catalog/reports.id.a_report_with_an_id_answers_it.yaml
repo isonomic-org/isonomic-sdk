@@ -1,0 +1,11 @@
+id: reports.id.a_report_with_an_id_answers_it
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/id.rs::a_report_with_an_id_answers_it
+given: "A report's own id, so a receiver can drop duplicates"
+when: "a"
+then: "report with an id answers it"
+fingerprint: "reports id | a report with an id answers it"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

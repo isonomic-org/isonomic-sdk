@@ -1,0 +1,10 @@
+id: client.blobs.chunk_overrun
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/backpressure.rs::blob_chunks_that_overrun_the_size_are_refused
+given: "an engine whose chunks add up to more than the blob's size"
+when: "the client reads the blob"
+then: "UnexpectedReply, not a blob longer than its size"
+fingerprint: "client blobs get | chunks add up past the blob size | unexpected reply"
+generation: 2
+job: "20261205-060001-2906"

@@ -1,0 +1,11 @@
+id: proto.ask.the_fixture_answers_are_valid
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/ask.rs::the_fixture_answers_are_valid
+given: "Ask widgets as the SDK carries them"
+when: "Every ask answer in the fixtures is one the specs accept"
+then: "answers are valid"
+fingerprint: "proto ask | the fixture answers are valid"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

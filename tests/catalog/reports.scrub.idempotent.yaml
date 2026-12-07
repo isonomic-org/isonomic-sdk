@@ -1,0 +1,10 @@
+id: reports.scrub.idempotent
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/leaks.rs::scrubbing_what_was_scrubbed_changes_nothing
+given: "generated text with quote marks, home paths, key-like runs and id prefixes"
+when: "line and message scrub it twice"
+then: "the second pass changes nothing"
+fingerprint: "scrub line and message | any text scrubbed twice | second pass changes nothing"
+generation: 2
+job: "20261205-060001-2906"

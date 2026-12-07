@@ -1,0 +1,10 @@
+id: proto.events.topic_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/laws.rs::a_topic_is_valid_only_as_plain_ascii_of_the_right_length
+given: "generated topics: plain, arbitrary, and plain with one foreign character"
+when: "valid_topic and matches read them"
+then: "valid exactly for 1 to 128 allowed ASCII characters; matching is by exact name, with no wildcard"
+fingerprint: "valid topic and matches | any string | valid iff 1 to 128 allowed ascii and matched by exact name only"
+generation: 2
+job: "20261205-060001-2906"

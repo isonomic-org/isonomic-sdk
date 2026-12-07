@@ -1,0 +1,10 @@
+id: xtask.results.should_panic_name
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/results.rs::a_test_that_must_panic_is_read_under_its_own_name
+given: "result lines of tests that must panic, which carry a note after the name"
+when: "the output is parsed"
+then: "each is read under the plain test path with its outcome"
+fingerprint: "test results | result lines of tests that must panic | read under the plain test name"
+generation: 4
+job: "20261205-180001-20614"

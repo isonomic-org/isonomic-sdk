@@ -1,0 +1,10 @@
+id: proto.auth.foreign_scope_any_capabilities
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/auth_invariants.rs::no_capabilities_reach_another_apps_scope
+given: "generated capabilities, and another app's id: generated, or a near miss of the caller's"
+when: "events, purge, approvals and permissions calls name it"
+then: "each is refused; naming itself equals naming nobody"
+fingerprint: "authorize | any capabilities with calls naming another or near miss app id | refused"
+generation: 2
+job: "20261205-060001-2906"

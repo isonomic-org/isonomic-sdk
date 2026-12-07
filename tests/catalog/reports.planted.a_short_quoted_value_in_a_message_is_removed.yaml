@@ -1,0 +1,11 @@
+id: reports.planted.a_short_quoted_value_in_a_message_is_removed
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/planted.rs::a_short_quoted_value_in_a_message_is_removed
+given: "Planted content never reaches a report"
+when: "A short typed value goes too: quoted text of any length is removed"
+then: "is removed"
+fingerprint: "reports planted | a short quoted value in a message is removed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

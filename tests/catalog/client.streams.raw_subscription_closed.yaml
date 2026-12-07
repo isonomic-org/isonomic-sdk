@@ -1,0 +1,10 @@
+id: client.streams.raw_subscription_closed
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/handles.rs::a_raw_subscription_dropped_by_its_caller_is_closed_with_its_own_method_and_token
+given: "raw subscriptions from Client::subscribe and AppClient::subscribe: events, a live query, a model stream, a session, status, and a download"
+when: "each is dropped by its caller"
+then: "each is closed at the engine by its own interface's method under the caller's token; the download is left running"
+fingerprint: "client subscribe | raw subscription of each kind dropped by shell or app | closed by its own interfaces method under its token and a download is left running"
+generation: 4
+job: "20261205-180001-20614"

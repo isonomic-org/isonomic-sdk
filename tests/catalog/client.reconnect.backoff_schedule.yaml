@@ -1,0 +1,10 @@
+id: client.reconnect.backoff_schedule
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/timing.rs::the_waits_between_attempts_double_to_the_limit_and_start_over_after_a_welcome
+given: "a stopped clock, and an engine that is away, then welcomes one connection and drops it, or accepts and never answers"
+when: "the client is left to retry, with calls made between attempts and during one, and with a least wait set above the greatest"
+then: "the waits are exactly the least one doubled up to the greatest, start over after a welcome, grow by the connect limit when the engine is silent, never exceed the greatest, and a call between attempts fails with no wait"
+fingerprint: "client reconnect | waits between attempts on a stopped clock with engine away welcoming once silent and least wait above greatest | exact doubling to the greatest restart after a welcome and never over the greatest"
+generation: 8
+job: "20261206-180001-14816"

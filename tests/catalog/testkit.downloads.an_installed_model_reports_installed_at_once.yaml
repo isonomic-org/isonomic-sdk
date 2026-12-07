@@ -1,0 +1,11 @@
+id: testkit.downloads.an_installed_model_reports_installed_at_once
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::an_installed_model_reports_installed_at_once
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "an installed model"
+then: "reports installed at once"
+fingerprint: "testkit downloads | an installed model reports installed at once"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

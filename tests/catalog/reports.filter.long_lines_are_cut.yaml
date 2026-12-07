@@ -1,0 +1,11 @@
+id: reports.filter.long_lines_are_cut
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/filter.rs::long_lines_are_cut
+given: "The stricter rules for a service's log, before it goes in a report"
+when: "long lines"
+then: "are cut"
+fingerprint: "reports filter | long lines are cut"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: reports.scrub.linear_time
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/reports/tests/whole_report.rs::scrubbing_a_hostile_line_takes_time_in_proportion_to_its_length
+given: "eleven kinds of hostile line: unpaired marks, home paths end to end, ID prefixes, key characters, escapes, and a mix"
+when: "each is scrubbed at 25 kB and at 400 kB"
+then: "sixteen times the text takes at most eighty times the time, the home folder is gone, and a message is cut"
+fingerprint: "scrub line | eleven kinds of hostile line sixteen times longer | time grows in proportion not with the square"
+generation: 4
+job: "20261205-180001-20614"

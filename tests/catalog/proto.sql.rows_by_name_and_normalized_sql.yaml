@@ -1,0 +1,11 @@
+id: proto.sql.rows_by_name_and_normalized_sql
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/sql.rs::rows_by_name_and_normalized_sql
+given: "Data carried by the `sql` interface"
+when: "rows by"
+then: "name and normalized sql"
+fingerprint: "proto sql | rows by name and normalized sql"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: testkit.sql.queries_return_typed_rows_and_writes_are_recorded
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/sql.rs::queries_return_typed_rows_and_writes_are_recorded
+given: "The sql interface against the scripted database"
+when: "queries"
+then: "return typed rows and writes are recorded"
+fingerprint: "testkit sql | queries return typed rows and writes are recorded"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: xtask.scan.comment_ends_on_line
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/catalog_hardening.rs::a_test_after_a_comment_that_ends_on_its_line_is_still_a_test
+given: "test attributes that follow a block comment ending on the same line: one comment, two, the closing line of a longer one, an empty one"
+when: "the source is scanned and the catalog checked"
+then: "each is found (ignored where it is), an entry is asked for each, and a test inside a comment is still not counted"
+fingerprint: "catalog scan | test attribute after a block comment that ends on the same line | still counted and its entry asked for"
+generation: 4
+job: "20261205-180001-20614"

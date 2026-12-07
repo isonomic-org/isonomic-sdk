@@ -1,0 +1,11 @@
+id: proto.fixtures.every_fixture_round_trips_byte_for_byte
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/proto/tests/fixtures.rs::every_fixture_round_trips_byte_for_byte
+given: "The frozen wire shapes"
+when: "every fixture"
+then: "round trips byte for byte"
+fingerprint: "proto fixtures | every fixture round trips byte for byte"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

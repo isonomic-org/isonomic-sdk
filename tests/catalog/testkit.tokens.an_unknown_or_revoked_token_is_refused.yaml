@@ -1,0 +1,11 @@
+id: testkit.tokens.an_unknown_or_revoked_token_is_refused
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/tokens.rs::an_unknown_or_revoked_token_is_refused
+given: "Capability tokens against the in-memory engine"
+when: "an unknown or revoked token"
+then: "is refused"
+fingerprint: "testkit tokens | an unknown or revoked token is refused"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

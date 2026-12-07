@@ -40,7 +40,12 @@ harness-toolkit = { git = "ssh://git@github.com/isonomic-org/isonomic-harness.gi
 isonomic-ui = { path = "../isonomic-ui/crates/ui", default-features = false }
 isonomic-ui-extra = { path = "../isonomic-ui/crates/extra" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# float_roundtrip: a float reads back as the same f64 it was written from.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# Property tests only (dev-dependency).
+proptest = { version = "1", default-features = false, features = ["std"] }
+# The test catalog check in xtask.
+serde_yaml = "0.9"
 thiserror = "2"
 tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time", "macros"] }
 

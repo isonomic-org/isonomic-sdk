@@ -1,0 +1,11 @@
+id: testkit.client.shutdown_reaches_the_engine
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/client.rs::shutdown_reaches_the_engine
+given: "The client against the in-memory engine"
+when: "shutdown"
+then: "reaches the engine"
+fingerprint: "testkit client | shutdown reaches the engine"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

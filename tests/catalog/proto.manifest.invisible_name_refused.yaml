@@ -1,0 +1,11 @@
+id: proto.manifest.invisible_name_refused
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/auth_invariants.rs::a_manifest_name_nobody_can_read_is_refused
+given: "names of invisible characters only, or with control and direction characters"
+when: "each manifest is validated"
+then: "each is refused"
+fingerprint: "manifest validate | name invisible or holding control and direction characters | refused"
+generation: 2
+job: "20261205-060001-2906"
+known_failure: "tests/catalog/test-failures.md#protomanifestinvisible_name_refused"

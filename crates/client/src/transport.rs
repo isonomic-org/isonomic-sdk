@@ -15,6 +15,13 @@ use std::path::PathBuf;
 use crate::{BoxedStream, Connector};
 
 /// Connect to the engine's Unix socket.
+///
+/// A capsule root too deep for a socket path puts the socket under
+/// `/tmp`, in a directory anyone can make before the engine does
+/// (`isonomic_proto::locate::run_dir`). So, as for the pipe below, the
+/// connector checks before a byte is sent that the process serving the
+/// socket runs as this user, and refuses the connection
+/// (`PermissionDenied`) when it does not.
 #[cfg(unix)]
 pub fn unix_connector(socket: impl Into<PathBuf>) -> Connector {
     let socket = socket.into();
@@ -22,9 +29,65 @@ pub fn unix_connector(socket: impl Into<PathBuf>) -> Connector {
         let socket = socket.clone();
         Box::pin(async move {
             let stream = tokio::net::UnixStream::connect(socket).await?;
+            unix_peer::check(&stream)?;
             Ok(Box::new(stream) as BoxedStream)
         })
     })
+}
+
+/// Who serves a Unix socket.
+#[cfg(unix)]
+mod unix_peer {
+    use std::io;
+    use tokio::net::UnixStream;
+
+    /// Fails unless the other end of `stream` runs as this user.
+    pub(super) fn check(stream: &UnixStream) -> io::Result<()> {
+        // Both ends of a pair made here are this process, so the peer of
+        // one end is this user: the user id without a system call of
+        // this crate's own.
+        let (here, _there) = UnixStream::pair()?;
+        same_user(stream.peer_cred()?.uid(), here.peer_cred()?.uid())
+    }
+
+    pub(super) fn same_user(server: u32, this: u32) -> io::Result<()> {
+        if server == this {
+            return Ok(());
+        }
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the engine socket is served by another user",
+        ))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// A socket served by this process passes; one served by any
+        /// other user id, the administrator's included, is refused as
+        /// `PermissionDenied` in words that name no user. Only a socket
+        /// pair is made: nothing listens and nothing touches a path.
+        #[tokio::test]
+        async fn a_socket_served_by_another_user_is_refused_before_a_byte_is_sent() {
+            let (ours, theirs) = UnixStream::pair().unwrap();
+            check(&ours).expect("this user's own socket");
+            check(&theirs).expect("either end");
+            let this = ours.peer_cred().unwrap().uid();
+            same_user(this, this).unwrap();
+            for other in [0, 1, this.wrapping_add(1), this ^ 0x8000_0000, u32::MAX] {
+                if other == this {
+                    continue;
+                }
+                let refused = same_user(other, this).unwrap_err();
+                assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+                let text = refused.to_string();
+                assert!(!text.chars().any(|c| c.is_ascii_digit()), "{text}");
+            }
+            // Nothing was written to either end by the check.
+            assert!(theirs.try_read(&mut [0u8; 8]).is_err());
+        }
+    }
 }
 
 /// Connect to the engine's named pipe, as `isonomic_proto::locate::engine_pipe`

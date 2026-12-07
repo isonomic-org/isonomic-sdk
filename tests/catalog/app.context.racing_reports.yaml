@@ -1,0 +1,10 @@
+id: app.context.racing_reports
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/app/tests/context_races.rs::reports_racing_through_clones_reach_the_window_once_and_a_panic_locks_nothing
+given: "an app context cloned to sixteen threads and a window that takes its time, then a window that panics on its first report"
+when: "all sixteen report at the same moment, twenty times; then a report is made after the panic"
+then: "one report reaches the window each time, and after the panic the next report is taken and the one after refused"
+fingerprint: "app context report | sixteen threads report through clones at once and a window panics while asked | one report reaches the window and a panic neither locks nor uses the minute"
+generation: 6
+job: "20261206-060001-32545"

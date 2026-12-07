@@ -1,0 +1,10 @@
+id: client.routing.reverse_order
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::replies_in_reverse_order_reach_their_own_callers
+given: "64 concurrent calls that an engine holds and answers in reverse order"
+when: "the replies arrive"
+then: "each caller gets its own reply"
+fingerprint: "client routing | many concurrent replies in reverse order | each reaches its caller"
+generation: 1
+job: "20261205-011128-28691"

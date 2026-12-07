@@ -1,0 +1,11 @@
+id: proto.connections.an_unknown_server_kind_still_decodes
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/connections.rs::an_unknown_server_kind_still_decodes
+given: "The `connections` interface"
+when: "an unknown server kind still"
+then: "decodes"
+fingerprint: "proto connections | an unknown server kind still decodes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

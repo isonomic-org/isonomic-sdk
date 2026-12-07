@@ -1,0 +1,11 @@
+id: reports.lib.a_service_report_names_the_service_and_keeps_the_windows_fields
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/lib.rs::a_service_report_names_the_service_and_keeps_the_windows_fields
+given: "Problem reports in format 1, shared by the window and the engine"
+when: "a service"
+then: "report names the service and keeps the windows fields"
+fingerprint: "reports lib | a service report names the service and keeps the windows fields"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

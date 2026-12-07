@@ -1,0 +1,10 @@
+id: proto.display.any_json
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/proto/tests/widget_fuzz.rs::a_display_call_of_any_json_is_judged_without_a_panic
+given: "any JSON keyed mostly by the names the widget schemas know"
+when: "it is checked as a call of each of the four display widgets and of an unknown one"
+then: "no check panics, each gives the same verdict twice and after a text round trip with a small refusal, and the unknown widget is refused"
+fingerprint: "display validate | any json keyed by schema names for each widget and an unknown widget | no panic same verdict twice small refusal unknown widget refused"
+generation: 6
+job: "20261206-060001-32545"

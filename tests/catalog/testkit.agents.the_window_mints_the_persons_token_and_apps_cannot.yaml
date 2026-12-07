@@ -1,0 +1,11 @@
+id: testkit.agents.the_window_mints_the_persons_token_and_apps_cannot
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents.rs::the_window_mints_the_persons_token_and_apps_cannot
+given: "The agents interface against the testkit's host (harness-host's `MemoryHost`)"
+when: "the window"
+then: "mints the persons token and apps cannot"
+fingerprint: "testkit agents | the window mints the persons token and apps cannot"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

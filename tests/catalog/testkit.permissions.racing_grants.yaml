@@ -1,0 +1,10 @@
+id: testkit.permissions.racing_grants
+layer: integration
+platforms: [linux, macos]
+test: crates/testkit/tests/permission_attacks.rs::racing_grants_and_revokes_leave_the_host_holding_what_the_list_says
+given: "an app that names files and web"
+when: "six callers race folder links, web switches and revokes"
+then: "the host holds exactly the grants the final list stands for, and folder names stay unique"
+fingerprint: "test engine permissions | six callers race folder and web grants against revokes | host grants equal what the list implies and names stay unique"
+generation: 3
+job: "20261205-120001-28355"

@@ -1,0 +1,11 @@
+id: testkit.permissions.two_folders_never_share_a_name
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::two_folders_never_share_a_name
+given: "The permissions interface against the test engine"
+when: "two folders"
+then: "never share a name"
+fingerprint: "testkit permissions | two folders never share a name"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

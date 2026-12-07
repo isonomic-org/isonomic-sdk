@@ -99,20 +99,27 @@ pub(crate) struct State {
 
 impl State {
     fn set_service(&self, status: ServiceStatus) {
-        self.system.lock().unwrap().apply(status.clone());
+        // Told under the lock: two changes made at once must reach
+        // subscribers in the order they were applied.
+        let mut system = self.system.lock().unwrap();
+        system.apply(status.clone());
         let _ = self.changes.send(status);
     }
 
     fn set_state(&self, name: &str, state: ServiceState) {
-        let services = self.system.lock().unwrap().services.clone();
-        let Some(mut status) = services.into_iter().find(|s| s.name == name) else {
+        // One lock from reading the service to telling of its change, so
+        // two changes made at once neither lose a restart nor arrive in
+        // another order than they were applied.
+        let mut system = self.system.lock().unwrap();
+        let Some(mut status) = system.services.iter().find(|s| s.name == name).cloned() else {
             return;
         };
         if state == ServiceState::Healthy && status.state != ServiceState::Healthy {
             status.restart_count += 1;
         }
         status.state = state;
-        self.set_service(status);
+        system.apply(status.clone());
+        let _ = self.changes.send(status);
     }
 
     /// Validate a manifest and issue a token for it. Granting the same app

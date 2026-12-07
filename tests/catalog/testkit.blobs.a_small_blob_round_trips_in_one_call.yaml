@@ -1,0 +1,11 @@
+id: testkit.blobs.a_small_blob_round_trips_in_one_call
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blobs.rs::a_small_blob_round_trips_in_one_call
+given: "The blobs interface against the fake"
+when: "a small blob"
+then: "round trips in one call"
+fingerprint: "testkit blobs | a small blob round trips in one call"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

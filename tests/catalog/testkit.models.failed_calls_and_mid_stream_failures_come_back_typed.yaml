@@ -1,0 +1,11 @@
+id: testkit.models.failed_calls_and_mid_stream_failures_come_back_typed
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::failed_calls_and_mid_stream_failures_come_back_typed
+given: "The models interface against the fake"
+when: "failed calls and mid"
+then: "stream failures come back typed"
+fingerprint: "testkit models | failed calls and mid stream failures come back typed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

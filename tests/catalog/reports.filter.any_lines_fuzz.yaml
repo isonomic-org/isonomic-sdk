@@ -1,0 +1,10 @@
+id: reports.filter.any_lines_fuzz
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/reports/tests/any_text.rs::filters_and_frames_take_any_lines_without_a_panic
+given: "lines made of marks, severities, paths, tags and characters of one to four bytes, repeated to any length"
+when: "they go through the database, allow-list and any-log filters, the backtrace reader and the path shortener"
+then: "nothing panics, no kept line is over the line limit in characters, no more frames than a report holds, and never more lines out than in"
+fingerprint: "log filters and backtrace frames | lines of marks tags paths and multibyte characters of any length | no panic lines within the limit frames within the count"
+generation: 6
+job: "20261206-060001-32545"

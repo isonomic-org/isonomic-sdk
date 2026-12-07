@@ -221,10 +221,16 @@ pub async fn unknown_subscription(target: Target) -> Outcome {
     refused(app.call(call).await, ErrorCode::UnknownSubscription, what)
 }
 
-/// A preset an app may store, running on `model`.
-fn preset_on(id: &str, model: &str) -> String {
+/// A preset an app may store, running on `model`. Its version is one
+/// above what the engine holds under `id`, so the checks pass again on an
+/// engine that already ran them: a stored preset outlives a purge, and
+/// storing a version again is refused.
+async fn preset_on(agents: &isonomic_client::Agents, id: &str, model: &str) -> String {
+    let stored = agents.presets().await.unwrap_or_default();
+    let versions = stored.iter().filter(|p| p.reference.id.as_str() == id);
+    let version = versions.map(|p| p.reference.version).max().unwrap_or(0) + 1;
     format!(
-        "id = \"{id}\"\nversion = 1\nname = \"Conformance\"\nclass = \"interactive\"\n\n\
+        "id = \"{id}\"\nversion = {version}\nname = \"Conformance\"\nclass = \"interactive\"\n\n\
          [persona]\nprompt = \"Be brief.\"\n\n\
          [model]\nid = \"{model}\"\nmax_output_tokens = 256\nreasoning = \"off\"\n\n\
          [limits]\ntokens = 20000\nsteps = 8\nwall_ms = 60000\n"
@@ -259,19 +265,16 @@ pub async fn model_rules(target: Target) -> Outcome {
         ErrorCode::CapabilityDenied,
         "a named model outside the manifest",
     )?;
-    let stored = ok(
-        agents
-            .put_preset(&preset_on("conformance-other", "conformance-other"))
-            .await,
-        "presets.put",
-    )?;
+    let other = preset_on(&agents, "conformance-other", "conformance-other").await;
+    let stored = ok(agents.put_preset(&other).await, "presets.put")?;
     let through = agents.create(&stored.id.to_string()).await;
     let reply = refused_with(
         through,
         ErrorCode::CapabilityDenied,
         "a model reached through the app's own preset",
     );
-    let titled = preset_on("conformance-titled", "conformance-allowed").replace(
+    let titled = preset_on(&agents, "conformance-titled", "conformance-allowed").await;
+    let titled = titled.replace(
         "reasoning = \"off\"\n",
         "reasoning = \"off\"\ntitle_model = \"conformance-other\"\n",
     );

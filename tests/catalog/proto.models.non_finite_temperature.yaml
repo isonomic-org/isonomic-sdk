@@ -1,0 +1,11 @@
+id: proto.models.non_finite_temperature
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/unwritable.rs::a_non_finite_temperature_is_refused_not_sent_as_the_models_default
+given: "a models.stream request whose temperature is NaN or an infinity"
+when: "the request is encoded and read back"
+then: "it fails to encode or carries the value; it is not read back as a request without a temperature"
+fingerprint: "encode frame | models stream with a non finite temperature | refused not sent as no temperature"
+generation: 8
+job: "20261206-180001-14816"
+known_failure: "tests/catalog/test-failures.md#protomodelsnon_finite_temperature"

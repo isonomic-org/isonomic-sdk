@@ -1,0 +1,11 @@
+id: client.models.unreadable_last_chunk
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/nearly_right.rs::a_last_chunk_this_build_cannot_read_ends_the_stream
+given: "a model stream whose last chunk counts more tokens than its field holds, so this build cannot read it"
+when: "the caller reads the stream to its end"
+then: "the stream ends within two seconds instead of leaving its caller waiting for ever"
+fingerprint: "client model stream | last chunk unreadable by this build | stream ends caller not left waiting"
+generation: 5
+job: "20261206-000001-12809"
+known_failure: "tests/catalog/test-failures.md#clientmodelsunreadable_last_chunk"

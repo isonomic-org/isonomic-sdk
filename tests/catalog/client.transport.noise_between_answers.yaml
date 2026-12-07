@@ -1,0 +1,10 @@
+id: client.transport.noise_between_answers
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/stream_routing.rs::frames_no_client_can_read_between_answers_are_skipped
+given: "an engine that sends empty, non-JSON, unknown-event and id-less frames before each answer"
+when: "three calls are made"
+then: "each is answered and the connection is never reopened"
+fingerprint: "client transport | empty and unreadable frames between answers | skipped calls answered connection kept"
+generation: 2
+job: "20261205-060001-2906"

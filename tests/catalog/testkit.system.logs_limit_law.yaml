@@ -1,0 +1,10 @@
+id: testkit.system.logs_limit_law
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/download_races.rs::logs_come_newest_last_within_any_limit
+given: "a service with one hundred and twenty log lines, one with none, and none of another name"
+when: "logs are asked for with no limit and with limits from zero past the line count to the largest"
+then: "the newest lines up to the limit come oldest first, fifty with no limit; no lines is an empty log; an unknown service is refused at any limit"
+fingerprint: "test engine logs | limits of zero one around fifty around the line count and the largest | newest lines within the limit in order fifty by default"
+generation: 5
+job: "20261206-000001-12809"

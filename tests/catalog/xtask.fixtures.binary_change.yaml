@@ -1,0 +1,10 @@
+id: xtask.fixtures.binary_change
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/fixtures_hardening.rs::a_change_git_takes_for_binary_is_still_read
+given: "a repository whose base commit holds fixture files"
+when: "a change edits a line and adds a NUL byte, brings attributes that mark the fixtures binary or not to be compared (at the root or in the fixtures' folder), or sets a text conversion driver for them"
+then: "the edited line is reported as removed each time"
+fingerprint: "frozen fixtures gate | edited line in a file git takes for binary by a nul byte by attributes the change brings or by a conversion driver | line reported as removed"
+generation: 7
+job: "20261206-120001-22010"

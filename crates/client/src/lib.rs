@@ -30,6 +30,7 @@ mod connections;
 mod events;
 mod models;
 mod permissions;
+mod routes;
 mod scoped;
 mod sql;
 mod transport;
@@ -63,6 +64,10 @@ pub struct Options {
     /// First wait before reconnecting; doubles up to `reconnect_max`.
     pub reconnect_min: Duration,
     pub reconnect_max: Duration,
+    /// How long one attempt may take to connect and be welcomed. Calls
+    /// made meanwhile wait for it; when it runs out they fail with
+    /// `Disconnected` and the client tries again.
+    pub connect_timeout: Duration,
 }
 
 impl Options {
@@ -71,6 +76,7 @@ impl Options {
             name: name.into(),
             reconnect_min: Duration::from_millis(100),
             reconnect_max: Duration::from_secs(2),
+            connect_timeout: Duration::from_secs(10),
         }
     }
 }
@@ -119,12 +125,81 @@ pub(crate) struct Request {
     pub(crate) events: Option<mpsc::UnboundedSender<Event>>,
 }
 
+/// A subscription whose stream was dropped, for the background task to
+/// close. It carries the stream's receiver: while the connection that
+/// opened the subscription lives, the task holds the sender, so the
+/// receiver is open; once that connection is gone it is closed, and the
+/// close must not be sent, because on a later connection the same id is
+/// some other stream's.
+pub(crate) struct Closing {
+    pub(crate) token: Option<Token>,
+    pub(crate) call: Call,
+    pub(crate) events: mpsc::UnboundedReceiver<Event>,
+}
+
+/// A subscribing call that has been sent and not yet answered to its
+/// caller. If the caller's future is dropped in the moment between the
+/// reply's delivery and its being read, nobody holds the stream whose
+/// `Drop` would close the subscription, so this closes it.
+struct Opening<'a> {
+    answer: oneshot::Receiver<Result<Reply, ClientError>>,
+    events: Option<mpsc::UnboundedReceiver<Event>>,
+    closings: &'a mpsc::UnboundedSender<Closing>,
+    token: &'a Option<Token>,
+}
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        let Some(events) = self.events.take() else {
+            return;
+        };
+        // Closed first: a reply not yet delivered then fails to deliver,
+        // and the background task closes what it opened.
+        self.answer.close();
+        if let Ok(Ok(reply)) = self.answer.try_recv() {
+            if let Some(call) = routes::closing(&reply) {
+                let _ = self.closings.send(Closing {
+                    token: self.token.clone(),
+                    call,
+                    events,
+                });
+            }
+        }
+    }
+}
+
 /// The events of one subscription, in order. Ends (`None`) when the
 /// subscription's last event has arrived or the connection drops.
+/// Dropping it closes the subscription at the engine (a download goes on:
+/// it belongs to the engine, not to who follows it).
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
     events: mpsc::UnboundedReceiver<Event>,
+    /// How to close it at the engine when dropped; `None` once a typed
+    /// stream has closed it itself, or when there is nothing to close.
+    close: Option<Closer>,
+}
+
+#[derive(Debug)]
+struct Closer {
+    closings: mpsc::UnboundedSender<Closing>,
+    token: Option<Token>,
+    call: Call,
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        if let Some(closer) = self.close.take() {
+            let (_, ended) = mpsc::unbounded_channel();
+            let events = std::mem::replace(&mut self.events, ended);
+            let _ = closer.closings.send(Closing {
+                token: closer.token,
+                call: closer.call,
+                events,
+            });
+        }
+    }
 }
 
 impl Subscription {
@@ -143,10 +218,11 @@ impl Subscription {
 #[derive(Clone)]
 pub struct Client {
     requests: mpsc::Sender<Request>,
+    /// Unbounded: a `Drop` cannot wait, and a close that is lost leaves a
+    /// subscription running at the engine with nobody to end it.
+    closings: mpsc::UnboundedSender<Closing>,
     live: watch::Receiver<Live>,
     connections_live: watch::Receiver<ConnectionStates>,
-    /// The same watch's sender, so `connections().remove` can drop an id.
-    connections_tx: std::sync::Arc<watch::Sender<ConnectionStates>>,
 }
 
 impl Client {
@@ -154,19 +230,19 @@ impl Client {
     /// connection attempt happens in the background.
     pub fn start(runtime: &tokio::runtime::Handle, connector: Connector, options: Options) -> Self {
         let (requests, inbox) = mpsc::channel(64);
+        let (closings, dropped) = mpsc::unbounded_channel();
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
-        let connections_tx = std::sync::Arc::new(connections_tx);
-        let watches = actor::Watches {
+        let watches = routes::Watches {
             live: live_tx,
-            connections: std::sync::Arc::clone(&connections_tx),
+            connections: connections_tx,
         };
-        runtime.spawn(actor::run(connector, options, inbox, watches));
+        runtime.spawn(actor::run(connector, options, (inbox, dropped), watches));
         Self {
             requests,
+            closings,
             live,
             connections_live,
-            connections_tx,
         }
     }
 
@@ -230,14 +306,14 @@ impl Client {
     }
 
     /// Shell only: record an app's approved manifest and get its token.
+    ///
+    /// A token the engine says is another app's is not taken: every call
+    /// under it would count as that app's.
     pub async fn grant(&self, manifest: Manifest) -> Result<Token, ClientError> {
-        match self
-            .call(Call::AppsGrant {
-                manifest: Box::new(manifest),
-            })
-            .await?
-        {
-            Reply::Granted { token, .. } => Ok(token),
+        let id = manifest.id.clone();
+        let manifest = Box::new(manifest);
+        match self.call(Call::AppsGrant { manifest }).await? {
+            Reply::Granted { app, token } if app == id => Ok(token),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
@@ -268,22 +344,52 @@ impl Client {
         call: Call,
     ) -> Result<(Reply, Subscription), ClientError> {
         let (sender, events) = mpsc::unbounded_channel();
-        let reply = self.send(token, call, Some(sender)).await?;
+        let (reply, answer) = oneshot::channel();
+        let request = Request {
+            token: token.clone(),
+            call,
+            reply,
+            events: Some(sender),
+        };
+        self.requests
+            .send(request)
+            .await
+            .map_err(|_| ClientError::Disconnected)?;
+        // From here the reply may open a subscription whether or not this
+        // future is still polled: `Opening` closes it if the caller leaves.
+        let mut opening = Opening {
+            answer,
+            events: Some(events),
+            closings: &self.closings,
+            token: &token,
+        };
+        let reply = (&mut opening.answer)
+            .await
+            .map_err(|_| ClientError::Disconnected)??;
+        let events = opening.events.take().expect("taken only here");
+        drop(opening);
         let id = reply
             .opened_subscription()
             .ok_or(ClientError::UnexpectedReply)?;
-        Ok((reply, Subscription { id, events }))
-    }
-
-    /// Queue a call without waiting, where awaiting is impossible (a
-    /// `Drop`). Lost if the queue is full or the client is gone.
-    pub(crate) fn send_now(&self, token: Option<Token>, call: Call) {
-        let (reply, _) = oneshot::channel();
-        let _ = self.requests.try_send(Request {
+        let close = routes::closing(&reply).map(|call| Closer {
+            closings: self.closings.clone(),
             token,
             call,
-            reply,
-            events: None,
+        });
+        Ok((reply, Subscription { id, events, close }))
+    }
+
+    /// Close a dropped stream's subscription with `call`, without waiting
+    /// (a `Drop` cannot). Never lost while the client lives, and never sent
+    /// on a connection other than the one the stream was opened on.
+    pub(crate) fn close_now(&self, token: Option<Token>, call: Call, stream: &mut Subscription) {
+        let (_, ended) = mpsc::unbounded_channel();
+        let events = std::mem::replace(&mut stream.events, ended);
+        stream.close = None;
+        let _ = self.closings.send(Closing {
+            token,
+            call,
+            events,
         });
     }
 
@@ -372,7 +478,11 @@ impl Client {
             limit,
         };
         match self.call(call).await? {
-            Reply::Logs { lines, .. } => Ok(lines),
+            // Lines of another service are not what was asked for.
+            Reply::Logs {
+                service: answered,
+                lines,
+            } if answered == service => Ok(lines),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

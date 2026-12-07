@@ -1,0 +1,11 @@
+id: testkit.artifact_chunks.an_artifact_comes_back_whole_from_its_chunks
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/artifact_chunks.rs::an_artifact_comes_back_whole_from_its_chunks
+given: "The client's reassembly of a chunked artifact, against a minimal engine of its own"
+when: "an artifact"
+then: "comes back whole from its chunks"
+fingerprint: "testkit artifact chunks | an artifact comes back whole from its chunks"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

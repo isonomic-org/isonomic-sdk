@@ -1,0 +1,10 @@
+id: conformance.defects.code_swapped
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/single_defect.rs::answering_any_one_refusal_under_another_code_fails_a_check
+given: "the error codes the test engine answers during a clean run of the checks, at least twelve"
+when: "the checks run once per code against an engine that answers that one code as internal"
+then: "at least one check fails for every code: each refusal met in a run is pinned by a check"
+fingerprint: "conformance checks | engine that answers any one refusal code met in a run as internal | at least one check fails for each code"
+generation: 8
+job: "20261206-180001-14816"

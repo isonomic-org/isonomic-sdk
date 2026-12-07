@@ -1,0 +1,10 @@
+id: client.routing.after_final_event
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/stream_routing.rs::nothing_sent_after_a_streams_last_chunk_reaches_the_caller
+given: "an engine that keeps sending on a model stream after its last chunk"
+when: "the stream is read to its end, and a second stream reuses the subscription id"
+then: "the stream ends at the last chunk and the second starts clean"
+fingerprint: "client routing | events sent after the final event of a stream | not delivered and id reusable"
+generation: 2
+job: "20261205-060001-2906"

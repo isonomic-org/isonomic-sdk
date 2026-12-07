@@ -1,0 +1,10 @@
+id: reports.lib.every_field_scrubbed
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/whole_report.rs::nothing_planted_comes_out_of_any_text_field_of_the_document
+given: "a text holding a home path, a quoted value, the person's ID and a key"
+when: "it is planted, one field at a time, in the message, backtrace, log tail, tab, and each text field of an app, service and model server component"
+then: "none of the four is in the written document, and an ordinary model name, runtime and version are written unchanged"
+fingerprint: "report document | home path quoted text id and key planted in each of twelve text fields in turn | none comes out and ordinary names are unchanged"
+generation: 4
+job: "20261205-180001-20614"

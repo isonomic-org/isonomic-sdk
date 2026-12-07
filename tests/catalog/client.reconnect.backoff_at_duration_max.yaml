@@ -1,0 +1,10 @@
+id: client.reconnect.backoff_at_duration_max
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/exhaustion.rs::backoff_limits_at_the_end_of_duration_do_not_stop_the_client
+given: "an unreachable engine and reconnect limits at or near Duration::MAX"
+when: "the first attempt fails and a call is made"
+then: "the background task is still alive and the call fails with Disconnected"
+fingerprint: "client reconnect | backoff limits at the largest duration with engine unreachable | task survives and calls fail fast"
+generation: 3
+job: "20261205-120001-28355"

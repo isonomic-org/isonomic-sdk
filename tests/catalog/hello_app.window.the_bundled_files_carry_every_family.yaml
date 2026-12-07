@@ -1,0 +1,11 @@
+id: hello_app.window.the_bundled_files_carry_every_family
+layer: integration
+platforms: [linux, macos]
+test: examples/hello-app/tests/window.rs::the_bundled_files_carry_every_family
+given: "Hello in a headless window, against the in-memory engine; its shell header; and the bundled fonts"
+when: "the bundled files"
+then: "carry every family"
+fingerprint: "hello app window | the bundled files carry every family"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

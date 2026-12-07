@@ -1,0 +1,11 @@
+id: proto.apps.a_manifest_from_a_newer_build_still_parses
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::a_manifest_from_a_newer_build_still_parses
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "the case a manifest from a newer build still parses"
+then: "a manifest from a newer build still parses"
+fingerprint: "proto apps | a manifest from a newer build still parses"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

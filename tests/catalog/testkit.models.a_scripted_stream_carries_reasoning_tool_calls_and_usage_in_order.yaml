@@ -1,0 +1,11 @@
+id: testkit.models.a_scripted_stream_carries_reasoning_tool_calls_and_usage_in_order
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::a_scripted_stream_carries_reasoning_tool_calls_and_usage_in_order
+given: "The models interface against the fake"
+when: "a scripted"
+then: "stream carries reasoning tool calls and usage in order"
+fingerprint: "testkit models | a scripted stream carries reasoning tool calls and usage in order"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

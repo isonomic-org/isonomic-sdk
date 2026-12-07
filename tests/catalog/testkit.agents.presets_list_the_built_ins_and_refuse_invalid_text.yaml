@@ -1,0 +1,11 @@
+id: testkit.agents.presets_list_the_built_ins_and_refuse_invalid_text
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents.rs::presets_list_the_built_ins_and_refuse_invalid_text
+given: "The agents interface against the testkit's host (harness-host's `MemoryHost`)"
+when: "presets"
+then: "list the built ins and refuse invalid text"
+fingerprint: "testkit agents | presets list the built ins and refuse invalid text"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

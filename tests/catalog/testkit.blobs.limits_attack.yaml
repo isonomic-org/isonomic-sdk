@@ -1,0 +1,10 @@
+id: testkit.blobs.limits_attack
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/engine_attacks.rs::blob_offsets_and_lengths_at_the_limits_are_typed_errors
+given: "a complete blob, an open one, and another app's"
+when: "reads and writes at u64 limits, sizes no machine holds, and handles misspelled eight ways"
+then: "empty data or a typed error, nothing written, and the store still works"
+fingerprint: "test engine blobs | offsets lengths sizes at u64 limits and misspelled handles | typed error or empty data and store intact"
+generation: 2
+job: "20261205-060001-2906"

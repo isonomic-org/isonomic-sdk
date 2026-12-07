@@ -1,0 +1,11 @@
+id: proto.identity.debug_never_prints_the_words
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/identity.rs::debug_never_prints_the_words
+given: "The `identity` interface"
+when: "debug"
+then: "never prints the words"
+fingerprint: "proto identity | debug never prints the words"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

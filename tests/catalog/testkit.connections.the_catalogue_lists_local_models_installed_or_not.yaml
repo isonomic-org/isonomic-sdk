@@ -1,0 +1,11 @@
+id: testkit.connections.the_catalogue_lists_local_models_installed_or_not
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections.rs::the_catalogue_lists_local_models_installed_or_not
+given: "The window's settings against the in-memory engine"
+when: "the catalogue"
+then: "lists local models installed or not"
+fingerprint: "testkit connections | the catalogue lists local models installed or not"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: testkit.blobs.three_caller_model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blob_model.rs::any_sequence_of_blob_calls_from_three_callers_answers_as_the_model_does
+given: "the shell, an app with no blob limit and an app with one under the engine's, and a reference model of the store"
+when: "any sequence of put, create, write (right or wrong offset), get, info and delete on any handle ever given out"
+then: "every answer, error code and byte matches the model, no handle is given twice, and the store ends holding what the model holds"
+fingerprint: "test engine blobs | any sequence of put create write get info delete by the shell and two apps | every answer matches a reference model and no handle returns"
+generation: 4
+job: "20261205-180001-20614"

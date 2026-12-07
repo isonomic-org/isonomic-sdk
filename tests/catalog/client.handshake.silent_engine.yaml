@@ -1,0 +1,10 @@
+id: client.handshake.silent_engine
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/backpressure.rs::an_engine_that_accepts_and_never_greets_does_not_hold_calls_for_ever
+given: "an engine that accepts connections, reads hello and says nothing"
+when: "a call is made, and a later connection is greeted"
+then: "the call fails Disconnected within the connect limit, the client retries and connects"
+fingerprint: "client handshake | engine accepts and never answers hello | calls fail within the limit and client retries"
+generation: 2
+job: "20261205-060001-2906"

@@ -1,0 +1,11 @@
+id: testkit.agents.a_scripted_turn_streams_to_the_app_in_order
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents.rs::a_scripted_turn_streams_to_the_app_in_order
+given: "The agents interface against the testkit's host (harness-host's `MemoryHost`)"
+when: "a scripted turn"
+then: "streams to the app in order"
+fingerprint: "testkit agents | a scripted turn streams to the app in order"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

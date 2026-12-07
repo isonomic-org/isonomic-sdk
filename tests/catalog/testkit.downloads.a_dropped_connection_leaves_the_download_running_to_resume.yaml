@@ -1,0 +1,11 @@
+id: testkit.downloads.a_dropped_connection_leaves_the_download_running_to_resume
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::a_dropped_connection_leaves_the_download_running_to_resume
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "the case a dropped connection leaves the download running to resume"
+then: "a dropped connection leaves the download running to resume"
+fingerprint: "testkit downloads | a dropped connection leaves the download running to resume"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

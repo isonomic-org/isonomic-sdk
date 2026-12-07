@@ -1,0 +1,10 @@
+id: testkit.connections.change_then_burst
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/falling_behind.rs::a_connection_change_followed_by_a_burst_elsewhere_still_reaches_the_shell
+given: "a shell client and two connections on the test engine, on one thread"
+when: "one connection fails and the other then changes three hundred times before the subscriber runs"
+then: "the client's folded states end equal to the engine's for both"
+fingerprint: "test engine connection events | one change then a burst on another connection larger than the stream | folded states end equal to the engine"
+generation: 5
+job: "20261206-000001-12809"

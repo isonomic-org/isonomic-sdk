@@ -1,0 +1,10 @@
+id: proto.wire.number_edges
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/number_edges.rs::a_fixture_number_at_any_edge_is_refused_or_read_as_itself
+given: "every number of every fixture line"
+when: "it is replaced in turn by twenty-six numbers at the edges of 8, 16, 32, 53 and 64 bits and of both float widths"
+then: "each frame is refused or read, and one that is read writes the same number again, never null or another number"
+fingerprint: "decode client and server | each fixture number replaced by numbers at the edges of every integer and float width | refused or read back as the same number"
+generation: 5
+job: "20261206-000001-12809"

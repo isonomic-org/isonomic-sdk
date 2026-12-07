@@ -1,0 +1,11 @@
+id: proto.display.the_engine_reports_schema_revision_one
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/display.rs::the_engine_reports_schema_revision_one
+given: "Display widgets on the wire"
+when: "the engine"
+then: "reports schema revision one"
+fingerprint: "proto display | the engine reports schema revision one"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: client.streams.mass_abandoned_subscribers
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/client/tests/handles.rs::hundreds_of_subscribers_abandoned_mid_call_leave_no_subscription_open
+given: "400 callers subscribing on one connection"
+when: "each is abandoned after a different short wait: before the call, before the reply, or with the stream kept or dropped"
+then: "what the engine opened is exactly what was closed plus the streams still in hand, and no stream in hand was closed"
+fingerprint: "client subscribe | four hundred subscribing callers abandoned at different moments | every opened subscription is closed or held by a live stream"
+generation: 4
+job: "20261205-180001-20614"

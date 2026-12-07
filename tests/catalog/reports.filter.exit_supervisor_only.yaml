@@ -1,0 +1,10 @@
+id: reports.filter.exit_supervisor_only
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/exit_status.rs::the_last_exit_is_the_supervisors_last_word_whatever_the_service_printed
+given: "any log mixing the supervisor's exit lines of any wait status with lines the service printed, some imitating an exit line"
+when: "the last exit is read"
+then: "it is the meaning of the supervisor's last exit line by the platform's rule, or none; nothing the service printed counts"
+fingerprint: "last exit | any wait status in supervisor lines among printed lines imitating them | meaning of the last supervisor line only"
+generation: 5
+job: "20261206-000001-12809"

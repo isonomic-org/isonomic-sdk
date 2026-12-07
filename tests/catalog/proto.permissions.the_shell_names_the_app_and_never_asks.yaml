@@ -1,0 +1,11 @@
+id: proto.permissions.the_shell_names_the_app_and_never_asks
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/permissions.rs::the_shell_names_the_app_and_never_asks
+given: "The permissions interface and kits under `proto::auth`"
+when: "the shell"
+then: "names the app and never asks"
+fingerprint: "proto permissions | the shell names the app and never asks"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

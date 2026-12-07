@@ -1,0 +1,10 @@
+id: testkit.agents.resume_from_every_seq
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_races.rs::a_stream_resumed_from_any_point_carries_exactly_the_events_after_it
+given: "a session with three turns stored"
+when: "a stream is opened after every sequence number of the log and after the last, and then another turn runs"
+then: "each stream carries exactly the durable events after its number, in order, then the new turn's events, and nothing before them"
+fingerprint: "session stream | opened after every sequence number of a stored log then another turn | exactly the events after that number in order then the new ones"
+generation: 6
+job: "20261206-060001-32545"

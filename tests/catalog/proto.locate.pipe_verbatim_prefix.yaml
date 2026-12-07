@@ -1,0 +1,10 @@
+id: proto.locate.pipe_verbatim_prefix
+layer: platform
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::a_canonical_windows_root_names_the_same_pipe_as_the_plain_one
+given: "Windows roots in the verbatim form std::fs::canonicalize gives, for a drive and for a UNC share"
+when: "engine_pipe names the pipe"
+then: "each names the same pipe as the plain spelling, and the frozen name is unchanged"
+fingerprint: "engine pipe | verbatim prefixed root | same pipe as plain root"
+generation: 1
+job: "20261205-011128-28691"

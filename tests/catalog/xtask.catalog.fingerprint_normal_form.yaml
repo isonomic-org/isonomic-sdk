@@ -1,0 +1,10 @@
+id: xtask.catalog.fingerprint_normal_form
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/catalog.rs::fingerprints_normalize_to_lowercase_words_and_clauses
+given: "fingerprints with mixed case, punctuation and stray separators"
+when: "they are normalized"
+then: "they become lowercase words in clauses split by a bar"
+fingerprint: "catalog fingerprint | mixed case and punctuation | normal form"
+generation: 1
+job: "20261205-011128-28691"

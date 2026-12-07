@@ -1,0 +1,10 @@
+id: proto.lenient.depth_boundary
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_attacks.rs::params_at_the_parsers_depth_limit_are_a_message_or_a_rejection
+given: "events.publish with data nested 100 to 159 deep"
+when: "decode_client reads each"
+then: "accepted up to one depth and bad_request from the next, never garbage; what decodes encodes again"
+fingerprint: "decode client | params nested at each depth around the parser limit | message below one boundary rejected above"
+generation: 2
+job: "20261205-060001-2906"

@@ -1,0 +1,11 @@
+id: reports.backtrace.frames_keep_functions_and_crate_relative_places_only
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/backtrace.rs::frames_keep_functions_and_crate_relative_places_only
+given: "Backtraces as function names and crate-relative places"
+when: "frames"
+then: "keep functions and crate relative places only"
+fingerprint: "reports backtrace | frames keep functions and crate relative places only"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.frame.flaky_reader
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::interrupted_and_short_reads_still_deliver_whole_frames
+given: "a stream that reports interrupted, then not ready, then gives one to five bytes, in turn"
+when: "four frames are read, then one cut inside its body"
+then: "the four arrive whole and the cut is unexpected eof"
+fingerprint: "read frame | reader interrupts stalls and gives a few bytes at a time | frames whole and a cut is unexpected eof"
+generation: 2
+job: "20261205-060001-2906"

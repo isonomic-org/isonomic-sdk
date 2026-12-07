@@ -42,7 +42,8 @@ impl Models {
             model: model.to_string(),
         };
         match self.call(call).await? {
-            Reply::Model(detail) => Ok(detail),
+            // Another model's detail is not an answer about this one.
+            Reply::Model(detail) if detail.info.id == model => Ok(detail),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
@@ -72,12 +73,14 @@ impl Models {
         model: Option<&str>,
         input: Vec<String>,
     ) -> Result<Vec<Vec<f32>>, ClientError> {
+        let inputs = input.len();
         let call = Call::ModelsEmbed {
             model: model.map(str::to_string),
             input,
         };
         match self.call(call).await? {
-            Reply::Embeddings { vectors, .. } => Ok(vectors),
+            // Fewer or more vectors than inputs cannot be matched to them.
+            Reply::Embeddings { vectors, .. } if vectors.len() == inputs => Ok(vectors),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
@@ -93,9 +96,18 @@ impl Models {
             model: model.to_string(),
         });
         let (reply, events) = self.client.open(self.token.clone(), call).await?;
-        let Reply::Downloading { total_bytes, .. } = reply else {
+        let Reply::Downloading {
+            total_bytes,
+            model: of,
+            ..
+        } = reply
+        else {
             return Err(ClientError::UnexpectedReply);
         };
+        // Progress of another model is not this one's.
+        if of != model {
+            return Err(ClientError::UnexpectedReply);
+        }
         Ok(DownloadStream {
             events,
             total_bytes,
@@ -317,7 +329,8 @@ impl Drop for ModelStream {
             let call = Call::ModelsCancel {
                 subscription: self.events.id(),
             };
-            self.client.send_now(self.token.clone(), call);
+            self.client
+                .close_now(self.token.clone(), call, &mut self.events);
         }
     }
 }

@@ -1,0 +1,11 @@
+id: testkit.agents_picker.a_session_may_name_a_model_its_app_may_use
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_picker.rs::a_session_may_name_a_model_its_app_may_use
+given: "Sessions on a model the app picks"
+when: "a session may"
+then: "name a model its app may use"
+fingerprint: "testkit agents picker | a session may name a model its app may use"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

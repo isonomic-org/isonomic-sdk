@@ -1,0 +1,11 @@
+id: proto.apps.validation_applies_the_engine_rules
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests_apps.rs::validation_applies_the_engine_rules
+given: "Manifests, tokens, capability checks and lenient decoding"
+when: "validation"
+then: "applies the engine rules"
+fingerprint: "proto apps | validation applies the engine rules"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

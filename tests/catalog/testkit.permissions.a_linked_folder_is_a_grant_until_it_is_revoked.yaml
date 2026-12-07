@@ -1,0 +1,11 @@
+id: testkit.permissions.a_linked_folder_is_a_grant_until_it_is_revoked
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::a_linked_folder_is_a_grant_until_it_is_revoked
+given: "The permissions interface against the test engine"
+when: "a linked folder"
+then: "is a grant until it is revoked"
+fingerprint: "testkit permissions | a linked folder is a grant until it is revoked"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: proto.locate.a_deep_root_gets_a_run_dir_that_fits_and_is_its_own
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/locate.rs::a_deep_root_gets_a_run_dir_that_fits_and_is_its_own
+given: "Where a Capsule lives and where its engine listens"
+when: "a deep root"
+then: "gets a run dir that fits and is its own"
+fingerprint: "proto locate | a deep root gets a run dir that fits and is its own"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

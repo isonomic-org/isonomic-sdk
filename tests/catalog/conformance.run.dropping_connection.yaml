@@ -1,0 +1,10 @@
+id: conformance.run.dropping_connection
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/rerun.rs::a_run_over_a_connection_that_keeps_dropping_ends_and_leaves_the_engine_usable
+given: "a test engine behind a proxy that cuts each connection mid-frame after every 3rd, 17th or 150th frame the engine sends"
+when: "every check is run through the proxy, and then once more without it"
+then: "each cut run ends well inside its limit with a result for every check or a failed connect, does not pass, and gives small reasons; the run without cuts passes"
+fingerprint: "conformance run | connections cut mid frame every few frames then a run without cuts | ends in time with a result per check and the later run passes"
+generation: 7
+job: "20261206-120001-22010"

@@ -10,13 +10,16 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
-## 2026-12-04 · The client builds on Windows
+## 2026-12-06 · Test campaign, generation 8
 
-- `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.
-- Review fixes: the connector refuses a pipe served by another user (pipe names are machine-wide, so one could be squatted to collect tokens), and the pipe name no longer depends on `/` versus `\` or a trailing separator. The connector has two Windows-only tests (a same-user pipe carries bytes; a missing pipe fails), not yet run on Windows.
-- `cargo check --target x86_64-pc-windows-gnu` passes for proto, client, testkit and conformance, and their test binaries link. They were not run on Windows: this session had no Windows runner. The app crate and examples do not build for Windows yet, because Isonomic UI's GPUI build script fails there.
-- **Open, for the engine:** a named-pipe listener on Windows (the changelog entry says how). None exists in this repo, which holds no engine code.
-- **Open:** `locate::default_root` has no Windows branch yet (it gives the Linux path), so on Windows the engine and the window should pass the root explicitly or set `ISONOMIC_CAPSULE_DIR` until one is agreed.
+- **Catalog:** 523 entries: 39 new tests as generation 8, on top of generation 7 (22), 6 (25), 5 (24), 4 (27), 3 (39), 2 (57), 1 (60) and 0 (230: seven UI tests that ran with no entry are now catalogued). No id or fingerprint repeats; `cargo xtask catalog` passes. This work sits on generations 1 to 7 (`test/campaign-20261206-12`), which were not in main when it started: the branch was fast-forwarded onto them.
+- **New tests:** a key written twice at any depth, `null` where a token or an outcome goes, the lenient decoders against a model, what a frame costs in time and memory, the stream tables (`proto/tests/repeated_keys.rs`, `null_fields.rs`, `envelope_model.rs`, `frame_cost.rs`, `stream_tables.rs`); the client's routes against a model, memory per closed stream, last events of another kind, the reconnect clock, broken streams (`client/tests/routing_model.rs`, `leaks.rs`, `foreign_events.rs`, `timing.rs`, `broken_streams.rs`); the test engine's SQL against a model, a marker planted through every interface, delays, tasks left behind, the model access rule (`testkit/tests`); engines with one defect each against the conformance checks (`conformance/tests`); the catalog scan and the results reader under attack (`xtask/src/scan_attacks.rs`, `results_attacks.rs`); reports cut through a secret, links, extras; a report made from inside a report; every last recovery word.
+- **Fixed** (`docs/CHANGELOG.md`): a `null` token was the shell; a response with a `null` outcome read by key order; the Unix connector took a socket served by anyone; closed streams kept their memory; another kind's last event ended a stream; a subscription opened for a plain call ran on; the reconnect wait ignored its maximum; a connection attempt outlived the last handle; reports kept part of a key at a cut, an encoded home folder in a link and an unscrubbed extra over a field; a report from inside the window's answer hung; the catalog scan missed every UI test and read strings as code; results went to the wrong entry; a slow interface of the test engine held every call, and a refusal named the default model.
+- **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): the eleven from generations 1 to 7, and three new ones: a schema two apps declare is owned by both (`testkit.sql.schema_claimed_twice`), a temperature that is not a number is sent as none (`proto.models.non_finite_temperature`), a value quoted across two log lines stays in a report (`reports.filter.quote_across_lines`).
+- **Measured, for the owner:** one frame of 1 MiB can make its reader hold about 150 MiB for a moment (lists fifty deep in an app's payload; the request is held twice while its keys are sorted out). `proto/tests/frame_cost.rs` bounds it at 160 times the frame; lowering it means reading params without the buffered copy.
+- **Needs the owner:** the reader refuses two frames it took before (a `null` token, a response naming both outcomes with one `null`), `wire.token_type` sends `null` too, and the client refuses a socket of another user and closes a subscription a raw `call` opened. With the proto and conformance changes of generations 3 to 7 this branch's pull request carries needs-master.
+- **Not done:** the open `test-failure` issues on the hosting service could not be read from this session (no credentials), and none was filed. Nothing was run on macOS or Windows. Nothing was pushed. The other-user refusal of the Unix connector is tested on the comparison alone: a socket of another user cannot be made without one. The tests that passed at once found no bug and guard their invariants: repeated keys, the stream tables, the SQL model, the planted marker, the defect engines, broken streams, the last word.
+- **Changelog and status:** the changelog entry for generation 4 moved to `docs/CHANGELOG-archive-4.md`, the status entry for generation 3 to `docs/status-archive-3.md`.
 
 ## 2026-11-29 · Remote model providers with the person's own key (needs-master)
 
@@ -25,157 +28,46 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - **Not built:** a `provider` event (the window reads `models.providers` again after a change), a call to list a provider's models again on demand, embeddings from remote models, and per-request reasoning settings for them.
 - Labelled needs-master: it adds to the wire.
 
-## 2026-11-29 · Ask widgets re-exported; harness at d9511fb (needs-master)
+## 2026-12-06 · Test campaign, generation 7
 
-- Harness moves to d9511fb (harness #67, ask widgets, and #68, the skills loader; schema revision 1). The skills loader needed no SDK change and no skills surface is added here: the test engine's host has no skill store, so it offers none. `isonomic_proto::agents::ask` is the one place apps read the ask specs, register them from and check answers with. No wire shape was added: an ask is a client tool, and its answer rides on `tools.result`. Five fixture exchanges and tests in proto and the test engine cover it.
-- The harness has no Rust types for answers (they are JSON under each spec's answer schema), so none is re-exported and none was made here.
-- Labelled needs-master: it moves the pinned harness.
+- **Catalog:** 477 entries: 22 new tests as generation 7, on top of generation 6 (25), 5 (24), 4 (27), 3 (39), 2 (57), 1 (60) and 0 (223). No id or fingerprint repeats; `cargo xtask catalog` passes. This work sits on generations 1 to 6 (`test/campaign-20261206-06`), which were not in main when it started: the branch was fast-forwarded onto them.
+- **New tests:** the frozen-fixtures gate against renames, binary files, git settings and any rewrite (`xtask/src/fixtures_hardening.rs`); every fixture with its keys in any order, and with escapes and white space (`proto/tests/respelled.rs`); the fixtures and the error codes against the documents (`documented.rs`); a manifest as large as a frame (`large_manifest.rs`); every typed call against every kind of reply (`client/tests/reply_kinds.rs`); conformance run again, over a connection that keeps dropping, and against its document (`conformance/tests/rerun.rs`); events and tokens against reference models, preset text of any kind, one client on many runtimes (`testkit/tests/events_model.rs`, `token_model.rs`, `preset_text.rs`, `many_runtimes.rs`); settings of every type (`app/tests/settings_types.rs`).
+- **Fixed** (`docs/CHANGELOG.md`): the frozen-fixtures gate passed a fixture file that was moved, renamed, marked binary or compared under a colour or driver setting, and a removed line starting with `--`; the client took another service's logs, another preset and another app's approvals; the conformance checks failed on their second run against one engine; validating a manifest took time with the square of its kits; four error codes had no fixture line and `internal` no document; line ends were not pinned.
+- **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): the ten from generations 1 to 6, and one new one: a refused `presets.put` is stored over the working preset, breaks `sessions.create` on it and takes a version number (`testkit.presets.refused_put_changes_nothing`).
+- **For the harness** (not filed: sibling repositories were read-only for this job, and no issue could be posted): that bug is in `harness-host`'s `put_preset`, which the engine runs too.
+- **Needs the owner:** this adds four fixture lines (new lines only, for codes that had none), the client refuses more, and it rides on the proto and conformance changes of generations 3 to 6, so this branch's pull request carries needs-master. `logs` held to its service name was left out on purpose in generation 6 with no reason written down; say if an engine may answer under another name.
+- **Not done:** the open `test-failure` issues on the hosting service could not be read from this session (no credentials), and none was filed. Nothing was run on macOS or Windows. Nothing was pushed. The tests that passed at once found no bug and guard their invariants: key order and respelling, the two reference models, many runtimes, the dropped connections, settings.
+- **Changelog and status:** the changelog entry for generation 3 moved to `docs/CHANGELOG-archive-4.md`, the status entry for generation 2 to `docs/status-archive-3.md`.
 
-## 2026-11-29 · Isonomic UI at cf92803 (#70)
+## 2026-12-06 · Test campaign, generation 6
 
-`UI_REF` moves to cf92803, asked for by Chat for its scoped approvals: the permission prompt gains a this-chat choice, a full preview with a diff slot and a deliberate allow key, the approval card reads its shortcut hints for the running platform, and `FormCard` and `RadialDotCycle` are new. Not purely additive on the permission prompt: `PermissionScope::Chat` is a new variant and one of the default choices, and a risky or destructive prompt is allowed only by the modified Enter (`docs/CHANGELOG.md`). Nothing in the SDK builds a permission prompt, so no SDK code changed, and every test passes on it. It rides on #59.
+- **Catalog:** 455 entries: 25 new tests as generation 6, on top of generation 5 (24), 4 (27), 3 (39), 2 (57), 1 (60) and 0 (223). No id or fingerprint repeats; `cargo xtask catalog` passes. This work sits on generations 1 to 5 (`test/campaign-20261206-00`), which were not yet in main when it started: the branch was fast-forwarded onto them.
+- **New tests:** the agents interface under attack by another app, with odd arguments and with a person's token misused (`testkit/tests/agent_isolation.rs`); streams resumed from every point, inputs and a purge racing, and paging (`agent_races.rs`); the token behind `permissions.request` (`permission_requests.rs`); every conformance check against an engine that never refuses and one that never agrees (`conformance/tests/vacuity.rs`); answers about another app, model or session (`client/tests/answers_about_another.rs`); widget calls and answers of any JSON (`proto/tests/widget_fuzz.rs`); reports of any text and of far too much (`reports/tests/any_text.rs`); reports and settings from many threads (`app/tests/context_races.rs`); the catalog scan (`xtask/src/scan_hardening.rs`).
+- **Fixed** (`docs/CHANGELOG.md`): the test engine told another app that a display call exists; an own preset's title model ran outside the manifest when `sessions.create` named a model; `wire.pipelined` passed an engine that swaps answers between ids or refuses them all; the client took a token for another app, another model's detail or download, another app's permissions and another session's snapshot; one long frame, name, version, tab or exit status made a report of any size; the catalog scan missed a test behind `#[test] /* note */` or with a narrow visibility, and counted one inside nested block comments.
+- **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): the nine from generations 1 to 5, and one new one: a session made on a named model goes on running it after its app is approved again without that model (`testkit.agents.session_outlives_model_grant`). It wants the same owner's decision as `testkit.streams.outlive_their_grant`.
+- **For the engine** (not filed: sibling repositories were read-only for this job): the two test engine fixes above are rules the engine's host must hold too, and the stricter `wire.pipelined` runs against it on the next `SDK_REF`.
+- **Needs the owner:** conformance gained a stricter check and the client refuses more, on top of the proto changes of generations 3 and 5, so this branch's pull request carries needs-master.
+- **Not done:** the open `test-failure` issues on the hosting service could not be read from this session (no credentials), and none was filed; the list above is the catalog's own. Nothing was run on macOS or Windows. Nothing was pushed. The racing tests that passed at once (`testkit.agents.racing_inputs`, `purge_races`, `user_action_token_bound`, `testkit.permissions.request_token_once`, `app.context.racing_reports`) found no bug: they guard the invariants. The widget fuzz found no panic in the harness's checks.
+- **Changelog and status:** the status entry for generation 1 moved to `docs/status-archive-3.md`.
 
-## 2026-11-28 · Permissions, remembered approvals and kits on the wire; harness at 67c2c14 (#59, needs-master)
+## 2026-12-06 · Test campaign, generation 5
 
-Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences from the design are in `docs/kits-deviations.md`.
+- **Catalog:** 430 entries: 24 new tests as generation 5, on top of generation 4 (27), generation 3 (39), generation 2 (57), generation 1 (60) and generation 0 (223). No id or fingerprint repeats; `cargo xtask catalog` passes. This work sits on generations 1 to 4 (`test/campaign-20261205-18`), which were not yet in main when it started: the branch was fast-forwarded onto them.
+- **New tests:** an engine whose answers are nearly right (`client/tests/nearly_right.rs`); the connection states around a removal (`client/tests/removed_connections.rs`); subscribers that fall behind and changes made at once (`testkit/tests/falling_behind.rs`); the test engine's connections against a reference model, and a sign-in racing a removal (`testkit/tests/connections_model.rs`); downloads, cancels and removals racing, and log limits (`testkit/tests/download_races.rs`); every fixture number at the edges of every width, and 32-bit floats (`proto/tests/number_edges.rs`); how a service ended, whatever it printed (`reports/tests/exit_status.rs`); one conformance check, `wire.float_range`; the open-failures check (`xtask/src/failures.rs`).
+- **Fixed** (`docs/CHANGELOG.md`): an artifact read that stopped short came back as the whole artifact; an artifact or a blob that changed under the read, or was another one, was accepted; embeddings were not held to one vector per input; `events().subscribe` took a subscription of another kind for its own; a second answer to the client's status call replaced the live view; a removed connection came back into the window's view when a change made just before the removal arrived after it; a temperature or an embedding value past the 32-bit float range was read as an infinity; the test engine's status subscription and live queries stayed wrong for good after falling behind.
+- **Catalog check:** an entry's `known_failure` and its section of `tests/catalog/test-failures.md` must name each other (`tests/catalog/README.md`).
+- **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): the eight from generations 1 to 4, and one new one: a model stream or a download whose last event this build cannot read never ends (`client.models.unreadable_last_chunk`). It wants the wire owner's rule on unreadable events.
+- **Needs the owner:** `isonomic-proto` reads two float fields more strictly and conformance gains a check, so this branch's pull request carries needs-master, as generation 3's proto changes already made it.
+- **Not done:** the open `test-failure` issues on the hosting service could not be read from this session (no credentials), and none was filed; the list above is the catalog's own. Nothing was run on macOS or Windows. Nothing was pushed. `testkit.status.racing_changes_ordered` passed before its fix too (150 rounds never hit the race), so it guards the ordering more than it proves the fix.
+- **Changelog and status:** changelog entries for generations 2 and 1 moved to `docs/CHANGELOG-archive-4.md`; status entries from the client on Windows (4 Dec) down moved to `docs/status-archive-3.md`.
 
-- **Built:** the `permissions` interface (grant, list, revoke, request), `remember` on `approvals.decide`, `kits` in the manifest's agents capability checked by `proto::auth`, the code `not_linkable`, `isonomic_proto::agents::kits` with the files kit specs, the client's `permissions()`, the test engine's in-memory grants with a scratch root, and three conformance checks with the token-stripping canary.
-- **After review:** a manifest approved again with fewer kits drops what the app held for them (test engine, and the rule in the interface doc for the engine); `remember: session` is shown reaching the host, covering the next call in that session only; the grant's end time is `expires_at`; `agents.kits` is validated; a remembered approval without `effect` or `scope` still decodes.
-- **Harness** moves to 67c2c14 (harness #61 and #62, the files kit). Schema revision stays 1. The test engine's host carries the files kit over an in-memory store: its tests show an app is offered the files tools only when its manifest names the kit and a folder is linked.
-- **Waiting on a decision:** the conformance checks `permissions.revoked`, `kits.remember` and `kits.offered`. Each needs a turn in a session, and no conformance check sends input today.
-- **Open, for the owner:** the design does not say how the window learns that an app called `permissions.request`, nor how the window mints the user-action token for it (`approvals.user_action` is bound to a session and an approval). Neither was invented here. The test engine records requests for tests to read and mints the token from its scripting handle.
-- Labelled needs-master: it adds to the wire and moves the pinned harness.
+## 2026-12-05 · Test campaign, generation 4
 
-## 2026-11-28 · Display widgets re-exported; harness at 982d9fa (#55)
-
-- Harness moves to 982d9fa (harness #58, display widgets, schema revision 1). `isonomic_proto::agents::display` is the one place apps read the specs. The test engine answers `tools.result` on a display call `not_found`, and `FakeAgents::set_profile` tests the profile gate.
-- Labelled needs-master: it moves the pinned session event schema.
-
-## 2026-11-28 · An app asks the window for the person's token (#64)
-
-- `AppContext::user_action(session, approval)` over a window-supplied `UserActionSource`; `ShellUserActions` for the window; the test host answers it and can refuse. Stable refusal codes `no_user_input`, `unavailable`, `engine` (with the engine's `ErrorCode`), `disconnected`. No wire change.
-- The window decides at the moment of the call, so an app must call it inside the input handler and await afterwards. A kit that calls it inside a future started later will be refused in the window.
-- Labelled needs-master: it is the approvals policy surface between app and window, though the wire is unchanged.
-
-## 2026-11-27 · Harness at d7d8ab6
-
-- Harness moves to d7d8ab6 (harness #56): a tool can decline a new session (`Tool::offered`), and the connected-app tools decline an app with nothing connected (`Connections::offered`, true by default). No harness-core change, no SDK type or wire change. Engines and windows must pin this same rev.
-
-## 2026-11-27 · Connections follow-ups from the independent review; harness at ef14f17
-
-- `connections().remove(id)` takes the id out of `changes()` on `done`.
-- The test engine's status stream survives a lagged receiver.
-- `docs/interfaces/connections.md`: credentials go only in `secret`.
-- Harness moves to ef14f17 (harness #55): the connected-app tools live in harness-toolkit, and the chat preset allows them instead of `app_read` and `app_act`, which the engine was to build itself against the plan. No SDK type changes.
-
-## 2026-11-27 · Tool server connections and the model setup (needs-master)
-
-The orchestrator's three asks, in one change: the `connections` interface, `models.catalogue` with `models.remove`, and harness at 077909e.
-
-- **`connections`**, shell only for every call: `list`, `add`, `sign_in`, `remove`, `tools`, the `connection` event, and the codes `connection_not_found` and `sign_in_failed`.
-- **The event's subscription.** The ask said to send `connection` "on the same subscription the shell uses for `download_progress`". A download's progress comes on the subscription its own `models.download` opens, and `sign_in`'s reply opens none. So the event goes on the shell's status subscription (`system.subscribe`), the one the client always holds. Changes then reach the window whatever caused them, not only a sign-in. The client folds them into `Connections::changes()`, a watch of the newest state per id, emptied on disconnect.
-- **The secret.** `ConnectionSecret` follows `RecoveryWords`: `Debug` prints `[secret]`, `Deserialize` refuses in fixed text, and `Serialize` stays transparent. `words_never_echo.rs` also sends broken `connections.add` frames holding a secret.
-- **Unknown kinds.** `Server` and `ConnectionState` are `#[non_exhaustive]`, with `Unrecognized` for a newer engine's kind, so `connections.list` never fails over one.
-- **`models.catalogue` and `models.remove`** are window-only calls, like the install calls. `remove` adds the codes `not_installed` and `download_running`. A remote model answers `unsupported`.
-- **Harness** moves to 077909e: the chat preset allows `app_read` and `app_act`. No SDK test depended on the preset's tool list.
-- **Conformance:** `connections.round_trip`, `connections.unknown_id`, `models.catalogue_local` and `models.remove_unknown`. `tokens.shell_only` and `tokens.every_interface` read the new fixtures.
-- **Changelog:** the entries from stricter scrubbing back to the model picker moved to `docs/CHANGELOG-archive-2.md`, to keep the changelog under the size limit.
-
-Not merged here: it waits for the independent reviewer.
-
-## 2026-11-25 · Isonomic UI at 6e0c4a5
-
-`UI_REF` moves to 6e0c4a5: the stopped run status draws a filled stop, and `ThinkingIndicator` gains `elapsed`, `finished`, `reasoning` (a keyboard disclosure), `default_expanded` and `on_toggle`. Additive only. Nothing in the SDK uses them, and every test passes on it.
-
-## 2026-11-16 · The recovery kit on the wire (needs-master)
-
-`identity.kit_export`, `kit_restore`, `kit_saved` and `kit_status`, all shell only, with the new error code `recovery_refused`. These are the shapes from the engine's plan, with the orchestrator's decision applied: **the kit document holds the ID, the key log and a fingerprint of the recovery key, never the words.**
-
-- **The restore reply** carries `note`, the engine's plain message, so the wording lives in one place.
-- **The word list:** the new crate `isonomic-words` bundles the standard 2048-word English list. It's pinned by its published SHA-256 (`2f5eed53…dbda`), and a test holds the file to that hash. It gives `is_word`, `completions`, `complete` and the 24-word checksum `check`. The engine has no list yet, so it takes this one. The test engine checks words with it too.
-- **The words:** `identity::RecoveryWords`, a JSON array.
-  - Its `Debug` prints only a count, so every call, reply and assertion that holds words prints redacted.
-  - `Serialize` stays transparent, so a JSON log would print the words (documented).
-  - Its hand-written `Deserialize` refuses in fixed text.
-  - `decode_client` never quotes an undecodable frame, whatever it holds: only fixed text, serde's category, and the line and column. An unknown method is never named back, since words joined by dots look like one. The strict decoder's `FrameError` says the same and no more, in `Display` and in `Debug`.
-- **First review (DO NOT MERGE), fixed in the second push:**
-  - A string-valued `words` was echoed in the `bad_request` message. Params sent as one string were echoed too, which the review did not list.
-  - New lines named the computer by its maker's product name; they now say "this computer".
-  - The test engine's document had no check; it now has one, and an edited ID is refused.
-  - The generation now uses `checked_add`.
-  - `sha2` is a workspace dependency.
-  - Tests cover every leak path found.
-- **Second review (DO NOT MERGE), fixed in the third push:**
-  - The kit-only guard guessed the method from the frame. A duplicate `method`, the frame as a string or an array, words in a non-kit request, in `hello` or in the method name all still came back.
-  - Every undecodable frame is now content-free, and the strict path too.
-  - `words_never_echo.rs` sends all of these; against the second push's decoder it fails.
-  - Fixture 149's new kit carries its own check, and the last test name says "computer".
-  - Constant-time comparison and zeroing on drop are a follow-up for the engine: isonomic-capsule #81.
-- **Fixtures** use only the word-list standard's public 256-bit test vectors.
-- **The test engine's kit:** deterministic (public vectors by generation, its own JSON document, an injected kit clock). It restores across test engines and refuses wrong words, damaged or spent kits, a used computer, and an unused one without `replace_unused`.
-- **Conformance:** the checks `identity.kit_apps_refused` and `identity.kit_export_needs_person`. No check exports a kit.
-- **Consumers on the old wire:** an older engine answers `unknown_method`. An older client never sends these calls, and would read `recovery_refused` as `unrecognized`.
-
-Not merged here: it waits for the independent reviewer.
-
-## 2026-11-16 · Isonomic UI at fa70c9b
-
-`UI_REF` moves to fa70c9b: a list indent per kind on `TextView` and `MessageActionBar::pager_quiet`. Additive only. Nothing in the SDK uses them, and every test passes on it.
-
-## 2026-11-16 · The shell header
-
-The window's rail can fold into an app's sidebar (the window worker's sketch, isonomic-desktop's "Worker reports" at 12:54 UTC). An app opts in with `App::hosts_shell_header`. It places `AppContext::shell_header` beside its sidebar toggle and reports folding with `set_sidebar`. The window supplies the element through the `Shell` trait (`with_shell`) and follows `sidebar_changes`.
-
-- **One app:** `shell::ProductWordmark` gives "Isonomic <name>" through `Wordmark::product` when expanded, and the app's icon when collapsed.
-- **No flicker:** the opt-in is static, so the window decides on its rail before the first frame. Apps that don't opt in keep the rail.
-- **hello-app:** it hosts the header, with a toggle, and tests it.
-- **`TestHost`:** it supplies the one-app header and records each draw.
-- **Deviations:**
-  - `TestHost::open` now runs `ui::init` once, because a component that reads the theme (the wordmark) panicked without it. The window has always done this.
-  - `test-support` turns on `extra`.
-  - The `request` and `report` docs on `AppContext` were swapped; they're fixed.
-  - **CI ran out of disk** linking this change's two new test binaries. Every test binary links the whole interface stack, so:
-    - `crates/app/tests/{extra,shell}.rs` are now modules of `context.rs`;
-    - hello-app's `tests/{fonts,shell}.rs` are now modules of `window.rs`;
-    - That leaves two such binaries for the app crate and hello-app, where main had four.
-    - Building dependencies without debug info was tried and dropped. It rebuilt every dependency next to CI's restored cache, and the cache save then ran out of disk. Trimming debug info needs a fresh cache, which means a change to the shared workflow.
-
-## 2026-11-16 · Isonomic UI at 2b8a583
-
-`UI_REF` moves to 2b8a583. New: `PromptComposer::set_quiet_focus`. The comfortable composer is 96 high when empty, the escape hint reads "Esc", and `Ban` and the photos item use the set's own drawings. Additive only. Nothing in the SDK uses them, and every test passes on it.
-
-## 2026-11-16 · Isonomic UI at 527d955
-
-`UI_REF` moves to 527d955: stable ids for sidebar rows, menu items, palette rows (`command-<command id>`) and model picker rows (from the picker's id). The changed ids and `PopupMenuItem::Item`'s new `id` touch nothing in the SDK, its tests or hello-app. Every test passes on it.
-
-## 2026-11-16 · Isonomic UI at a1b30e1
-
-`UI_REF` moves to a1b30e1: the sans in Light, and `Wordmark` in `isonomic_ui_extra::wordmark`. Additive only.
-
-- `Wordmark` reaches apps as `isonomic_app::extra::wordmark::Wordmark`. The new `crates/app/tests/extra.rs` draws one in a test window through that path.
-- hello-app's fonts test now also checks that the bundled files carry the sans in Light.
-- The older changelog entries, from the agents interface down, moved to `docs/CHANGELOG-archive.md` to keep the changelog under the size limit.
-
-## 2026-11-16 · Isonomic UI at 0a8f39d
-
-`UI_REF` moves to 0a8f39d: a bundled serif (`Theme::serif_font_family`, `assets::SERIF`) and an `icon_size` on the clipboard and the message action bar. Additive only.
-
-The serif reaches apps through `isonomic_app::ui`. Isonomic UI's `init` registers the bundled files. hello-app's new `tests/fonts.rs` checks that the files carry all three families and that the theme names the serif. GPUI's headless test platform lists no fonts, so the test checks the files handed to `add_fonts`, not the platform's list. Under that platform the sans also resolves to a system font, so the test doesn't assert it.
-
-## 2026-11-16 · Isonomic UI at ecd21d1
-
-`UI_REF` moves to ecd21d1: palette rows take any catalog icon, `list_indent` reaches its value, icon buttons get `icon_size`. The one non-additive point, `PaletteCommand::icon` as the icon's path, touches nothing in the SDK. hello-app and every test pass on it.
-
-## 2026-11-16 · Report ids
-
-Format 1 gains an optional top-level `id` (32 hex characters, made by `Report::new`, never scrubbed). `id::report_id` returns it, or for an older file derives a stable one from the file name and the Capsule's id. There is no random-number dependency: the bits come from the standard library's random hasher keys, so an id is unique, not secret.
-
-## 2026-11-16 · Isonomic UI at 4f1207b
-
-`UI_REF` moves to 4f1207b, with the options Chat needs to match the design. The three non-additive points (`PaletteCommand`'s `icon` and `meta`, `PopupMenuItem::Item`'s `destructive`, `IconName`'s derives) touch nothing in the SDK. hello-app and every test pass on it, and a crate outside the workspace still builds against `isonomic-app` alone.
-
-## 2026-11-16 · Isonomic UI at 66e93d3
-
-`UI_REF` moves to 66e93d3: the run status bar matches the design (`Running`, `Done`, `RunStatusButton`, `.elapsed`), and the ban icon is fixed. No SDK code matches `RunStatus`. hello-app and every test pass on it, and a crate outside the workspace still names `RunStatusBar` through `isonomic_app::extra`.
-
-Older entries: 16 Nov, from the shared problem reports back to the model picker, in `docs/status-archive-2.md`; 15 Nov and S0 (requests, Isonomic UI through the SDK, installing models, the agents interface and its testkit host, system.retry, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/status-archive.md`.
+- **Catalog:** 406 entries: 27 new tests as generation 4, on top of generation 3 (39), generation 2 (57), generation 1 (60) and generation 0 (223). No id or fingerprint repeats; `cargo xtask catalog` passes. This work sits on generations 1 to 3 (`test/campaign-20261205-12`), which were not yet in main when it started: the branch was fast-forwarded onto them.
+- **New tests:** what the client owes the engine when handles go away (`client/tests/handles.rs`); events, acknowledgements and a welcome in the wrong place (`client/tests/misrouted.rs`); a session stream fed out of order (`client/tests/session_order.rs`); the recovery kit and the blob store against reference models (`testkit/tests/kit_model.rs`, `blob_model.rs`); who may end what, retries and followers in crowds (`testkit/tests/closing_rules.rs`); the report as a whole document, and scrubbing time (`reports/tests/whole_report.rs`); two laws of the capability check and what `Debug` shows (`proto/tests/widening.rs`, `debug_redaction.rs`); the results reader and the scan (`xtask`).
+- **Fixed** (`docs/CHANGELOG.md`): a stream that held the last client handle lost its close about one time in two, which is why `dropping_a_stream_cancels_it_at_the_engine` failed one run in three (a regression from generation 3), and a call made after a drop could be written before the drop's close (`dropping_a_stream_unsubscribes_and_no_one_else_can`, the same cause); a raw `Subscription` was never closed at the engine, nor was one whose caller left in the moment its reply landed; status events under any stray id were believed; `blobs().put` reported a blob stored in part as stored; the live view said connected after its runtime was gone; scrubbing a line of ID prefixes took quadratic time; the tab and the component's names went into a report unscrubbed, and nothing held the report to its limits; two retries of one failure were both accepted by the test engine; one interface's closing method ended another's subscription there.
+- **Tools:** `cargo xtask test-results` cannot be told a pass by a failing test's output; `cargo xtask catalog` no longer misses a test behind a same-line block comment.
+- **Open,** tests ignored (`tests/catalog/test-failures.md`, to be filed as `test-failure` issues): the six from generations 1 to 3, and two new ones: a stream goes on delivering after its token is revoked or its capability withdrawn (`testkit.streams.outlive_their_grant`), and a user-action token is printed by `Debug` (`proto.debug.user_action_token_shown`).
+- **Needs the owner:** no wire shape changed and `isonomic-proto` gained tests only, but the branch carries generation 3's proto changes, so its pull request still carries needs-master. Both open bugs want a decision from the owner of the wire interface.
+- **Not done:** the open `test-failure` issues on the hosting service could not be read from this session (no credentials), and none was filed; the list above is the catalog's own. Nothing was run on macOS or Windows. Nothing was pushed.
+- **Changelog and status:** changelog entries from the Windows transport down moved to `docs/CHANGELOG-archive-3.md`; status entries from permissions and kits (28 Nov) down moved to `docs/status-archive-3.md`.

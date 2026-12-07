@@ -1,0 +1,11 @@
+id: testkit.permissions.remember_on_a_decision_needs_the_person_and_never_grows
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::remember_on_a_decision_needs_the_person_and_never_grows
+given: "The permissions interface against the test engine"
+when: "`remember` rides on `approvals.decide`. The host holds it to what the request offers (once, for a tool with no scope) and needs the person's token as for any decision"
+then: "needs the person and never grows"
+fingerprint: "testkit permissions | remember on a decision needs the person and never grows"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

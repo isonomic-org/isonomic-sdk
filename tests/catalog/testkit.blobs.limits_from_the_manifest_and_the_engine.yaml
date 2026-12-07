@@ -1,0 +1,11 @@
+id: testkit.blobs.limits_from_the_manifest_and_the_engine
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blobs.rs::limits_from_the_manifest_and_the_engine
+given: "The blobs interface against the fake"
+when: "the case limits from the manifest and the engine"
+then: "limits from the manifest and the engine"
+fingerprint: "testkit blobs | limits from the manifest and the engine"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

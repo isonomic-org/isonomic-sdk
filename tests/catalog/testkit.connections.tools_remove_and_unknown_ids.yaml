@@ -1,0 +1,11 @@
+id: testkit.connections.tools_remove_and_unknown_ids
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections.rs::tools_remove_and_unknown_ids
+given: "The window's settings against the in-memory engine"
+when: "the case tools remove and unknown ids"
+then: "tools remove and unknown ids"
+fingerprint: "testkit connections | tools remove and unknown ids"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

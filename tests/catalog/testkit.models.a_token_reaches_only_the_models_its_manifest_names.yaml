@@ -1,0 +1,11 @@
+id: testkit.models.a_token_reaches_only_the_models_its_manifest_names
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::a_token_reaches_only_the_models_its_manifest_names
+given: "The models interface against the fake"
+when: "a token"
+then: "reaches only the models its manifest names"
+fingerprint: "testkit models | a token reaches only the models its manifest names"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

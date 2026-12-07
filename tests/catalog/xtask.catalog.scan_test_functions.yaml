@@ -1,0 +1,10 @@
+id: xtask.catalog.scan_test_functions
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/catalog.rs::test_functions_are_found_after_their_attributes
+given: "a source file with plain, async, multi-line-attribute and proptest tests among helpers"
+when: "it is scanned"
+then: "exactly the test functions are found"
+fingerprint: "catalog scan | test attributes of every form | finds exactly the tests"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: client.lifecycle.last_handle_stream_closed
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/handles.rs::a_stream_that_held_the_last_handle_is_closed_before_the_connection_ends
+given: "a connected client whose only remaining handle is the one inside an event stream"
+when: "the stream is dropped, 150 times over"
+then: "the engine reads the unsubscribe for that stream before the connection ends, every time"
+fingerprint: "client streams | stream holding the last client handle dropped 150 times | close reaches the engine before the connection ends"
+generation: 4
+job: "20261205-180001-20614"

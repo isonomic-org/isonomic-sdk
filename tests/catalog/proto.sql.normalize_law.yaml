@@ -1,0 +1,10 @@
+id: proto.sql.normalize_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/laws.rs::normal_sql_is_one_spaced_and_stable
+given: "generated SQL text with spaces, tabs, line ends and wide spaces"
+when: "normalize reads it, twice"
+then: "single spaces, no edge spaces, the same words, and the second pass changes nothing"
+fingerprint: "sql normalize | any text with mixed whitespace | single spaced same words and idempotent"
+generation: 2
+job: "20261205-060001-2906"

@@ -1,0 +1,10 @@
+id: xtask.fixtures.renamed_file
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/fixtures_hardening.rs::a_fixture_file_moved_or_renamed_still_counts_its_lines
+given: "a repository whose base commit holds two fixture files"
+when: "a change moves one to another version's folder, renames it, renames it with a line edited, trades the two files' contents, or only copies one"
+then: "the gate reports every line version 0 lost, and nothing for the copy and a new file"
+fingerprint: "frozen fixtures gate | fixture file moved renamed renamed with an edit or traded with another and a copy | every lost line reported and nothing for a copy"
+generation: 7
+job: "20261206-120001-22010"

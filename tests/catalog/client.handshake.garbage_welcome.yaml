@@ -1,0 +1,10 @@
+id: client.handshake.garbage_welcome
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::a_handshake_answered_with_garbage_is_retried_not_trusted
+given: "an engine whose first two connections answer hello with a non-JSON frame"
+when: "the client connects"
+then: "it retries until a real welcome, then calls work"
+fingerprint: "client handshake | hello answered with garbage | retried until real welcome"
+generation: 1
+job: "20261205-011128-28691"

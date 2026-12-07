@@ -1,0 +1,10 @@
+id: proto.lenient.envelope_keeps_id
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::a_request_envelope_is_always_answered_with_its_own_id
+given: "a request with any u64 id, any dotted method name and any params"
+when: "decode_client reads it"
+then: "it decodes or is rejected, always under the id it was sent with"
+fingerprint: "decode client | any request envelope | answered under its own id"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: reports.planted.the_short_id_is_removed_wherever_it_is
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/planted.rs::the_short_id_is_removed_wherever_it_is
+given: "Planted content never reaches a report"
+when: "The readable ID is removed in a message and in a log line, short as it is"
+then: "is removed wherever it is"
+fingerprint: "reports planted | the short id is removed wherever it is"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

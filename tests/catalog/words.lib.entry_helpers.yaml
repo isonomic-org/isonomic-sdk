@@ -1,0 +1,11 @@
+id: words.lib.entry_helpers
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/words/src/lib.rs::entry_helpers
+given: "The recovery kit's words"
+when: "the case entry helpers"
+then: "entry helpers"
+fingerprint: "words lib | entry helpers"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: proto.permissions.a_manifest_names_each_kit_once
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/permissions.rs::a_manifest_names_each_kit_once
+given: "The permissions interface and kits under `proto::auth`"
+when: "A manifest names each kit once, and never an empty one: a duplicate would list two switches for one kit"
+then: "names each kit once"
+fingerprint: "proto permissions | a manifest names each kit once"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

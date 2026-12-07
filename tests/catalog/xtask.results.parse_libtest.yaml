@@ -1,0 +1,10 @@
+id: xtask.results.parse_libtest
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/results.rs::libtest_lines_are_read_with_their_binary
+given: "cargo test output with unit, integration and doc test sections"
+when: "it is parsed"
+then: "each test line carries its binary and outcome, and doc tests are left out"
+fingerprint: "test results | cargo test output | lines with binary and outcome"
+generation: 1
+job: "20261205-011128-28691"

@@ -1,0 +1,11 @@
+id: proto.blobs.base64_round_trips_every_length
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/blobs.rs::base64_round_trips_every_length
+given: "Data carried by the `blobs` interface"
+when: "base64"
+then: "round trips every length"
+fingerprint: "proto blobs | base64 round trips every length"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.lenient.oversized_field_small_answer
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_attacks.rs::a_field_that_fills_the_frame_gets_a_small_answer
+given: "frames whose method, type, a param or an unknown key fills the 1 MiB frame"
+when: "decode_client reads them"
+then: "the error message stays under 200 bytes and holds none of the field"
+fingerprint: "decode client | one field fills the frame | error message stays small and quotes nothing"
+generation: 2
+job: "20261205-060001-2906"

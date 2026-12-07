@@ -1,0 +1,11 @@
+id: testkit.downloads.a_failed_download_says_why_and_leaves_the_model_uninstalled
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::a_failed_download_says_why_and_leaves_the_model_uninstalled
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "the case a failed download says why and leaves the model uninstalled"
+then: "a failed download says why and leaves the model uninstalled"
+fingerprint: "testkit downloads | a failed download says why and leaves the model uninstalled"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

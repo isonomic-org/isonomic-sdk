@@ -1,0 +1,11 @@
+id: testkit.permissions.web_access_is_a_switch_over_two_grants
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::web_access_is_a_switch_over_two_grants
+given: "The permissions interface against the test engine"
+when: "web access"
+then: "is a switch over two grants"
+fingerprint: "testkit permissions | web access is a switch over two grants"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

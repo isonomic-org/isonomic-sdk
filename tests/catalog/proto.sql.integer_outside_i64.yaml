@@ -1,0 +1,11 @@
+id: proto.sql.integer_outside_i64
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/strict_values.rs::an_integer_outside_i64_is_refused_not_read_as_a_float
+given: "a sql.execute request with one parameter"
+when: "the parameter is an integer literal one past either end of i64, or far past"
+then: "the request is rejected under its id; i64::MAX and i64::MIN read as integers"
+fingerprint: "sql value | integer literal outside the 64 bit range | refused not read as a float"
+generation: 3
+job: "20261205-120001-28355"
+known_failure: "tests/catalog/test-failures.md#protosqlinteger_outside_i64"

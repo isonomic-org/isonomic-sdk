@@ -1,0 +1,10 @@
+id: proto.lenient.kind_confusion
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_attacks.rs::frames_shaped_like_another_kind_are_never_answered_under_an_id
+given: "hello, response, welcome and event frames carrying a request's keys, misspelled types, and requests with no usable method"
+when: "decode_client reads them"
+then: "the first are garbage; a request with no usable method is bad_request under its id"
+fingerprint: "decode client | frame of another kind carrying request keys | garbage and a request without a method rejected under own id"
+generation: 2
+job: "20261205-060001-2906"

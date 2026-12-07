@@ -1,0 +1,10 @@
+id: client.sessions.order_and_holes
+layer: property
+platforms: [linux, macos, windows]
+test: crates/client/tests/session_order.rs::a_session_stream_delivers_each_durable_event_once_in_order_and_names_every_hole
+given: "a session stream subscribed from any sequence number, the ends of u64 included"
+when: "the engine sends any run of durable events (repeated, skipped, reordered), deltas, events of another kind and an end, then drops"
+then: "the caller sees each durable event once in sequence, a gap for every hole, nothing after the end, and last_seq is the last delivered"
+fingerprint: "client session stream | any run of repeated skipped reordered stray and ending events from any start | each durable event once in sequence every hole named nothing after the end"
+generation: 4
+job: "20261205-180001-20614"

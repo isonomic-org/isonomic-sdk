@@ -1,0 +1,11 @@
+id: testkit.agents_display.the_chat_preset_offers_none_on_low
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents_display.rs::the_chat_preset_offers_none_on_low
+given: "Display widgets through the testkit's host"
+when: "the case the chat preset offers none on low"
+then: "the chat preset offers none on low"
+fingerprint: "testkit agents display | the chat preset offers none on low"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

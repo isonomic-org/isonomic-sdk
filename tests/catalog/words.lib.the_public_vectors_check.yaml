@@ -1,0 +1,11 @@
+id: words.lib.the_public_vectors_check
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/words/src/lib.rs::the_public_vectors_check
+given: "The recovery kit's words"
+when: "the case the public vectors check"
+then: "the public vectors check"
+fingerprint: "words lib | the public vectors check"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

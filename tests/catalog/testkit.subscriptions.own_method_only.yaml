@@ -1,0 +1,10 @@
+id: testkit.subscriptions.own_method_only
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/closing_rules.rs::a_subscription_is_ended_only_by_the_method_of_its_own_interface
+given: "an event stream, a live query and a model stream of one app, and the shell's status stream"
+when: "the owner (and the shell, with system.unsubscribe) names each to every closing method but its own"
+then: "unknown_subscription each time, every stream still delivers, and each then ends by its own method exactly once"
+fingerprint: "test engine subscriptions | owner or shell names a subscription to the closing method of another interface | unknown subscription stream goes on and its own method ends it once"
+generation: 4
+job: "20261205-180001-20614"

@@ -1,0 +1,10 @@
+id: proto.lenient.fixtures_cut_short
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_attacks.rs::every_fixture_line_cut_short_is_never_a_message
+given: "every fixture line cut at every byte"
+when: "decode_client and decode_server read the part"
+then: "garbage and skip: never a message, never answered under an id"
+fingerprint: "decode client and server | every fixture line cut at every byte | garbage or skip never a message or an id"
+generation: 2
+job: "20261205-060001-2906"

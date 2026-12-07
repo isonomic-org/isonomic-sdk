@@ -1,0 +1,11 @@
+id: proto.sql.values_keep_their_kind
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/sql.rs::values_keep_their_kind
+given: "Data carried by the `sql` interface"
+when: "values"
+then: "keep their kind"
+fingerprint: "proto sql | values keep their kind"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.lenient.deep_params_answered
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::params_nested_past_the_parser_limit_still_get_their_answer
+given: "an events.publish whose data nests 200000 arrays deep, inside the frame limit"
+when: "decode_client reads it"
+then: "it is rejected bad_request under its own id, so the caller is answered"
+fingerprint: "decode client | params nested past parser limit | rejected under own id"
+generation: 1
+job: "20261205-011128-28691"

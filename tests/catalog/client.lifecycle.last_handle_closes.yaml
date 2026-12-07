@@ -1,0 +1,10 @@
+id: client.lifecycle.last_handle_closes
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::dropping_every_handle_closes_the_connection
+given: "a connected client with two handles and an engine that never writes"
+when: "the handles are dropped one by one"
+then: "the engine sees the connection close only after the last"
+fingerprint: "client lifecycle | last handle dropped | connection closes"
+generation: 1
+job: "20261205-011128-28691"

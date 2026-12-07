@@ -1,0 +1,11 @@
+id: reports.planted.a_planted_message_is_scrubbed
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/planted.rs::a_planted_message_is_scrubbed
+given: "Planted content never reaches a report"
+when: "a planted message"
+then: "is scrubbed"
+fingerprint: "reports planted | a planted message is scrubbed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

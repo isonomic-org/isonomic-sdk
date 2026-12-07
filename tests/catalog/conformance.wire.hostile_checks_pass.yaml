@@ -1,0 +1,10 @@
+id: conformance.wire.hostile_checks_pass
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/hostile.rs::the_testkit_passes_the_hostile_wire_checks
+given: "the test engine"
+when: "the five hostile-traffic wire checks run"
+then: "every one passes and each is listed in CHECKS"
+fingerprint: "conformance hostile wire checks | test engine | all pass"
+generation: 1
+job: "20261205-011128-28691"

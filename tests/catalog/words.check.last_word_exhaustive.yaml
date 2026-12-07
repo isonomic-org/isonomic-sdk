@@ -1,0 +1,10 @@
+id: words.check.last_word_exhaustive
+layer: property
+platforms: [linux, macos, windows]
+test: crates/words/tests/last_word.rs::of_the_whole_list_exactly_eight_words_complete_any_23
+given: "fourteen sets of 23 list words, two of them the first and the last word repeated"
+when: "each of the 2048 list words is tried as the 24th"
+then: "exactly eight complete the set, one for each value of the three bits the last word carries, and every other answer is the checksum problem"
+fingerprint: "words check | every list word tried as the last after any 23 words | exactly eight pass one per value of its three bits"
+generation: 8
+job: "20261206-180001-14816"

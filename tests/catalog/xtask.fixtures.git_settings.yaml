@@ -1,0 +1,10 @@
+id: xtask.fixtures.git_settings
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/fixtures_hardening.rs::no_git_setting_hides_a_changed_line
+given: "a repository set, in turn, to thirteen settings that change what a comparison prints: colours, prefixes, copy detection, algorithms, context, an external program, moved-line colours"
+when: "a change only adds lines, then another edits a line and deletes a file"
+then: "nothing is reported for the additions, and exactly the five lost lines are reported for the second change under every setting"
+fingerprint: "frozen fixtures gate | thirteen git settings for colour prefix copies algorithm context and external program | added lines report nothing and exactly the lost lines are reported"
+generation: 7
+job: "20261206-120001-22010"

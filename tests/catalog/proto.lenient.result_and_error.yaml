@@ -1,0 +1,10 @@
+id: proto.lenient.result_and_error
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/strict_values.rs::a_response_that_is_both_a_result_and_an_error_is_neither
+given: "a response frame"
+when: "it names both result and error in either order, or one of them twice, or neither"
+then: "decode_server gives UnreadableResponse for its id; with exactly one it is a message"
+fingerprint: "decode server | response naming both result and error or one of them twice | unreadable response for its id"
+generation: 3
+job: "20261205-120001-28355"

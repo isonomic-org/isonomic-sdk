@@ -1,0 +1,10 @@
+id: reports.lib.long_fields_bounded
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/any_text.rs::far_too_much_in_any_one_field_leaves_the_document_small
+given: "a report for an app, a service and a model server"
+when: "a hundred kilobytes stand where a short text belongs: one frame, the tab, an id, a name, a version, a runtime or an exit status, each in turn and all at once"
+then: "the document stays under 64 KB, and a report with ordinary values is written as given"
+fingerprint: "report document | hundred kilobytes in a frame tab id name version runtime or exit each in turn and all at once | document under 64 kb and ordinary values written as given"
+generation: 6
+job: "20261206-060001-32545"

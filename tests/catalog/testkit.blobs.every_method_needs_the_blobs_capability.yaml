@@ -1,0 +1,11 @@
+id: testkit.blobs.every_method_needs_the_blobs_capability
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blobs.rs::every_method_needs_the_blobs_capability
+given: "The blobs interface against the fake"
+when: "every method"
+then: "needs the blobs capability"
+fingerprint: "testkit blobs | every method needs the blobs capability"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

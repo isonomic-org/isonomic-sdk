@@ -1,0 +1,11 @@
+id: reports.lib.a_report_carries_its_own_id_unscrubbed
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/reports/src/lib.rs::a_report_carries_its_own_id_unscrubbed
+given: "Problem reports in format 1, shared by the window and the engine"
+when: "a"
+then: "report carries its own id unscrubbed"
+fingerprint: "reports lib | a report carries its own id unscrubbed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

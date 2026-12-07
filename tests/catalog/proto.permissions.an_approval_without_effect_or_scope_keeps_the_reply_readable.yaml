@@ -1,0 +1,11 @@
+id: proto.permissions.an_approval_without_effect_or_scope_keeps_the_reply_readable
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/permissions.rs::an_approval_without_effect_or_scope_keeps_the_reply_readable
+given: "The `permissions` interface"
+when: "One remembered entry of a kind this build does not know, with no effect or scope, leaves the rest of the reply readable"
+then: "keeps the reply readable"
+fingerprint: "proto permissions | an approval without effect or scope keeps the reply readable"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

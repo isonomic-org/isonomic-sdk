@@ -1,0 +1,10 @@
+id: words.check.any_entry_fuzz
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/words/tests/fuzz.rs::any_entry_is_checked_without_panic_and_a_problem_names_a_place_in_it
+given: "0 to 40 fields of list words, near misses and arbitrary text"
+when: "they are checked"
+then: "no panic; the problem is the count, the first field that is no word, or the checksum, and its text holds no field"
+fingerprint: "words check | any number of fields of list words near misses and arbitrary text | never panics and the problem names the count or the first field that is no word"
+generation: 3
+job: "20261205-120001-28355"

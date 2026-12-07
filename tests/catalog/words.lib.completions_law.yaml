@@ -1,0 +1,10 @@
+id: words.lib.completions_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/words/tests/entry.rs::suggestions_are_exactly_the_words_with_the_prefix
+given: "a generated prefix: letters, arbitrary text, or mixed case with spaces"
+when: "completions, complete and is_word read it"
+then: "exactly the list's words with that prefix; complete is the only one or the exact word"
+fingerprint: "words completions | any prefix | exactly the words starting with it and complete is the only or exact one"
+generation: 2
+job: "20261205-060001-2906"

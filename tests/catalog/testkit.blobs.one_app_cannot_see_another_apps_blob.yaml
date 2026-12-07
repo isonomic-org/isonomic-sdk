@@ -1,0 +1,11 @@
+id: testkit.blobs.one_app_cannot_see_another_apps_blob
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/blobs.rs::one_app_cannot_see_another_apps_blob
+given: "The blobs interface against the fake"
+when: "one app"
+then: "cannot see another apps blob"
+fingerprint: "testkit blobs | one app cannot see another apps blob"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

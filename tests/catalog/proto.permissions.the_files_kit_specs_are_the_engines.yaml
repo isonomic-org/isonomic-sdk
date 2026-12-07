@@ -1,0 +1,11 @@
+id: proto.permissions.the_files_kit_specs_are_the_engines
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/permissions.rs::the_files_kit_specs_are_the_engines
+given: "The permissions interface and kits under `proto::auth`"
+when: "The kit specs are harness-core's own, re-exported: an app renders a files call or its error from the same table the engine offers from"
+then: "are the engines"
+fingerprint: "proto permissions | the files kit specs are the engines"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -19,16 +19,26 @@ pub struct WireError {
     pub memory: Option<MemoryRefusal>,
 }
 
+/// The longest message [`WireError::new`] keeps, in characters. A message
+/// often names what was refused, and a caller chooses that name: without a
+/// limit one long name makes an answer too large to frame.
+pub const MAX_MESSAGE_CHARS: usize = 500;
+
 impl WireError {
+    /// A message over [`MAX_MESSAGE_CHARS`] is cut there and marked `…`.
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        let mut message = message.into();
+        if let Some((cut, _)) = message.char_indices().nth(MAX_MESSAGE_CHARS) {
+            message.truncate(cut);
+            message.push('…');
+        }
         Self {
             code,
-            message: message.into(),
+            message,
             memory: None,
         }
     }
 
-    /// The memory gate's refusal, with its numbers.
     pub fn memory(refusal: MemoryRefusal) -> Self {
         Self {
             code: ErrorCode::InsufficientMemory,

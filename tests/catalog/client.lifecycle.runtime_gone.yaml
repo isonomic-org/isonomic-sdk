@@ -1,0 +1,10 @@
+id: client.lifecycle.runtime_gone
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/handles.rs::a_client_whose_runtime_is_gone_says_disconnected_and_fails_its_calls
+given: "a connected client with a call pending, its background task on a runtime of its own"
+when: "that runtime is shut down"
+then: "the pending call fails Disconnected, the live view says not connected with no system, and later calls and subscriptions fail at once"
+fingerprint: "client lifecycle | runtime of the background task shut down with a call pending | call fails disconnected view says disconnected later calls fail fast"
+generation: 4
+job: "20261205-180001-20614"

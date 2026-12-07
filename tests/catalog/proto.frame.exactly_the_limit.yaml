@@ -1,0 +1,10 @@
+id: proto.frame.exactly_the_limit
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/hostile_frames.rs::a_frame_of_exactly_the_limit_is_read
+given: "a frame whose body is exactly MAX_FRAME_BYTES"
+when: "read_frame reads it"
+then: "the whole body is returned"
+fingerprint: "read frame | body exactly at the limit | accepted"
+generation: 1
+job: "20261205-011128-28691"

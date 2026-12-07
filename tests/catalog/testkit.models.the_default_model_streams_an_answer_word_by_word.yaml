@@ -1,0 +1,11 @@
+id: testkit.models.the_default_model_streams_an_answer_word_by_word
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::the_default_model_streams_an_answer_word_by_word
+given: "The models interface against the fake"
+when: "the default model"
+then: "streams an answer word by word"
+fingerprint: "testkit models | the default model streams an answer word by word"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: client.reconnect.unreachable_fails_fast
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::calls_fail_fast_while_the_engine_is_unreachable
+given: "a connector that always refuses"
+when: "calls are made"
+then: "each fails Disconnected at once instead of queueing"
+fingerprint: "client reconnect | engine unreachable | calls fail fast"
+generation: 1
+job: "20261205-011128-28691"

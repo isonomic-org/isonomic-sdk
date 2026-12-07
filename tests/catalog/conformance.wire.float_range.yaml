@@ -1,0 +1,10 @@
+id: conformance.wire.float_range
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/hostile.rs::a_number_too_large_for_its_field_is_refused_by_the_testkit_and_run_by_a_loose_engine
+given: "the wire.float_range check, the test engine, and a proxy engine that swaps an out-of-range temperature for one it can run"
+when: "the check runs against each"
+then: "it passes on the test engine with no stream started, and fails on the proxy while wire.unknown_method still passes"
+fingerprint: "conformance float range check | test engine and an engine that runs an out of range temperature | passes on the first fails on the second"
+generation: 5
+job: "20261206-000001-12809"

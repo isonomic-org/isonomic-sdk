@@ -1,0 +1,11 @@
+id: testkit.tokens.a_subscription_delivers_its_own_events
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/tokens.rs::a_subscription_delivers_its_own_events
+given: "Capability tokens against the in-memory engine"
+when: "the case a subscription delivers its own events"
+then: "a subscription delivers its own events"
+fingerprint: "testkit tokens | a subscription delivers its own events"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

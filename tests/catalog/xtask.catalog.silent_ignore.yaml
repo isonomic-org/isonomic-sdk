@@ -1,0 +1,10 @@
+id: xtask.catalog.silent_ignore
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/catalog_hardening.rs::a_test_ignored_without_a_reason_in_its_entry_is_reported
+given: "tests ignored before or after their test attribute, and one that runs"
+when: "their entries carry no known_failure, or carry one for the running test"
+then: "each is reported; an ignore with its known_failure and a conditional ignore are not"
+fingerprint: "catalog check | test ignored before or after its attribute without known failure or known failure on a running test | each reported"
+generation: 3
+job: "20261205-120001-28355"

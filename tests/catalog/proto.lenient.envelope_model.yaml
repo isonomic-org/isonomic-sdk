@@ -1,0 +1,10 @@
+id: proto.lenient.envelope_model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/envelope_model.rs::a_frame_of_any_keys_in_any_order_is_read_as_its_table_says
+given: "frames built from fifteen keys, each absent, written once or twice, sound, unsound or null, in any order"
+when: "the lenient client and server decoders read each frame, and the same frame inside an array or after another object"
+then: "each is read as a model written from the rules says: message, rejected under its one id with the right code, unreadable response, garbage or skipped; no refusal quotes the frame"
+fingerprint: "decode client and server | frames of fifteen keys each absent once twice sound unsound or null in any order | read as a reference model says and never quoted"
+generation: 8
+job: "20261206-180001-14816"

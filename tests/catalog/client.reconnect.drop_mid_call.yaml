@@ -1,0 +1,10 @@
+id: client.reconnect.drop_mid_call
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/hostile_engine.rs::an_engine_that_drops_mid_call_fails_the_call_and_is_reconnected
+given: "an engine that closes the connection with a call unanswered, then serves normally"
+when: "the call is made and then another"
+then: "the first fails Disconnected, the client reconnects, and the second succeeds"
+fingerprint: "client reconnect | engine drops with call pending | call fails then reconnects"
+generation: 1
+job: "20261205-011128-28691"

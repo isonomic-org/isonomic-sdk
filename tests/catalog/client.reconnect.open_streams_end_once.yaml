@@ -1,0 +1,10 @@
+id: client.reconnect.open_streams_end_once
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/client/tests/broken_streams.rs::a_cut_connection_ends_each_open_stream_once_after_what_it_had_and_closes_none_later
+given: "an event stream, a live query, a model stream, a download and a session stream open on one connection, each with one event unread, and an engine that reuses their ids on the next connection"
+when: "the engine cuts the connection, the client reconnects and opens new streams under the same ids, and the old streams are dropped"
+then: "each old stream gives its unread event, then its own end once (none, or disconnected for a model stream and a download), then nothing; dropping them closes nothing on the new connection, whose streams go on and are closed when dropped themselves"
+fingerprint: "client streams | connection cut with five kinds of stream open and an event unread on each then their ids reused on the next connection | each gives its event then ends once and its drop closes nothing on the new connection"
+generation: 8
+job: "20261206-180001-14816"

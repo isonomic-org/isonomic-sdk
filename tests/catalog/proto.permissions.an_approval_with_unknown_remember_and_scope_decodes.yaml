@@ -1,0 +1,11 @@
+id: proto.permissions.an_approval_with_unknown_remember_and_scope_decodes
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/permissions.rs::an_approval_with_unknown_remember_and_scope_decodes
+given: "The permissions interface and kits under `proto::auth`"
+when: "A newer engine's remember and scope values reach the client as the schema's `Other`, not as a decoding failure"
+then: "decodes"
+fingerprint: "proto permissions | an approval with unknown remember and scope decodes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

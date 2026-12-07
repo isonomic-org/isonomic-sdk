@@ -1,0 +1,10 @@
+id: proto.error.every_code_frozen
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/proto/tests/documented.rs::every_error_code_has_a_fixture_line_and_a_document
+given: "every variant of the error code type, read from its source"
+when: "its wire name is read back, and looked for in the fixtures and the documents"
+then: "each is spelled in snake case, reads back as itself, is the code of a fixture line and is named in a document, and no fixture holds an unknown code"
+fingerprint: "error codes | every variant read from the source | snake case name reads back has a fixture line and is named in a document"
+generation: 7
+job: "20261206-120001-22010"

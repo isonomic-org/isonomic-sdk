@@ -1,0 +1,11 @@
+id: testkit.events.a_tab_in_one_window_hears_a_tab_in_another
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/events.rs::a_tab_in_one_window_hears_a_tab_in_another
+given: "The events interface against the fake"
+when: "the case a tab in one window hears a tab in another"
+then: "a tab in one window hears a tab in another"
+fingerprint: "testkit events | a tab in one window hears a tab in another"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

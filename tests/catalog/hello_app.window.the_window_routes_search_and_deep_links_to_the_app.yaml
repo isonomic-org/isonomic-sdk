@@ -1,0 +1,11 @@
+id: hello_app.window.the_window_routes_search_and_deep_links_to_the_app
+layer: integration
+platforms: [linux, macos]
+test: examples/hello-app/tests/window.rs::the_window_routes_search_and_deep_links_to_the_app
+given: "Hello in a headless window, against the in-memory engine; its shell header; and the bundled fonts"
+when: "the window is asked to search and to open a link"
+then: "the window routes search and deep links to the app"
+fingerprint: "hello app window | the window routes search and deep links to the app"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261206-180001-14816"

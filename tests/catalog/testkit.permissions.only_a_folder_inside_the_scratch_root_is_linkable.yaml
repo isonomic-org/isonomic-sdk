@@ -1,0 +1,11 @@
+id: testkit.permissions.only_a_folder_inside_the_scratch_root_is_linkable
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::only_a_folder_inside_the_scratch_root_is_linkable
+given: "The permissions interface against the test engine"
+when: "only a folder inside the scratch root"
+then: "is linkable"
+fingerprint: "testkit permissions | only a folder inside the scratch root is linkable"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

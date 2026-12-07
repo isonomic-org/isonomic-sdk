@@ -1,0 +1,11 @@
+id: testkit.client.the_live_view_follows_every_change_without_polling
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/client.rs::the_live_view_follows_every_change_without_polling
+given: "The client against the in-memory engine"
+when: "the live view"
+then: "follows every change without polling"
+fingerprint: "testkit client | the live view follows every change without polling"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

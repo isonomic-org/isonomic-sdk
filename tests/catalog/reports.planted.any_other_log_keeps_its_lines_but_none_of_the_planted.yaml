@@ -1,0 +1,11 @@
+id: reports.planted.any_other_log_keeps_its_lines_but_none_of_the_planted
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/planted.rs::any_other_log_keeps_its_lines_but_none_of_the_planted
+given: "Planted content never reaches a report"
+when: "any other log"
+then: "keeps its lines but none of the planted"
+fingerprint: "reports planted | any other log keeps its lines but none of the planted"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

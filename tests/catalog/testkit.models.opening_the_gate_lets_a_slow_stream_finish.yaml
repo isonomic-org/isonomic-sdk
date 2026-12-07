@@ -1,0 +1,11 @@
+id: testkit.models.opening_the_gate_lets_a_slow_stream_finish
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/models.rs::opening_the_gate_lets_a_slow_stream_finish
+given: "The models interface against the fake"
+when: "opening the gate lets a slow"
+then: "stream finish"
+fingerprint: "testkit models | opening the gate lets a slow stream finish"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

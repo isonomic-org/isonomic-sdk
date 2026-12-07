@@ -1,0 +1,11 @@
+id: testkit.permissions.a_request_needs_the_person_and_reaches_the_window_once
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/permissions.rs::a_request_needs_the_person_and_reaches_the_window_once
+given: "The permissions interface against the test engine"
+when: "a request"
+then: "needs the person and reaches the window once"
+fingerprint: "testkit permissions | a request needs the person and reaches the window once"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

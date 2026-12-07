@@ -1,0 +1,11 @@
+id: words.lib.the_bundled_list_is_the_published_one
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/words/src/lib.rs::the_bundled_list_is_the_published_one
+given: "The recovery kit's words"
+when: "the bundled"
+then: "list is the published one"
+fingerprint: "words lib | the bundled list is the published one"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: proto.locate.run_dir_boundary
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::the_run_dir_switches_to_tmp_exactly_at_the_socket_limit
+given: "roots one byte inside and exactly at the length where the longest run entry stops fitting"
+when: "run_dir picks the directory"
+then: "the first keeps <root>/run and the second moves to /tmp"
+fingerprint: "run dir | root length at socket limit boundary | switches to tmp exactly there"
+generation: 1
+job: "20261205-011128-28691"

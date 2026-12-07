@@ -1,0 +1,10 @@
+id: client.agents.artifact_changes_mid_read
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/client/tests/nearly_right.rs::an_artifact_that_changes_under_the_read_is_refused
+given: "an engine whose chunks disagree: a later one names a smaller or larger body or another artifact, or the first is of another artifact or version than was asked for"
+when: "the client reads the artifact"
+then: "each read is an unexpected reply and the client stops asking"
+fingerprint: "client artifact | chunk of another artifact version or body size than asked for or than the first chunk | unexpected reply and reading stops"
+generation: 5
+job: "20261206-000001-12809"

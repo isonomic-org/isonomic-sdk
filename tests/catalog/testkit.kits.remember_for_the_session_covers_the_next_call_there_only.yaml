@@ -1,0 +1,11 @@
+id: testkit.kits.remember_for_the_session_covers_the_next_call_there_only
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/kits.rs::remember_for_the_session_covers_the_next_call_there_only
+given: "Kits through the test engine, turn by turn against its scripted model"
+when: "`remember: session` on a decision reaches the host: the next change in that folder runs unasked in the same session, another session of the same app still asks, and a revoke ends it and refuses the next read"
+then: "covers the next call there only"
+fingerprint: "testkit kits | remember for the session covers the next call there only"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

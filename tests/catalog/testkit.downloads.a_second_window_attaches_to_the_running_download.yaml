@@ -1,0 +1,11 @@
+id: testkit.downloads.a_second_window_attaches_to_the_running_download
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::a_second_window_attaches_to_the_running_download
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "the case a second window attaches to the running download"
+then: "a second window attaches to the running download"
+fingerprint: "testkit downloads | a second window attaches to the running download"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

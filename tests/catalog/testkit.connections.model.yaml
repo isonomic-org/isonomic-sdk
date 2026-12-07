@@ -1,0 +1,10 @@
+id: testkit.connections.model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/connections_model.rs::any_sequence_of_connection_calls_leaves_the_engine_and_the_view_where_the_model_is
+given: "the test engine's connections and a reference model of their rules"
+when: "any sequence of adds of every kind and name, sign-ins, removals, tool listings and scripted changes naming held, removed and never-given ids"
+then: "every answer and the list match the model after each step, no id is given twice, and the client's folded states end where the engine is with nothing of a removed connection"
+fingerprint: "test engine connections | any sequence of add sign in remove tools and scripted changes | answers and list match a reference model ids never repeat and the folded view ends at the engine"
+generation: 5
+job: "20261206-000001-12809"

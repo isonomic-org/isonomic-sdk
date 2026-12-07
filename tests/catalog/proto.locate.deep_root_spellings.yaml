@@ -1,0 +1,10 @@
+id: proto.locate.deep_root_spellings
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/tests/locate_edges.rs::a_deep_root_names_one_socket_however_it_is_spelled
+given: "a Capsule root too deep for its own run directory, spelled with trailing, doubled or dot separators"
+when: "engine_socket names its socket"
+then: "every spelling names the same socket under /tmp"
+fingerprint: "engine socket | deep root spelled differently | same socket"
+generation: 1
+job: "20261205-011128-28691"

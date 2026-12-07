@@ -1,0 +1,11 @@
+id: testkit.downloads.the_recommended_model_is_marked_for_apps_too
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/downloads.rs::the_recommended_model_is_marked_for_apps_too
+given: "Model downloads, the recommended first model and the hardware profile"
+when: "the recommended model"
+then: "is marked for apps too"
+fingerprint: "testkit downloads | the recommended model is marked for apps too"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

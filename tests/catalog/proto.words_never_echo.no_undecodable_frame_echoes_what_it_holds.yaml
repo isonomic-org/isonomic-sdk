@@ -1,0 +1,11 @@
+id: proto.words_never_echo.no_undecodable_frame_echoes_what_it_holds
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/proto/tests/words_never_echo.rs::no_undecodable_frame_echoes_what_it_holds
+given: "A frame that does not decode is refused without its content"
+when: "The second review's cases: no frame, however it is broken, has its content quoted back, kit method or not"
+then: "holds"
+fingerprint: "proto words never echo | no undecodable frame echoes what it holds"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

@@ -1,0 +1,10 @@
+id: testkit.agents.racing_inputs
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agent_races.rs::inputs_racing_into_one_session_are_each_stored_once_in_one_order
+given: "one session with a stream reading from the start"
+when: "eight callers on four connections send five inputs each at the same moment while a second stream joins part way"
+then: "every send is taken, the log's sequence numbers run from one without a hole, each input is stored once, and both streams carry every event once in order"
+fingerprint: "test engine agents | eight callers on four connections send forty inputs into one session at once | each stored once sequence numbers without a hole and streams carry every event once"
+generation: 6
+job: "20261206-060001-32545"

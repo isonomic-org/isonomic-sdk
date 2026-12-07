@@ -1,0 +1,11 @@
+id: proto.permissions.a_manifest_without_kits_keeps_its_bytes
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/proto/tests/permissions.rs::a_manifest_without_kits_keeps_its_bytes
+given: "The permissions interface and kits under `proto::auth`"
+when: "a manifest without kits"
+then: "keeps its bytes"
+fingerprint: "proto permissions | a manifest without kits keeps its bytes"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

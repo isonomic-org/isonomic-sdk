@@ -1,0 +1,10 @@
+id: proto.handshake.negotiate_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/proto/tests/properties.rs::negotiate_picks_the_highest_common_version
+given: "any two lists of versions"
+when: "negotiate picks one"
+then: "it is the highest version in both, or none, whichever side is first"
+fingerprint: "negotiate | any version lists | highest common and symmetric"
+generation: 1
+job: "20261205-011128-28691"

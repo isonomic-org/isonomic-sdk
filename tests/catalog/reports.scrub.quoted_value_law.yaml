@@ -1,0 +1,10 @@
+id: reports.scrub.quoted_value_law
+layer: property
+platforms: [linux, macos, windows]
+test: crates/reports/tests/leaks.rs::no_quoted_value_survives_whatever_surrounds_it
+given: "a value quoted with either mark or Debug-printed once or twice, inside prose of quote marks and backslashes"
+when: "line, message and any_log scrub it"
+then: "the value is in none of them"
+fingerprint: "scrub line message and any log | quoted or debug printed value inside any prose of marks and backslashes | value never survives"
+generation: 2
+job: "20261205-060001-2906"

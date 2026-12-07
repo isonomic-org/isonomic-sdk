@@ -1,0 +1,11 @@
+id: testkit.sql.schema_claimed_twice
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/sql_model.rs::a_schema_another_app_owns_is_not_granted_to_a_second
+given: "an app that owns a schema with rows in it"
+when: "the shell grants a second app whose manifest declares the same schema as its own, and that app reads and writes there"
+then: "the grant is refused as invalid_manifest, the second app's calls in the schema are capability_denied, and the first app's rows are its own"
+fingerprint: "test engine apps grant | manifest declaring a schema another app owns | invalid manifest and the second app neither reads nor writes it"
+generation: 8
+job: "20261206-180001-14816"
+known_failure: "tests/catalog/test-failures.md#testkitsqlschema_claimed_twice"

@@ -31,6 +31,7 @@
 
 mod agents;
 mod connections;
+mod hostile;
 mod interfaces;
 mod permissions;
 mod recovery;
@@ -78,6 +79,16 @@ pub const CHECKS: &[Check] = &[
     check!("wire.unknown_method", wire::unknown_method),
     check!("wire.unknown_fields", wire::unknown_fields),
     check!("wire.bad_frame", wire::bad_frame),
+    check!("wire.large_id", hostile::large_id),
+    check!("wire.pipelined", hostile::pipelined),
+    check!("wire.split_frame", hostile::split_frame),
+    check!("wire.deep_params", hostile::deep_params),
+    check!("wire.ambiguous_id", hostile::ambiguous_id),
+    check!("wire.empty_frame", hostile::empty_frame),
+    check!("wire.escaped_id", hostile::escaped_id),
+    check!("wire.token_type", hostile::token_type),
+    check!("wire.frame_sized_name", hostile::frame_sized_name),
+    check!("wire.float_range", hostile::float_range),
     check!("identity.stable", wire::identity_stable),
     check!("identity.kit_apps_refused", recovery::apps_refused),
     check!(

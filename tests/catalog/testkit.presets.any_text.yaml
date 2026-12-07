@@ -1,0 +1,10 @@
+id: testkit.presets.any_text
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/preset_text.rs::any_preset_text_is_stored_whole_or_refused_in_few_words_and_never_looks_sound
+given: "an app on a test engine and another app"
+when: "it stores presets of any text: sound ones, sound ones with a line of awkward TOML replaced or added, such lines alone, and arbitrary text"
+then: "each is stored or refused as invalid_preset with a small message, a refused one is never listed as sound, one answer changes at most one listed preset and never lowers a version, a sound one is stored exactly when its version is new, and what is listed reads back byte for byte to its owner alone"
+fingerprint: "test engine presets put | any text from sound presets damaged presets awkward toml lines and arbitrary text | stored or invalid preset with small message never listed as sound and read back whole by its owner alone"
+generation: 7
+job: "20261206-120001-22010"

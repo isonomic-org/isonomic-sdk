@@ -1,0 +1,10 @@
+id: xtask.catalog.id_form
+layer: unit
+platforms: [linux, macos, windows]
+test: xtask/src/catalog.rs::ids_are_three_lowercase_parts
+given: "well-formed and malformed catalog ids"
+when: "they are validated"
+then: "only three non-empty lowercase parts pass"
+fingerprint: "catalog id | well formed and malformed | three lowercase parts only"
+generation: 1
+job: "20261205-011128-28691"

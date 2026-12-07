@@ -1,0 +1,10 @@
+id: reports.filter.statement_logging
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/reports/tests/other_marks.rs::a_database_that_logs_statements_and_connections_keeps_neither
+given: "a database log with statement, execute, parse, bind, duration, fastpath, connection and disconnection lines at LOG"
+when: "the database rules are applied"
+then: "those lines are dropped; the service's own LOG and ERROR lines are kept as first sentences"
+fingerprint: "database log | log lines carrying statements durations or who connected | dropped and service lines kept"
+generation: 3
+job: "20261205-120001-28355"

@@ -1,0 +1,11 @@
+id: testkit.agents.a_client_tool_call_reaches_the_app_and_its_result_closes_the_step
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/agents.rs::a_client_tool_call_reaches_the_app_and_its_result_closes_the_step
+given: "The agents interface against the testkit's host (harness-host's `MemoryHost`)"
+when: "a client tool call"
+then: "reaches the app and its result closes the step"
+fingerprint: "testkit agents | a client tool call reaches the app and its result closes the step"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

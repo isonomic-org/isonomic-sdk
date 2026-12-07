@@ -125,7 +125,8 @@ pub struct Report {
     /// The tab on screen when it happened (the window only).
     pub tab: Option<String>,
     pub uptime_secs: u64,
-    /// More top-level fields, written as given.
+    /// More top-level fields, written as given. One named like a field
+    /// of the format (`message`, `id`, `log_tail`, …) is left out.
     pub extra: Map<String, Value>,
 }
 
@@ -152,12 +153,22 @@ impl Report {
         home: Option<&str>,
         unix_secs: u64,
     ) -> Value {
-        let line = |l: &String| scrub::line(l, home);
+        // A name, a version, a tab or an exit status is a short text. One
+        // that is not (a path where a name should be, a megabyte of
+        // either) is cut like a log line, so no field makes the report
+        // too large to show or to send.
+        let line = |l: &String| scrub::cut(&scrub::line(l, home), filter::LINE_LIMIT);
+        let frame = |l: &String| scrub::cut(&scrub::line(l, home), backtrace::FRAME_LIMIT);
         let exit = |e: &Option<String>| e.as_ref().map(line);
+        // The limits hold here too, whatever the writer was handed: the
+        // top of the stack, and the newest lines, each cut as a filter
+        // would have cut it.
+        let log_line = line;
+        let newest = &self.log_tail[self.log_tail.len().saturating_sub(LOG_LINES)..];
         let mut extra = Map::new();
         let component = match &self.component {
             Component::Window => json!({ "id": "window" }),
-            Component::App { id, version } => json!({ "id": id, "version": version }),
+            Component::App { id, version } => json!({ "id": line(id), "version": line(version) }),
             Component::Engine => json!({ "id": "engine", "version": build.version }),
             Component::Service {
                 name,
@@ -167,10 +178,10 @@ impl Report {
             } => {
                 extra.insert(
                     "service".into(),
-                    json!({ "name": name, "version": version, "restarts": restarts,
+                    json!({ "name": line(name), "version": line(version), "restarts": restarts,
                             "last_exit": exit(last_exit) }),
                 );
-                json!({ "id": format!("engine/{name}"), "version": version })
+                json!({ "id": line(&format!("engine/{name}")), "version": line(version) })
             }
             Component::ModelServer {
                 model,
@@ -181,10 +192,10 @@ impl Report {
             } => {
                 extra.insert(
                     "model".into(),
-                    json!({ "id": model, "runtime": runtime, "restarts": restarts,
+                    json!({ "id": line(model), "runtime": line(runtime), "restarts": restarts,
                             "last_exit": exit(last_exit) }),
                 );
-                json!({ "id": format!("engine/{runtime}"), "version": version })
+                json!({ "id": line(&format!("engine/{runtime}")), "version": line(version) })
             }
         };
         let mut doc = json!({
@@ -205,17 +216,22 @@ impl Report {
             },
             "when": { "unix_secs": unix_secs, "uptime_secs": self.uptime_secs },
             "message": scrub::message(&self.message, home),
-            "backtrace": self.backtrace.iter().map(line).collect::<Vec<_>>(),
-            "log_tail": self.log_tail.iter().map(line).collect::<Vec<_>>(),
-            "tab": self.tab,
+            "backtrace": self.backtrace.iter().take(backtrace::FRAMES).map(frame).collect::<Vec<_>>(),
+            "log_tail": newest.iter().map(log_line).collect::<Vec<_>>(),
+            "tab": self.tab.as_ref().map(line),
         });
         if let Value::Object(map) = &mut doc {
             if let Some(id) = &self.id {
                 map.insert("id".into(), Value::String(id.clone()));
             }
             map.extend(extra);
+            // An extra field adds to the format; it never stands in for
+            // one of the format's own, which would put unscrubbed text
+            // where a reader expects scrubbed text.
             for (key, value) in &self.extra {
-                map.insert(key.clone(), value.clone());
+                if !map.contains_key(key) {
+                    map.insert(key.clone(), value.clone());
+                }
             }
         }
         doc

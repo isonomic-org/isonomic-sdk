@@ -1,0 +1,10 @@
+id: testkit.status.racing_changes_ordered
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/falling_behind.rs::changes_made_at_once_reach_every_view_in_the_order_they_were_applied
+given: "two clients following the test engine, and one connection"
+when: "eight threads change one service and one connection forty times each at the same moment, one hundred and fifty times over"
+then: "both clients' views and folded connection states end equal to the engine"
+fingerprint: "test engine status and connection events | eight threads change one service and one connection at once | every view ends equal to the engine"
+generation: 5
+job: "20261206-000001-12809"

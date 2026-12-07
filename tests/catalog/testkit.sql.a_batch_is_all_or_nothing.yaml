@@ -1,0 +1,11 @@
+id: testkit.sql.a_batch_is_all_or_nothing
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/sql.rs::a_batch_is_all_or_nothing
+given: "The sql interface against the scripted database"
+when: "a batch"
+then: "is all or nothing"
+fingerprint: "testkit sql | a batch is all or nothing"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"

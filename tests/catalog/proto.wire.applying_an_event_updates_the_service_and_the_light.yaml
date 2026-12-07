@@ -1,0 +1,11 @@
+id: proto.wire.applying_an_event_updates_the_service_and_the_light
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/tests.rs::applying_an_event_updates_the_service_and_the_light
+given: "Frozen examples of the v0 wire format"
+when: "the case applying an event updates the service and the light"
+then: "applying an event updates the service and the light"
+fingerprint: "proto wire | applying an event updates the service and the light"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261205-011128-28691"
