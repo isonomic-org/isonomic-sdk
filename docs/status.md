@@ -10,9 +10,9 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
-## 2026-12-06 · Public repository: what an outside reader can build
+## 2026-12-07 · Public repository: what an outside reader can build
 
-- This repository and `isonomic-harness` are both public. `harness-core`, `harness-host` and `harness-toolkit` are fetched from `https://github.com/isonomic-org/isonomic-harness.git` at the pinned commit, so anyone can build and test the workspace with no key. The commit is unchanged (d9511fb).
+- This repository and `isonomic-harness` are both public. `harness-core`, `harness-host` and `harness-toolkit` are fetched from `https://github.com/isonomic-org/isonomic-harness.git` at the pinned commit, so anyone can build and test `proto`, `client`, `testkit` and `conformance` with no key. `crates/app` and `examples/` also need the `isonomic-ui` sibling checkout (`../isonomic-ui` at the commit in `UI_REF`), which CI still fetches with a key. The harness commit is unchanged (d9511fb).
 - CI no longer sets up a key for the harness, and the shared workflow's `harness` input is gone. Its `sdk` input checks this repository out without a key.
 - **Open, for every repository that builds with the SDK:** use the same HTTPS URL for the harness when moving `SDK_REF` past this change, and take the same edit to its copy of `rust-ci.yml` (drop `harness: true` from its `ci.yml`).
 
