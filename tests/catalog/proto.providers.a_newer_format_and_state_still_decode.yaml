@@ -1,0 +1,11 @@
+id: proto.providers.a_newer_format_and_state_still_decode
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/providers.rs::a_newer_format_and_state_still_decode
+given: "Remote model providers on the wire"
+when: "a newer format"
+then: "and state still decode"
+fingerprint: "proto providers | a newer format and state still decode"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

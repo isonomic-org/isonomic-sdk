@@ -1,0 +1,10 @@
+id: testkit.providers.key_never_returns
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_attacks.rs::no_frame_and_no_record_holds_a_providers_key
+given: "the test engine with the shell listening to status and events, and an app allowed remote models"
+when: "the person's key arrives in adds that are kept and refused for every reason, as the only text of other fields and in frames the decoder refuses, and then the shell and the app ask every call that could show a provider"
+then: "no frame the engine writes to either, and no record it keeps for a test, holds the key"
+fingerprint: "test engine providers | key sent in kept refused and unreadable adds then every call that shows a provider made by the shell and an app | no frame and no record holds the key"
+generation: 9
+job: "20261207-000001-537"

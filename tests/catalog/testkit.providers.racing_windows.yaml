@@ -1,0 +1,10 @@
+id: testkit.providers.racing_windows
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_races.rs::racing_windows_each_get_and_take_away_their_own_provider
+given: "twelve callers on four connections"
+when: "each connects thirty providers of one name at the same moment, keeping a third, removing a third, and removing a third twice at once on two connections"
+then: "every id is distinct, exactly one of two racing removes is told the provider was there, and the providers and remote models left are exactly those kept"
+fingerprint: "test engine providers | twelve callers on four connections add one name and remove some twice at once | ids distinct one of two removes succeeds and providers and models left are those kept"
+generation: 9
+job: "20261207-000001-537"

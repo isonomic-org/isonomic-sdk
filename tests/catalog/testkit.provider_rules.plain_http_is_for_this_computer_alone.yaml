@@ -1,0 +1,11 @@
+id: testkit.provider_rules.plain_http_is_for_this_computer_alone
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/testkit/src/providers.rs::plain_http_is_for_this_computer_alone
+given: "The test engine's rules for a provider's id and address"
+when: "plain http is"
+then: "for this computer alone"
+fingerprint: "testkit provider rules | plain http is for this computer alone"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

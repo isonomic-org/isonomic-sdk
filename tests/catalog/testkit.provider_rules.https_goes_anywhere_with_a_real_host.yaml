@@ -1,0 +1,11 @@
+id: testkit.provider_rules.https_goes_anywhere_with_a_real_host
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/testkit/src/providers.rs::https_goes_anywhere_with_a_real_host
+given: "The test engine's rules for a provider's id and address"
+when: "https goes anywhere"
+then: "with a real host"
+fingerprint: "testkit provider rules | https goes anywhere with a real host"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

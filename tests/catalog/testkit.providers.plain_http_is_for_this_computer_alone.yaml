@@ -1,0 +1,11 @@
+id: testkit.providers.plain_http_is_for_this_computer_alone
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/providers.rs::plain_http_is_for_this_computer_alone
+given: "Remote model providers against the test engine"
+when: "plain http is"
+then: "for this computer alone"
+fingerprint: "testkit providers | plain http is for this computer alone"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

@@ -1,0 +1,10 @@
+id: xtask.catalog.fingerprint_three_clauses
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/catalog_attacks.rs::a_fingerprint_names_a_subject_a_condition_and_an_expectation
+given: "a catalog of campaign entries and entries written before it"
+when: "fingerprints have one, two and four clauses"
+then: "a campaign entry without exactly three clauses and an earlier entry with fewer than two are reported"
+fingerprint: "catalog check | campaign fingerprints of one two or four clauses and an earlier one of one clause | each reported and two clauses pass before the campaign"
+generation: 9
+job: "20261207-000001-537"

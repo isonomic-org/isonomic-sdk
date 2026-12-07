@@ -100,6 +100,7 @@ pub const CHECKS: &[Check] = &[
     check!("models.catalogue_local", connections::catalogue_local),
     check!("models.remove_unknown", connections::remove_unknown),
     check!("models.provider_unknown", connections::provider_unknown),
+    check!("models.provider_address", connections::provider_address),
     check!("tokens.grant", tokens::grant),
     check!("tokens.unknown_token", tokens::unknown_token),
     check!("tokens.shell_only", tokens::shell_only),

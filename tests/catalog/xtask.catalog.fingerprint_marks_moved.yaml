@@ -1,0 +1,10 @@
+id: xtask.catalog.fingerprint_marks_moved
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/catalog_attacks.rs::a_fingerprint_with_its_clause_marks_moved_is_the_same_fingerprint
+given: "a catalog with one fingerprint"
+when: "entries carry the same words with a clause mark moved, the same fingerprint again, and the same words in another order"
+then: "the moved marks are reported as one fingerprint split differently, the repeat once as shared, and another order is another test"
+fingerprint: "catalog check | fingerprints of the same words in the same order with clause marks moved | reported as one fingerprint and another order is not"
+generation: 9
+job: "20261207-000001-537"

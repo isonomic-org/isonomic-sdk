@@ -41,6 +41,14 @@ retired: "why the test no longer runs"   # optional: see Retiring a test
 
 - a file does not parse, has an unknown field, or breaks a rule above;
 - two entries share an id, a fingerprint or a test;
+- two fingerprints hold the same words in the same order, with the
+  clause marks in other places;
+- a fingerprint of generation 1 or later does not have exactly three
+  clauses, or one of generation 0 has fewer than two;
+- an id's area is not the crate its test is in (`crates/<area>/`,
+  `examples/hello-app/` for `hello_app`, `xtask/` for `xtask`);
+- generation 0 and the job `pre-campaign` do not go together, or an
+  entry is both `retired` and a `known_failure`;
 - an entry names a test function that does not exist (unless it is `retired`);
 - a test is `#[ignore]`d and its entry has neither `known_failure` nor
   `retired`, or an entry has one of them and its test still runs;

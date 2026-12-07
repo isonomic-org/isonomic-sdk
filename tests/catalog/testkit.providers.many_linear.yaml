@@ -1,0 +1,10 @@
+id: testkit.providers.many_linear
+layer: performance
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_races.rs::the_thousandth_provider_of_a_name_costs_what_the_first_did
+given: "two fresh test engines"
+when: "150 providers of one name are connected on one and sixteen times as many on the other, every second one removed again"
+then: "the larger run takes time in proportion, not with the square or the cube"
+fingerprint: "test engine provider add | sixteen times as many providers of one name with every second removed | time in proportion not with the square"
+generation: 9
+job: "20261207-000001-537"

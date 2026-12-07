@@ -1,0 +1,10 @@
+id: testkit.providers.id_never_reused
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_attacks.rs::a_removed_providers_id_is_never_given_to_another
+given: "a provider connected and an app whose manifest names that provider's model alone"
+when: "the provider is removed and forty more of the same name are connected at other addresses, some removed again, then one whose catalogue key spells an id already given"
+then: "no id is given twice, and the app's manifest reaches no model of the later providers"
+fingerprint: "test engine provider add | provider removed and others of the same name or a key spelling a given id connected | no id given twice and a manifest naming the first reaches nothing"
+generation: 9
+job: "20261207-000001-537"

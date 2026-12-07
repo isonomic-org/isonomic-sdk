@@ -1,0 +1,11 @@
+id: proto.providers.debug_never_prints_the_key
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/providers.rs::debug_never_prints_the_key
+given: "Remote model providers on the wire"
+when: "debug never"
+then: "prints the key"
+fingerprint: "proto providers | debug never prints the key"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

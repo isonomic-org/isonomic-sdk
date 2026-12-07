@@ -2,6 +2,23 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive-3.md`.
 
+## Unreleased: test campaign generation 5, and the bugs it found
+
+**Wire:** no new method, reply, event or field, and no fixture changes. One thing is read more strictly: a number past the range of a 32-bit float in `temperature` (`models.stream`) or in an embedding (`models.embed`'s reply) is refused. Inside a frame it used to be read as an infinity, which then had no JSON form to be written in.
+
+- **`isonomic-proto`, 32-bit floats:** `lenient::decode_client` answers such a request `bad_request` under its id, and `lenient::decode_server` reads such a reply as unreadable for its id. Every finite 32-bit float still crosses bit for bit. Conformance check `wire.float_range` holds engines to it.
+- **Client, `agents().artifact`:** a chunk with nothing in it before the body's size was reached ended the read, and the part read so far came back as the artifact. It is `ClientError::UnexpectedReply` now, and so is a chunk of another artifact or version than was asked for, or one that says something else of the artifact (its size, say) than the first chunk did.
+- **Client, `blobs().get` and `blobs().info`:** a chunk of another blob, of a blob the engine holds only part of, or giving another size than the chunk before it, is `UnexpectedReply`; so is `info` answered about another blob. Before, another blob's bytes came back under the handle asked for.
+- **Client, `models().embed`:** an answer with fewer or more vectors than inputs is `UnexpectedReply`. Before, the caller got them as they came, with nothing to match them to its inputs by.
+- **Client, `events().subscribe`:** a reply that opens a subscription of another kind is `UnexpectedReply`, and that subscription is closed by its own method, as every other typed call already did. Before, it was taken for an event stream and closed with `events.unsubscribe`.
+- **Client, the status call answered twice:** only the first answer to the client's own `system.subscribe` sets `live()` and the subscription whose events are believed. Before, a second answer replaced both.
+- **Client, a removed connection:** the id leaves `connections().changes()` when the engine answers `connections.remove` with `done` (for a raw `Client::call` too), and stays out until the engine connection is a new one. Before, a `connection` event made just before the removal and arriving after its answer (a sign-in ending as the person removes the server) put the connection back in the view for good.
+- **Test engine, a subscriber that falls behind:** a status subscription or a live query that lost changes (more than its stream holds arrived before it ran) went on with later ones only, so a service, a connection or a query whose last change was among the lost stayed wrong in the client's view until the next reconnect. A status subscription is now told where every service and connection stands, and a live query reads its result again.
+- **Test engine, changes at the same moment:** a service or connection change is told to subscribers under the lock it is applied under, so two changes made at once arrive in the order they were applied, and `set_state` reads and writes the service in one step.
+- **Tests:** 24 new catalog entries as generation 5. `cargo xtask catalog` also fails when an entry's `known_failure` and its section of `tests/catalog/test-failures.md` do not name each other. One more bug is open and its test ignored: a model stream or download whose last event this build cannot read never ends (`client.models.unreadable_last_chunk`).
+- **Engine:** move `SDK_REF`. Refuse the out-of-range floats above (reading frames with `lenient::decode_client` does it), and send nothing about a connection after answering its removal. A subscriber that falls behind must still end up with the newest state: send it again rather than dropping what was missed.
+- **Window:** nothing to change. `connections().remove` no longer needs a `list()` afterwards to be rid of a ghost.
+
 ## Unreleased: test campaign generation 4, and the bugs it found
 
 **Wire:** no new method, reply, event or field, and no fixture changes.

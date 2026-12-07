@@ -1,0 +1,11 @@
+id: testkit.providers.apps_never_reach_the_provider_calls
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/providers.rs::apps_never_reach_the_provider_calls
+given: "Remote model providers against the test engine"
+when: "apps never reach"
+then: "the provider calls"
+fingerprint: "testkit providers | apps never reach the provider calls"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

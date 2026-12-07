@@ -90,8 +90,22 @@ fn address_allowed(url: &str) -> bool {
     if rest.contains(['@', '?', '#']) {
         return false;
     }
+    // A space, a line break or any other character nobody sees reads as
+    // one address to the person and as another (or as a second header
+    // line) to whatever sends the request.
+    if rest.chars().any(unreadable) {
+        return false;
+    }
     let authority = rest.split('/').next().unwrap_or_default();
     host(authority).is_some_and(|host| secure || is_loopback(&host))
+}
+
+/// White space, a control character or one that changes the direction
+/// or joining of the text around it: never part of an address.
+fn unreadable(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }
 
 fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
@@ -111,18 +125,27 @@ fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
     }
     let mut models = state.models.lock().unwrap();
     let base = base_id(request.key.as_deref(), &request.name);
-    let mut id = base.clone();
-    let mut n = 1;
-    while models.providers.iter().any(|p| p.id == id) {
+    // An id is minted once: a provider removed and one connected later
+    // under the same name are two providers, and a session or a manifest
+    // that names a model of the first must not reach the second.
+    let mut n = models.provider_counts.get(&base).copied().unwrap_or(0);
+    let id = loop {
         n += 1;
-        id = format!("{base}-{n}");
-    }
+        let id = match n {
+            1 => base.clone(),
+            n => format!("{base}-{n}"),
+        };
+        if models.provider_ids.insert(id.clone()) {
+            break id;
+        }
+    };
+    models.provider_counts.insert(base, n);
     let provider = ModelProvider {
         id: id.clone(),
         name: request.name,
         key: request.key,
         format: request.format,
-        url: request.url,
+        url: request.url.trim().to_string(),
         state: ProviderState::Ready,
         error: None,
         models: 1,
@@ -144,7 +167,9 @@ fn remove(state: &State, id: &str) -> Result<Reply, WireError> {
     let before = models.providers.len();
     models.providers.retain(|p| p.id != id);
     if models.providers.len() == before {
-        let message = format!("no provider {id}");
+        // Never the id as sent: what a person pasted into the wrong
+        // field can be their key.
+        let message = "no such provider is connected";
         return Err(WireError::new(ErrorCode::ProviderNotFound, message));
     }
     let prefix = format!("{id}/");

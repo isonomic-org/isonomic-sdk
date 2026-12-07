@@ -79,6 +79,10 @@ pub(crate) struct ModelsState {
     requests: Vec<StreamRequest>,
     /// The remote providers the shell connected (`crate::providers`).
     pub(crate) providers: Vec<isonomic_proto::providers::ModelProvider>,
+    /// Every provider id ever minted, so none is given twice.
+    pub(crate) provider_ids: std::collections::HashSet<String>,
+    /// The last number tried for each base id.
+    pub(crate) provider_counts: std::collections::HashMap<String, u32>,
 }
 
 impl ModelsState {
@@ -140,6 +144,8 @@ impl Default for ModelsState {
             remote_enabled: false,
             requests: Vec::new(),
             providers: Vec::new(),
+            provider_ids: Default::default(),
+            provider_counts: Default::default(),
         }
     }
 }

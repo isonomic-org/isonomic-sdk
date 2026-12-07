@@ -1,0 +1,10 @@
+id: testkit.providers.reply_outlives_removal
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_attacks.rs::a_reply_outlives_its_provider_and_nothing_else_does
+given: "six replies streaming from a provider's model, each held half way"
+when: "the provider is removed and the replies are let go on"
+then: "the model is gone from list, info, stream and session create for the shell and the app at once, and each reply under way runs to its end and ends once"
+fingerprint: "test engine provider remove | six replies streaming from its model held half way | model gone from every call at once and each reply runs to its end once"
+generation: 9
+job: "20261207-000001-537"

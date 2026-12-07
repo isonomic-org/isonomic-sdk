@@ -1,0 +1,10 @@
+id: xtask.catalog.generation_and_job
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/catalog_attacks.rs::a_generation_and_a_job_that_contradict_each_other_are_reported
+given: "a catalog"
+when: "an entry has generation 0 with a campaign job, a campaign generation with the pre-campaign job, or both a known failure and a retirement"
+then: "each is reported and generation 0 with the pre-campaign job is sound"
+fingerprint: "catalog check | generation 0 with a campaign job campaign generation with the pre campaign job or known failure with retired | each reported"
+generation: 9
+job: "20261207-000001-537"

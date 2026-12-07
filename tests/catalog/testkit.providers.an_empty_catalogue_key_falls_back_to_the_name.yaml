@@ -1,0 +1,11 @@
+id: testkit.providers.an_empty_catalogue_key_falls_back_to_the_name
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/providers.rs::an_empty_catalogue_key_falls_back_to_the_name
+given: "Remote model providers against the test engine"
+when: "an empty catalogue key"
+then: "falls back to the name"
+fingerprint: "testkit providers | an empty catalogue key falls back to the name"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

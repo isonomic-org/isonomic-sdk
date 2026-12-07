@@ -1,0 +1,11 @@
+id: proto.providers.a_malformed_key_is_never_quoted
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/proto/src/providers.rs::a_malformed_key_is_never_quoted
+given: "Remote model providers on the wire"
+when: "a malformed key"
+then: "is never quoted"
+fingerprint: "proto providers | a malformed key is never quoted"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

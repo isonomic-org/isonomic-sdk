@@ -1,0 +1,11 @@
+id: testkit.providers.unreadable_name_kept
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_attacks.rs::a_name_nobody_can_read_or_list_again_is_not_kept
+given: "the test engine with no provider"
+when: "the shell adds providers named with zero-width, direction, line break and NUL characters, then three whose name, catalogue key or address is a third of a frame"
+then: "the unreadable names are refused, and the providers can still be listed and removed"
+fingerprint: "test engine provider add | name of unseen characters or name key and address a third of a frame each | unreadable names refused and the list still answered"
+generation: 9
+job: "20261207-000001-537"
+known_failure: "tests/catalog/test-failures.md#testkitprovidersunreadable_name_kept"

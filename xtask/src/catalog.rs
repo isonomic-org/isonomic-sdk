@@ -218,6 +218,8 @@ pub fn check(root: &Path) -> Vec<String> {
         }
     }
 
+    problems.extend(crate::catalog_rules::rules(&entries));
+
     let found = scan(root);
     let mut existing: BTreeMap<String, usize> = BTreeMap::new();
     let mut ignored: BTreeSet<String> = BTreeSet::new();

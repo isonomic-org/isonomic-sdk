@@ -1,0 +1,11 @@
+id: testkit.providers.session_outlives_provider
+layer: adversarial
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_attacks.rs::a_session_on_a_removed_providers_model_takes_no_new_turn
+given: "a session made on a provider's model with one turn taken"
+when: "the provider is removed and the app sends the session another input"
+then: "the input is refused and the session stores nothing more"
+fingerprint: "test engine sessions send | session made on a provider model after the provider is removed | refused and nothing more stored"
+generation: 9
+job: "20261207-000001-537"
+known_failure: "tests/catalog/test-failures.md#testkitproviderssession_outlives_provider"

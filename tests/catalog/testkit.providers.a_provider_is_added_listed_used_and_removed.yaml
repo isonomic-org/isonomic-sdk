@@ -1,0 +1,11 @@
+id: testkit.providers.a_provider_is_added_listed_used_and_removed
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/providers.rs::a_provider_is_added_listed_used_and_removed
+given: "Remote model providers against the test engine"
+when: "a provider is added"
+then: "listed used and removed"
+fingerprint: "testkit providers | a provider is added listed used and removed"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

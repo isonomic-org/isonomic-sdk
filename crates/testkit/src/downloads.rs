@@ -72,7 +72,10 @@ impl Default for DownloadsState {
 
 /// What `models.info` reports for a model.
 pub(crate) fn state_of(state: &State, model: &FakeModel) -> ModelState {
-    if model.installed {
+    if model.info.remote {
+        // Nothing is loaded here and there is no file to fetch.
+        ModelState::Ready
+    } else if model.installed {
         ModelState::Stopped
     } else if state
         .downloads

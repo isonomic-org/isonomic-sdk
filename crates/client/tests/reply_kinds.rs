@@ -185,6 +185,14 @@ async fn ask_every_call(client: &Client, calls: &[Call]) -> Vec<(&'static str, b
     ask!("models.recommended", models.recommended(None));
     ask!("models.catalogue", models.catalogue());
     ask!("models.remove", models.remove("chat-small"));
+    ask!("models.providers", models.providers());
+    let provider: isonomic_proto::providers::AddProvider = serde_json::from_value(json!({
+        "name": "Example", "format": "chat", "url": "https://models.example.com/v1",
+        "secret": "test-key-0001"
+    }))
+    .unwrap();
+    ask!("models.provider_add", models.add_provider(provider));
+    ask!("models.provider_remove", models.remove_provider("example"));
 
     ask!("blobs.put", blobs.put("text/plain", b"hello"));
     ask!("blobs.get", blobs.get("blob-1"));
@@ -258,7 +266,7 @@ async fn ask_every_call(client: &Client, calls: &[Call]) -> Vec<(&'static str, b
 }
 
 /// A typed call returns what one kind of reply carries. Here every typed
-/// call of the client (61 of them) is answered with every different
+/// call of the client (64 of them) is answered with every different
 /// result in the fixtures, one result for all calls at a time. No call
 /// panics, hangs or fails in another way than as an unexpected reply; no
 /// call takes replies of two kinds; and each takes at least one fixture
@@ -282,7 +290,7 @@ async fn a_typed_call_takes_one_kind_of_reply_whatever_the_engine_answers() {
             }
         }
     }
-    assert_eq!(taken.len(), 61, "every typed call is made");
+    assert_eq!(taken.len(), 64, "every typed call is made");
     for (what, kinds) in &taken {
         assert_eq!(kinds.len(), 1, "{what} takes replies of kinds {kinds:?}");
     }

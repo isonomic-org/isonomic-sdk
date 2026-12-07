@@ -245,3 +245,39 @@ change that fixes the bug.
   conformance check would be needed with it. It is the sibling of
   `proto.manifest.names_read_differently` (reserved and overlong
   schema names) and wants the same owner.
+
+## testkit.providers.unreadable_name_kept
+
+- **Test:** `crates/testkit/tests/provider_attacks.rs::a_name_nobody_can_read_or_list_again_is_not_kept`
+- **Found by:** job 20261207-000001-537, generation 9.
+- **What happens:** `models.provider_add` keeps any `name` that is not
+  blank, any catalogue `key` and any path in `url`. A name of zero-width
+  or direction characters, a NUL or a line break is listed in Settings
+  as nothing, or as text the person did not type. Three providers whose
+  name, key or address is a third of a frame each are all accepted, and
+  from then on `models.providers` answers `too_large`: the list cannot
+  be read again, so the window cannot show what to remove.
+  `connections.add` keeps names the same way.
+- **Why not fixed here:** which characters a name may hold, and how long
+  a name, a key and an address may be, are limits every engine applies
+  at `models.provider_add`, and none is written in
+  `docs/interfaces/models.md`. It is the sibling of
+  `proto.manifest.invisible_name_refused` and wants the same owner and
+  the same answer for manifests, connections and providers.
+
+## testkit.providers.session_outlives_provider
+
+- **Test:** `crates/testkit/tests/provider_attacks.rs::a_session_on_a_removed_providers_model_takes_no_new_turn`
+- **Found by:** job 20261207-000001-537, generation 9.
+- **What happens:** a session made with `sessions.create { model }` on a
+  provider's model goes on taking turns after `models.provider_remove`:
+  `sessions.send` is accepted and the test engine's scripted agent
+  answers, though the key is forgotten and the model is off the list. A
+  new session or `models.stream` on it is refused (`unknown_model`). An
+  app tested against this never meets the refusal the engine must give.
+- **Why not fixed here:** it is `testkit.agents.session_outlives_model_grant`
+  with another cause: a session's model is checked when the session is
+  made and never again. What a session does when its model goes (refuse
+  the input, end the session, or fall back to the preset's model) is
+  one decision for a narrowed manifest and a removed provider, and it
+  shows on the wire as a refusal an app must handle.

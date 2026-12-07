@@ -281,9 +281,15 @@ impl AppContext {
         &self.settings
     }
 
-    /// Ask for (or stop asking for) the user's attention.
+    /// Ask for (or stop asking for) the user's attention. The window is
+    /// woken only when the value changes, so an app may set it as often
+    /// as it draws.
     pub fn set_attention(&self, attention: Attention) {
-        self.attention.send_replace(attention);
+        self.attention.send_if_modified(|current| {
+            let changed = *current != attention;
+            *current = attention;
+            changed
+        });
     }
 
     pub fn attention(&self) -> Attention {

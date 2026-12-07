@@ -1,0 +1,10 @@
+id: words.lib.four_letter_starts
+layer: golden
+platforms: [linux, macos, windows]
+test: crates/words/tests/list_shape.rs::every_word_is_known_by_its_first_four_letters
+given: "the bundled word list"
+when: "every word is read with its first four letters, every shorter start and one letter more"
+then: "the list is 2048 words of three to eight lowercase letters in rising order, no two start alike in four letters, four letters suggest and complete exactly one word, and every start suggests its word"
+fingerprint: "words list | every word by its first four letters and every shorter start | no two start alike four letters complete exactly it and the list is sorted lowercase"
+generation: 9
+job: "20261207-000001-537"

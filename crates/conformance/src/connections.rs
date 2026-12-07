@@ -10,7 +10,8 @@
 
 use std::collections::HashSet;
 
-use isonomic_proto::connections::{AddConnection, Server};
+use isonomic_proto::connections::{AddConnection, ConnectionSecret, Server};
+use isonomic_proto::providers::{AddProvider, ProviderFormat};
 use isonomic_proto::ErrorCode;
 
 use crate::{ensure, ok, refused, Outcome, Target};
@@ -86,7 +87,7 @@ pub async fn remove_unknown(target: Target) -> Outcome {
 }
 
 /// Removing a model provider the engine never minted: `provider_not_found`.
-/// No check adds a provider: that would call out to one.
+/// No check adds a provider that is kept: that would call out to one.
 pub async fn provider_unknown(target: Target) -> Outcome {
     let models = target.shell.models();
     ok(models.providers().await, "providers")?;
@@ -95,4 +96,38 @@ pub async fn provider_unknown(target: Target) -> Outcome {
         ErrorCode::ProviderNotFound,
         "models.provider_remove",
     )
+}
+
+/// A key is never sent in the clear or to something that is no web
+/// address: `provider_refused`, and nothing is kept. The host is under
+/// the reserved `.invalid` name, which resolves nowhere, and the key is
+/// no key, so an engine that gets this wrong still reaches nobody.
+pub async fn provider_address(target: Target) -> Outcome {
+    let models = target.shell.models();
+    let before = ok(models.providers().await, "providers")?;
+    for url in [
+        "http://provider.conformance.invalid/v1",
+        "ftp://provider.conformance.invalid/v1",
+        "provider.conformance.invalid/v1",
+        "",
+    ] {
+        let add = AddProvider {
+            name: "Conformance".into(),
+            key: None,
+            format: ProviderFormat::Chat,
+            url: url.into(),
+            secret: ConnectionSecret::new("conformance-not-a-key"),
+        };
+        let answer = models.add_provider(add).await;
+        if let Ok(kept) = &answer {
+            // Leave the engine as it was found before failing.
+            let _ = models.remove_provider(&kept.id).await;
+        }
+        let what = format!("models.provider_add to {url:?}");
+        refused(answer, ErrorCode::ProviderRefused, &what)?;
+    }
+    let after = ok(models.providers().await, "providers after")?;
+    ensure(after == before, || {
+        format!("a refused provider was kept: {after:?}")
+    })
 }

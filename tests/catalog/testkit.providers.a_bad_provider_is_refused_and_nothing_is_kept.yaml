@@ -1,0 +1,11 @@
+id: testkit.providers.a_bad_provider_is_refused_and_nothing_is_kept
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/providers.rs::a_bad_provider_is_refused_and_nothing_is_kept
+given: "Remote model providers against the test engine"
+when: "a bad provider is"
+then: "refused and nothing is kept"
+fingerprint: "testkit providers | a bad provider is refused and nothing is kept"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

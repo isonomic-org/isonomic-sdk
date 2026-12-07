@@ -1,0 +1,10 @@
+id: testkit.providers.model
+layer: property
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_model.rs::providers_match_a_reference_model
+given: "the test engine with the shell and two apps, one allowed remote models and one not"
+when: "any sequence of provider adds (names and catalogue keys that collide as ids, sound and refused addresses, blank keys, unknown formats), removes and lists is made by the three callers"
+then: "after every step the providers listed and the remote models each caller sees are what a reference model holds, apps are refused every call, every id is well formed and none is given twice"
+fingerprint: "test engine providers | any sequence of add remove and list by the shell and two apps with names and keys that collide as ids | answers providers and remote models seen match a reference model and no id is given twice"
+generation: 9
+job: "20261207-000001-537"

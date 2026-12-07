@@ -49,7 +49,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `connections.unknown_id` | Refuse `connections.sign_in`, `remove` and `tools` of an id it never minted with `connection_not_found` |
 | `models.catalogue_local` | List only local models in `models.catalogue`, each once |
 | `models.remove_unknown` | Refuse `models.remove` of a model it does not know with `unknown_model` |
-| `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found`. No check adds a provider |
+| `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found` |
+| `models.provider_address` | Refuse `models.provider_add` to plain `http` on another machine, to another scheme and to no address with `provider_refused`, and keep nothing. The host is under `.invalid` and the key is no key |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
 | `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, to an app holding every capability |

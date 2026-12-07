@@ -1,0 +1,11 @@
+id: testkit.provider_rules.an_id_comes_from_the_key_then_the_name
+layer: unit
+platforms: [linux, macos, windows]
+test: crates/testkit/src/providers.rs::an_id_comes_from_the_key_then_the_name
+given: "The test engine's rules for a provider's id and address"
+when: "an id comes from"
+then: "the key then the name"
+fingerprint: "testkit provider rules | an id comes from the key then the name"
+generation: 0
+job: "pre-campaign"
+catalogued_by: "20261207-000001-537"

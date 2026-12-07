@@ -310,3 +310,53 @@ fn an_engine_wrong_about_one_rule_fails_the_checks_for_that_rule_only() {
         assert_eq!(got, checks, "{defect}");
     }
 }
+
+/// Three engines wrong about where a person's key may go, each failing
+/// the provider address check and no other: one that calls plain
+/// `http` on another machine, one that calls whatever follows a scheme
+/// it does not know, and one that keeps a provider it refused.
+#[test]
+fn an_engine_that_sends_a_key_to_the_wrong_address_fails_the_address_check() {
+    const SOUND: &str = "https://models.example.com/v1";
+    let to_sound = |wrong: &'static str| -> Rewrite {
+        Arc::new(move |message: &mut Value, _: &mut Seen| {
+            let url = message["params"]["url"].as_str();
+            let adds = message["method"] == "models.provider_add";
+            if adds && url.is_some_and(|url| url.starts_with(wrong) && !url.is_empty()) {
+                message["params"]["url"] = json!(SOUND);
+            }
+        })
+    };
+    // Refused to the caller, and kept all the same.
+    let kept: Rewrite = Arc::new(|message: &mut Value, seen: &mut Seen| {
+        if message["method"] == "models.provider_add" {
+            message["params"]["url"] = json!(SOUND);
+            if let Some(id) = message["id"].as_u64() {
+                seen.asked.insert(id, json!("provider_add"));
+            }
+        }
+    });
+    let refused: Rewrite = Arc::new(|message: &mut Value, seen: &mut Seen| {
+        let id = message["id"].as_u64();
+        if id.is_some_and(|id| seen.asked.get(&id) == Some(&json!("provider_add"))) {
+            let object = message.as_object_mut().unwrap();
+            object.remove("result");
+            let words = "This engine will not call that address.";
+            object.insert(
+                "error".into(),
+                json!({"code": "provider_refused", "message": words}),
+            );
+        }
+    });
+    let defects = vec![
+        ("plain http", to_sound("http://"), untouched()),
+        ("another scheme", to_sound("ftp://"), untouched()),
+        ("kept", kept, refused),
+    ];
+    let failed = sweep(defects, all);
+    println!("{failed:#?}");
+    for defect in ["plain http", "another scheme", "kept"] {
+        let got: Vec<&str> = failed[defect].iter().copied().collect();
+        assert_eq!(got, ["models.provider_address"], "{defect}");
+    }
+}

@@ -1,0 +1,10 @@
+id: conformance.defects.provider_address
+layer: conformance
+platforms: [linux, macos, windows]
+test: crates/conformance/tests/single_defect.rs::an_engine_that_sends_a_key_to_the_wrong_address_fails_the_address_check
+given: "the conformance checks and the test engine behind a proxy with one defect"
+when: "the engine takes plain http on another machine, takes an address of another scheme, or keeps a provider it refused"
+then: "models.provider_address fails for each and no other check does"
+fingerprint: "conformance checks | engine that takes plain http or another scheme for a provider or keeps one it refused | exactly the provider address check fails"
+generation: 9
+job: "20261207-000001-537"

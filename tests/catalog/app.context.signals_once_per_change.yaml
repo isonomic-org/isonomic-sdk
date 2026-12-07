@@ -1,0 +1,10 @@
+id: app.context.signals_once_per_change
+layer: adversarial
+platforms: [linux, macos]
+test: crates/app/tests/signals.rs::the_window_is_woken_once_for_each_change_of_attention_and_sidebar
+given: "an app context with the window watching its attention and its sidebar"
+when: "sixteen threads set the value the window already has, a run of values with repeats is set through clones, eight threads set values that disagree, and a second watcher joins late"
+then: "the window is woken exactly where a value differs from the one before, never for a repeat, always reads the newest, and a late watcher hears only what comes after"
+fingerprint: "app attention and sidebar | same value set by sixteen threads then a run with repeats and threads that disagree | window woken once per change never for a repeat and reads the newest"
+generation: 9
+job: "20261207-000001-537"

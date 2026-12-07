@@ -1,0 +1,10 @@
+id: testkit.providers.address_one_reading
+layer: fuzz
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_model.rs::an_address_is_kept_only_when_it_reads_one_way
+given: "the test engine and addresses built from schemes, sign-ins, hosts, ports, paths and padding, each with the ways it is got wrong"
+when: "the shell adds a provider at each address"
+then: "it is kept only when a rule read off the parts allows it (https, or plain http to this computer; a plain host; a real port; no sign-in, question or character nobody sees), what is kept is the address without padding, and a refusal keeps nothing"
+fingerprint: "test engine provider add | addresses built from wrong schemes sign ins lookalike hosts ports control and unseen characters and padding | kept only when a rule read off the parts allows and kept without padding"
+generation: 9
+job: "20261207-000001-537"

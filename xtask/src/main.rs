@@ -10,7 +10,8 @@
 //!   request's base branch; outside a pull request there is nothing to
 //!   compare.
 //! - `catalog`: fail if a catalog entry under `tests/catalog/` is malformed,
-//!   repeats another's id, fingerprint or test, or names a test that does
+//!   repeats another's id, fingerprint (also with its clause marks moved)
+//!   or test, is filed under another crate, or names a test that does
 //!   not exist, if a test has no entry, if a test is ignored without its
 //!   entry saying why, or if a known failure and its section of
 //!   `test-failures.md` do not name each other (`tests/catalog/README.md`).
@@ -23,7 +24,10 @@ use std::process::{exit, Command};
 
 mod catalog;
 #[cfg(test)]
+mod catalog_attacks;
+#[cfg(test)]
 mod catalog_hardening;
+mod catalog_rules;
 mod failures;
 mod fixtures;
 #[cfg(test)]

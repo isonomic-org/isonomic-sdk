@@ -1,0 +1,10 @@
+id: testkit.providers.remote_in_every_call
+layer: integration
+platforms: [linux, macos, windows]
+test: crates/testkit/tests/provider_attacks.rs::a_providers_model_is_a_remote_model_in_every_call
+given: "a provider connected beside a local model whose id starts like the provider's"
+when: "the shell asks info, catalogue, download, remove and embed of the provider's model and streams with no model named; apps with and without the remote flag list, read, stream and make sessions on it; the provider is removed"
+then: "it is ready with no size or license, in no catalogue, not fetched or removed, does no embeddings, is never the default, is refused to an app without the flag whatever its manifest names, and removing the provider takes its model alone"
+fingerprint: "test engine provider model | info catalogue download remove embed default stream and sessions by the shell and apps with and without remote | ready without a file never the default refused without remote and removed alone"
+generation: 9
+job: "20261207-000001-537"

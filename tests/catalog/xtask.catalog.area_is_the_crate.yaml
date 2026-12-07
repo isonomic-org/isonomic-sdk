@@ -1,0 +1,10 @@
+id: xtask.catalog.area_is_the_crate
+layer: adversarial
+platforms: [linux, macos, windows]
+test: xtask/src/catalog_attacks.rs::an_entry_is_filed_under_the_crate_of_its_test
+given: "a catalog and tests of two crates"
+when: "an entry's id is filed under another crate than its test's, or under an area that only starts like the crate's name"
+then: "each is reported and an entry under its own crate is sound"
+fingerprint: "catalog check | id filed under another crate than its test or under a name that starts like it | each reported"
+generation: 9
+job: "20261207-000001-537"
