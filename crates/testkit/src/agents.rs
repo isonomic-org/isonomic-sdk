@@ -431,7 +431,8 @@ mod tests {
     use super::*;
 
     /// `proto::auth` stops a nameless purge first; if one ever got past
-    /// it, the host would refuse it too and purge nothing.
+    /// it, the dispatch here refuses it too, before the host sees it, and
+    /// nothing is purged.
     #[test]
     fn a_purge_naming_no_app_is_refused_past_auth() {
         let mut state = AgentsState::default();

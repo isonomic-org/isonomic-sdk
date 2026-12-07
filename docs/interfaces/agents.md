@@ -101,7 +101,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 
 | Code | When |
 | --- | --- |
-| `capability_denied` | No `agents` capability; or an app token called `sessions.purge` or `approvals.user_action` |
+| `capability_denied` | No `agents` capability; an app token called `sessions.purge` or `approvals.user_action`; an app named another app on `approvals.list`; or `sessions.create` named a model outside the manifest (see Rules) |
 | `not_found` | No such session, approval, question, preset or artifact for this caller (another app's ids too) |
 | `invalid_preset` | `presets.put` text did not validate; the message lists why |
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
@@ -124,8 +124,8 @@ The testkit serves every agents call with harness-host's `MemoryHost` (at the co
 - `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back.
 - `log(session)` reads the events the host stored.
 
-A purged session's stream sends nothing more; the wire has no end-of-stream event for it.
+A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
 
-The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. `proto::auth` refuses an app's `sessions.purge`, and another app's name on `approvals.list`, before the host sees the call. The shell's purge acts for the app it names: `engine.client().agents().purge(Some(app))`.
+The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. `proto::auth` refuses an app's `sessions.purge`, and another app's name on `approvals.list`, before the host sees the call. The shell's purge acts for the app it names: `engine.client().agents().purge(Some(app))`. The pinned host's purge deletes the sessions and what they own but does not yet restart the app's usage meter or clear its record; that is the engine's to do, and the testkit follows when the pin moves.
 
 The conformance suite's `agents.` group runs against this host and the engine's (`docs/conformance.md`).

@@ -15,7 +15,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - `sessions.purge` joins the shell-only call set (`Call::window_only`), so `proto::auth` refuses it to every app token, whichever app it names. A purge clears the app's usage meter and its record with the sessions, so this is also what stops an app resetting its own budget; the wire has no separate reset call.
 - No wire shape changed and the protocol stays at version 0: four fixture lines were added, none edited. The test engine, the client's docs, `tokens.shell_only` and `agents.purge_shell_only` follow, and the conformance checks clean up through the shell.
 - `agents.purge_names_app` checks that the shell's `sessions.purge {}` is `bad_request`.
-- The pinned harness stays at d9511fb, whose host still lets an app purge itself; the refusal here comes from `proto::auth`, before the host. **Open:** move the pin once the harness change that makes its host's purge shell only (harness #72) is merged.
+- The pinned harness stays at d9511fb, whose host still lets an app purge itself; the refusal here comes from `proto::auth`, before the host. **Open:** move the pin once the harness change that makes its host's purge shell only (harness #72) is merged. The pinned host's purge also keeps the app's usage meter and record, so the test engine does not show the reset yet; add a testkit test that the meter restarts after the shell's purge when the pin moves.
 - **Open, for the window and Chat:** the window purges for an app; an app that offered "clear history" through its own purge needs the window to do it.
 
 ## 2026-12-04 · The client builds on Windows
@@ -148,42 +148,4 @@ The window's rail can fold into an app's sidebar (the window worker's sketch, is
     - That leaves two such binaries for the app crate and hello-app, where main had four.
     - Building dependencies without debug info was tried and dropped. It rebuilt every dependency next to CI's restored cache, and the cache save then ran out of disk. Trimming debug info needs a fresh cache, which means a change to the shared workflow.
 
-## 2026-11-16 · Isonomic UI at 2b8a583
-
-`UI_REF` moves to 2b8a583. New: `PromptComposer::set_quiet_focus`. The comfortable composer is 96 high when empty, the escape hint reads "Esc", and `Ban` and the photos item use the set's own drawings. Additive only. Nothing in the SDK uses them, and every test passes on it.
-
-## 2026-11-16 · Isonomic UI at 527d955
-
-`UI_REF` moves to 527d955: stable ids for sidebar rows, menu items, palette rows (`command-<command id>`) and model picker rows (from the picker's id). The changed ids and `PopupMenuItem::Item`'s new `id` touch nothing in the SDK, its tests or hello-app. Every test passes on it.
-
-## 2026-11-16 · Isonomic UI at a1b30e1
-
-`UI_REF` moves to a1b30e1: the sans in Light, and `Wordmark` in `isonomic_ui_extra::wordmark`. Additive only.
-
-- `Wordmark` reaches apps as `isonomic_app::extra::wordmark::Wordmark`. The new `crates/app/tests/extra.rs` draws one in a test window through that path.
-- hello-app's fonts test now also checks that the bundled files carry the sans in Light.
-- The older changelog entries, from the agents interface down, moved to `docs/CHANGELOG-archive.md` to keep the changelog under the size limit.
-
-## 2026-11-16 · Isonomic UI at 0a8f39d
-
-`UI_REF` moves to 0a8f39d: a bundled serif (`Theme::serif_font_family`, `assets::SERIF`) and an `icon_size` on the clipboard and the message action bar. Additive only.
-
-The serif reaches apps through `isonomic_app::ui`. Isonomic UI's `init` registers the bundled files. hello-app's new `tests/fonts.rs` checks that the files carry all three families and that the theme names the serif. GPUI's headless test platform lists no fonts, so the test checks the files handed to `add_fonts`, not the platform's list. Under that platform the sans also resolves to a system font, so the test doesn't assert it.
-
-## 2026-11-16 · Isonomic UI at ecd21d1
-
-`UI_REF` moves to ecd21d1: palette rows take any catalog icon, `list_indent` reaches its value, icon buttons get `icon_size`. The one non-additive point, `PaletteCommand::icon` as the icon's path, touches nothing in the SDK. hello-app and every test pass on it.
-
-## 2026-11-16 · Report ids
-
-Format 1 gains an optional top-level `id` (32 hex characters, made by `Report::new`, never scrubbed). `id::report_id` returns it, or for an older file derives a stable one from the file name and the Capsule's id. There is no random-number dependency: the bits come from the standard library's random hasher keys, so an id is unique, not secret.
-
-## 2026-11-16 · Isonomic UI at 4f1207b
-
-`UI_REF` moves to 4f1207b, with the options Chat needs to match the design. The three non-additive points (`PaletteCommand`'s `icon` and `meta`, `PopupMenuItem::Item`'s `destructive`, `IconName`'s derives) touch nothing in the SDK. hello-app and every test pass on it, and a crate outside the workspace still builds against `isonomic-app` alone.
-
-## 2026-11-16 · Isonomic UI at 66e93d3
-
-`UI_REF` moves to 66e93d3: the run status bar matches the design (`Running`, `Done`, `RunStatusButton`, `.elapsed`), and the ban icon is fixed. No SDK code matches `RunStatus`. hello-app and every test pass on it, and a crate outside the workspace still names `RunStatusBar` through `isonomic_app::extra`.
-
-Older entries: 16 Nov, from the shared problem reports back to the model picker, in `docs/status-archive-2.md`; 15 Nov and S0 (requests, Isonomic UI through the SDK, installing models, the agents interface and its testkit host, system.retry, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/status-archive.md`.
+Older entries: 16 Nov, from Isonomic UI at 2b8a583 back to the model picker, in `docs/status-archive-2.md`; 15 Nov and S0 (requests, Isonomic UI through the SDK, installing models, the agents interface and its testkit host, system.retry, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/status-archive.md`.
