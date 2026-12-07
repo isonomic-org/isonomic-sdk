@@ -1,9 +1,8 @@
 name: rust-ci
 
-# Shared checks for every Isonomic Rust repository. Each public repository
-# keeps its own copy of this file, because a public repository cannot call a
-# workflow kept in a private one. Keep every copy the same: change one, change
-# them all in the same way.
+# Shared checks for every Isonomic Rust repository. Each repository keeps its
+# own copy of this file. Keep every copy the same: change one, change them all
+# in the same way.
 #
 # A repository's .github/workflows/ci.yml calls it like this:
 #
@@ -16,7 +15,6 @@ name: rust-ci
 #       #   linux-gui-libs: true
 #       #   sdk: true
 #       #   ui: true
-#       #   harness: true
 #       #   inference: true
 #       #   chat: true
 #       #   id: true
@@ -59,7 +57,7 @@ on:
       sdk:
         description: >-
           Check out isonomic-sdk next to this repository, at the commit in
-          SDK_REF. Needs the SDK_DEPLOY_KEY secret.
+          SDK_REF.
         type: boolean
         default: false
       ui:
@@ -67,12 +65,6 @@ on:
           Check out isonomic-ui next to this repository, at the commit in
           UI_REF, or in the SDK checkout's UI_REF when this repository has
           none. Needs the UI_DEPLOY_KEY secret.
-        type: boolean
-        default: false
-      harness:
-        description: >-
-          Let cargo fetch git dependencies on the private isonomic-harness
-          repo over SSH. Needs the HARNESS_DEPLOY_KEY secret.
         type: boolean
         default: false
       inference:
@@ -114,11 +106,7 @@ on:
         type: boolean
         default: true
     secrets:
-      SDK_DEPLOY_KEY:
-        required: false
       UI_DEPLOY_KEY:
-        required: false
-      HARNESS_DEPLOY_KEY:
         required: false
       INFERENCE_DEPLOY_KEY:
         required: false
@@ -171,14 +159,7 @@ jobs:
       - name: Read the pinned SDK commit
         if: inputs.sdk
         id: sdk
-        env:
-          KEY: ${{ secrets.SDK_DEPLOY_KEY }}
-        run: |
-          if [ -z "$KEY" ]; then
-            echo "::error::Secret SDK_DEPLOY_KEY is not set, so the private isonomic-sdk repo cannot be checked out."
-            exit 1
-          fi
-          echo "ref=$(tr -d '[:space:]' < SDK_REF)" >> "$GITHUB_OUTPUT"
+        run: echo "ref=$(tr -d '[:space:]' < SDK_REF)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         if: inputs.sdk
@@ -186,7 +167,6 @@ jobs:
           repository: isonomic-org/isonomic-sdk
           ref: ${{ steps.sdk.outputs.ref }}
           path: isonomic-sdk
-          ssh-key: ${{ secrets.SDK_DEPLOY_KEY }}
 
       - name: Read the pinned UI commit
         if: inputs.ui
@@ -278,22 +258,6 @@ jobs:
           path: isonomic-id
           ssh-key: ${{ secrets.ID_DEPLOY_KEY }}
 
-      - name: Git access to isonomic-harness
-        if: inputs.harness
-        env:
-          KEY: ${{ secrets.HARNESS_DEPLOY_KEY }}
-        run: |
-          if [ -z "$KEY" ]; then
-            echo "::error::Secret HARNESS_DEPLOY_KEY is not set, so cargo cannot fetch the private isonomic-harness repo."
-            exit 1
-          fi
-          mkdir -p ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/isonomic_harness
-          chmod 600 ~/.ssh/isonomic_harness
-          ssh-keyscan -t ed25519,rsa github.com >> ~/.ssh/known_hosts 2>/dev/null
-          printf 'Host github.com\n  IdentityFile ~/.ssh/isonomic_harness\n  IdentitiesOnly yes\n' >> ~/.ssh/config
-          echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
-
       - name: Linux system libraries
         if: runner.os == 'Linux' && (inputs.linux-gui-libs || inputs.apt-packages != '')
         env:
@@ -332,7 +296,7 @@ jobs:
         run: cargo test --workspace $FEATURES
 
       # The licence check runs here because this job already has every sibling
-      # checkout and git credential the dependency graph needs. It never fails
+      # checkout the dependency graph needs. It never fails
       # this job: the "dependency licences" job below reports its result, so a
       # licence problem is visible on its own and does not hide a test result.
       - name: Dependency licences
