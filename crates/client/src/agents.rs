@@ -141,8 +141,10 @@ impl Agents {
             .await
     }
 
-    /// Delete every session of an app, and what they own. An app passes
-    /// `None` for its own; the shell must name the app.
+    /// Delete every session of an app, and what they own. Restarting the
+    /// app's usage meter with it is the engine's to do. Shell only: the
+    /// shell names the app, and an app's own call is refused with
+    /// `capability_denied`.
     pub async fn purge(&self, app: Option<&str>) -> Result<PurgeReport, ClientError> {
         let call = Call::SessionsPurge(PurgeSessions {
             app: app.map(AppId::from),

@@ -11,6 +11,19 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: session purge is the shell's alone (behaviour change for apps)
+
+**Behaviour change, version 0:** an app can no longer purge its own sessions, and so can no longer reset its own budget.
+
+**Wire (no shape changed):** `sessions.purge` is now refused to every app token with `capability_denied`, whether it names no app, the app itself or another one. Before, an app could purge its own sessions. A purge also clears the app's usage meter and the record of what it did, so an app that could purge itself could reset its own budget; only the window purges now, naming the app. There is no separate budget-reset call: the purge is the reset. Four new fixture lines in `agents.jsonl` (lines 123-126, ids 208 and 209) show the refusal. **Superseded:** the id 89 pair (lines 19-20, an app-token purge answered with `purged`) stays byte for byte, since fixture lines are frozen, but lines 123-126 supersede it: an engine now refuses that request.
+
+- **Proto:** `Call::window_only()` includes `sessions.purge`, so `proto::auth::authorize` refuses it for `Caller::App`. The shell must still name the app (`bad_request` otherwise).
+- **Client:** `Agents::purge(app)` is for the shell: `client.agents().purge(Some(app))`. On an app's client it now answers `capability_denied`.
+- **Test engine:** refuses it through the same check. Its pinned host does not yet restart the usage meter on a purge; the reset is the engine's to do. Tests purge with `engine.client().agents().purge(Some(app))`.
+- **Conformance:** `tokens.shell_only` now holds the `agents` capability too and sends `sessions.purge` with no app, its own name and another app's; `agents.purge_own` is renamed `agents.purge_shell_only` and expects the app's own purge refused and the shell's to work; every `agents.` check cleans up through the shell. New: `agents.purge_names_app` sends the shell's `sessions.purge {}` and expects `bad_request`.
+- **Engine:** refuse `sessions.purge` to app tokens (`proto::auth` does it) and purge only for the shell, with the harness host that makes purge shell only (harness #72). Run `tokens.shell_only`, `agents.purge_shell_only` and `agents.purge_names_app`.
+- **Window:** call `sessions.purge { app }` yourself when the person removes an app or clears its history. **Chat and other apps:** drop any call to `agents().purge`; ask the window instead.
+
 ## Unreleased: the harness is fetched over HTTPS
 
 - **Build:** `harness-core`, `harness-host` and `harness-toolkit` now come from `https://github.com/isonomic-org/isonomic-harness.git`, at the same commit as before (d9511fb). No key is needed to build. No type or wire change.
@@ -132,27 +145,4 @@ No SDK code, test or example builds a permission prompt, so nothing here changed
 
 **Testing:** `TestEngine::connections()` (`list`, `secret`, `set_state`, `set_tools`, `fail_sign_ins`), `SIGN_IN_PAGE`, and `TestEngine::models().describe(model, about, publisher)`.
 
-## Unreleased: the recovery kit (`identity.kit_*`, needs-master)
-
-**Wire (additive, still version 0):**
-- New methods, all shell only: `identity.kit_export { person_asked }`, `identity.kit_restore { kit, words, replace_unused }`, `identity.kit_saved {}` and `identity.kit_status {}`.
-- New replies: `recovery_kit { id, words, kit }`, `kit_restored { id, words, kit, kit_made, note }` and `kit_status { saved_at, exported_at }`. `kit_saved` answers `done {}`.
-- New error code: `recovery_refused`.
-- The kit document never holds the words.
-- `note` is the engine's plain message about the spent kit and anything set aside.
-- Fixtures: `identity.jsonl` lines 144–152.
-- New crate `isonomic-words` (no UI): the standard 2048-word list, pinned by its published SHA-256, with `is_word`, `completions`, `complete` and the 24-word checksum `check`.
-- Spec: `docs/interfaces/identity.md`.
-
-**For the engine:** move `SDK_REF` here and answer the four methods (its plan, isonomic-capsule "Worker reports" at 22:29 UTC, with the words kept out of the document). `proto::auth` already refuses them to app tokens. Refuse an export without `person_asked: true`, and every refusal, with `recovery_refused` and plain words. Write `note` in plain words. Take the word list from `isonomic-words` (or hold your own copy to `LIST_SHA256`). Never log the words: `RecoveryWords`' `Debug` is redacted, and so is the `kit` in `KitRestore`'s `Debug` (a person can pick the wrong file). Log a call or reply only through `Debug`, never as JSON, and never log `reveal()`. Answer a client's frame through `lenient::decode_client` and never quote client input in the engine's own errors. `FrameError::Json` now holds a `DecodeFailure` (category, line and column) instead of serde's error. Run the conformance suite; `identity.kit_apps_refused` and `identity.kit_export_needs_person` are new.
-
-**For the window:**
-- `client.kit_export(true)` only after the person asks. Show the words, save `kit` as a file, then call `kit_saved()` when the person confirms.
-- Check each word as it's typed with `isonomic_words::{is_word, completions, complete}`, and all 24 with `isonomic_words::check` before restoring.
-- `client.kit_restore(KitRestore { kit, words, replace_unused })` from the "I have a recovery kit" path. Show its `note` as written. Its new words and kit replace the spent one, and the person saves them again.
-- `kit_status()` drives the "not saved yet" reminder.
-- Show every `recovery_refused` message as written. Treat an `unknown_method` answer as an engine that needs updating.
-
-**Testing:** `TestEngine::identity()` adds `set_now`, `set_in_use` and `kit_generation`, and `isonomic_testkit::kit_words(n)` gives a generation's words (public test vectors).
-
-Earlier entries: from the shell header back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.
+Earlier entries: from the recovery kit back to the model picker in `docs/CHANGELOG-archive-2.md`; from the agents interface back to S0 (`system.retry`, conformance, sql, events, blobs, the app crate, models, tokens) in `docs/CHANGELOG-archive.md`.

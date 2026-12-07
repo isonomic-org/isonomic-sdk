@@ -8,7 +8,8 @@
 //! its own connection. A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
 //! (`system`, `apps`, `identity`, `connections`) are refused to every app
-//! token, and so are `permissions.grant` and `permissions.revoke`.
+//! token, and so are `sessions.purge`, `permissions.grant` and
+//! `permissions.revoke`.
 
 use crate::manifest::{Capabilities, Manifest};
 use crate::{agents, permissions, Call, ErrorCode, WireError};
@@ -109,8 +110,10 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         return Err(denied(id, format_args!("call {}", call.method())));
     }
     match interface {
-        // Installing models and minting a person's decision are the
-        // window's jobs, not an app's.
+        // Installing models, minting a person's decision and purging an
+        // app's sessions are the window's jobs, not an app's. A purge
+        // clears the app's usage meter and the record of what it did, so
+        // an app that could purge itself could hand its own budget back.
         _ if call.window_only() => Err(denied(id, format_args!("call {}", call.method()))),
         Interface::Models => {
             let Some(models) = &capabilities.models else {
@@ -169,10 +172,7 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         // Which sessions, presets and artifacts an app reaches beyond that
         // is the host's decision: another app's ids answer `not_found`.
         Interface::Agents => match call {
-            Call::SessionsPurge(agents::PurgeSessions { app: Some(app) })
-            | Call::ApprovalsList(agents::ListApprovals { app: Some(app) })
-                if app.as_str() != id =>
-            {
+            Call::ApprovalsList(agents::ListApprovals { app: Some(app) }) if app.as_str() != id => {
                 Err(denied(
                     id,
                     format_args!("reach the agent sessions of {app}"),

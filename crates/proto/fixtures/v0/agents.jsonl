@@ -120,3 +120,7 @@
 {"type":"request","id":206,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-13","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"text\":\"The first week of December\"}}"}]}}
 {"type":"request","id":207,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-14","content":[{"type":"text","text":"The answer could not be read; ask in words."}],"error":{"code":"ask.unreadable","message":"The answer could not be read; ask in words."}}}
 {"type":"event","subscription":21,"event":"session_event","data":{"session":"s-1","seq":52,"at":1700000000052,"turn":"t-6","step":"p-5","type":"tool.result","call":"c-15","outcome":"error","content":[{"type":"text","text":"ask_form: fields needs at least 1 items"}],"error":{"code":"ask.invalid","message":"ask_form: fields needs at least 1 items"}}}
+{"type":"request","id":208,"token":"tok-chat-1","method":"sessions.purge","params":{"app":"com.isonomic.chat"}}
+{"type":"response","id":208,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call sessions.purge"}}
+{"type":"request","id":209,"token":"tok-chat-1","method":"sessions.purge","params":{}}
+{"type":"response","id":209,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call sessions.purge"}}

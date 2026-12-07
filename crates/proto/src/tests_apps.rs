@@ -289,17 +289,19 @@ fn only_the_shell_names_another_apps_agent_sessions() {
             app: app.map(Into::into),
         })
     };
+    assert!(authorize(app, &approvals(None)).is_ok());
+    assert!(authorize(app, &approvals(Some("com.isonomic.hello"))).is_ok());
+    // No app purges, not even its own sessions: a purge would hand the
+    // app its budget back.
     for call in [
         purge(None),
         purge(Some("com.isonomic.hello")),
-        approvals(None),
-    ] {
-        assert!(authorize(app, &call).is_ok(), "{call:?}");
-    }
-    for call in [
         purge(Some("com.isonomic.notes")),
         approvals(Some("com.isonomic.notes")),
     ] {
+        if matches!(call, Call::SessionsPurge(_)) {
+            assert!(call.window_only(), "{call:?}");
+        }
         let error = authorize(app, &call).unwrap_err();
         assert_eq!(error.code, ErrorCode::CapabilityDenied, "{call:?}");
     }

@@ -23,7 +23,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 | `sessions.send` | `{ session, content: [Block], client_ref? }` | `accepted { queued }` |
 | `sessions.continue` | `{ session }` | `done {}`; extends the last sealed partial reply |
 | `sessions.cancel` | `{ session }` | `done {}`; safe to repeat |
-| `sessions.purge` | `{ app? }` | `purged { sessions, events, blobs }`: every session of the calling app (`{}`), or of the app the shell names; the shell must name one |
+| `sessions.purge` | `{ app? }` | `purged { sessions, events, blobs }`: every session of the app the shell names. Shell only: an app token gets `capability_denied`, whichever app it names; the shell must name one |
 | `sessions.subscribe` | `{ session, from_seq? }` | `session_stream { subscription }`, then `session_event` and `live_delta` events |
 | `sessions.unsubscribe` | `{ subscription }` | `unsubscribed {}` |
 | `approvals.list` | `{ app? }` | `approvals [{ session, app, request }]`; the shell may narrow to one `app` |
@@ -94,14 +94,14 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 - **Client tools are the app's own.** `tools.register_client` applies to the calling app's token and that session only; `tools.result` is accepted only from the app that registered the tool.
 - **The person's token.** `approvals.user_action` mints a token for one approval in one session, for one decider (the app named, or the shell). It is good only for that decision and only until the approval is decided, by anyone; it carries no other power. An engine may also expire it sooner; the testkit never does.
 - **A session's model is the app's to pick, within its manifest.** `sessions.create { model }` follows the rule of `models.stream`: an app names only a model its `models` capability allows (`capability_denied` otherwise, from `proto::auth`; a remote one also needs `remote`). An unknown model answers `unknown_model`, one that cannot chat `unsupported`, one that is not installed `model_unavailable`. Absent, the preset's model runs, as before. The same rule holds for a preset the app stored itself: every model it names (`[model] id` and `title_model`) must be one the manifest allows, or `sessions.create` answers `capability_denied`. Built-in presets are the engine's choice and are not checked.
-- **Only the shell names another app.** `app` on `sessions.purge` and `approvals.list` works as on `events`: an app may name only itself (`capability_denied` otherwise, from `proto::auth`), and the shell may name any. The shell's purge with no `app` is `bad_request`, never "purge everything". An app that misspells `app` sends a key the engine ignores, so the call reads as `{}` and acts on the app's own sessions: tolerant decoding working as designed, not a way past the rule.
-- **Purge is the app's own data.** `sessions.purge` stops the app's running turns, then deletes its sessions' logs, attachments and artifacts. Nothing of any other app's is touched.
+- **Only the shell names another app.** `app` on `approvals.list` works as on `events`: an app may name only itself (`capability_denied` otherwise, from `proto::auth`), and the shell may name any. An app that misspells `app` sends a key the engine ignores, so the call reads as `{}` and lists the app's own approvals: tolerant decoding working as designed, not a way past the rule.
+- **Purge is the shell's alone.** `sessions.purge` stops the named app's running turns, then deletes its sessions' logs, attachments and artifacts, and with them the record of what the app did and its usage meter, so the app's budget starts again. That is why no app may call it: an app that could purge its own sessions could reset its own budget and erase its own record. `proto::auth` refuses `sessions.purge` to every app token with `capability_denied`, whether the call names no app, the app itself or another one. The window purges for an app when the person asks it to (removing the app, or clearing its history). The shell's purge with no `app` is `bad_request`, never "purge everything" and never a purge of the caller's own sessions. Nothing of any other app's is touched. **Superseded fixture:** the id 89 pair in `agents.jsonl` (lines 19-20: an app token's `sessions.purge` answered with `purged`) is frozen and stays byte for byte, but it is superseded by lines 123-126 (ids 208 and 209), which show the same request refused with `capability_denied`. Read the id 89 pair only as the shapes of the request and of the `purged` reply, which the shell still gets; it no longer shows what an app token is answered.
 
 ## Errors
 
 | Code | When |
 | --- | --- |
-| `capability_denied` | No `agents` capability |
+| `capability_denied` | No `agents` capability; an app token called `sessions.purge` or `approvals.user_action`; an app named another app on `approvals.list`; or `sessions.create` named a model outside the manifest (see Rules) |
 | `not_found` | No such session, approval, question, preset or artifact for this caller (another app's ids too) |
 | `invalid_preset` | `presets.put` text did not validate; the message lists why |
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
@@ -124,8 +124,8 @@ The testkit serves every agents call with harness-host's `MemoryHost` (at the co
 - `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back.
 - `log(session)` reads the events the host stored.
 
-A purged session's stream sends nothing more; the wire has no end-of-stream event for it.
+A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
 
-The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. For `app` on `sessions.purge` and `approvals.list`, `proto::auth` refuses what the rule above forbids before the host sees the call. The shell's purge acts for the app it names.
+The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. `proto::auth` refuses an app's `sessions.purge`, and another app's name on `approvals.list`, before the host sees the call. The shell's purge acts for the app it names: `engine.client().agents().purge(Some(app))`. The pinned host's purge deletes the sessions and what they own but does not yet restart the app's usage meter or clear its record; that is the engine's to do, and the testkit follows when the pin moves.
 
 The conformance suite's `agents.` group runs against this host and the engine's (`docs/conformance.md`).

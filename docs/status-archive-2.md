@@ -2,6 +2,44 @@
 
 Moved from `docs/status.md` to keep it under the size limit. Newest first. Older still: `docs/status-archive.md`.
 
+## 2026-11-16 · Isonomic UI at 2b8a583
+
+`UI_REF` moves to 2b8a583. New: `PromptComposer::set_quiet_focus`. The comfortable composer is 96 high when empty, the escape hint reads "Esc", and `Ban` and the photos item use the set's own drawings. Additive only. Nothing in the SDK uses them, and every test passes on it.
+
+## 2026-11-16 · Isonomic UI at 527d955
+
+`UI_REF` moves to 527d955: stable ids for sidebar rows, menu items, palette rows (`command-<command id>`) and model picker rows (from the picker's id). The changed ids and `PopupMenuItem::Item`'s new `id` touch nothing in the SDK, its tests or hello-app. Every test passes on it.
+
+## 2026-11-16 · Isonomic UI at a1b30e1
+
+`UI_REF` moves to a1b30e1: the sans in Light, and `Wordmark` in `isonomic_ui_extra::wordmark`. Additive only.
+
+- `Wordmark` reaches apps as `isonomic_app::extra::wordmark::Wordmark`. The new `crates/app/tests/extra.rs` draws one in a test window through that path.
+- hello-app's fonts test now also checks that the bundled files carry the sans in Light.
+- The older changelog entries, from the agents interface down, moved to `docs/CHANGELOG-archive.md` to keep the changelog under the size limit.
+
+## 2026-11-16 · Isonomic UI at 0a8f39d
+
+`UI_REF` moves to 0a8f39d: a bundled serif (`Theme::serif_font_family`, `assets::SERIF`) and an `icon_size` on the clipboard and the message action bar. Additive only.
+
+The serif reaches apps through `isonomic_app::ui`. Isonomic UI's `init` registers the bundled files. hello-app's new `tests/fonts.rs` checks that the files carry all three families and that the theme names the serif. GPUI's headless test platform lists no fonts, so the test checks the files handed to `add_fonts`, not the platform's list. Under that platform the sans also resolves to a system font, so the test doesn't assert it.
+
+## 2026-11-16 · Isonomic UI at ecd21d1
+
+`UI_REF` moves to ecd21d1: palette rows take any catalog icon, `list_indent` reaches its value, icon buttons get `icon_size`. The one non-additive point, `PaletteCommand::icon` as the icon's path, touches nothing in the SDK. hello-app and every test pass on it.
+
+## 2026-11-16 · Report ids
+
+Format 1 gains an optional top-level `id` (32 hex characters, made by `Report::new`, never scrubbed). `id::report_id` returns it, or for an older file derives a stable one from the file name and the Capsule's id. There is no random-number dependency: the bits come from the standard library's random hasher keys, so an id is unique, not secret.
+
+## 2026-11-16 · Isonomic UI at 4f1207b
+
+`UI_REF` moves to 4f1207b, with the options Chat needs to match the design. The three non-additive points (`PaletteCommand`'s `icon` and `meta`, `PopupMenuItem::Item`'s `destructive`, `IconName`'s derives) touch nothing in the SDK. hello-app and every test pass on it, and a crate outside the workspace still builds against `isonomic-app` alone.
+
+## 2026-11-16 · Isonomic UI at 66e93d3
+
+`UI_REF` moves to 66e93d3: the run status bar matches the design (`Running`, `Done`, `RunStatusButton`, `.elapsed`), and the ban icon is fixed. No SDK code matches `RunStatus`. hello-app and every test pass on it, and a crate outside the workspace still names `RunStatusBar` through `isonomic_app::extra`.
+
 ## 2026-11-16 · Problem reports, shared (issue #35)
 
 **Built:**

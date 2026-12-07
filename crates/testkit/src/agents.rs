@@ -122,10 +122,15 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
         }
         Call::SessionsContinue(r) => done(run(memory, host.continue_reply(caller, &r.session))),
         Call::SessionsCancel(r) => done(run(memory, host.cancel(caller, &r.session))),
-        // `proto::auth` has refused another app's name, and the shell's
-        // purge without one; an app's `{}` is its own.
+        // Shell only: `proto::auth` has refused every app token, and the
+        // shell's purge that names no app, so the `else` below is a second
+        // guard: should a nameless purge ever get here, it is an error,
+        // never a purge of the caller's own sessions.
         Call::SessionsPurge(r) => {
-            let app = r.app.unwrap_or_else(|| caller.owner());
+            let Some(app) = r.app else {
+                let message = "sessions.purge must name the app whose sessions to purge";
+                return Err(WireError::new(ErrorCode::BadRequest, message));
+            };
             run(memory, host.purge(caller, &app)).map(|r| Reply::Purged(map::purged(r)))
         }
         Call::ApprovalsList(r) => {
@@ -416,5 +421,36 @@ impl FakeAgents {
     /// A session's events as the host stored them.
     pub fn log(&self, session: &SessionId) -> Vec<SessionEvent> {
         self.with(|memory| memory.log(session))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use isonomic_proto::agents::PurgeSessions;
+
+    use super::*;
+
+    /// `proto::auth` stops a nameless purge first; if one ever got past
+    /// it, the dispatch here refuses it too, before the host sees it, and
+    /// nothing is purged.
+    #[test]
+    fn a_purge_naming_no_app_is_refused_past_auth() {
+        let mut state = AgentsState::default();
+        let app = state.app("com.isonomic.chat");
+        let memory = &state.memory;
+        run(
+            memory,
+            memory
+                .host
+                .create_session(&app, &"chat".into(), Default::default()),
+        )
+        .unwrap();
+        let nameless = || Call::SessionsPurge(PurgeSessions { app: None });
+        for caller in [HostCaller::shell(), app.clone()] {
+            let error = answer(memory, &caller, nameless()).unwrap_err();
+            assert_eq!(error.code, ErrorCode::BadRequest);
+        }
+        let left = run(memory, memory.host.list_sessions(&app, Default::default())).unwrap();
+        assert_eq!(left.items.len(), 1, "nothing was purged");
     }
 }

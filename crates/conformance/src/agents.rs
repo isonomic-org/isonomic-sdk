@@ -7,7 +7,7 @@
 //!
 //! No check sends input. Sending runs the engine's model, whose words a
 //! check cannot know; scripted turns stay in the testkit's own tests. Every
-//! check purges what it created.
+//! check has the shell purge what it created: purge is the shell's alone.
 
 use std::time::Duration;
 
@@ -47,8 +47,15 @@ async fn event(stream: &mut SessionStream) -> Result<SessionEvent, String> {
     }
 }
 
-async fn purge(agents: &Agents) -> Outcome {
-    ok(agents.purge(None).await, "purge").map(|_| ())
+/// The id `manifest` gives the app called `name`.
+fn app_id(name: &str) -> String {
+    format!("com.isonomic.conformance.{name}")
+}
+
+/// Purge is the shell's alone, so the shell cleans up after each check.
+async fn purge(target: &Target, name: &str) -> Outcome {
+    let purged = target.shell.agents().purge(Some(&app_id(name))).await;
+    ok(purged, "the shell's purge").map(|_| ())
 }
 
 /// The built-in preset is listed and readable; invalid text is refused with
@@ -109,7 +116,7 @@ pub async fn registry(target: Target) -> Outcome {
         })
     }
     .await;
-    purge(&agents).await?;
+    purge(&target, "agents-registry").await?;
     result
 }
 
@@ -133,7 +140,7 @@ pub async fn replay(target: Target) -> Outcome {
         })
     }
     .await;
-    purge(&agents).await?;
+    purge(&target, "agents-replay").await?;
     result
 }
 
@@ -154,7 +161,8 @@ pub async fn isolated(target: Target) -> Outcome {
         refused(renamed, ErrorCode::NotFound, "rename")?;
         let sent = other.send_text(&session, "Hijack").await;
         refused(sent, ErrorCode::NotFound, "send")?;
-        let owner_id = "com.isonomic.conformance.agents-owner";
+        let owner_id = app_id("agents-owner");
+        let owner_id = owner_id.as_str();
         let purged = other.purge(Some(owner_id)).await;
         refused(
             purged,
@@ -174,18 +182,27 @@ pub async fn isolated(target: Target) -> Outcome {
         })
     }
     .await;
-    purge(&owner).await?;
+    purge(&target, "agents-owner").await?;
     result
 }
 
-/// Purge deletes the caller's sessions and leaves every other app's.
-pub async fn purge_own(target: Target) -> Outcome {
+/// An app cannot purge, not even its own sessions (a purge clears its
+/// usage meter too). The shell's purge deletes the sessions of the app it
+/// names and leaves every other app's.
+pub async fn purge_shell_only(target: Target) -> Outcome {
     let mine = agents(&target, "agents-purge").await?;
     let theirs = agents(&target, "agents-kept").await?;
     let gone = ok(mine.create(PRESET).await, "create mine")?;
     let kept = ok(theirs.create(PRESET).await, "create theirs")?;
-    let report = ok(mine.purge(None).await, "purge")?;
     let result = async {
+        let id = app_id("agents-purge");
+        for named in [None, Some(id.as_str())] {
+            let what = format!("an app's purge of its own sessions ({named:?})");
+            refused(mine.purge(named).await, ErrorCode::CapabilityDenied, &what)?;
+        }
+        ok(mine.open(&gone).await, "open after the refused purge")?;
+        let shell = target.shell.agents();
+        let report = ok(shell.purge(Some(&id)).await, "the shell's purge")?;
         ensure(report.sessions >= 1, || {
             format!("purge reported {report:?}")
         })?;
@@ -201,7 +218,24 @@ pub async fn purge_own(target: Target) -> Outcome {
         .map(|_| ())
     }
     .await;
-    purge(&theirs).await?;
+    purge(&target, "agents-purge").await?;
+    purge(&target, "agents-kept").await?;
+    result
+}
+
+/// The shell's purge must name an app: `sessions.purge {}` is `bad_request`,
+/// never a purge of everything, and no session goes.
+pub async fn purge_names_app(target: Target) -> Outcome {
+    let mine = agents(&target, "agents-purge-unnamed").await?;
+    let session = ok(mine.create(PRESET).await, "sessions.create")?;
+    let result = async {
+        let unnamed = target.shell.agents().purge(None).await;
+        let what = "the shell's sessions.purge naming no app";
+        refused(unnamed, ErrorCode::BadRequest, what)?;
+        ok(mine.open(&session).await, "open after the refused purge").map(|_| ())
+    }
+    .await;
+    purge(&target, "agents-purge-unnamed").await?;
     result
 }
 
@@ -285,7 +319,7 @@ pub async fn model_rules(target: Target) -> Outcome {
         ErrorCode::CapabilityDenied,
         "a title model reached through the app's own preset",
     );
-    purge(&agents).await?;
+    purge(&target, "agents-models").await?;
     reply.and(title)
 }
 
@@ -296,7 +330,7 @@ pub async fn session_ended(target: Target) -> Outcome {
     let session = ok(agents.create(PRESET).await, "sessions.create")?;
     let mut stream = ok(agents.subscribe(&session, 0).await, "subscribe")?;
     event(&mut stream).await?;
-    ok(agents.purge(None).await, "purge")?;
+    purge(&target, "agents-ended").await?;
     loop {
         match tokio::time::timeout(Duration::from_secs(5), stream.next()).await {
             Ok(Some(SessionUpdate::Ended(_))) => return Ok(()),

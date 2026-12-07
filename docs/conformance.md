@@ -42,7 +42,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found`. No check adds a provider |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
-| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, to an app holding every capability |
+| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
 | `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql` and `agents` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
 | `tokens.named_model` | Refuse a model outside the manifest's list with `capability_denied` |
 | `tokens.other_scope` | Refuse an app publishing to, or listening on, another app's events |
@@ -58,10 +58,11 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `agents.presets` | List and read the built-in `chat` preset; refuse invalid preset text with `invalid_preset` |
 | `agents.registry` | Show a created session in `sessions.list`, and a rename, an archive and a restore in the next read |
 | `agents.replay` | Start a session's log with `session.start` at seq 1; replay from a seq starting at the next event |
-| `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse purge and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |
-| `agents.purge_own` | Delete the caller's sessions on purge and leave every other app's |
+| `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse `sessions.purge` and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |
+| `agents.purge_shell_only` | Refuse an app's purge of its own sessions with `capability_denied` and keep them; on the shell's purge naming that app, delete its sessions and leave every other app's |
 | `agents.model_rules` | Refuse with `capability_denied` a session on a model outside the app's manifest, whether named on `sessions.create` or reached through a preset the app stored (its reply model or its title model) |
-| `agents.session_ended` | End a session's stream with `session_ended` when the session is purged |
+| `agents.session_ended` | End a session's stream with `session_ended` when the shell purges its app |
+| `agents.purge_names_app` | Refuse the shell's `sessions.purge {}`, which names no app, with `bad_request`, and delete nothing |
 | `agents.unknown_subscription` | Refuse unsubscribing from a stream that is not open with `unknown_subscription` |
 | `permissions.shell_only` | Refuse `permissions.grant` and `permissions.revoke` to an app whose manifest names the kit, with `capability_denied`, and record nothing |
 | `permissions.scoped` | List a folder and a kit the shell granted one app in that app's list only; refuse an app naming another with `capability_denied`; answer a folder id under another app's name with `not_found` |
