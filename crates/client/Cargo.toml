@@ -11,6 +11,10 @@ isonomic-proto.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 
+# Checks who serves the engine's Unix socket before any token is sent.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # Checks who serves the engine's named pipe before any token is sent.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
