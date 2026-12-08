@@ -1,35 +1,30 @@
 name: rust-ci
 
-# Shared checks for every Isonomic Rust repository. Each repository keeps its
-# own copy of this file. Keep every copy the same: change one, change them all
-# in the same way.
-#
-# A repository's .github/workflows/ci.yml calls it like this:
+# Shared checks for every Isonomic Rust repository, called from each
+# repository's .github/workflows/ci.yml as the job `rust`:
 #
 #   jobs:
 #     rust:
-#       uses: ./.github/workflows/rust-ci.yml
-#       secrets: inherit
-#       # with:            only where a repository differs from the defaults
-#       #   toolchain: "1.97"
-#       #   linux-gui-libs: true
-#       #   sdk: true
-#       #   ui: true
-#       #   inference: true
-#       #   chat: true
-#       #   id: true
+#       uses: isonomic-org/isonomic-sdk/.github/workflows/rust-ci-shared.yml@<commit>
 #
-# Required status checks are then named:
+# docs/ci.md in isonomic-sdk has the complete caller, with its inputs and
+# secrets. Required status checks are then named:
 #   rust / fmt, clippy, test (ubuntu-latest)
 #   rust / file sizes and names
-# macOS runs on manual and scheduled runs only, as
-#   rust / fmt, clippy, test (macos-latest)
-# Pull requests and pushes to main run Linux: macOS minutes cost about ten
+#   rust / dependency licences
+# Call this file directly from the job `rust`: a workflow in between adds its
+# own job name to every check name. macOS runs on manual and scheduled runs
+# only, as rust / fmt, clippy, test (macos-latest): its minutes cost about ten
 # times as much, and the monthly budget is fixed.
+#
+# Inside this workflow the github context is the caller's: the checkouts
+# without a repository, and github.event.repository.name, are the caller's.
 #
 # Every action is pinned to a full commit hash, with its version in a
 # comment; move a pin by hand after reading what changed. Checkouts of other
-# repositories keep no credentials in their git config afterwards.
+# repositories keep no credentials in their git config afterwards. Every
+# sibling repository is public: a deploy key is used when the caller passes
+# one, and the job's token reads the repository otherwise.
 
 on:
   workflow_call:
@@ -68,25 +63,31 @@ on:
         description: >-
           Check out isonomic-ui next to this repository, at the commit in
           UI_REF, or in the SDK checkout's UI_REF when this repository has
-          none. Needs the UI_DEPLOY_KEY secret.
+          none.
+        type: boolean
+        default: false
+      harness:
+        description: >-
+          Let cargo fetch git dependencies on isonomic-harness over SSH.
+          Needs the HARNESS_DEPLOY_KEY secret.
         type: boolean
         default: false
       inference:
         description: >-
           Check out isonomic-inference next to this repository, at the commit
-          in INFERENCE_REF. Needs the INFERENCE_DEPLOY_KEY secret.
+          in INFERENCE_REF.
         type: boolean
         default: false
       chat:
         description: >-
           Check out isonomic-chat next to this repository, at the commit in
-          CHAT_REF. Needs the CHAT_DEPLOY_KEY secret.
+          CHAT_REF.
         type: boolean
         default: false
-      id:
+      account:
         description: >-
-          Check out isonomic-id next to this repository, at the commit in
-          ID_REF. Needs the ID_DEPLOY_KEY secret.
+          Check out isonomic-account next to this repository, in the
+          directory isonomic-id, at the commit in ID_REF.
         type: boolean
         default: false
       xtask:
@@ -110,12 +111,17 @@ on:
         type: boolean
         default: true
     secrets:
+      SDK_DEPLOY_KEY:
+        required: false
       UI_DEPLOY_KEY:
+        required: false
+      HARNESS_DEPLOY_KEY:
         required: false
       INFERENCE_DEPLOY_KEY:
         required: false
       CHAT_DEPLOY_KEY:
         required: false
+      # For the account checkout.
       ID_DEPLOY_KEY:
         required: false
 
@@ -144,7 +150,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.id) && github.event.repository.name || '.' }}
+        working-directory: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.account) && github.event.repository.name || '.' }}
     steps:
       # The hosted Linux runner ships tool sets these jobs never use. Removing
       # them first frees about 20 GB, so a large build and its cache save do
@@ -158,7 +164,7 @@ jobs:
           df -h / | tail -1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          path: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.id) && github.event.repository.name || '' }}
+          path: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.account) && github.event.repository.name || '' }}
 
       - name: Read the pinned SDK commit
         if: inputs.sdk
@@ -171,101 +177,86 @@ jobs:
           repository: isonomic-org/isonomic-sdk
           ref: ${{ steps.sdk.outputs.ref }}
           path: isonomic-sdk
+          ssh-key: ${{ secrets.SDK_DEPLOY_KEY }}
           persist-credentials: false
 
-      - name: Read the pinned UI commit
-        if: inputs.ui
-        id: ui
+      - name: Read the other pinned commits
+        if: inputs.ui || inputs.inference || inputs.chat || inputs.account
+        id: pins
         env:
-          KEY: ${{ secrets.UI_DEPLOY_KEY }}
+          UI: ${{ inputs.ui }}
+          INFERENCE: ${{ inputs.inference }}
+          CHAT: ${{ inputs.chat }}
+          ACCOUNT: ${{ inputs.account }}
         run: |
-          if [ -z "$KEY" ]; then
-            echo "::error::Secret UI_DEPLOY_KEY is not set, so the private isonomic-ui repo cannot be checked out."
-            exit 1
+          pin() {
+            if [ ! -f "$3" ]; then
+              echo "::error::No $3, so the $2 commit is unknown."
+              exit 1
+            fi
+            echo "$1=$(tr -d '[:space:]' < "$3")" >> "$GITHUB_OUTPUT"
+          }
+          if [ "$UI" = true ]; then
+            # A repository that gets Isonomic UI through the SDK keeps no
+            # UI_REF of its own: the SDK's pin is the one pin.
+            if [ -f UI_REF ]; then pin ui isonomic-ui UI_REF
+            else pin ui isonomic-ui ../isonomic-sdk/UI_REF; fi
           fi
-          # A repository that gets Isonomic UI through the SDK keeps no UI_REF
-          # of its own: the SDK's pin is the one pin.
-          if [ -f UI_REF ]; then
-            file=UI_REF
-          elif [ -f ../isonomic-sdk/UI_REF ]; then
-            file=../isonomic-sdk/UI_REF
-          else
-            echo "::error::No UI_REF here or in the isonomic-sdk checkout, so the isonomic-ui commit is unknown."
-            exit 1
-          fi
-          echo "ref=$(tr -d '[:space:]' < "$file")" >> "$GITHUB_OUTPUT"
+          if [ "$INFERENCE" = true ]; then pin inference isonomic-inference INFERENCE_REF; fi
+          if [ "$CHAT" = true ]; then pin chat isonomic-chat CHAT_REF; fi
+          if [ "$ACCOUNT" = true ]; then pin account isonomic-account ID_REF; fi
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: inputs.ui
         with:
           repository: isonomic-org/isonomic-ui
-          ref: ${{ steps.ui.outputs.ref }}
+          ref: ${{ steps.pins.outputs.ui }}
           path: isonomic-ui
           ssh-key: ${{ secrets.UI_DEPLOY_KEY }}
           persist-credentials: false
-
-      - name: Read the pinned inference commit
-        if: inputs.inference
-        id: inference
-        env:
-          KEY: ${{ secrets.INFERENCE_DEPLOY_KEY }}
-        run: |
-          if [ -z "$KEY" ]; then
-            echo "::error::Secret INFERENCE_DEPLOY_KEY is not set, so the private isonomic-inference repo cannot be checked out."
-            exit 1
-          fi
-          echo "ref=$(tr -d '[:space:]' < INFERENCE_REF)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: inputs.inference
         with:
           repository: isonomic-org/isonomic-inference
-          ref: ${{ steps.inference.outputs.ref }}
+          ref: ${{ steps.pins.outputs.inference }}
           path: isonomic-inference
           ssh-key: ${{ secrets.INFERENCE_DEPLOY_KEY }}
           persist-credentials: false
-
-      - name: Read the pinned Chat commit
-        if: inputs.chat
-        id: chat
-        env:
-          KEY: ${{ secrets.CHAT_DEPLOY_KEY }}
-        run: |
-          if [ -z "$KEY" ]; then
-            echo "::error::Secret CHAT_DEPLOY_KEY is not set, so the private isonomic-chat repo cannot be checked out."
-            exit 1
-          fi
-          echo "ref=$(tr -d '[:space:]' < CHAT_REF)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: inputs.chat
         with:
           repository: isonomic-org/isonomic-chat
-          ref: ${{ steps.chat.outputs.ref }}
+          ref: ${{ steps.pins.outputs.chat }}
           path: isonomic-chat
           ssh-key: ${{ secrets.CHAT_DEPLOY_KEY }}
           persist-credentials: false
 
-      - name: Read the pinned identity commit
-        if: inputs.id
-        id: identity
-        env:
-          KEY: ${{ secrets.ID_DEPLOY_KEY }}
-        run: |
-          if [ -z "$KEY" ]; then
-            echo "::error::Secret ID_DEPLOY_KEY is not set, so the private isonomic-id repo cannot be checked out."
-            exit 1
-          fi
-          echo "ref=$(tr -d '[:space:]' < ID_REF)" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        if: inputs.id
+        if: inputs.account
         with:
-          repository: isonomic-org/isonomic-id
-          ref: ${{ steps.identity.outputs.ref }}
+          repository: isonomic-org/isonomic-account
+          ref: ${{ steps.pins.outputs.account }}
           path: isonomic-id
           ssh-key: ${{ secrets.ID_DEPLOY_KEY }}
           persist-credentials: false
+
+      - name: Git access to isonomic-harness
+        if: inputs.harness
+        env:
+          KEY: ${{ secrets.HARNESS_DEPLOY_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Secret HARNESS_DEPLOY_KEY is not set, so cargo cannot fetch isonomic-harness over SSH."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/isonomic_harness
+          chmod 600 ~/.ssh/isonomic_harness
+          ssh-keyscan -t ed25519,rsa github.com >> ~/.ssh/known_hosts 2>/dev/null
+          printf 'Host github.com\n  IdentityFile ~/.ssh/isonomic_harness\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+          echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
 
       - name: Linux system libraries
         if: runner.os == 'Linux' && (inputs.linux-gui-libs || inputs.apt-packages != '')
@@ -289,7 +280,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.id) && github.event.repository.name || '.' }}
+          workspaces: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.account) && github.event.repository.name || '.' }}
 
       - name: Format
         run: cargo fmt --all --check
@@ -305,7 +296,7 @@ jobs:
         run: cargo test --workspace $FEATURES
 
       # The licence check runs here because this job already has every sibling
-      # checkout the dependency graph needs. It never fails
+      # checkout and git credential the dependency graph needs. It never fails
       # this job: the "dependency licences" job below reports its result, so a
       # licence problem is visible on its own and does not hide a test result.
       - name: Dependency licences
@@ -391,7 +382,7 @@ jobs:
         if: always() && runner.os == 'Linux' && inputs.artifacts != ''
         with:
           name: artifacts
-          path: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.id) && format('{0}/{1}', github.event.repository.name, inputs.artifacts) || inputs.artifacts }}
+          path: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.account) && format('{0}/{1}', github.event.repository.name, inputs.artifacts) || inputs.artifacts }}
           if-no-files-found: ignore
 
   licences:

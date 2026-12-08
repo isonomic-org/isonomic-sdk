@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: shared Rust CI as one reusable workflow (CI only)
+
+**No code or wire change.** The shared checks move to `.github/workflows/rust-ci-shared.yml`, which other repositories call at a fixed commit of this repository instead of keeping a copy of `rust-ci.yml`; this repository calls it directly and drops its `rust-ci.yml`. Check names stay `rust / fmt, clippy, test (ubuntu-latest)`, `rust / file sizes and names` and `rust / dependency licences`. Callers pass each deploy key by name, and every key is optional. The input `id` is now `account`: it checks out isonomic-account into `../isonomic-id` at `ID_REF`. The caller template and migration steps are in `docs/ci.md`.
+
+- **Engine, window, apps:** replace `ci.yml` with the template in `docs/ci.md` and delete `rust-ci.yml`, in its own change; nothing to do when moving `SDK_REF`.
+
 ## Unreleased: a welcome for another version is refused (client fix)
 
 **Client only, no wire change.** The client offers version 0 in `hello` but accepted a `welcome` naming any version. It now treats a `welcome` for a version it did not offer as a failed attempt: it does not report connected, and retries with its usual backoff.

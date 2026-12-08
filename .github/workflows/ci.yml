@@ -14,8 +14,11 @@ permissions:
 
 jobs:
   rust:
-    uses: ./.github/workflows/rust-ci.yml
-    secrets: inherit
+    # The shared checks live in this repository; other repositories call the
+    # same file by commit (docs/ci.md).
+    uses: ./.github/workflows/rust-ci-shared.yml
+    secrets:
+      UI_DEPLOY_KEY: ${{ secrets.UI_DEPLOY_KEY }}
     with:
       toolchain: "1.98"
       linux-gui-libs: true

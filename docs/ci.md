@@ -1,0 +1,76 @@
+<!--
+Copyright 2026 Anud Inc.
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Shared Rust CI
+
+Every Isonomic Rust repository runs the same checks: fmt, clippy and test, the dependency licence check, and the file size and name check. They live in one reusable workflow, [`.github/workflows/rust-ci-shared.yml`](../.github/workflows/rust-ci-shared.yml) in this repository. Each repository keeps only a short `ci.yml` that calls it at a fixed commit and says where it differs from the defaults.
+
+## Check names
+
+The caller's job must be named `rust` and must call the shared workflow itself. The required status checks are then:
+
+- `rust / fmt, clippy, test (ubuntu-latest)`
+- `rust / file sizes and names`
+- `rust / dependency licences` (unless `licences: false`)
+
+A workflow in between (a `ci.yml` that calls a local file that calls the shared one) adds its own job name to every check, as `rust / <job> / file sizes and names`, and the required checks no longer match. macOS runs only on manual and scheduled runs, as `rust / fmt, clippy, test (macos-latest)`.
+
+## Caller template
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    # A full commit of isonomic-sdk main. Move it by hand after reading what
+    # changed in the shared workflow.
+    uses: isonomic-org/isonomic-sdk/.github/workflows/rust-ci-shared.yml@<40-character commit>
+    # Pass only the keys this repository has; every one is optional. The
+    # sibling repositories are public, so the job's token reads them when no
+    # key is passed. Delete the lines for keys you do not keep.
+    secrets:
+      SDK_DEPLOY_KEY: ${{ secrets.SDK_DEPLOY_KEY }}
+      UI_DEPLOY_KEY: ${{ secrets.UI_DEPLOY_KEY }}
+      HARNESS_DEPLOY_KEY: ${{ secrets.HARNESS_DEPLOY_KEY }}
+      INFERENCE_DEPLOY_KEY: ${{ secrets.INFERENCE_DEPLOY_KEY }}
+      CHAT_DEPLOY_KEY: ${{ secrets.CHAT_DEPLOY_KEY }}
+      ID_DEPLOY_KEY: ${{ secrets.ID_DEPLOY_KEY }} # for the account checkout
+    # Only where this repository differs from the defaults.
+    with:
+      toolchain: "1.98"           # default: stable
+      # os: '["ubuntu-latest"]'   # default: Linux; Linux and macOS on manual and scheduled runs
+      # features: --all-features  # default; passed to clippy and test
+      # linux-gui-libs: true      # system libraries the UI framework needs
+      # apt-packages: "protobuf-compiler"
+      # sdk: true                 # ../isonomic-sdk at SDK_REF
+      # ui: true                  # ../isonomic-ui at UI_REF, or the SDK checkout's UI_REF
+      # harness: true             # cargo fetches isonomic-harness over SSH (needs HARNESS_DEPLOY_KEY)
+      # inference: true           # ../isonomic-inference at INFERENCE_REF
+      # chat: true                # ../isonomic-chat at CHAT_REF
+      # account: true             # isonomic-account in ../isonomic-id at ID_REF
+      # xtask: frozen-fixtures    # cargo xtask commands run on Linux after the tests
+      # artifacts: target/reports # uploaded after the xtask commands
+      # max-file-bytes: 20480     # default
+      # name-scan: true           # default
+      # licences: true            # default
+```
+
+When any sibling is checked out, the calling repository is checked out in a directory of its own name next to them, and every command runs there; otherwise it runs at the top of the workspace. Inside the shared workflow every checkout without a repository, and `github.event.repository.name`, refer to the calling repository.
+
+## Moving a repository to it
+
+Delete the repository's own `.github/workflows/rust-ci.yml` and replace its `ci.yml` with the template above: keep its `with:` values, set the pin to a commit of isonomic-sdk `main`, and pass each deploy key it keeps by name under `secrets:` (not `secrets: inherit`). The input `id` is now `account`: it checks out `isonomic-org/isonomic-account`, still into `../isonomic-id` and still at the commit in `ID_REF`, so Cargo paths, the ref file and the `ID_DEPLOY_KEY` secret stay as they are, and the key is no longer required. In isonomic-desktop, `packaging/ci/prepare.sh` and `xtask/src/ci_scripts/prepare.rs` also name `isonomic-id`; update them in the same change as its caller. To move the pin later, change the commit after `@` to a newer commit of isonomic-sdk `main`, in its own pull request, after reading the changes to `rust-ci-shared.yml` since the old one.
