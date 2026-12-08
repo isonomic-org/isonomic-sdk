@@ -174,7 +174,6 @@ async fn dropping_a_stream_from_before_a_reconnect_leaves_the_new_one_open() {
 /// A subscribe whose caller gave up (a timeout, a `select!`) still opens a
 /// subscription on the engine. Nothing ever closes it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "a cancelled subscribe leaves its subscription open on the engine (#85)"]
 async fn a_subscribe_given_up_on_is_closed_on_the_engine() {
     let engine = TestEngine::new();
     let client = engine.app_client(&app("com.isonomic.stress"));
