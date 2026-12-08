@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: a stream from before a reconnect no longer ends a newer one (client fix)
+
+**Client only, no wire change.** Subscription ids are numbered per connection, so after a reconnect a new stream can get the id an old one had. Dropping the old `EventStream`, `LiveQuery`, `SessionStream` or `ModelStream`, or calling `ModelStream::cancel` on it, sent its unsubscribe or cancel on the new connection and ended the new stream, which on the window's shared connection could be another app's. Each subscription now remembers the connection it was opened on, and its unsubscribe or cancel is sent only there; once that connection is gone the call is dropped (`cancel` answers `Disconnected`). This also covers an unsubscribe queued while the client was reconnecting.
+
+- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: session purge is the shell's alone (behaviour change for apps)
 
 **Behaviour change, version 0:** an app can no longer purge its own sessions, and so can no longer reset its own budget.

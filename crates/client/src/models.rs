@@ -287,7 +287,12 @@ impl ModelStream {
         let call = Call::ModelsCancel {
             subscription: self.events.id(),
         };
-        match self.client.send(self.token.clone(), call, None).await? {
+        let connection = self.events.connection();
+        match self
+            .client
+            .send_on(connection, self.token.clone(), call)
+            .await?
+        {
             Reply::Cancelled {} => Ok(()),
             _ => Err(ClientError::UnexpectedReply),
         }
@@ -317,7 +322,8 @@ impl Drop for ModelStream {
             let call = Call::ModelsCancel {
                 subscription: self.events.id(),
             };
-            self.client.send_now(self.token.clone(), call);
+            self.client
+                .send_now(self.events.connection(), self.token.clone(), call);
         }
     }
 }

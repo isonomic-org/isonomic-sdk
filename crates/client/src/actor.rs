@@ -27,7 +27,7 @@ pub(crate) struct Watches {
 const SUBSCRIBE_ID: u64 = 0;
 
 struct Pending {
-    reply: oneshot::Sender<Result<Reply, ClientError>>,
+    reply: oneshot::Sender<Result<(Reply, u64), ClientError>>,
     events: Option<mpsc::UnboundedSender<Event>>,
 }
 
@@ -78,7 +78,7 @@ fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> mpsc::Receiver<FromServer>
     incoming
 }
 
-fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
+fn route(incoming: FromServer, connection: u64, routes: &mut Routes, watches: &Watches) {
     let live = &watches.live;
     let message = match incoming {
         FromServer::Message(message) => message,
@@ -111,7 +111,7 @@ fn route(incoming: FromServer, routes: &mut Routes, watches: &Watches) {
                     {
                         routes.subscriptions.insert(subscription, events);
                     }
-                    Ok(reply)
+                    Ok((reply, connection))
                 }
                 Outcome::Error(error) => Err(ClientError::Engine(error)),
             };
@@ -154,6 +154,7 @@ struct Welcome {
 /// Run one connection until it drops. Returns `true` when every `Client`
 /// handle is gone and the task should end.
 async fn serve(
+    connection: u64,
     stream: BoxedStream,
     welcome: Welcome,
     inbox: &mut mpsc::Receiver<Request>,
@@ -181,11 +182,17 @@ async fn serve(
     let finished = loop {
         tokio::select! {
             message = incoming.recv() => match message {
-                Some(message) => route(message, &mut routes, watches),
+                Some(message) => route(message, connection, &mut routes, watches),
                 None => break false,
             },
             request = inbox.recv() => match request {
-                Some(Request { token, call, reply, events }) => {
+                Some(Request { token, call, reply, events, connection: only }) => {
+                    if only.is_some_and(|only| only != connection) {
+                        // About a subscription of an earlier connection,
+                        // which ended with it. Its id may now be another's.
+                        let _ = reply.send(Err(ClientError::Disconnected));
+                        continue;
+                    }
                     let id = next_id;
                     next_id += 1;
                     let message = ClientMessage::Request { id, token, call };
@@ -212,10 +219,14 @@ pub(crate) async fn run(
     watches: Watches,
 ) {
     let mut delay = options.reconnect_min;
+    // Numbers each connection, so calls about a subscription reach only
+    // the connection it was opened on.
+    let mut connection = 0u64;
     loop {
         if let Some((stream, welcome)) = open(&connector, &options.name).await {
             delay = options.reconnect_min;
-            if serve(stream, welcome, &mut inbox, &watches).await {
+            connection += 1;
+            if serve(connection, stream, welcome, &mut inbox, &watches).await {
                 return;
             }
             watches.live.send_modify(|view| {

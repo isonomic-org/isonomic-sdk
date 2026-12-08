@@ -114,9 +114,14 @@ pub use transport::unix_connector;
 pub(crate) struct Request {
     pub(crate) token: Option<Token>,
     pub(crate) call: Call,
-    pub(crate) reply: oneshot::Sender<Result<Reply, ClientError>>,
+    /// The reply, with the number of the connection that answered it.
+    pub(crate) reply: oneshot::Sender<Result<(Reply, u64), ClientError>>,
     /// Where to deliver events if the reply opens a subscription.
     pub(crate) events: Option<mpsc::UnboundedSender<Event>>,
+    /// Send only on this connection, and fail with `Disconnected` on any
+    /// other. Calls that name a subscription set it: ids are numbered per
+    /// connection, so on a later one the same id is a different stream.
+    pub(crate) connection: Option<u64>,
 }
 
 /// The events of one subscription, in order. Ends (`None`) when the
@@ -124,6 +129,8 @@ pub(crate) struct Request {
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
+    /// The connection the subscription was opened on.
+    connection: u64,
     events: mpsc::UnboundedReceiver<Event>,
 }
 
@@ -131,6 +138,11 @@ impl Subscription {
     /// The engine's id for this subscription.
     pub fn id(&self) -> u64 {
         self.id
+    }
+
+    /// The connection it was opened on; calls about it go only there.
+    pub(crate) fn connection(&self) -> u64 {
+        self.connection
     }
 
     pub async fn next(&mut self) -> Option<Event> {
@@ -248,12 +260,33 @@ impl Client {
         call: Call,
         events: Option<mpsc::UnboundedSender<Event>>,
     ) -> Result<Reply, ClientError> {
+        Ok(self.request(token, call, events, None).await?.0)
+    }
+
+    /// Make a call about a subscription, on the connection it lives on.
+    pub(crate) async fn send_on(
+        &self,
+        connection: u64,
+        token: Option<Token>,
+        call: Call,
+    ) -> Result<Reply, ClientError> {
+        Ok(self.request(token, call, None, Some(connection)).await?.0)
+    }
+
+    async fn request(
+        &self,
+        token: Option<Token>,
+        call: Call,
+        events: Option<mpsc::UnboundedSender<Event>>,
+        connection: Option<u64>,
+    ) -> Result<(Reply, u64), ClientError> {
         let (reply, answer) = oneshot::channel();
         let request = Request {
             token,
             call,
             reply,
             events,
+            connection,
         };
         self.requests
             .send(request)
@@ -268,22 +301,29 @@ impl Client {
         call: Call,
     ) -> Result<(Reply, Subscription), ClientError> {
         let (sender, events) = mpsc::unbounded_channel();
-        let reply = self.send(token, call, Some(sender)).await?;
+        let (reply, connection) = self.request(token, call, Some(sender), None).await?;
         let id = reply
             .opened_subscription()
             .ok_or(ClientError::UnexpectedReply)?;
-        Ok((reply, Subscription { id, events }))
+        let subscription = Subscription {
+            id,
+            connection,
+            events,
+        };
+        Ok((reply, subscription))
     }
 
-    /// Queue a call without waiting, where awaiting is impossible (a
-    /// `Drop`). Lost if the queue is full or the client is gone.
-    pub(crate) fn send_now(&self, token: Option<Token>, call: Call) {
+    /// Queue a call about a subscription without waiting, where awaiting is
+    /// impossible (a `Drop`). Sent only on `connection`; lost if the queue
+    /// is full, the client is gone or that connection has dropped.
+    pub(crate) fn send_now(&self, connection: u64, token: Option<Token>, call: Call) {
         let (reply, _) = oneshot::channel();
         let _ = self.requests.try_send(Request {
             token,
             call,
             reply,
             events: None,
+            connection: Some(connection),
         });
     }
 

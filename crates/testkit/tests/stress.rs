@@ -156,7 +156,6 @@ async fn calls_made_while_the_engine_is_away_fail_fast() {
 /// reconnect can carry the same id as a new one. Dropping the old stream
 /// must not end the new one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "a stream dropped after a reconnect unsubscribes the new stream with its id (#84)"]
 async fn dropping_a_stream_from_before_a_reconnect_leaves_the_new_one_open() {
     let engine = TestEngine::new();
     let client = engine.app_client(&app("com.isonomic.stress"));
