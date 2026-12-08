@@ -22,7 +22,7 @@ Granting the same app again replaces its manifest and keeps its earlier tokens v
 | `capabilities` | What the app may reach; absent means denied (below) |
 | `schemas` | SQL schemas the app creates and owns: `[{"name":"chat"}]` |
 
-A schema name starts with a lowercase letter, has only lowercase letters, digits and underscores, and is at most 63 bytes. `public`, `information_schema`, `isonomic` and names starting `pg_` or `isonomic_` are the engine's and may not be declared or listed. An app names each schema once. A schema belongs to the first app granted with it: `apps.grant` refuses another app's manifest that declares it (`Manifest::check_owners`), while the owner may be granted again.
+A schema name starts with a lowercase letter, has only lowercase letters, digits and underscores, and is at most 63 bytes. `public`, `information_schema`, `isonomic` and names starting `pg_` or `isonomic_` are the engine's and may not be declared or listed. An app names each schema once. A schema belongs to the first app granted with it: `apps.grant` refuses another app's manifest that declares it (`Manifest::check_owners`), while the owner may be granted again. Ownership lasts as long as the schema exists, also after the owner's grant is revoked.
 
 | Capability | Shape | Grants |
 | --- | --- | --- |

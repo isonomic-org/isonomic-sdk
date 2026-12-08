@@ -80,6 +80,9 @@ pub(crate) struct State {
     pub(crate) online: watch::Sender<bool>,
     pub(crate) shutdown_requested: AtomicBool,
     pub(crate) grants: Mutex<HashMap<Token, Grant>>,
+    /// The newest manifest ever granted per app, kept after its tokens are
+    /// revoked: the schemas it declared stay its own.
+    owners: Mutex<HashMap<String, Manifest>>,
     pub(crate) calls: Mutex<Vec<CallRecord>>,
     pub(crate) models: Mutex<models::ModelsState>,
     pub(crate) cancels: watch::Sender<u32>,
@@ -124,9 +127,10 @@ impl State {
         let invalid = |e: ManifestError| WireError::new(ErrorCode::InvalidManifest, e.to_string());
         manifest.validate().map_err(invalid)?;
         let mut grants = self.grants.lock().unwrap();
-        manifest
-            .check_owners(grants.values().map(|g| &g.manifest))
-            .map_err(invalid)?;
+        let mut owners = self.owners.lock().unwrap();
+        manifest.check_owners(owners.values()).map_err(invalid)?;
+        owners.insert(manifest.id.clone(), manifest.clone());
+        drop(owners);
         let n = self.next_token.fetch_add(1, Ordering::SeqCst);
         let token = Token::new(format!("tok-{}-{n}", manifest.id));
         let app = manifest.id.clone();
@@ -188,6 +192,7 @@ impl TestEngine {
                 online: watch::channel(true).0,
                 shutdown_requested: AtomicBool::new(false),
                 grants: Mutex::new(HashMap::new()),
+                owners: Mutex::new(HashMap::new()),
                 calls: Mutex::new(Vec::new()),
                 models: Mutex::new(models::ModelsState::default()),
                 cancels: watch::channel(0).0,

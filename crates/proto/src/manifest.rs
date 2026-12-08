@@ -229,13 +229,19 @@ impl Manifest {
     /// Check this manifest against the apps the engine already granted: a
     /// schema belongs to the first app that declares it, so a manifest may
     /// not declare one another app owns. A new manifest for the same app
-    /// (same `id`) replaces the old one and is not compared with it.
+    /// (same `id`) replaces the old one and is not compared with it. Pass
+    /// every manifest whose schemas still exist, not only live grants, so a
+    /// revoked app's data cannot be claimed.
     pub fn check_owners<'a>(
         &self,
         granted: impl IntoIterator<Item = &'a Manifest>,
     ) -> Result<(), ManifestError> {
         for other in granted.into_iter().filter(|m| m.id != self.id) {
-            if let Some(taken) = self.schemas.iter().find(|s| other.schemas.contains(s)) {
+            if let Some(taken) = self
+                .schemas
+                .iter()
+                .find(|s| other.schemas.iter().any(|o| o.name == s.name))
+            {
                 return Err(ManifestError::SchemaTaken(
                     taken.name.clone(),
                     other.id.clone(),

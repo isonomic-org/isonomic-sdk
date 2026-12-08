@@ -252,6 +252,13 @@ async fn a_schema_belongs_to_the_first_app_that_declares_it() {
     assert_eq!(code(refused), ErrorCode::InvalidManifest);
     // Chat may grant itself again with the same schemas.
     assert!(shell.grant(chat()).await.is_ok());
+    // Its schemas stay its own after its tokens are revoked.
+    engine.revoke_all();
+    let squatter = app("com.isonomic.other", &["chat"], None);
+    assert_eq!(
+        code(shell.grant(squatter).await),
+        ErrorCode::InvalidManifest
+    );
     // Reserved and malformed names are refused, declared or listed.
     for name in ["public", "pg_catalog", "isonomic_engine", "9lives", "a-b"] {
         let declared = app("com.isonomic.x", &[name], None);
