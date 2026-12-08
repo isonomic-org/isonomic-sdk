@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: a welcome for another version is refused (client fix)
+
+**Client only, no wire change.** The client offers version 0 in `hello` but accepted a `welcome` naming any version. It now treats a `welcome` for a version it did not offer as a failed attempt: it does not report connected, and retries with its usual backoff.
+
+- **Engine:** answer `welcome` only with a version from `hello`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: the Unix connector checks who serves the socket (client)
 
 **Client only, no wire change.** `unix_connector` now checks, before sending anything, that the process serving the engine socket runs as the same user, and refuses the connection with `PermissionDenied` otherwise, as `pipe_connector` already does on Windows. The socket can live in a shared temporary directory when the engine's root is deep.
