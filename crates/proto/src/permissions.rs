@@ -240,6 +240,11 @@ mod tests {
         .unwrap();
         let shown = format!("{decide:?}");
         assert!(!shown.contains("ua-secret-2"), "{shown}");
+        assert!(shown.contains("user_action: Some(\"..\")"), "{shown}");
+        assert!(
+            shown.contains("approval:") && shown.contains("remember: None"),
+            "{shown}"
+        );
     }
 
     #[test]
