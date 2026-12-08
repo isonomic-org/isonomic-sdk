@@ -63,8 +63,20 @@ struct Routes {
     status: Option<u64>,
 }
 
-/// Connect and complete the version handshake.
+/// How long connecting and the version handshake may take. Calls made
+/// meanwhile wait for it, so an engine that accepts and never says
+/// `welcome` holds them this long at most before they fail `Disconnected`.
+const HANDSHAKE_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Connect and complete the version handshake, within `HANDSHAKE_LIMIT`.
 async fn open(connector: &Connector, name: &str) -> Option<(BoxedStream, Welcome)> {
+    tokio::time::timeout(HANDSHAKE_LIMIT, handshake(connector, name))
+        .await
+        .ok()
+        .flatten()
+}
+
+async fn handshake(connector: &Connector, name: &str) -> Option<(BoxedStream, Welcome)> {
     let mut stream = connector().await.ok()?;
     let hello = ClientMessage::Hello {
         versions: vec![PROTOCOL_VERSION],
