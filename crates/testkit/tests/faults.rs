@@ -206,8 +206,8 @@ async fn a_reply_of_the_wrong_kind_or_unreadable_fails_only_that_call() {
 }
 
 /// `Client` docs: requests fail fast with `Disconnected` while the engine
-/// is unreachable. An engine that accepts and never says `welcome` leaves
-/// every call waiting instead.
+/// is unreachable. An engine that accepts and never says `welcome` holds
+/// a call only until the handshake's time limit runs out.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_engine_that_never_says_welcome_does_not_hold_calls() {
     let client = start(scripted(Arc::new(|_, mut stream| {
