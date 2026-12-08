@@ -106,7 +106,15 @@ async fn healthy(mut stream: DuplexStream) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_engine_that_dies_mid_frame_fails_the_call_and_the_client_reconnects() {
-    let client = start(scripted(Arc::new(|n, mut stream| {
+    // The client is told the first call failed before it marks itself
+    // disconnected, so `connected` alone cannot tell the two connections
+    // apart: wait for the second one to be dialled first.
+    let redialled = Arc::new(tokio::sync::Notify::new());
+    let dialled = Arc::clone(&redialled);
+    let client = start(scripted(Arc::new(move |n, mut stream| {
+        if n > 0 {
+            dialled.notify_one();
+        }
         tokio::spawn(async move {
             if n > 0 {
                 return healthy(stream).await;
@@ -124,6 +132,9 @@ async fn an_engine_that_dies_mid_frame_fails_the_call_and_the_client_reconnects(
         matches!(first, Ok(Err(ClientError::Disconnected))),
         "{first:?}"
     );
+    tokio::time::timeout(Duration::from_secs(5), redialled.notified())
+        .await
+        .expect("the client never reconnected");
     connected(&client, true).await;
     tokio::time::timeout(Duration::from_secs(5), publish(&client))
         .await
