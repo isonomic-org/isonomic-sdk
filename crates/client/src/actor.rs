@@ -88,9 +88,13 @@ async fn handshake(connector: &Connector, name: &str) -> Option<(BoxedStream, We
         .ok()?
         .map(|body| decode_server(&body))
     {
-        Some(FromServer::Message(ServerMessage::Welcome { engine, schema, .. })) => {
-            Some((stream, Welcome { engine, schema }))
-        }
+        // Only a version this client offered can be spoken; any other is
+        // an engine it cannot talk to, and counts as a failed attempt.
+        Some(FromServer::Message(ServerMessage::Welcome {
+            version,
+            engine,
+            schema,
+        })) if version == PROTOCOL_VERSION => Some((stream, Welcome { engine, schema })),
         _ => None,
     }
 }
