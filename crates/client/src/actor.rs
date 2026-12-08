@@ -58,6 +58,9 @@ fn closing(reply: &Reply) -> Option<Call> {
 struct Routes {
     pending: HashMap<u64, Pending>,
     subscriptions: HashMap<u64, mpsc::UnboundedSender<Event>>,
+    /// The status subscription's id, from its `subscribed` reply. Only its
+    /// events reach the live view and the connection states.
+    status: Option<u64>,
 }
 
 /// Connect and complete the version handshake.
@@ -123,7 +126,12 @@ fn route(
             id: SUBSCRIBE_ID,
             outcome,
         } => {
-            if let Outcome::Result(Reply::Subscribed { snapshot, .. }) = outcome {
+            if let Outcome::Result(Reply::Subscribed {
+                subscription,
+                snapshot,
+            }) = outcome
+            {
+                routes.status = Some(subscription);
                 live.send_modify(|view| view.system = Some(snapshot));
             }
             None
@@ -161,7 +169,7 @@ fn route(
                     routes.subscriptions.remove(&subscription);
                 }
                 None
-            } else {
+            } else if routes.status == Some(subscription) {
                 // The status subscription: service and connection changes.
                 match event {
                     Event::ServiceStatus(change) => live.send_modify(|view| {
@@ -174,6 +182,10 @@ fn route(
                     }),
                     _ => {}
                 }
+                None
+            } else {
+                // A stream already closed, or one this client never
+                // opened: nobody is listening.
                 None
             }
         }
