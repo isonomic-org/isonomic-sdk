@@ -56,10 +56,14 @@ async fn send_json(stream: &mut DuplexStream, value: serde_json::Value) {
 
 /// Read `hello` and answer `welcome` at `version`.
 async fn greet(stream: &mut DuplexStream, version: u32) {
+    greet_as(stream, version, "scripted").await;
+}
+
+async fn greet_as(stream: &mut DuplexStream, version: u32, engine: &str) {
     read_frame(stream).await.unwrap().expect("hello");
     send_json(
         stream,
-        json!({"type": "welcome", "version": version, "engine": "scripted"}),
+        json!({"type": "welcome", "version": version, "engine": engine}),
     )
     .await;
 }
@@ -84,6 +88,21 @@ async fn connected(client: &Client, up: bool) {
         .unwrap();
 }
 
+/// The engine name a `healthy` connection gives in `welcome`.
+const HEALTHY: &str = "healthy";
+
+/// Wait until the client is up on a `healthy` connection. A failed call
+/// can come back before the client marks the old connection down, so
+/// `connected` alone could still be the old one.
+async fn reconnected(client: &Client) {
+    let mut live = client.live();
+    let up = |l: &isonomic_client::Live| l.connected && l.engine.as_deref() == Some(HEALTHY);
+    tokio::time::timeout(Duration::from_secs(5), live.wait_for(up))
+        .await
+        .expect("the client never reconnected")
+        .unwrap();
+}
+
 fn publish(client: &Client) -> impl std::future::Future<Output = Result<(), ClientError>> {
     let events = client.events();
     async move {
@@ -94,7 +113,7 @@ fn publish(client: &Client) -> impl std::future::Future<Output = Result<(), Clie
 
 /// A healthy second connection: answers every publish.
 async fn healthy(mut stream: DuplexStream) {
-    greet(&mut stream, 0).await;
+    greet_as(&mut stream, 0, HEALTHY).await;
     while let Some((id, _)) = next_request(&mut stream).await {
         send_json(
             &mut stream,
@@ -124,7 +143,7 @@ async fn an_engine_that_dies_mid_frame_fails_the_call_and_the_client_reconnects(
         matches!(first, Ok(Err(ClientError::Disconnected))),
         "{first:?}"
     );
-    connected(&client, true).await;
+    reconnected(&client).await;
     tokio::time::timeout(Duration::from_secs(5), publish(&client))
         .await
         .unwrap()
@@ -151,7 +170,7 @@ async fn a_frame_prefix_over_the_limit_drops_the_connection_without_allocating_i
         matches!(first, Ok(Err(ClientError::Disconnected))),
         "{first:?}"
     );
-    connected(&client, true).await;
+    reconnected(&client).await;
     publish(&client).await.unwrap();
 }
 

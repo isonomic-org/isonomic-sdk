@@ -436,6 +436,7 @@ impl Drop for SessionStream {
         let call = Call::SessionsUnsubscribe {
             subscription: self.events.id(),
         };
-        self.client.send_now(self.token.clone(), call);
+        self.client
+            .send_now(self.events.connection(), self.token.clone(), call);
     }
 }
