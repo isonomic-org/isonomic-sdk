@@ -50,6 +50,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use isonomic_client::{AppClient, BoxedStream, Client, Connector, Options};
+use isonomic_proto::manifest::ManifestError;
 use isonomic_proto::{
     ErrorCode, HardwareProfile, Manifest, ServiceState, ServiceStatus, SystemStatus, Token,
     WireError,
@@ -120,13 +121,15 @@ impl State {
     /// engine whose tokens are derived from the manifest. What the app held
     /// for a kit the new manifest no longer names is dropped.
     pub(crate) fn grant(&self, manifest: Manifest) -> Result<(String, Token), WireError> {
+        let invalid = |e: ManifestError| WireError::new(ErrorCode::InvalidManifest, e.to_string());
+        manifest.validate().map_err(invalid)?;
+        let mut grants = self.grants.lock().unwrap();
         manifest
-            .validate()
-            .map_err(|e| WireError::new(ErrorCode::InvalidManifest, e.to_string()))?;
+            .check_owners(grants.values().map(|g| &g.manifest))
+            .map_err(invalid)?;
         let n = self.next_token.fetch_add(1, Ordering::SeqCst);
         let token = Token::new(format!("tok-{}-{n}", manifest.id));
         let app = manifest.id.clone();
-        let mut grants = self.grants.lock().unwrap();
         for grant in grants.values_mut() {
             if grant.manifest.id == app {
                 grant.manifest = manifest.clone();

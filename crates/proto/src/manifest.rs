@@ -171,8 +171,14 @@ pub enum ManifestError {
     EmptyName(String),
     #[error("version {0:?} is not major.minor.patch")]
     BadVersion(String),
-    #[error("schema name {0:?} must be lowercase letters, digits and underscores")]
+    #[error("schema name {0:?} must start with a lowercase letter, use only lowercase letters, digits and underscores, and be at most 63 bytes")]
     BadSchema(String),
+    #[error("schema name {0:?} is reserved for the engine")]
+    ReservedSchema(String),
+    #[error("app {0} names schema {1:?} twice")]
+    DuplicateSchema(String, String),
+    #[error("schema {0:?} already belongs to app {1}")]
+    SchemaTaken(String, String),
     #[error("app {0} names kit {1:?} twice, or names an empty kit")]
     BadKit(String, String),
 }
@@ -197,15 +203,18 @@ impl Manifest {
         if numbers.len() != 3 || !numbers.iter().all(number_ok) {
             return Err(ManifestError::BadVersion(self.version.clone()));
         }
-        for schema in &self.schemas {
-            let ok = !schema.name.is_empty()
-                && schema
-                    .name
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-            if !ok {
-                return Err(ManifestError::BadSchema(schema.name.clone()));
+        for (at, schema) in self.schemas.iter().enumerate() {
+            check_schema_name(&schema.name)?;
+            if self.schemas[..at].iter().any(|s| s.name == schema.name) {
+                return Err(ManifestError::DuplicateSchema(
+                    self.id.clone(),
+                    schema.name.clone(),
+                ));
             }
+        }
+        let listed = self.capabilities.sql.as_ref();
+        for name in listed.map(|sql| sql.schemas.as_slice()).unwrap_or_default() {
+            check_schema_name(name)?;
         }
         let named = self.capabilities.agents.as_ref();
         let kits = named.map(|a| a.kits.as_slice()).unwrap_or_default();
@@ -216,4 +225,50 @@ impl Manifest {
         }
         Ok(())
     }
+
+    /// Check this manifest against the apps the engine already granted: a
+    /// schema belongs to the first app that declares it, so a manifest may
+    /// not declare one another app owns. A new manifest for the same app
+    /// (same `id`) replaces the old one and is not compared with it.
+    pub fn check_owners<'a>(
+        &self,
+        granted: impl IntoIterator<Item = &'a Manifest>,
+    ) -> Result<(), ManifestError> {
+        for other in granted.into_iter().filter(|m| m.id != self.id) {
+            if let Some(taken) = self.schemas.iter().find(|s| other.schemas.contains(s)) {
+                return Err(ManifestError::SchemaTaken(
+                    taken.name.clone(),
+                    other.id.clone(),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The longest schema name the engine's database accepts, in bytes.
+pub const MAX_SCHEMA_NAME: usize = 63;
+
+/// Schema names the engine keeps for itself: exact names, then prefixes.
+const RESERVED_SCHEMAS: &[&str] = &["public", "information_schema", "isonomic"];
+const RESERVED_SCHEMA_PREFIXES: &[&str] = &["pg_", "isonomic_"];
+
+/// Is this a schema name an app may declare or list? Lowercase letters,
+/// digits and underscores, starting with a letter, at most
+/// [`MAX_SCHEMA_NAME`] bytes, and not one the engine keeps for itself.
+pub fn check_schema_name(name: &str) -> Result<(), ManifestError> {
+    let shaped = name.len() <= MAX_SCHEMA_NAME
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if !shaped {
+        return Err(ManifestError::BadSchema(name.to_string()));
+    }
+    let reserved = RESERVED_SCHEMAS.contains(&name)
+        || RESERVED_SCHEMA_PREFIXES.iter().any(|p| name.starts_with(p));
+    if reserved {
+        return Err(ManifestError::ReservedSchema(name.to_string()));
+    }
+    Ok(())
 }
