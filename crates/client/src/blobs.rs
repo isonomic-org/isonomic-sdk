@@ -56,22 +56,31 @@ impl Blobs {
         Ok(info)
     }
 
-    /// Read a whole blob, chunk by chunk.
+    /// Read a whole blob, chunk by chunk. A reply that is not for the
+    /// offset asked, runs past `size`, or ends before `size` is refused
+    /// with `UnexpectedReply` rather than returned as the blob.
     pub async fn get(&self, handle: &str) -> Result<(BlobInfo, Vec<u8>), ClientError> {
         let mut bytes = Vec::new();
         loop {
+            let asked = bytes.len() as u64;
             let call = Call::BlobsGet {
                 handle: handle.to_string(),
-                offset: bytes.len() as u64,
+                offset: asked,
                 length: None,
             };
-            let Reply::BlobData { info, data, .. } = self.call(call).await? else {
+            let Reply::BlobData { info, offset, data } = self.call(call).await? else {
                 return Err(ClientError::UnexpectedReply);
             };
-            let progressed = !data.0.is_empty();
+            let fits = asked + data.0.len() as u64 <= info.size;
+            if offset != asked || !fits {
+                return Err(ClientError::UnexpectedReply);
+            }
             bytes.extend_from_slice(&data.0);
-            if bytes.len() as u64 >= info.size || !progressed {
+            if bytes.len() as u64 == info.size {
                 return Ok((info, bytes));
+            }
+            if data.0.is_empty() {
+                return Err(ClientError::UnexpectedReply);
             }
         }
     }
