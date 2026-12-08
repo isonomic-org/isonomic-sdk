@@ -10,7 +10,9 @@ use std::collections::HashMap;
 use isonomic_proto::agents::SchemaVersion;
 use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::lenient::{decode_server, FromServer};
-use isonomic_proto::{Call, ClientMessage, Event, Outcome, Reply, ServerMessage, PROTOCOL_VERSION};
+use isonomic_proto::{
+    Call, ClientMessage, Event, Outcome, Reply, ServerMessage, Token, PROTOCOL_VERSION,
+};
 use tokio::io::ReadHalf;
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -29,6 +31,25 @@ const SUBSCRIBE_ID: u64 = 0;
 struct Pending {
     reply: oneshot::Sender<Result<(Reply, u64), ClientError>>,
     events: Option<mpsc::UnboundedSender<Event>>,
+    /// The request's token, to close what it opens if its caller is gone.
+    token: Option<Token>,
+}
+
+/// A call the actor makes on its own, with the token it is made under.
+type Own = (Option<Token>, Call);
+
+/// The call that closes the subscription `reply` opened, if it has one.
+/// Downloads have none: the engine owns them, and they run on regardless.
+fn closing(reply: &Reply) -> Option<Call> {
+    let call = match *reply {
+        Reply::Subscribed { subscription, .. } => Call::SystemUnsubscribe { subscription },
+        Reply::Stream { subscription, .. } => Call::ModelsCancel { subscription },
+        Reply::Listening { subscription } => Call::EventsUnsubscribe { subscription },
+        Reply::LiveQuery { subscription, .. } => Call::SqlUnsubscribe { subscription },
+        Reply::SessionStream { subscription } => Call::SessionsUnsubscribe { subscription },
+        _ => return None,
+    };
+    Some(call)
 }
 
 /// Per-connection routing state. Dropped on disconnect, which ends every
@@ -78,7 +99,14 @@ fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> mpsc::Receiver<FromServer>
     incoming
 }
 
-fn route(incoming: FromServer, connection: u64, routes: &mut Routes, watches: &Watches) {
+/// Route one message. Returns a call to make when a reply opened a
+/// subscription whose caller has given up on it, so it is closed again.
+fn route(
+    incoming: FromServer,
+    connection: u64,
+    routes: &mut Routes,
+    watches: &Watches,
+) -> Option<Own> {
     let live = &watches.live;
     let message = match incoming {
         FromServer::Message(message) => message,
@@ -86,9 +114,9 @@ fn route(incoming: FromServer, connection: u64, routes: &mut Routes, watches: &W
             if let Some(pending) = routes.pending.remove(&id) {
                 let _ = pending.reply.send(Err(ClientError::UnexpectedReply));
             }
-            return;
+            return None;
         }
-        FromServer::Skip => return,
+        FromServer::Skip => return None,
     };
     match message {
         ServerMessage::Response {
@@ -98,11 +126,10 @@ fn route(incoming: FromServer, connection: u64, routes: &mut Routes, watches: &W
             if let Outcome::Result(Reply::Subscribed { snapshot, .. }) = outcome {
                 live.send_modify(|view| view.system = Some(snapshot));
             }
+            None
         }
         ServerMessage::Response { id, outcome } => {
-            let Some(pending) = routes.pending.remove(&id) else {
-                return;
-            };
+            let pending = routes.pending.remove(&id)?;
             let result = match outcome {
                 Outcome::Result(reply) => {
                     // Register before delivering, so no event can slip past.
@@ -115,7 +142,14 @@ fn route(incoming: FromServer, connection: u64, routes: &mut Routes, watches: &W
                 }
                 Outcome::Error(error) => Err(ClientError::Engine(error)),
             };
-            let _ = pending.reply.send(result);
+            // The caller gave up (a timeout, a `select!`): close what the
+            // reply opened, since no stream exists to close it on drop.
+            if let Err(Ok((reply, _))) = pending.reply.send(result) {
+                let subscription = reply.opened_subscription()?;
+                routes.subscriptions.remove(&subscription);
+                return closing(&reply).map(|call| (pending.token, call));
+            }
+            None
         }
         ServerMessage::Event {
             subscription,
@@ -126,6 +160,7 @@ fn route(incoming: FromServer, connection: u64, routes: &mut Routes, watches: &W
                 if events.send(event).is_err() || last {
                     routes.subscriptions.remove(&subscription);
                 }
+                None
             } else {
                 // The status subscription: service and connection changes.
                 match event {
@@ -139,9 +174,10 @@ fn route(incoming: FromServer, connection: u64, routes: &mut Routes, watches: &W
                     }),
                     _ => {}
                 }
+                None
             }
         }
-        ServerMessage::Welcome { .. } => {}
+        ServerMessage::Welcome { .. } => None,
     }
 }
 
@@ -182,7 +218,18 @@ async fn serve(
     let finished = loop {
         tokio::select! {
             message = incoming.recv() => match message {
-                Some(message) => route(message, connection, &mut routes, watches),
+                Some(message) => {
+                    let Some((token, call)) = route(message, connection, &mut routes, watches)
+                    else {
+                        continue;
+                    };
+                    // Its answer finds no pending call and is dropped.
+                    let message = ClientMessage::Request { id: next_id, token, call };
+                    next_id += 1;
+                    if write_message(&mut writer, &message).await.is_err() {
+                        break false;
+                    }
+                }
                 None => break false,
             },
             request = inbox.recv() => match request {
@@ -195,12 +242,14 @@ async fn serve(
                     }
                     let id = next_id;
                     next_id += 1;
+                    // Kept only when the reply may open a subscription.
+                    let kept = events.as_ref().and(token.clone());
                     let message = ClientMessage::Request { id, token, call };
                     if write_message(&mut writer, &message).await.is_err() {
                         let _ = reply.send(Err(ClientError::Disconnected));
                         break false;
                     }
-                    routes.pending.insert(id, Pending { reply, events });
+                    routes.pending.insert(id, Pending { reply, events, token: kept });
                 }
                 None => break true,
             },
