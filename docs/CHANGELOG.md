@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: the handshake has a time limit (client fix)
+
+**Client only, no wire change.** An engine that accepted the connection and never answered `hello` (starting, hung, or not an engine) held every call for ever. Connecting and the handshake now get five seconds; after that the attempt counts as failed, waiting calls fail with `Disconnected`, and the client retries with its usual backoff.
+
+- **Engine:** answer `hello` within five seconds of accepting. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: only status events reach the live view (client fix)
 
 **Client only, no wire change.** An event for a subscription the client did not know (a stream already dropped, a cancelled subscribe, one it never opened) was taken for a status event: `service_status` changed `Live.system`, and `connection` was written into `connections().changes()`, which could bring back a connection that `remove` had just taken out. The client now keeps the status subscription's id from its `subscribed` reply and drops events for any other unknown id.

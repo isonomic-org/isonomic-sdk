@@ -12,7 +12,8 @@
 //!   status, kept current from the subscription. Views await changes on it;
 //!   nothing polls.
 //! - request methods (`status`, `logs`, `profile`, `shutdown`), which fail
-//!   fast with `Disconnected` while the engine is unreachable.
+//!   fast with `Disconnected` while the engine is unreachable (after at
+//!   most five seconds for an engine that connects and never answers).
 //! - `Client::scoped(token)`: an [`AppClient`] that names one app's
 //!   capability token on every call. This is the only client an app sees.
 //! - subscriptions: a call whose reply opens a subscription hands back a

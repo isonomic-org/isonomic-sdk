@@ -209,7 +209,6 @@ async fn a_reply_of_the_wrong_kind_or_unreadable_fails_only_that_call() {
 /// is unreachable. An engine that accepts and never says `welcome` leaves
 /// every call waiting instead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "the handshake has no time limit, and calls queue behind it (#87)"]
 async fn an_engine_that_never_says_welcome_does_not_hold_calls() {
     let client = start(scripted(Arc::new(|_, mut stream| {
         tokio::spawn(async move {
