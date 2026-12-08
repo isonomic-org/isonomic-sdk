@@ -242,7 +242,6 @@ async fn a_welcome_for_a_version_never_offered_is_refused() {
 /// Events for a subscription the client never opened must not be taken
 /// for status events.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "an event for an unknown subscription is folded into the status view (#86)"]
 async fn an_event_for_an_unknown_subscription_is_ignored() {
     let client = start(scripted(Arc::new(|_, mut stream| {
         tokio::spawn(async move {
