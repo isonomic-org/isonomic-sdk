@@ -1,0 +1,5 @@
+# Match the toolchain the required check runs (.github/workflows/ci.yml).
+[toolchain]
+channel = "1.98"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
