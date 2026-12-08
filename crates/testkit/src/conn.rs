@@ -58,19 +58,21 @@ impl Conn {
         self.subs.insert(subscription, Sub { task, stop, owner });
     }
 
-    /// Abort a subscription's task. `false` if there was none.
+    /// Abort a subscription's task. `false` if there was none or it had
+    /// already ended on its own: a finished subscription is not open.
     pub(crate) fn close(&mut self, subscription: u64) -> bool {
         match self.subs.remove(&subscription) {
-            Some(sub) => {
+            Some(sub) if !sub.task.is_finished() => {
                 sub.task.abort();
                 true
             }
-            None => false,
+            _ => false,
         }
     }
 
     /// Abort a subscription, if `token` opened it: apps share the window's
-    /// connection, so one app must not end another's subscription.
+    /// connection, so one app must not end another's subscription. `false`
+    /// as well when it had already ended on its own.
     pub(crate) fn close_owned(&mut self, subscription: u64, token: Option<&Token>) -> bool {
         match self.subs.get(&subscription) {
             Some(sub) if sub.owner.as_ref() == token => self.close(subscription),
