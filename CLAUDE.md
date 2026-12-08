@@ -16,7 +16,7 @@ The contract between window and engine, and the platform every Isonomic app is b
 ## Workflow
 
 - One task per branch and pull request. Every PR ends with a status line: ready, blocked, failed or waiting. A merge follows the standing rules below.
-- Before pushing: `cargo fmt --all`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features`.
+- Before pushing: `cargo fmt --all`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features`. `rust-toolchain.toml` pins the toolchain CI runs; keep it in step with `ci.yml`.
 - After a merge here, tell the orchestrator the new commit so the engine and window workers move their `SDK_REF`.
 
 ## Standing rules
