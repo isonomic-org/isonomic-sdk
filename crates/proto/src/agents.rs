@@ -240,7 +240,8 @@ pub enum DecisionInput {
 }
 
 /// `approvals.decide`. Needs a user-action token from the window.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `Debug` never prints the token.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecideApproval {
     /// Ids are minted per session, so the session names the target too.
     pub session: SessionId,
@@ -254,6 +255,24 @@ pub struct DecideApproval {
     /// once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remember: Option<kits::Remember>,
+}
+
+impl std::fmt::Debug for DecideApproval {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DecideApproval")
+            .field("session", &self.session)
+            .field("approval", &self.approval)
+            .field("decision", &self.decision)
+            .field("user_action", &hidden(&self.user_action))
+            .field("remember", &self.remember)
+            .finish()
+    }
+}
+
+/// A user-action token as `Debug` shows it: whether there is one, never
+/// its value.
+pub(crate) fn hidden(token: &Option<String>) -> Option<&'static str> {
+    token.as_ref().map(|_| "..")
 }
 
 /// `questions.answer`.
