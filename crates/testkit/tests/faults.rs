@@ -190,7 +190,7 @@ async fn a_reply_of_the_wrong_kind_or_unreadable_fails_only_that_call() {
 /// is unreachable. An engine that accepts and never says `welcome` leaves
 /// every call waiting instead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "the handshake has no time limit, and calls queue behind it"]
+#[ignore = "the handshake has no time limit, and calls queue behind it (#87)"]
 async fn an_engine_that_never_says_welcome_does_not_hold_calls() {
     let client = start(scripted(Arc::new(|_, mut stream| {
         tokio::spawn(async move {
@@ -208,7 +208,7 @@ async fn an_engine_that_never_says_welcome_does_not_hold_calls() {
 /// The client offers version 0 only; a `welcome` naming another version is
 /// an engine it cannot speak to.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "the client ignores the version in welcome"]
+#[ignore = "the client ignores the version in welcome (#88)"]
 async fn a_welcome_for_a_version_never_offered_is_refused() {
     let client = start(scripted(Arc::new(|_, mut stream| {
         tokio::spawn(async move {
@@ -223,7 +223,7 @@ async fn a_welcome_for_a_version_never_offered_is_refused() {
 /// Events for a subscription the client never opened must not be taken
 /// for status events.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "an event for an unknown subscription is folded into the status view"]
+#[ignore = "an event for an unknown subscription is folded into the status view (#86)"]
 async fn an_event_for_an_unknown_subscription_is_ignored() {
     let client = start(scripted(Arc::new(|_, mut stream| {
         tokio::spawn(async move {
@@ -248,7 +248,7 @@ async fn an_event_for_an_unknown_subscription_is_ignored() {
 
 /// `Client` docs: the connection closes when the last handle is dropped.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "the reader task keeps the connection open after the last client is gone"]
+#[ignore = "the reader task keeps the connection open after the last client is gone (#89)"]
 async fn dropping_the_last_client_closes_the_connection() {
     let (closed_tx, mut closed) = mpsc::unbounded_channel();
     let client = start(scripted(Arc::new(move |_, mut stream| {

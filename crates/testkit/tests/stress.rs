@@ -156,7 +156,7 @@ async fn calls_made_while_the_engine_is_away_fail_fast() {
 /// reconnect can carry the same id as a new one. Dropping the old stream
 /// must not end the new one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "a stream dropped after a reconnect unsubscribes the new stream with its id"]
+#[ignore = "a stream dropped after a reconnect unsubscribes the new stream with its id (#84)"]
 async fn dropping_a_stream_from_before_a_reconnect_leaves_the_new_one_open() {
     let engine = TestEngine::new();
     let client = engine.app_client(&app("com.isonomic.stress"));
@@ -175,7 +175,7 @@ async fn dropping_a_stream_from_before_a_reconnect_leaves_the_new_one_open() {
 /// A subscribe whose caller gave up (a timeout, a `select!`) still opens a
 /// subscription on the engine. Nothing ever closes it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "a cancelled subscribe leaves its subscription open on the engine"]
+#[ignore = "a cancelled subscribe leaves its subscription open on the engine (#85)"]
 async fn a_subscribe_given_up_on_is_closed_on_the_engine() {
     let engine = TestEngine::new();
     let client = engine.app_client(&app("com.isonomic.stress"));
