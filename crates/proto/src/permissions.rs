@@ -203,18 +203,44 @@ impl Asked {
 }
 
 /// Params of `permissions.request`. Needs a user-action token; the window
-/// decides what to show.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// decides what to show. `Debug` never prints the token.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestPermission {
     pub ask: Asked,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_action: Option<String>,
 }
 
+impl std::fmt::Debug for RequestPermission {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RequestPermission")
+            .field("ask", &self.ask)
+            .field("user_action", &crate::agents::hidden(&self.user_action))
+            .finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::agents::kits::ScopeKind;
+
+    #[test]
+    fn debug_never_prints_a_user_action_token() {
+        let ask = RequestPermission {
+            ask: Asked::Folder,
+            user_action: Some("ua-secret-1".into()),
+        };
+        let shown = format!("{ask:?} {:?}", crate::Call::PermissionsRequest(ask.clone()));
+        assert!(!shown.contains("ua-secret-1"), "{shown}");
+        assert!(shown.contains("user_action: Some(\"..\")"), "{shown}");
+        let decide: crate::agents::DecideApproval = serde_json::from_str(
+            r#"{"session":"s-1","approval":"a-1","decision":"allow","user_action":"ua-secret-2"}"#,
+        )
+        .unwrap();
+        let shown = format!("{decide:?}");
+        assert!(!shown.contains("ua-secret-2"), "{shown}");
+    }
 
     #[test]
     fn values_from_a_newer_engine_still_decode() {
