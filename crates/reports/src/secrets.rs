@@ -1,10 +1,9 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Values that never go in a report, found by the name they follow or by
-//! their shape. [`crate::scrub::line`] runs these in order; each one leaves
-//! the markers of the others alone, so scrubbing twice gives what scrubbing
-//! once gave.
+//! Which names name a secret or personal value, the value after such a name
+//! in text, and which runs are shaped like a token. Every scan here moves
+//! forward once over the text, at character boundaries.
 
 use crate::scrub::{EMAIL_REMOVED, ID_REMOVED, KEY_REMOVED, NAME_REMOVED, REMOVED};
 
@@ -16,12 +15,12 @@ const MARKERS: &[&str] = &[
     NAME_REMOVED,
 ];
 
-/// A name holding one of these words (in snake, kebab, camel or any case)
-/// names a secret or personal value.
+/// A name holding one of these words (split at punctuation and camel-case
+/// humps, in any case) names a secret or personal value.
 pub const SECRET_WORDS: &[&str] = &[
     "auth",
-    "authorization",
     "authorisation",
+    "authorization",
     "bearer",
     "cookie",
     "cookies",
@@ -29,461 +28,300 @@ pub const SECRET_WORDS: &[&str] = &[
     "credentials",
     "creds",
     "csrf",
+    "cvc",
+    "cvv",
+    "cvv2",
+    "dsn",
     "email",
+    "iban",
     "jwt",
-    "key",
-    "keys",
-    "mail",
     "mnemonic",
-    "mobile",
-    "nonce",
     "otp",
     "passphrase",
     "passwd",
     "password",
+    "passwords",
     "phone",
+    "privkey",
     "pwd",
-    "recovery",
-    "salt",
     "secret",
     "secrets",
-    "seed",
-    "session",
-    "sid",
-    "sig",
     "signature",
+    "ssn",
     "token",
     "tokens",
     "totp",
     "xsrf",
 ];
 
+/// These name a secret only as the whole name of a JSON field (`key`,
+/// `PIN`, `session`), not as one word of a longer name (`sort_key`,
+/// `session_count`) and not in running text (`key: Enter pressed`).
+pub const WHOLE_NAMES: &[&str] = &[
+    "key", "keys", "mail", "mobile", "nonce", "pin", "recovery", "salt", "seed", "session", "sid",
+    "sig",
+];
+
 /// A name whose letters and digits, run together, hold one of these names a
-/// secret too: `apiKey`, `APIKEY`, `x-api-key`, `setcookie`.
+/// secret too: `apiKey`, `APIKEY`, `x-api-key`, `Set-Cookie`.
 pub const SECRET_PARTS: &[&str] = &[
     "accesskey",
     "accesstoken",
+    "accountnumber",
     "apikey",
+    "authkey",
     "authoris",
     "authoriz",
     "authtoken",
     "bearer",
+    "cardnumber",
     "clientsecret",
     "cookie",
+    "creditcard",
     "credential",
+    "databaseurl",
     "email",
+    "encryptionkey",
     "idtoken",
+    "licensekey",
+    "masterkey",
     "mnemonic",
+    "passkey",
     "passphrase",
     "passwd",
     "password",
     "phonenumber",
+    "pincode",
     "privatekey",
+    "privkey",
+    "recoverycode",
+    "recoverykey",
+    "recoveryphrase",
     "refreshtoken",
     "secret",
+    "seedphrase",
+    "seedwords",
+    "sessioncookie",
     "sessionid",
+    "sessionkey",
     "sessiontoken",
     "signature",
+    "signingkey",
+    "sshkey",
 ];
 
 /// After these names the rest of the line is the value.
 const WHOLE_LINE: &[&str] = &["authorization", "proxyauthorization", "cookie", "setcookie"];
 
-/// Whether `name` names a secret or personal value.
+/// A letter or digit that may stand for any other: a non-Latin letter with
+/// no look-alike in [`fold`].
+const ANY: char = '\0';
+
+/// Whether `name`, as a JSON field's name, names a secret or personal value.
 pub fn secret_key(name: &str) -> bool {
-    let joined = squash(name);
-    SECRET_PARTS.iter().any(|p| joined.contains(p))
-        || words(name)
-            .iter()
-            .any(|w| SECRET_WORDS.contains(&w.as_str()))
+    secret_name(name, true)
 }
 
-fn squash(name: &str) -> String {
-    name.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
+fn secret_name(name: &str, whole: bool) -> bool {
+    let folded: Vec<Option<(char, bool)>> = name.chars().map(fold).collect();
+    let joined: String = folded.iter().flatten().map(|(c, _)| *c).collect();
+    let words = words(&folded);
+    let wild = joined.contains(ANY);
+    let has = |hay: &str, needle: &str| match wild {
+        false => hay.contains(needle),
+        true => hay.len() <= 128 && wild_contains(hay, needle),
+    };
+    let is = |word: &str, list: &[&str]| list.iter().any(|w| wild_eq(word, w));
+    SECRET_PARTS.iter().any(|p| has(&joined, p))
+        || words.iter().any(|w| is(w, SECRET_WORDS))
+        || (whole && words.len() == 1 && is(&words[0], WHOLE_NAMES))
 }
 
-/// `name` split at anything but a letter or digit and where a lower-case
-/// letter or digit meets a capital, in lower case.
-fn words(name: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut word = String::new();
+/// A character of a name as a small ASCII letter or digit, with whether it
+/// was a capital; `None` for a separator. Full-width forms and Cyrillic and
+/// Greek look-alikes become their Latin letter; any other letter becomes
+/// [`ANY`].
+fn fold(c: char) -> Option<(char, bool)> {
+    if c.is_ascii_alphanumeric() {
+        return Some((c.to_ascii_lowercase(), c.is_ascii_uppercase()));
+    }
+    if !c.is_alphanumeric() {
+        return None;
+    }
+    let upper = c.is_uppercase();
+    if ('\u{FF10}'..='\u{FF5A}').contains(&c) {
+        let ascii = char::from_u32(c as u32 - 0xFEE0).unwrap_or(ANY);
+        return Some((ascii.to_ascii_lowercase(), upper));
+    }
+    let latin = match c.to_lowercase().next().unwrap_or(c) {
+        'а' | 'α' => 'a',
+        'в' | 'β' => 'b',
+        'с' | 'ϲ' => 'c',
+        'е' | 'ε' => 'e',
+        'н' | 'η' => 'h',
+        'і' | 'ι' => 'i',
+        'ј' => 'j',
+        'к' | 'κ' => 'k',
+        'м' | 'μ' => 'm',
+        'ν' => 'n',
+        'о' | 'ο' => 'o',
+        'р' | 'ρ' => 'p',
+        'ѕ' => 's',
+        'т' | 'τ' => 't',
+        'υ' => 'u',
+        'у' | 'γ' => 'y',
+        'х' | 'χ' => 'x',
+        'ζ' => 'z',
+        _ => ANY,
+    };
+    Some((latin, upper))
+}
+
+/// Folded characters split at separators and where a small letter or digit
+/// meets a capital.
+fn words(folded: &[Option<(char, bool)>]) -> Vec<String> {
+    let mut out = vec![String::new()];
     let mut after_lower = false;
-    for c in name.chars() {
-        if !c.is_ascii_alphanumeric() {
-            out.push(std::mem::take(&mut word));
+    for &one in folded {
+        let Some((c, upper)) = one else {
+            out.push(String::new());
             after_lower = false;
             continue;
+        };
+        if upper && after_lower {
+            out.push(String::new());
         }
-        if c.is_ascii_uppercase() && after_lower {
-            out.push(std::mem::take(&mut word));
+        after_lower = !upper;
+        if let Some(w) = out.last_mut() {
+            w.push(c);
         }
-        after_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
-        word.push(c.to_ascii_lowercase());
     }
-    out.push(word);
     out.retain(|w| !w.is_empty());
     out
 }
 
-fn marker_len(s: &str) -> Option<usize> {
+fn wild_eq(word: &str, want: &str) -> bool {
+    word.len() == want.len()
+        && word.chars().filter(|&c| c == ANY).count() <= 1
+        && word
+            .chars()
+            .zip(want.chars())
+            .all(|(a, b)| a == b || (a == ANY && want.len() >= 4))
+}
+
+fn wild_contains(hay: &str, needle: &str) -> bool {
+    let hay: Vec<char> = hay.chars().collect();
+    let n = needle.chars().count();
+    hay.windows(n)
+        .any(|w| wild_eq(&w.iter().collect::<String>(), needle))
+}
+
+pub(crate) fn marker_len(s: &str) -> Option<usize> {
     MARKERS.iter().find(|m| s.starts_with(**m)).map(|m| m.len())
 }
 
-fn name_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')
-}
-
-/// The home folder `home` becomes `~`, any other person's home folder
-/// (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`) too, and the
-/// person's user name, the last part of `home`, becomes [`NAME_REMOVED`]
-/// wherever it stands as a word, in any case.
-pub fn homes(text: &str, home: Option<&str>) -> String {
-    let home = home.map(|h| h.trim_end_matches(['/', '\\']));
-    let mut out = match home.filter(|h| h.len() > 1) {
-        Some(home) => replace_home(text, home),
-        None => text.to_string(),
-    };
-    out = other_homes(&out);
-    let user = home.and_then(|h| h.rsplit(['/', '\\']).next()).filter(|u| {
-        u.chars().count() > 1
-            && !u.eq_ignore_ascii_case("removed")
-            && marker_len(&format!("[{} removed]", u.to_ascii_lowercase())).is_none()
-    });
-    if let Some(user) = user {
-        out = replace_word(&out, user, NAME_REMOVED);
-    }
-    out
-}
-
-fn replace_home(text: &str, home: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find(home) {
-        let end = at + home.len();
-        let ends = rest.as_bytes().get(end).is_none_or(|&b| !name_byte(b));
-        out.push_str(&rest[..at]);
-        out.push_str(if ends { "~" } else { home });
-        rest = &rest[end..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn other_homes(text: &str) -> String {
-    const ROOTS: &[&str] = &["/Users/", "/home/", "\\Users\\", "/users/", "\\users\\"];
-    let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let (mut done, mut i) = (0, 0);
-    while i < bytes.len() {
-        let Some(root) = ROOTS.iter().find(|r| text[i..].starts_with(**r)) else {
-            i += 1;
-            continue;
-        };
-        let mut start = i;
-        let drive = i >= 2 && bytes[i - 1] == b':' && bytes[i - 2].is_ascii_alphabetic();
-        if drive {
-            start = i - 2;
-        }
-        let before_ok = start == 0 || {
-            let b = bytes[start - 1];
-            let url = text[..start].ends_with("://");
-            url || !(name_byte(b) || matches!(b, b'/' | b'\\' | b'~'))
-        };
-        let seg = text[i + root.len()..]
-            .find(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-' | '.')))
-            .unwrap_or(text.len() - i - root.len());
-        if !before_ok || seg == 0 {
-            i += root.len();
-            continue;
-        }
-        out.push_str(&text[done..start]);
-        out.push('~');
-        i += root.len() + seg;
-        done = i;
-    }
-    out.push_str(&text[done..]);
-    out
-}
-
-/// Every whole-word `word` in `text`, in any case, becomes `with`.
-pub fn replace_word(text: &str, word: &str, with: &str) -> String {
-    let lower = text.to_ascii_lowercase();
-    let needle = word.to_ascii_lowercase();
-    let mut out = String::with_capacity(text.len());
-    let mut done = 0;
-    let mut from = 0;
-    while let Some(found) = lower[from..].find(&needle) {
-        let at = from + found;
-        let end = at + needle.len();
-        let before = text[..at]
-            .chars()
-            .next_back()
-            .is_none_or(|c| !c.is_alphanumeric());
-        let after = text[end..]
-            .chars()
-            .next()
-            .is_none_or(|c| !c.is_alphanumeric());
-        if before && after {
-            out.push_str(&text[done..at]);
-            out.push_str(with);
-            done = end;
-        }
-        from = end;
-    }
-    out.push_str(&text[done..]);
-    out
-}
-
-/// A URL's user name and password become [`KEY_REMOVED`]; every value in a
-/// query or fragment (`?a=1&b=2`, `#access_token=…`) becomes [`REMOVED`].
-pub fn urls(text: &str) -> String {
-    queries(&userinfo(text))
-}
-
-fn url_end(c: char) -> bool {
-    c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '`')
-}
-
-fn userinfo(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find("://") {
-        let start = at + 3;
-        out.push_str(&rest[..start]);
-        let after = &rest[start..];
-        let len = after
-            .find(|c: char| url_end(c) || matches!(c, '/' | '?' | '#'))
-            .unwrap_or(after.len());
-        let authority = &after[..len];
-        match authority.rfind('@') {
-            Some(user) if user > 0 && marker_len(authority).is_none() => {
-                out.push_str(KEY_REMOVED);
-                out.push_str(&authority[user..]);
-            }
-            _ => out.push_str(authority),
-        }
-        rest = &after[len..];
-    }
-    out.push_str(rest);
-    out
-}
-
-fn queries(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find(['?', '#']) {
-        let glued = rest[..at]
-            .chars()
-            .next_back()
-            .is_some_and(|c| !c.is_whitespace());
-        out.push_str(&rest[..=at]);
-        let after = &rest[at + 1..];
-        let len = query_len(after);
-        let query = &after[..len];
-        let first = query.split('&').next().unwrap_or("");
-        let named = first.find('=').is_some_and(|eq| eq > 0);
-        if glued && named {
-            let parts: Vec<String> = query.split('&').map(query_part).collect();
-            out.push_str(&parts.join("&"));
-            rest = &after[len..];
-        } else {
-            rest = after;
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// How far a query runs: to a space, a quote or a `#`, a marker counting
-/// as one piece.
-fn query_len(query: &str) -> usize {
-    let mut at = 0;
-    while let Some(c) = query[at..].chars().next() {
-        if let Some(len) = marker_len(&query[at..]) {
-            at += len;
-        } else if url_end(c) || c == '#' {
-            break;
-        } else {
-            at += c.len_utf8();
-        }
-    }
-    at
-}
-
-fn query_part(part: &str) -> String {
-    match part.split_once('=') {
-        Some((name, value)) if !value.is_empty() && marker_len(value).is_none() => {
-            format!("{name}={REMOVED}")
-        }
-        _ => part.to_string(),
-    }
+fn char_at(text: &str, at: usize) -> Option<char> {
+    text.get(at..).and_then(|s| s.chars().next())
 }
 
 /// The value after a secret's name (`password=…`, `api_key: …`,
 /// `"token":"…"`, `Authorization: Bearer …`) becomes [`KEY_REMOVED`]. After
 /// `Authorization`, `Cookie` and `Set-Cookie` the whole rest of the line
-/// goes.
+/// goes. A name followed by only spaces loses a key-like value of 16 or
+/// more characters (`secret wJalr…/K7MD…`).
 pub fn pairs(text: &str) -> String {
-    let bytes = text.as_bytes();
+    // A name stops at a dot, so `session.rs:12` names no secret.
+    let name_char = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-');
     let mut out = String::with_capacity(text.len());
     let (mut done, mut i) = (0, 0);
-    // A name here stops at a dot, so `session.rs:12` names no secret.
-    let name_byte = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
-    while i < bytes.len() {
-        if !name_byte(bytes[i]) {
-            i += 1;
+    while let Some(c) = char_at(text, i) {
+        if !name_char(c) {
+            i += c.len_utf8();
             continue;
         }
         let start = i;
-        while i < bytes.len() && name_byte(bytes[i]) {
-            i += 1;
+        while let Some(c) = char_at(text, i).filter(|&c| name_char(c)) {
+            i += c.len_utf8();
         }
         let name = &text[start..i];
-        if !secret_key(name) {
+        if !secret_name(name, false) {
             continue;
         }
-        let Some(value) = value_start(text, i) else {
+        let Some((value, end)) = value_of(text, i, name) else {
             continue;
         };
-        if marker_len(&text[value..]).is_some() {
-            continue;
-        }
-        let whole_line = WHOLE_LINE.contains(&squash(name).as_str());
-        let end = if whole_line {
-            text[value..]
-                .find(['\n', '\r'])
-                .map_or(text.len(), |n| value + n)
-        } else {
-            value_end(text, value)
-        };
-        if end > value {
-            out.push_str(&text[done..value]);
-            out.push_str(KEY_REMOVED);
-            done = end;
-            i = end;
-        }
+        out.push_str(&text[done..value]);
+        out.push_str(KEY_REMOVED);
+        done = end;
+        i = end;
     }
     out.push_str(&text[done..]);
     out
 }
 
-/// Where the value starts after a name ending at `at`: past quotes, spaces
-/// and one `=` or `:` (not `::`, `==` or `=>`), and past a scheme word.
-fn value_start(text: &str, at: usize) -> Option<usize> {
+/// Where the value after a name ending at `at` starts and ends, if there is
+/// one to remove.
+fn value_of(text: &str, at: usize, name: &str) -> Option<(usize, usize)> {
     let bytes = text.as_bytes();
-    let skip = |mut i: usize| {
-        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'"' | b'\'') {
+    let skip = |mut i: usize, quotes: bool| {
+        while i < bytes.len()
+            && (bytes[i].is_ascii_whitespace() || (quotes && matches!(bytes[i], b'"' | b'\'')))
+        {
             i += 1;
         }
         i
     };
-    let sep = skip(at);
+    let sep = skip(at, true);
     let next = bytes.get(sep + 1).copied();
-    match bytes.get(sep) {
-        Some(b':') if next != Some(b':') && (sep == 0 || bytes[sep - 1] != b':') => {}
-        Some(b'=') if !matches!(next, Some(b'=') | Some(b'>')) => {}
-        _ => return None,
+    let separated = match bytes.get(sep) {
+        Some(b':') => next != Some(b':') && bytes[sep - 1] != b':',
+        Some(b'=') => !matches!(next, Some(b'=') | Some(b'>')),
+        _ => false,
+    };
+    if !separated {
+        let value = skip(at, false);
+        let inline = value > at && !text[at..value].contains(['\n', '\r']);
+        let end = value
+            + text[value..]
+                .find(|c| !key_char(c))
+                .unwrap_or(text.len() - value);
+        let keylike = end - value >= 16 && marker_len(&text[value..]).is_none();
+        return (inline && keylike).then_some((value, end));
     }
-    let mut value = skip(sep + 1);
-    let lower = text[value..].to_ascii_lowercase();
-    for scheme in ["bearer ", "basic ", "digest ", "token "] {
-        if lower.starts_with(scheme) {
-            value = skip(value + scheme.len());
+    let mut value = skip(sep + 1, true);
+    for scheme in ["bearer", "basic", "digest", "token"] {
+        let word = bytes.get(value..value + scheme.len());
+        let spaced = bytes
+            .get(value + scheme.len())
+            .is_some_and(u8::is_ascii_whitespace);
+        if word.is_some_and(|w| w.eq_ignore_ascii_case(scheme.as_bytes())) && spaced {
+            value = skip(value + scheme.len(), false);
         }
     }
-    Some(value)
+    if marker_len(&text[value..]).is_some() {
+        return None;
+    }
+    let squashed: String = name.chars().filter_map(fold).map(|(c, _)| c).collect();
+    let stop = |c: char| match WHOLE_LINE.contains(&squashed.as_str()) {
+        true => matches!(c, '\n' | '\r'),
+        false => c.is_whitespace() || ",;&)}]\"'<>".contains(c),
+    };
+    let end = value + text[value..].find(stop).unwrap_or(text.len() - value);
+    (end > value).then_some((value, end))
 }
 
-fn value_end(text: &str, value: usize) -> usize {
-    text[value..]
-        .find(|c: char| {
-            c.is_whitespace()
-                || matches!(
-                    c,
-                    ',' | ';' | '&' | ')' | '}' | ']' | '"' | '\'' | '<' | '>'
-                )
-        })
-        .map_or(text.len(), |n| value + n)
-}
-
-/// The key after `Bearer`, and a JWT anywhere, become [`KEY_REMOVED`].
-pub fn bearers(text: &str) -> String {
-    let jwt_char =
-        |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '=' | '+' | '/');
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    loop {
-        let lower = rest.to_ascii_lowercase();
-        let bearer = lower.find("bearer ").map(|at| (at, at + 7));
-        let jwt = rest.find("eyJ").map(|at| (at, at));
-        let found = [bearer, jwt].into_iter().flatten().min();
-        let Some((at, body)) = found else {
-            out.push_str(rest);
-            return out;
-        };
-        let lead = rest[body..].len() - rest[body..].trim_start_matches(' ').len();
-        let from = body + lead;
-        let len = rest[from..]
-            .find(|c| !jwt_char(c))
-            .unwrap_or(rest.len() - from);
-        let boundary = rest[..at].chars().next_back().is_none_or(|c| !jwt_char(c));
-        out.push_str(&rest[..from]);
-        let min = if body == at { 16 } else { 8 };
-        if boundary && len >= min {
-            out.push_str(KEY_REMOVED);
-        } else {
-            out.push_str(&rest[from..from + len]);
-        }
-        rest = &rest[from + len..];
-    }
-}
-
-/// Email addresses become [`EMAIL_REMOVED`].
-pub fn emails(text: &str) -> String {
-    let local = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'%' | b'+' | b'-');
-    let domain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-');
-    let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let mut done = 0;
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] != b'@' {
-            i += 1;
-            continue;
-        }
-        let mut start = i;
-        while start > done && local(bytes[start - 1]) {
-            start -= 1;
-        }
-        let mut end = i + 1;
-        while end < bytes.len() && domain(bytes[end]) {
-            end += 1;
-        }
-        while end > i + 1 && matches!(bytes[end - 1], b'.' | b'-') {
-            end -= 1;
-        }
-        let host = &text[i + 1..end];
-        let tld = host.rsplit_once('.').map(|(_, t)| t).unwrap_or("");
-        if start < i && tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic()) {
-            out.push_str(&text[done..start]);
-            out.push_str(EMAIL_REMOVED);
-            done = end;
-            i = end;
-        } else {
-            i += 1;
-        }
-    }
-    out.push_str(&text[done..]);
-    out
+/// The characters a key is made of.
+pub fn key_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+' | '/' | '=')
 }
 
 /// Whether one part of a run of key characters (between `/`) is shaped like
-/// a token: an app token (`tok-…`), a user action (`ua-…`), 16 or more hex
-/// digits, or 20 or more characters mixing capitals, small letters and
-/// digits.
+/// a token: an app token (`tok-…`), a user action (`ua-…`), an access key
+/// id (`AKIA…`), 16 or more hex digits holding 4 digits, a piece (between
+/// `-`, `_`, `+`, `=`) of 20 or more characters mixing capitals, small
+/// letters and digits, or 24 or more such characters with such a piece of
+/// 10.
+/// Model and file names (`Qwen2.5-7B-Instruct-Q4_K_M`) are none of these.
 pub fn token_shaped(part: &str) -> bool {
     let lower = part.to_ascii_lowercase();
     let prefixed = ["tok-", "tok_", "ua-", "ua_"]
@@ -492,12 +330,20 @@ pub fn token_shaped(part: &str) -> bool {
     let inner = ["_tok_", "-tok-", "_tok-", "-tok_"]
         .iter()
         .any(|p| lower.contains(p));
-    let count = |f: fn(&char) -> bool| part.chars().filter(f).count();
-    let digits = count(char::is_ascii_digit);
-    let hex = part.len() >= 16 && digits >= 4 && part.chars().all(|c| c.is_ascii_hexdigit());
-    let mixed = part.len() >= 20
-        && digits > 0
-        && count(char::is_ascii_uppercase) > 0
-        && count(char::is_ascii_lowercase) > 0;
-    prefixed || inner || hex || mixed
+    let access = part.len() == 20
+        && (part.starts_with("AKIA") || part.starts_with("ASIA"))
+        && part
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+    let digits = part.bytes().filter(u8::is_ascii_digit).count();
+    let hex = part.len() >= 16 && digits >= 4 && part.bytes().all(|b| b.is_ascii_hexdigit());
+    let mixed = |s: &str| {
+        s.bytes().any(|b| b.is_ascii_digit())
+            && s.bytes().any(|b| b.is_ascii_uppercase())
+            && s.bytes().any(|b| b.is_ascii_lowercase())
+    };
+    let pieces = || part.split(['-', '_', '+', '=']);
+    let long_piece = pieces().any(|p| p.len() >= 20 && mixed(p));
+    let long_run = part.len() >= 24 && mixed(part) && pieces().any(|p| p.len() >= 10 && mixed(p));
+    prefixed || inner || access || hex || long_piece || long_run
 }

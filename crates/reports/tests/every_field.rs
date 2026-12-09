@@ -233,3 +233,76 @@ fn the_reports_own_id_and_format_win_over_extra() {
     assert_eq!(doc["id"], report.id.clone().unwrap().as_str());
     assert_eq!(doc["format"], 1);
 }
+
+#[test]
+fn a_long_message_of_any_script_is_cut_and_scrubbed() {
+    let text = "café — 日本語 password=été1 at /Users/omar/x … ".repeat(40);
+    let mut report = Report::new(Kind::AppError, Component::Window, text);
+    report.log_tail = vec!["ünï — 日本".into(); 3];
+    let doc = write(&report);
+    let message = doc["message"].as_str().unwrap();
+    assert!(message.ends_with('…'), "{message}");
+    assert!(
+        message.chars().count() <= scrub::MESSAGE_LIMIT + 1,
+        "{message}"
+    );
+    assert!(
+        !message.contains("été1") && !message.contains("omar"),
+        "{message}"
+    );
+    assert_eq!(doc["log_tail"][0], "ünï — 日本");
+}
+
+#[test]
+fn a_pem_block_over_several_log_lines_goes_whole() {
+    let mut report = Report::new(Kind::Panic, Component::Window, "x");
+    report.log_tail = [
+        "before",
+        "-----BEGIN OPENSSH PRIVATE KEY-----",
+        "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU",
+        "AAAA",
+        "-----END OPENSSH PRIVATE KEY-----",
+        "after",
+    ]
+    .map(String::from)
+    .to_vec();
+    let doc = write(&report);
+    let want = json!([
+        "before",
+        "[key removed]",
+        "[key removed]",
+        "[key removed]",
+        "[key removed]",
+        "after"
+    ]);
+    assert_eq!(doc["log_tail"], want);
+}
+
+#[test]
+fn numbers_under_a_secrets_name_become_the_marker() {
+    let mut report = Report::new(Kind::Panic, Component::Window, "x");
+    report.extra.insert("pin".into(), json!(1234));
+    report.extra.insert(
+        "card".into(),
+        json!({ "cvv": 123, "card_number": 4111111111111111u64 }),
+    );
+    report.extra.insert("count".into(), json!(3));
+    let doc = write(&report);
+    assert_eq!(doc["pin"], "[key removed]");
+    assert_eq!(doc["card"]["cvv"], "[key removed]");
+    assert_eq!(doc["card"]["card_number"], "[key removed]");
+    assert_eq!(doc["count"], 3);
+}
+
+#[test]
+fn a_model_servers_model_stays_readable() {
+    let worker = Component::ModelServer {
+        model: "Qwen2.5-7B-Instruct-Q4_K_M.gguf".into(),
+        runtime: "model-server".into(),
+        version: "b12387".into(),
+        restarts: 1,
+        last_exit: None,
+    };
+    let doc = write(&Report::new(Kind::ModelServerFailed, worker, "stopped"));
+    assert_eq!(doc["model"]["id"], "Qwen2.5-7B-Instruct-Q4_K_M.gguf");
+}

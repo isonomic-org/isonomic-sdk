@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Which names and shapes count as secret, and what stays: model names,
-//! backtrace places, versions and prose come out as they went in.
+//! backtrace places, versions, non-Latin text and prose come out as they
+//! went in.
 
 use isonomic_reports::scrub::line;
 use isonomic_reports::secrets::{secret_key, token_shaped};
 
+const HOME: Option<&str> = Some("/Users/omar");
+
 #[test]
 fn secret_names_match_in_any_case_and_by_word() {
-    for name in [
+    let secret = [
         "password",
         "PASSWORD",
         "user_passwd",
@@ -29,7 +32,6 @@ fn secret_names_match_in_any_case_and_by_word() {
         "refreshToken",
         "id_token",
         "ISONOMIC_TOKEN",
-        "session",
         "sessionId",
         "private_key",
         "privateKey",
@@ -38,15 +40,40 @@ fn secret_names_match_in_any_case_and_by_word() {
         "bearer",
         "recovery_phrase",
         "mnemonic",
-        "seed",
         "email",
         "userEmail",
         "phone",
         "phone_number",
+        "pin",
+        "PIN",
+        "privkey",
+        "ssn",
+        "iban",
+        "card_number",
+        "cardNumber",
+        "cvv",
+        "cvc",
+        "dsn",
+        "database_url",
+        "DATABASE_URL",
+        "key",
+        "session",
+        "seed",
+        "seed_phrase",
+        "recovery_key",
+    ];
+    for name in secret {
+        assert!(secret_key(name), "{name}");
+    }
+    // Look-alike and full-width letters, and one unknown letter inside.
+    for name in [
+        "p\u{0430}ssw\u{043e}rd",
+        "\u{ff54}\u{ff4f}\u{ff4b}\u{ff45}\u{ff4e}",
+        "pass\u{e9}ord",
     ] {
         assert!(secret_key(name), "{name}");
     }
-    for name in [
+    let plain = [
         "message",
         "tokenizer",
         "keyboard",
@@ -59,30 +86,43 @@ fn secret_names_match_in_any_case_and_by_word() {
         "path",
         "id",
         "kind",
-    ] {
+        "sort_key",
+        "session_count",
+        "user_seed_count",
+        "café",
+        "日本語",
+        "recovery_mode",
+    ];
+    for name in plain {
         assert!(!secret_key(name), "{name}");
     }
 }
 
 #[test]
 fn token_shapes() {
-    for part in [
+    let tokens = [
         "tok-chat-1",
         "ua-77",
         "iso_tok_x",
         "9f86d081884c7d659a2f",
         "AbCdEfGhIjKlMnOpQrSt1u",
-    ] {
+        "AKIAIOSFODNN7EXAMPLE",
+        "x9Kf2LmQ8rTz-Pw4Vn7Bc1Ds6Hj3Yg",
+    ];
+    for part in tokens {
         assert!(token_shaped(part), "{part}");
     }
-    for part in [
+    let plain = [
         "tok-",
         "chat-small-4b-instruct-q4",
         "b12387",
         "abe8fe4",
         "Library",
         "main",
-    ] {
+        "5-7B-Instruct-Q4_K_M",
+        "DeepSeek-R1-Distill-Qwen-14B-Q4_K_M",
+    ];
+    for part in plain {
         assert!(!token_shaped(part), "{part}");
     }
 }
@@ -97,8 +137,21 @@ fn ordinary_lines_stay_as_they_are() {
         "database 18.4 exit code 1",
         "the key point and a token of thanks",
         "com.isonomic.chat 0.1.0",
+        "key: Enter pressed, recovery: retrying, seed: 42 sampled",
+        "sort_key=name session_count=3",
+        "café — 日本語 ünïcödé /Users … done",
+        "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+        "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+        "DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
+        "Mistral-7B-Instruct-v0.3.Q5_K_S.gguf",
+        "Phi-3.5-mini-instruct-Q6_K_L.gguf",
+        "gemma-2-9b-it-Q8_0.gguf",
+        "llama-3.2-3b-instruct-q8_0.gguf",
+        "nomic-embed-text-v1.5.f16.gguf",
+        "Qwen2.5-Coder-32B-Instruct-GGUF/qwen2.5-coder-32b-instruct-q4_k_m.gguf",
+        "Mixtral-8x7B-Instruct-v0.1.Q4_K_M.gguf",
     ] {
-        assert_eq!(line(text, Some("/Users/omar")), text);
+        assert_eq!(line(text, HOME), text);
     }
 }
 
@@ -107,14 +160,16 @@ fn each_shape_is_removed() {
     let cases = [
         ("password=hunter2 ok", "password=[key removed] ok"),
         (
-            "token: \"x\" and sid = abc;",
-            "token: \"[text removed]\" and sid = [key removed];",
+            "token: \"x\" and session_id = abc;",
+            "token: \"[text removed]\" and session_id = [key removed];",
         ),
         (
             "Authorization: Bearer abc.def ghi",
             "Authorization: Bearer [key removed]",
         ),
         ("Bearer abcdefgh1234 sent", "Bearer [key removed] sent"),
+        ("sent Bearer\tabcdefghijkl", "sent Bearer\t[key removed]"),
+        ("token\n= value", "token\n= [key removed]"),
         (
             "at https://u:p@host/x?a=1&b",
             "at https://[key removed]@host/x?a=[text removed]&b",
@@ -124,6 +179,7 @@ fn each_shape_is_removed() {
             "/home/lena/x and file:///Users/lena/y",
             "~/x and file://~/y",
         ),
+        ("/var/home/lena/x /root/.ssh and /root", "~/x ~/.ssh and ~"),
         (
             "Omar said hi to omar",
             "[name removed] said hi to [name removed]",
@@ -133,10 +189,37 @@ fn each_shape_is_removed() {
             "app tok-notes-1 and ua-83",
             "app [key removed] and [key removed]",
         ),
+        ("id AKIAIOSFODNN7EXAMPLE ok", "id [key removed] ok"),
+        (
+            "secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "secret [key removed]",
+        ),
+        (
+            "a -----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- b",
+            "a [key removed] b",
+        ),
+        ("-----BEGIN PRIVATE KEY-----\nMIIEvQ", "[key removed]"),
+        (
+            "café password=été1 日本",
+            "café password=[key removed] 日本",
+        ),
+        (
+            "p\u{0430}ssword=x1 then",
+            "p\u{0430}ssword=[key removed] then",
+        ),
+        (
+            "\u{ff50}\u{ff57}\u{ff44}=x2",
+            "\u{ff50}\u{ff57}\u{ff44}=[key removed]",
+        ),
+        (
+            "ssn=1 iban: DE89 cvv=1 dsn=pg://h database_url=x PIN=1",
+            "ssn=[key removed] iban: [key removed] cvv=[key removed] dsn=[key removed] \
+             database_url=[key removed] PIN=1",
+        ),
     ];
     for (text, want) in cases {
-        let once = line(text, Some("/Users/omar"));
+        let once = line(text, HOME);
         assert_eq!(once, want, "{text}");
-        assert_eq!(line(&once, Some("/Users/omar")), once, "{text}");
+        assert_eq!(line(&once, HOME), once, "{text}");
     }
 }

@@ -22,6 +22,7 @@
 pub mod backtrace;
 pub mod filter;
 pub mod id;
+mod patterns;
 pub mod scrub;
 pub mod secrets;
 
@@ -157,8 +158,6 @@ impl Report {
         home: Option<&str>,
         unix_secs: u64,
     ) -> Value {
-        let line = |l: &String| scrub::line(l, home);
-        let exit = |e: &Option<String>| e.as_ref().map(line);
         let mut extra = Map::new();
         let component = match &self.component {
             Component::Window => json!({ "id": "window" }),
@@ -173,7 +172,7 @@ impl Report {
                 extra.insert(
                     "service".into(),
                     json!({ "name": name, "version": version, "restarts": restarts,
-                            "last_exit": exit(last_exit) }),
+                            "last_exit": last_exit }),
                 );
                 json!({ "id": format!("engine/{name}"), "version": version })
             }
@@ -187,7 +186,7 @@ impl Report {
                 extra.insert(
                     "model".into(),
                     json!({ "id": model, "runtime": runtime, "restarts": restarts,
-                            "last_exit": exit(last_exit) }),
+                            "last_exit": last_exit }),
                 );
                 json!({ "id": format!("engine/{runtime}"), "version": version })
             }
@@ -210,8 +209,8 @@ impl Report {
             },
             "when": { "unix_secs": unix_secs, "uptime_secs": self.uptime_secs },
             "message": scrub::message(&self.message, home),
-            "backtrace": self.backtrace.iter().map(line).collect::<Vec<_>>(),
-            "log_tail": self.log_tail.iter().map(line).collect::<Vec<_>>(),
+            "backtrace": self.backtrace,
+            "log_tail": self.log_tail,
             "tab": self.tab,
         });
         if let Value::Object(map) = &mut doc {
