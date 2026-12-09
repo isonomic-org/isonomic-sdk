@@ -4,14 +4,24 @@ Shell only. Records a first-party app's approved manifest and issues the capabil
 
 ## Who is the shell
 
-The shell is the window, and the engine knows it by its connection, not by a missing token. The engine tells the window's connection apart from every other by how it was opened (the window's own socket, made for it alone). On the window's connection a call without a token is the shell's, and the apps linked into the window share that connection, each call under the app's token. On any other connection, such as one an app opens for itself, every call must carry an app token: one without is refused with `capability_denied`, whatever it calls, and is not taken as the shell's.
+The shell is the window, and the engine knows it by where it connected, not by a missing token. The engine listens in two places (`proto::locate`):
+
+| Endpoint | Unix | Windows | Who connects | A call without a token |
+| --- | --- | --- | --- | --- |
+| Window | `window_socket(root, uid)` (`run/window.sock`) | `window_pipe(root)` | The window alone | The shell's |
+| Engine | `engine_socket(root, uid)` (`run/engine.sock`) | `engine_pipe(root)` | Apps that open a connection of their own | Refused with `capability_denied`, whatever it calls |
+
+On either one, a call with an app token is that app's. The apps linked into the window share the window's connection, each call under its own token.
+
+- **Engine:** listen on both, each the user's only, made as the engine socket is (on Windows, first instance only and local clients only). Take a call without a token as the shell's only on the window endpoint, and answer one on the engine endpoint with `capability_denied`.
+- **Window:** connect to the window endpoint: `unix_connector(locate::window_socket(root, uid))`, or `pipe_connector(locate::window_pipe(root))` on Windows. The connector checks that the process serving it runs as this user before it sends a byte.
 
 ```json
-{"type":"request","id":218,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.hello","name":"Hello","version":"0.1.0","icon":"sparkle"}}}
-{"type":"response","id":218,"error":{"code":"capability_denied","message":"a call on an app's connection must carry the app's token"}}
+{"type":"request","id":230,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.hello","name":"Hello","version":"0.1.0","icon":"sparkle"}}}
+{"type":"response","id":230,"error":{"code":"capability_denied","message":"a call on an app's connection must carry the app's token"}}
 ```
 
-In the testkit, `TestEngine::connector()` and `client()` open the window's connection; `app_connector()` opens an app's, and `app_client(manifest)` is a client scoped to a fresh token on one of those. The status the client subscribes to on every connection is the shell's, so on an app's own connection `live().system` stays `None`; an app linked into the window (`client().scoped(token)`) sees the window's.
+In the testkit, `TestEngine::connector()` and `client()` connect as to the window endpoint; `app_connector()` connects as to the engine endpoint, and `app_client(manifest)` is a client scoped to a fresh token on one of those. The status the client subscribes to on every connection is the shell's, so on an app's own connection `live().system` stays `None` and `connections().changes()` (the tool server states that subscription carries) stays empty; an app linked into the window (`client().scoped(token)`) sees the window's.
 
 ## `apps.grant`
 

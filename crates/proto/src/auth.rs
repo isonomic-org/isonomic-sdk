@@ -5,9 +5,10 @@
 //! exactly the same calls.
 //!
 //! A call made without a token comes from the shell (the window itself),
-//! but only on the window's own connection: the engine tells that one apart
-//! from every other by how it was opened, and refuses a call without a
-//! token on any other connection (`capability_denied`) before it gets here.
+//! but only on the window's own endpoint (`locate::window_socket`, or
+//! `locate::window_pipe` on Windows). On the engine endpoint, where apps
+//! connect, the engine refuses a call without a token (`capability_denied`)
+//! before it gets here.
 //! A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
 //! (`system`, `apps`, `identity`, `connections`) are refused to every app
@@ -66,8 +67,8 @@ impl Interface {
 /// Who is making a call.
 #[derive(Debug, Clone, Copy)]
 pub enum Caller<'a> {
-    /// The window, on its own connection, with no token. Never a call
-    /// without a token on any other connection.
+    /// The window, on its own endpoint, with no token. Never a call
+    /// without a token on the engine endpoint.
     Shell,
     /// A first-party app, through the token issued for its manifest.
     App {

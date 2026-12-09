@@ -222,16 +222,18 @@ impl TestEngine {
         }
     }
 
-    /// How the window reaches this engine: the one way in whose calls
-    /// without a token are the shell's. Refused while it is offline.
+    /// How the window reaches this engine, as through the window endpoint
+    /// (`locate::window_socket`): the one way in whose calls without a token
+    /// are the shell's. Refused while it is offline.
     pub fn connector(&self) -> Connector {
         self.open(conn::Opened::Window)
     }
 
-    /// How an app that opens a connection of its own reaches this engine.
-    /// Every call on it must carry the app's token: one without is refused
-    /// with `capability_denied`, as the engine refuses it on any connection
-    /// but the window's. Refused while the engine is offline.
+    /// How an app that opens a connection of its own reaches this engine,
+    /// as through the engine endpoint (`locate::engine_socket`). Every call
+    /// on it must carry the app's token: one without is refused with
+    /// `capability_denied`, as the engine refuses it there. Refused while
+    /// the engine is offline.
     pub fn app_connector(&self) -> Connector {
         self.open(conn::Opened::App)
     }
