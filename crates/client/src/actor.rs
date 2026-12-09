@@ -14,7 +14,7 @@ use isonomic_proto::lenient::{decode_server, FromServer};
 use isonomic_proto::{
     Call, ClientMessage, Event, Outcome, Reply, ServerMessage, Token, PROTOCOL_VERSION,
 };
-use tokio::io::{AsyncWriteExt, ReadHalf};
+use tokio::io::{AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
@@ -25,6 +25,14 @@ pub(crate) struct Watches {
     pub(crate) live: watch::Sender<Live>,
     /// The newest state of each connection, from `connection` events.
     pub(crate) connections: std::sync::Arc<watch::Sender<ConnectionStates>>,
+}
+
+/// What the actor reads requests from.
+pub(crate) struct Inbox {
+    /// Calls made through a `Client`.
+    pub(crate) requests: mpsc::Receiver<Request>,
+    /// Calls that close dropped streams, taken first.
+    pub(crate) closes: mpsc::UnboundedReceiver<Request>,
 }
 
 /// The status subscription always uses this id; caller requests start at 1.
@@ -225,7 +233,7 @@ async fn serve(
     connection: u64,
     stream: BoxedStream,
     welcome: Welcome,
-    inbox: &mut mpsc::Receiver<Request>,
+    inbox: &mut Inbox,
     watches: &Watches,
 ) -> bool {
     let live = &watches.live;
@@ -264,40 +272,22 @@ async fn serve(
                 }
                 None => break false,
             },
-            request = inbox.recv() => match request {
-                Some(Request { token, call, reply, events, connection: only }) => {
-                    if only.is_some_and(|only| only != connection) {
-                        // About a subscription of an earlier connection,
-                        // which ended with it. Its id may now be another's.
-                        let _ = reply.send(Err(ClientError::Disconnected));
-                        continue;
+            Some(request) = inbox.closes.recv() => {
+                if !write(request, connection, &mut next_id, &mut writer, &mut routes).await {
+                    break false;
+                }
+            }
+            request = inbox.requests.recv() => match request {
+                Some(request) => {
+                    // Closes queued before this call go out first, so a
+                    // call made after a drop follows its close.
+                    let mut ok = true;
+                    while let (true, Ok(close)) = (ok, inbox.closes.try_recv()) {
+                        ok = write(close, connection, &mut next_id, &mut writer, &mut routes).await;
                     }
-                    let id = next_id;
-                    next_id += 1;
-                    // Kept only when the reply may open a subscription.
-                    let kept = events.as_ref().and(token.clone());
-                    let message = ClientMessage::Request { id, token, call };
-                    let frame = match frame::encode(&message) {
-                        Ok(frame) => frame,
-                        // A value with no JSON form: this call fails alone.
-                        Err(FrameError::Json(_)) => {
-                            let _ = reply.send(Err(ClientError::Unencodable));
-                            continue;
-                        }
-                        Err(_) => {
-                            let _ = reply.send(Err(ClientError::Disconnected));
-                            break false;
-                        }
-                    };
-                    let written = async {
-                        writer.write_all(&frame).await?;
-                        writer.flush().await
-                    };
-                    if written.await.is_err() {
-                        let _ = reply.send(Err(ClientError::Disconnected));
+                    if !ok || !write(request, connection, &mut next_id, &mut writer, &mut routes).await {
                         break false;
                     }
-                    routes.pending.insert(id, Pending { reply, events, token: kept });
                 }
                 None => break true,
             },
@@ -312,10 +302,68 @@ async fn serve(
     finished
 }
 
+/// Write one request and record it as pending. `false` when the
+/// connection failed and must be dropped.
+async fn write(
+    request: Request,
+    connection: u64,
+    next_id: &mut u64,
+    writer: &mut WriteHalf<BoxedStream>,
+    routes: &mut Routes,
+) -> bool {
+    let Request {
+        token,
+        call,
+        reply,
+        events,
+        connection: only,
+    } = request;
+    if only.is_some_and(|only| only != connection) {
+        // About a subscription of an earlier connection,
+        // which ended with it. Its id may now be another's.
+        let _ = reply.send(Err(ClientError::Disconnected));
+        return true;
+    }
+    let id = *next_id;
+    *next_id += 1;
+    // Kept only when the reply may open a subscription.
+    let kept = events.as_ref().and(token.clone());
+    let message = ClientMessage::Request { id, token, call };
+    let frame = match frame::encode(&message) {
+        Ok(frame) => frame,
+        // A value with no JSON form: this call fails alone.
+        Err(FrameError::Json(_)) => {
+            let _ = reply.send(Err(ClientError::Unencodable));
+            return true;
+        }
+        Err(_) => {
+            let _ = reply.send(Err(ClientError::Disconnected));
+            return false;
+        }
+    };
+    let written = async {
+        writer.write_all(&frame).await?;
+        writer.flush().await
+    };
+    if written.await.is_err() {
+        let _ = reply.send(Err(ClientError::Disconnected));
+        return false;
+    }
+    routes.pending.insert(
+        id,
+        Pending {
+            reply,
+            events,
+            token: kept,
+        },
+    );
+    true
+}
+
 pub(crate) async fn run(
     connector: Connector,
     options: Options,
-    mut inbox: mpsc::Receiver<Request>,
+    mut inbox: Inbox,
     watches: Watches,
 ) {
     let mut delay = options.reconnect_min;
@@ -346,7 +394,9 @@ pub(crate) async fn run(
         loop {
             tokio::select! {
                 _ = &mut wait => break,
-                request = inbox.recv() => match request {
+                // Its subscription ended with the connection.
+                Some(_) = inbox.closes.recv() => {}
+                request = inbox.requests.recv() => match request {
                     Some(request) => {
                         let _ = request.reply.send(Err(ClientError::Disconnected));
                     }

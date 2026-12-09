@@ -162,6 +162,10 @@ impl Subscription {
 #[derive(Clone)]
 pub struct Client {
     requests: mpsc::Sender<Request>,
+    /// Calls that close a dropped stream. Unbounded, so a `Drop` never
+    /// waits and never loses one; the actor takes these before anything
+    /// else, so each goes out before any call made after the drop.
+    closes: mpsc::UnboundedSender<Request>,
     live: watch::Receiver<Live>,
     connections_live: watch::Receiver<ConnectionStates>,
     /// The same watch's sender, so `connections().remove` can drop an id.
@@ -173,6 +177,7 @@ impl Client {
     /// connection attempt happens in the background.
     pub fn start(runtime: &tokio::runtime::Handle, connector: Connector, options: Options) -> Self {
         let (requests, inbox) = mpsc::channel(64);
+        let (closes, closing) = mpsc::unbounded_channel();
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
         let connections_tx = std::sync::Arc::new(connections_tx);
@@ -180,9 +185,14 @@ impl Client {
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
         };
+        let inbox = actor::Inbox {
+            requests: inbox,
+            closes: closing,
+        };
         runtime.spawn(actor::run(connector, options, inbox, watches));
         Self {
             requests,
+            closes,
             live,
             connections_live,
             connections_tx,
@@ -321,11 +331,12 @@ impl Client {
     }
 
     /// Queue a call about a subscription without waiting, where awaiting is
-    /// impossible (a `Drop`). Sent only on `connection`; lost if the queue
-    /// is full, the client is gone or that connection has dropped.
+    /// impossible (a `Drop`). Sent only on `connection`, ahead of any call
+    /// made later; lost only if the client is gone or that connection has
+    /// dropped, which ended the subscription anyway.
     pub(crate) fn send_now(&self, connection: u64, token: Option<Token>, call: Call) {
         let (reply, _) = oneshot::channel();
-        let _ = self.requests.try_send(Request {
+        let _ = self.closes.send(Request {
             token,
             call,
             reply,
