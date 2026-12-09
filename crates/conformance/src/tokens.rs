@@ -231,3 +231,20 @@ pub async fn shutdown_refused(target: Target) -> Outcome {
     refused(result, ErrorCode::CapabilityDenied, "system.shutdown")?;
     ok(target.shell.status().await, "status after the refusal").map(|_| ())
 }
+
+#[cfg(test)]
+mod fixture_files {
+    /// The list above names every fixture file, `-2` files included, so
+    /// none is left out of the token check.
+    #[test]
+    fn every_fixture_file_is_checked() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../proto/fixtures/v0");
+        let mut files = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            assert!(super::FIXTURES.contains(&text.as_str()));
+            files += 1;
+        }
+        assert_eq!(files, super::FIXTURES.len());
+    }
+}
