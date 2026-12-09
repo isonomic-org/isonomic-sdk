@@ -16,7 +16,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - Decisions: `skills.put` takes `name`, `description` and `text`, the fields and checks of the agent's own save, so both end in the same proposal; removal is the window's alone, since a kept personal skill is the person's; file contents and folder import are not on the wire yet.
 - The test engine's store is the harness's in-memory skill store, shared with its agent host, and passes the harness's store contract.
 - `skills.user_action` (shell only) mints the person's token for one put or one approval of one skill, only for what the decider can act on; a token is void once its skill is acted on. Saving needs `agents.skills.save`: without it `skill_save` is offered to no session of the app.
-- Open: the agent host cannot yet withhold `skill_save` by app, so the test engine refuses the call before the person is asked; the host should take the flag. The token is a string until the shared token type lands.
+- The harness pin moves to 2a3109c: the test engine tells its agent host, at every grant and after a fresh host, whether the app may save, so a session of an app without `save` is not offered `skill_save` at all.
+- Open: the token is a string until the shared token type lands.
+
+## 2026-12-09 · Harness at 9de6d7e
+
+- The harness pin moves from 78b8f36 to 9de6d7e. No SDK code changed. The test engine does not answer `ScopeResolver::may_save_skills` yet: the harness's in-memory host builds its own scope resolver (always true). It could build its own host with a wrapping resolver; the simpler way, a setter on the in-memory scopes, is expected from the harness, and per-app skill saving is wired then, with skills on the wire.
 
 ## 2026-12-09 · A message over the frame limit no longer stops the connection
 
