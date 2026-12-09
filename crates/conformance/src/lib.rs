@@ -189,9 +189,9 @@ pub async fn run(connector: Connector) -> Report {
 
 /// Run the checks whose names pass `filter`, such as `|n| n.starts_with("blobs.")`.
 pub async fn run_only(connector: Connector, filter: impl Fn(&str) -> bool) -> Report {
-    let mut options = Options::new("isonomic-conformance");
-    options.reconnect_min = Duration::from_millis(10);
-    options.reconnect_max = Duration::from_millis(200);
+    let options = Options::new("isonomic-conformance")
+        .with_reconnect_min(Duration::from_millis(10))
+        .with_reconnect_max(Duration::from_millis(200));
     let shell = Client::start(
         &tokio::runtime::Handle::current(),
         connector.clone(),

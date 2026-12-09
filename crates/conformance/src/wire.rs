@@ -172,9 +172,9 @@ pub async fn bad_frame(target: Target) -> Outcome {
 /// on every connection: the second call comes from a connection of its own.
 pub async fn identity_stable(target: Target) -> Outcome {
     let first = ok(target.shell.identity().await, "identity.get")?;
-    let mut options = isonomic_client::Options::new("isonomic-conformance-second");
-    options.reconnect_min = Duration::from_millis(10);
-    options.reconnect_max = Duration::from_millis(200);
+    let options = isonomic_client::Options::new("isonomic-conformance-second")
+        .with_reconnect_min(Duration::from_millis(10))
+        .with_reconnect_max(Duration::from_millis(200));
     let second = isonomic_client::Client::start(
         &tokio::runtime::Handle::current(),
         target.connector.clone(),
