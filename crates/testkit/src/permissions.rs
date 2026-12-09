@@ -127,14 +127,45 @@ fn scratch_root() -> PathBuf {
 }
 
 /// Strictly inside the scratch root, by its components alone: nothing is
-/// opened or resolved.
+/// opened or resolved. The comparison is case-sensitive, so on Windows a
+/// path spelled with a different case from the root is refused.
 fn linkable(path: &str) -> bool {
     let path = Path::new(path);
-    let plain = path
-        .components()
-        .all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
     let root = scratch_root();
-    path.is_absolute() && plain && path.starts_with(&root) && path != root
+    path.is_absolute()
+        && plain(path.components().map(Part::of))
+        && path.starts_with(&root)
+        && path != root
+}
+
+/// What [`plain`] needs to know of a path component.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    /// A drive or share, as `C:` on Windows.
+    Prefix,
+    Root,
+    Normal,
+    /// `.` or `..`.
+    Relative,
+}
+
+impl Part {
+    fn of(component: Component<'_>) -> Self {
+        match component {
+            Component::Prefix(_) => Part::Prefix,
+            Component::RootDir => Part::Root,
+            Component::Normal(_) => Part::Normal,
+            Component::CurDir | Component::ParentDir => Part::Relative,
+        }
+    }
+}
+
+/// Only a root and names, after at most one leading prefix: a Windows
+/// path starts with its drive, so every absolute one has a prefix.
+fn plain(parts: impl IntoIterator<Item = Part>) -> bool {
+    let mut parts = parts.into_iter().peekable();
+    parts.next_if_eq(&Part::Prefix);
+    parts.all(|p| matches!(p, Part::Root | Part::Normal))
 }
 
 impl PermissionsState {
@@ -393,5 +424,32 @@ impl FakePermissions {
     /// asked for. A refused request is never here.
     pub fn requests(&self) -> Vec<(String, Asked)> {
         self.state.permissions.lock().unwrap().requests.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{linkable, plain, scratch_root, Part};
+
+    #[test]
+    fn a_leading_prefix_is_plain() {
+        use Part::*;
+        assert!(plain([Root, Normal, Normal]));
+        assert!(plain([Prefix, Root, Normal, Normal]));
+        assert!(!plain([Prefix, Prefix, Root, Normal]));
+        assert!(!plain([Root, Prefix, Normal]));
+        assert!(!plain([Prefix, Root, Relative, Normal]));
+        assert!(!plain([Root, Normal, Relative]));
+    }
+
+    #[test]
+    fn a_folder_inside_the_scratch_root_links() {
+        let root = scratch_root();
+        let inside = root.join("project");
+        assert!(linkable(inside.to_str().unwrap()));
+        assert!(!linkable(root.to_str().unwrap()));
+        let escape = root.join("..").join("elsewhere");
+        assert!(!linkable(escape.to_str().unwrap()));
+        assert!(!linkable("project"));
     }
 }

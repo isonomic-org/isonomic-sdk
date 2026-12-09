@@ -289,6 +289,30 @@ async fn unsubscribing_ends_only_the_callers_own_stream() {
 }
 
 #[tokio::test]
+async fn a_stream_that_ended_is_no_longer_open() {
+    let engine = TestEngine::new();
+    let chat = app(&engine, "com.isonomic.chat");
+    let agents = chat.agents();
+    let session = agents.create("test").await.unwrap();
+    let mut stream = agents.subscribe(&session, 0).await.unwrap();
+    let id = stream.subscription();
+    let shell = engine.client().agents();
+    shell.purge(Some("com.isonomic.chat")).await.unwrap();
+    loop {
+        let next = tokio::time::timeout(Duration::from_secs(5), stream.next()).await;
+        match next.expect("no update within 5 s") {
+            Some(SessionUpdate::Ended(_)) | None => break,
+            Some(_) => {}
+        }
+    }
+    let unsubscribe = isonomic_proto::Call::SessionsUnsubscribe { subscription: id };
+    assert_eq!(
+        code(chat.call(unsubscribe).await),
+        ErrorCode::UnknownSubscription
+    );
+}
+
+#[tokio::test]
 async fn an_approval_is_named_by_its_session_as_well_as_its_id() {
     let engine = TestEngine::new();
     let id = "com.isonomic.chat";
