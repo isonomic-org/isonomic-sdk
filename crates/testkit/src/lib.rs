@@ -25,6 +25,7 @@ mod events;
 mod faults;
 mod identity;
 mod models;
+mod oversize;
 mod permissions;
 mod presence;
 mod providers;
@@ -41,6 +42,7 @@ pub use harness_host;
 pub use identity::{FakeIdentity, DEFAULT_ID as DEFAULT_IDENTITY};
 pub use isonomic_proto::auth::Interface;
 pub use models::{FakeModels, Gate, Step};
+pub use oversize::Unsent;
 pub use permissions::FakePermissions;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
 pub use sql::{FakeSql, SqlCall};
@@ -86,6 +88,8 @@ pub(crate) struct State {
     /// revoked: the schemas it declared stay its own.
     owners: Mutex<HashMap<String, Manifest>>,
     pub(crate) calls: Mutex<Vec<CallRecord>>,
+    /// Messages over the frame limit, as they were left out.
+    pub(crate) unsent: Mutex<Vec<oversize::Unsent>>,
     pub(crate) models: Mutex<models::ModelsState>,
     pub(crate) cancels: watch::Sender<u32>,
     pub(crate) blobs: Mutex<blobs::BlobsState>,
@@ -204,6 +208,7 @@ impl TestEngine {
                 grants: Mutex::new(HashMap::new()),
                 owners: Mutex::new(HashMap::new()),
                 calls: Mutex::new(Vec::new()),
+                unsent: Mutex::new(Vec::new()),
                 models: Mutex::new(models::ModelsState::default()),
                 cancels: watch::channel(0).0,
                 blobs: Mutex::new(blobs::BlobsState::default()),
@@ -370,6 +375,12 @@ impl TestEngine {
     /// Every call received so far, oldest first.
     pub fn calls(&self) -> Vec<CallRecord> {
         self.state.calls.lock().unwrap().clone()
+    }
+
+    /// Every message that would have been over the frame limit, oldest
+    /// first: what was answered or left out in its place.
+    pub fn unsent(&self) -> Vec<Unsent> {
+        self.state.unsent.lock().unwrap().clone()
     }
 
     /// Replace (or add) one service and tell every subscriber.

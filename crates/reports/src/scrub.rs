@@ -2,24 +2,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What never goes in a report. The window and the engine both scrub with
-//! these rules:
+//! these rules, in this order, on every text in the report; `docs/reports.md`
+//! lists them in full:
 //!
-//! - Paths under the home folder become `~/…`.
+//! - A PEM block (`-----BEGIN …` to `-----END …-----`) becomes
+//!   `[key removed]`.
+//! - A URL's user name and password become `[key removed]`; every value in
+//!   a query or fragment becomes `[text removed]`.
+//! - Paths under the home folder become `~/…`, and so do other home
+//!   folders. The person's user name becomes `[name removed]`.
 //! - Quoted text of any length becomes `[text removed]`: a message or a
 //!   line can carry a value the person typed, however short. An apostrophe
 //!   in prose pairs with the next one, so prose loses a little more than it
 //!   must; nothing typed survives.
+//! - The value after a secret's name ([`crate::secrets::pairs`]) becomes
+//!   `[key removed]`.
+//! - The key after `Bearer`, and a JWT, become `[key removed]`.
+//! - Email addresses become `[email removed]`.
 //! - The person's ID becomes `[id removed]` whatever its length: anything
 //!   starting [`ID_PREFIXES`] (`did:iso:`, or the readable `isonomic:` form),
 //!   with the characters that follow. The window adds the ID back only
 //!   when the person asks, outside the scrubbed fields.
 //! - A run of [`KEY_LENGTH`] or more key characters holding at least
-//!   [`KEY_DIGITS`] digits becomes `[key removed]`: tokens, keys, digests
-//!   and the person's ID never go in a report. Model and file names have
-//!   too few digits to match.
+//!   [`KEY_DIGITS`] digits becomes `[key removed]`, and so does any part of
+//!   a run shaped like a token ([`crate::secrets::token_shaped`]).
 //! - A message is cut at [`MESSAGE_LIMIT`] characters.
 //!
+//! The rules run again, up to [`PASSES`] times, until they change nothing.
+//! [`value`] applies [`line`] to every string in a JSON value, its object
+//! names included, and replaces whatever a secret's name holds.
+//!
 //! The person also sees the exact report before anything could be sent.
+
+use serde_json::{Map, Value};
+
+use crate::secrets::key_char;
+use crate::{patterns, secrets};
 
 /// Quoted text longer than this is removed: any length.
 pub const QUOTED_LIMIT: usize = 0;
@@ -34,14 +52,124 @@ pub const KEY_DIGITS: usize = 6;
 pub const REMOVED: &str = "[text removed]";
 pub const KEY_REMOVED: &str = "[key removed]";
 pub const ID_REMOVED: &str = "[id removed]";
+pub const EMAIL_REMOVED: &str = "[email removed]";
+pub const NAME_REMOVED: &str = "[name removed]";
 
-/// Scrub one line of text.
+/// How many times [`line`] runs its rules at most to reach text they no
+/// longer change.
+pub const PASSES: usize = 8;
+
+/// Scrub one line of text: the rules run again until they change nothing,
+/// so scrubbing twice gives what scrubbing once gave.
 pub fn line(text: &str, home: Option<&str>) -> String {
-    let homed = match home.filter(|h| h.len() > 1) {
-        Some(home) => text.replace(home, "~"),
-        None => text.to_string(),
-    };
-    keys(&ids(&quoted(&homed, QUOTED_LIMIT)))
+    let mut text = once(text, home);
+    for _ in 1..PASSES {
+        let next = once(&text, home);
+        if next == text {
+            break;
+        }
+        text = next;
+    }
+    text
+}
+
+fn once(text: &str, home: Option<&str>) -> String {
+    let text = patterns::urls(&patterns::pem(text));
+    let text = quoted(&patterns::homes(&text, home), QUOTED_LIMIT);
+    let text = patterns::bearers(&secrets::pairs(&text));
+    keys(&ids(&patterns::emails(&text)))
+}
+
+/// Scrub every string in `value` with [`line`], object names included.
+/// Whatever an object holds under a secret's name
+/// ([`secrets::secret_key`]) becomes [`KEY_REMOVED`], however nested, a
+/// number too, except a count under a token's name
+/// ([`secrets::token_count`]). A name and its value given apart, as
+/// `["Cookie", "…"]` or `{"name": "password", "value": "…"}`, count as a
+/// secret's name and value. In an array, the strings after one that opens a
+/// PEM block go up to the one that closes it.
+pub fn value(value: &mut Value, home: Option<&str>) {
+    match value {
+        Value::String(text) => *text = line(text, home),
+        Value::Array(items) => array(items, home),
+        Value::Object(map) => object(map, home, &[]),
+        _ => {}
+    }
+}
+
+fn removed() -> Value {
+    Value::String(KEY_REMOVED.into())
+}
+
+fn array(items: &mut [Value], home: Option<&str>) {
+    if let [Value::String(name), value @ Value::String(_)] = items {
+        let a_name = name.len() <= 64 && !name.contains(char::is_whitespace);
+        if a_name && names_secret(name, home) {
+            *value = removed();
+        }
+    }
+    let mut in_pem = false;
+    for item in items.iter_mut() {
+        if let (true, Value::String(text)) = (in_pem, &*item) {
+            in_pem = !text.contains("-----END ");
+            *item = removed();
+            continue;
+        }
+        if let Value::String(text) = &*item {
+            let begin = text.rfind("-----BEGIN ");
+            in_pem = begin.is_some_and(|at| !text[at..].contains("-----END "));
+        }
+        self::value(item, home);
+    }
+}
+
+/// Scrub an object as [`value`] does, leaving the fields named in `keep`
+/// as they are. Fields stay in their order; two names that scrub to the
+/// same one are both kept, the later one numbered (`[key removed] 2`).
+pub fn object(map: &mut Map<String, Value>, home: Option<&str>, keep: &[&str]) {
+    let named = ["name", "key", "header", "field"].iter().any(|n| {
+        map.get(*n)
+            .and_then(Value::as_str)
+            .is_some_and(|name| names_secret(name, home))
+    });
+    for (name, mut item) in std::mem::take(map) {
+        if keep.contains(&name.as_str()) {
+            map.insert(name, item);
+            continue;
+        }
+        let count = |item: &Value| match item {
+            Value::Number(_) => true,
+            Value::String(text) => secrets::digits(text),
+            _ => false,
+        };
+        let base = line(&name, home);
+        let paired = named && (name == "value" || name == "values");
+        let secret = [&name, &base].iter().any(|n| {
+            let n = secrets::without_markers(n);
+            secrets::secret_key(&n) && !(secrets::token_count(&n) && count(&item))
+        });
+        if (paired || secret) && !item.is_null() {
+            item = removed();
+        } else {
+            self::value(&mut item, home);
+        }
+        let mut scrubbed = base.clone();
+        for n in 2.. {
+            if !map.contains_key(&scrubbed) {
+                break;
+            }
+            scrubbed = format!("{base} {n}");
+        }
+        map.insert(scrubbed, item);
+    }
+}
+
+/// Whether `name` names a secret, before or after it is scrubbed. A marker
+/// never does.
+fn names_secret(name: &str, home: Option<&str>) -> bool {
+    [name.to_string(), line(name, home)]
+        .iter()
+        .any(|n| secrets::secret_key(&secrets::without_markers(n)))
 }
 
 /// Scrub a report's message: [`line`], then cut to [`MESSAGE_LIMIT`].
@@ -86,31 +214,27 @@ pub fn quoted(text: &str, limit: usize) -> String {
 /// Replace the person's ID, in either form, with [`ID_REMOVED`]: a prefix on
 /// [`ID_PREFIXES`] and the key characters after it, at any length.
 fn ids(text: &str) -> String {
+    let mut found: Vec<(usize, usize)> = ID_PREFIXES
+        .iter()
+        .flat_map(|p| text.match_indices(p).map(|(at, _)| (at, p.len())))
+        .collect();
+    found.sort_unstable();
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    loop {
-        let found = ID_PREFIXES
-            .iter()
-            .filter_map(|p| rest.find(p).map(|at| (at, p.len())))
-            .min();
-        let Some((at, prefix)) = found else {
-            out.push_str(rest);
-            return out;
-        };
-        let after = &rest[at + prefix..];
-        let body = after.find(|c: char| !key_char(c)).unwrap_or(after.len());
-        out.push_str(&rest[..at]);
-        if body == 0 {
-            out.push_str(&rest[at..at + prefix]);
-        } else {
-            out.push_str(ID_REMOVED);
+    let mut done = 0;
+    for (at, prefix) in found {
+        if at < done {
+            continue;
         }
-        rest = &after[body..];
+        let after = &text[at + prefix..];
+        let body = after.find(|c: char| !key_char(c)).unwrap_or(after.len());
+        if body > 0 {
+            out.push_str(&text[done..at]);
+            out.push_str(ID_REMOVED);
+            done = at + prefix + body;
+        }
     }
-}
-
-fn key_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+' | '/' | '=')
+    out.push_str(&text[done..]);
+    out
 }
 
 /// Replace runs that look like keys with [`KEY_REMOVED`].
@@ -122,7 +246,14 @@ fn keys(text: &str) -> String {
         if run.chars().count() >= KEY_LENGTH && digits >= KEY_DIGITS {
             out.push_str(KEY_REMOVED);
         } else {
-            out.push_str(run);
+            let parts: Vec<&str> = run
+                .split('/')
+                .map(|part| match secrets::token_shaped(part) {
+                    true => KEY_REMOVED,
+                    false => part,
+                })
+                .collect();
+            out.push_str(&parts.join("/"));
         }
         run.clear();
     };
