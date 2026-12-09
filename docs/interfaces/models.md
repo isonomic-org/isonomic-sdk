@@ -106,7 +106,7 @@ The client: `client.models().catalogue()` and `client.models().remove(id)`.
 
 Some models always produce reasoning and cannot answer without it. On a machine where the engine never runs reasoning (its reasoning policy for this machine is off, as on slow machines where `reasoning` left out means off), such a model can never answer, and the engine treats it so everywhere. Nothing on the wire marks a model as always reasoning; the window learns it only from these answers.
 
-- **Never picked:** `local:default`, `local:smallest`, `models.recommended` and the slow-machine default pass over it.
+- **Never picked:** the engine's own choices pass over it: the default and smallest-model choices, `models.recommended`, and the default chosen on a slow machine.
 - **Not offered:** `models.list` leaves it out. `models.catalogue` leaves it out when it is not installed; an installed one stays listed with `fits: false` and a `fit_reason` saying it always reasons and reasoning is off on this machine, so Settings can still remove it.
 - **Refused with `unsupported`:** `models.download`, `models.stream`, `models.embed` and `sessions.create` naming it, the message giving that reason as plain words to show. An explicit `reasoning` in the request, or in a preset, does not change this. The check comes before `model_unavailable`: a model that always reasons and is not installed answers `unsupported`.
 
