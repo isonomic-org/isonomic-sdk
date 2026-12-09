@@ -220,6 +220,10 @@ impl Agents {
         self.done(Call::ApprovalsDecide(decision)).await
     }
 
+    /// Answer an open question. `answer.user_action` is the token the
+    /// window minted when the person answered (`question_user_action`);
+    /// an engine that checks answers refuses one without it
+    /// (`missing_user_action`).
     pub async fn answer(&self, answer: AnswerQuestion) -> Result<(), ClientError> {
         self.done(Call::QuestionsAnswer(answer)).await
     }
@@ -335,6 +339,26 @@ impl Agents {
         let call = Call::ApprovalsUserAction(MintUserAction {
             session: session.clone(),
             approval: approval.clone(),
+            app: app.map(AppId::from),
+        });
+        match self.call(call).await? {
+            Reply::UserAction { token } => Ok(token),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Shell only: the user-action token for a person's answer to the open
+    /// `question` of `session`, for `app` to pass to `answer` (the shell's
+    /// own when `None`). The window calls this when the person answers.
+    pub async fn question_user_action(
+        &self,
+        session: &SessionId,
+        question: &QuestionId,
+        app: Option<&str>,
+    ) -> Result<String, ClientError> {
+        let call = Call::QuestionsUserAction(MintAnswerAction {
+            session: session.clone(),
+            question: question.clone(),
             app: app.map(AppId::from),
         });
         match self.call(call).await? {

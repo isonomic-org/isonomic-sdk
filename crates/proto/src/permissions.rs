@@ -245,6 +245,28 @@ mod tests {
             shown.contains("approval:") && shown.contains("remember: None"),
             "{shown}"
         );
+        let answer: crate::agents::AnswerQuestion = serde_json::from_str(
+            r#"{"session":"s-1","question":"q-1","text":"Yes","user_action":"ua-secret-3"}"#,
+        )
+        .unwrap();
+        let shown = format!(
+            "{answer:?} {:?}",
+            crate::Call::QuestionsAnswer(answer.clone())
+        );
+        assert!(!shown.contains("ua-secret-3"), "{shown}");
+        assert!(shown.contains("user_action: Some(\"..\")"), "{shown}");
+        assert!(
+            shown.contains("question:") && shown.contains("Yes"),
+            "{shown}"
+        );
+        // Without a token the field is left out on the wire.
+        let bare = crate::agents::AnswerQuestion {
+            user_action: None,
+            ..answer
+        };
+        assert!(!serde_json::to_string(&bare)
+            .unwrap()
+            .contains("user_action"));
     }
 
     #[test]

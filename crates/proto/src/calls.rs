@@ -61,6 +61,7 @@ impl Call {
         "artifacts.get",
         "artifacts.list",
         "approvals.user_action",
+        "questions.user_action",
         "identity.get",
         "identity.kit_export",
         "identity.kit_restore",
@@ -138,6 +139,7 @@ impl Call {
             Call::ArtifactsGet(_) => "artifacts.get",
             Call::ArtifactsList(_) => "artifacts.list",
             Call::ApprovalsUserAction(_) => "approvals.user_action",
+            Call::QuestionsUserAction(_) => "questions.user_action",
             Call::IdentityGet(_) => "identity.get",
             Call::IdentityKitExport(_) => "identity.kit_export",
             Call::IdentityKitRestore(_) => "identity.kit_restore",
@@ -220,7 +222,8 @@ impl Call {
             | Call::PresetsPut(_)
             | Call::ArtifactsGet(_)
             | Call::ArtifactsList(_)
-            | Call::ApprovalsUserAction(_) => Interface::Agents,
+            | Call::ApprovalsUserAction(_)
+            | Call::QuestionsUserAction(_) => Interface::Agents,
             Call::IdentityGet(_)
             | Call::IdentityKitExport(_)
             | Call::IdentityKitRestore(_)
@@ -247,6 +250,7 @@ impl Call {
             || matches!(
                 self,
                 Call::ApprovalsUserAction(_)
+                    | Call::QuestionsUserAction(_)
                     | Call::SessionsPurge(_)
                     | Call::PermissionsGrant(_)
                     | Call::PermissionsRevoke(_)

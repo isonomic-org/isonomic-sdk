@@ -21,7 +21,7 @@ use harness_host::{
 use harness_toolkit::files::MemoryFs;
 use isonomic_proto::agents::schema::{Event as Event_, Profile};
 use isonomic_proto::agents::{
-    ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
+    CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
     SessionEvent, SessionId, ToolKind,
 };
 use isonomic_proto::auth::{authorize_model, session_models, Caller};
@@ -29,11 +29,8 @@ use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireEr
 
 use crate::agents_map as map;
 use crate::conn::{failure, result, Conn};
-<<<<<<< HEAD
-use crate::user_actions::{self, UserActions};
-=======
 use crate::oversize;
->>>>>>> origin/main
+use crate::user_actions::{self, UserActions};
 use crate::State;
 
 /// The host, and which apps it has been told about.
@@ -43,13 +40,9 @@ pub(crate) struct AgentsState {
     pub(crate) files: Arc<MemoryFs>,
     /// The settings the host was started with, kept for the next restart.
     cfg: HostConfig,
-<<<<<<< HEAD
-    known: HashSet<String>,
+    pub(crate) known: HashSet<String>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
-=======
-    pub(crate) known: HashSet<String>,
->>>>>>> origin/main
 }
 
 impl AgentsState {
@@ -344,6 +337,14 @@ pub(crate) async fn dispatch(
                 Err(error) => failure(id, error),
             })
         }
+        Call::QuestionsUserAction(r) => {
+            let mut agents = state.agents.lock().unwrap();
+            let app = r.app.as_ref().map(|app| app.as_str());
+            Some(match agents.mint_answer(app, &r.session, &r.question) {
+                Ok(token) => result(id, Reply::UserAction { token }),
+                Err(error) => failure(id, error),
+            })
+        }
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {
                 true => result(id, Reply::Unsubscribed {}),
@@ -389,22 +390,6 @@ impl FakeAgents {
     /// they start.
     pub fn advance(&self, ms: u64) {
         self.with(|memory| memory.advance(ms));
-    }
-
-    /// A user-action token, as the window mints one when a person acts on
-    /// `approval` in `session`, for the app `app` (the shell when `None`).
-    /// Pass it to `Agents::decide`; the first decision spends it. For an
-    /// approval that is not pending, or one `app` may not see, nothing is
-    /// minted and the token returned is good for nothing.
-    pub fn user_action(
-        &self,
-        app: Option<&str>,
-        session: &SessionId,
-        approval: &ApprovalId,
-    ) -> String {
-        let mut agents = self.state.agents.lock().unwrap();
-        let minted = agents.mint(app, session, approval);
-        minted.unwrap_or_else(|_| user_actions::VOID.to_string())
     }
 
     /// The app goes away: its open client tool calls wait for it, and its

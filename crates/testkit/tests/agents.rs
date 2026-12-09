@@ -345,6 +345,7 @@ async fn an_approval_is_named_by_its_session_as_well_as_its_id() {
         selected: vec![],
         text: Some("Yes".into()),
         skipped: false,
+        user_action: None,
     };
     assert_eq!(code(agents.answer(answered).await), ErrorCode::NotFound);
     agents

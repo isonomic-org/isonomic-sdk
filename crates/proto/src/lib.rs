@@ -280,6 +280,10 @@ pub enum Call {
     /// Shell only: the user-action token for a person's decision.
     #[serde(rename = "approvals.user_action")]
     ApprovalsUserAction(agents::MintUserAction),
+    /// Shell only: the user-action token for a person's answer to an open
+    /// question.
+    #[serde(rename = "questions.user_action")]
+    QuestionsUserAction(agents::MintAnswerAction),
     /// Shell only: every local model this machine could install or has
     /// installed, with its state and whether it fits.
     #[serde(rename = "models.catalogue")]

@@ -112,7 +112,8 @@ pub async fn unknown_token(target: Target) -> Outcome {
 /// `identity`, `connections`, the model install calls (`models.download`,
 /// `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`,
 /// `provider_add`, `provider_remove`), `approvals.user_action`,
-/// `sessions.purge` (whichever app it names, its own included),
+/// `questions.user_action`, `sessions.purge` (whichever app it names, its
+/// own included),
 /// `permissions.grant` or `permissions.revoke`. (`system.shutdown` is
 /// checked last, on its own.)
 pub async fn shell_only(target: Target) -> Outcome {

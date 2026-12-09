@@ -275,8 +275,10 @@ pub(crate) fn hidden(token: &Option<String>) -> Option<&'static str> {
     token.as_ref().map(|_| "..")
 }
 
-/// `questions.answer`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `questions.answer`. Carries the user-action token the window minted
+/// when the person answered (`questions.user_action`). `Debug` never
+/// prints the token.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnswerQuestion {
     pub session: SessionId,
     pub question: QuestionId,
@@ -286,6 +288,21 @@ pub struct AnswerQuestion {
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "no")]
     pub skipped: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_action: Option<String>,
+}
+
+impl std::fmt::Debug for AnswerQuestion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnswerQuestion")
+            .field("session", &self.session)
+            .field("question", &self.question)
+            .field("selected", &self.selected)
+            .field("text", &self.text)
+            .field("skipped", &self.skipped)
+            .field("user_action", &hidden(&self.user_action))
+            .finish()
+    }
 }
 
 /// `tools.register_client`: replaces the app's client tools for a session.
@@ -438,6 +455,18 @@ pub struct MintUserAction {
     pub session: SessionId,
     pub approval: ApprovalId,
     /// The app that will call `approvals.decide`; absent for the shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<AppId>,
+}
+
+/// `questions.user_action`, shell only: the window mints the token when the
+/// person answers an open question, and hands it to the app that will call
+/// `questions.answer`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MintAnswerAction {
+    pub session: SessionId,
+    pub question: QuestionId,
+    /// The app that will call `questions.answer`; absent for the shell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<AppId>,
 }

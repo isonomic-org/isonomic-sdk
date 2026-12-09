@@ -2,6 +2,15 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: answering a question carries the person's token (needs-master)
+
+**Additive wire change, protocol version unchanged.** `questions.answer` takes an optional `user_action`, as `approvals.decide` does, and the new shell-only `questions.user_action { session, question, app? }` answers `user_action { token }`: the person's token for one open question of one session, for one decider (the app named, or the shell). It is minted only while the question is open and the decider may answer it (`not_found` otherwise), spent by the first answer it is good for, void once the question is answered or closed, opaque, and never good for an approval, nor an approval's for a question. `proto::auth` refuses `questions.user_action` to every app token. `Debug` on `AnswerQuestion` never prints the token. The rules for both kinds of token are now in `docs/interfaces/user-actions.md`. Fixture lines id 250 to 254 in `agents-2.jsonl`.
+
+- **Breaking for Rust:** `AnswerQuestion` gains `user_action` (write `user_action: None` where a struct literal builds one).
+- **Client:** `Agents::question_user_action(session, question, app)` mints (shell only).
+- **Test engine:** `FakeAgents::answer_action(app, session, question)` mints as the window would. An answer with a token that is not good is refused with `missing_user_action`, after the open-question check, and spends nothing. An answer with no token is still taken until the harness pin moves to the revision whose host requires one; from then it is refused with `missing_user_action`.
+- **Engine:** serve `questions.user_action` by minting the token the host's `ScopeResolver::verify_answer_action` checks, and pass `questions.answer`'s `user_action` to the host's `answer_question`. This must land with the harness revision that checks answers: an engine on that revision without this change refuses every answer. **Window:** mint with `questions.user_action` when the person answers a question, and hand the token to the app that answers, or answer as the shell with its own. **Apps:** pass the token in `AnswerQuestion::user_action`.
+
 ## Unreleased: client fix, every dropped stream is closed (#80)
 
 **No wire change.** Dropping a `SessionStream`, `EventStream`, `LiveQuery` or unfinished `ModelStream` queued its close on the client's 64-place request queue and lost it when the queue was full, so of 300 streams dropped at once only about a hundred were closed on the engine; the rest went on sending events nobody read. A drop's close now goes on a queue of its own that never fills and never blocks the drop, and it is sent before any call made after the drop, so 2,000 streams dropped together send 2,000 unsubscribes. Closes go out even when the dropped streams held the last client handle. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
@@ -82,30 +91,4 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 - **Engine, window:** code that reads `agents.jsonl` by name reads `agents-2.jsonl` too. **Other repositories:** the shared size check covers `*.jsonl` from this commit on, once they move their pin.
 
-## Unreleased: the test engine links Windows folders and refuses ended subscriptions (test engine fix)
-
-**Test engine only, no wire change.**
-
-- `permissions.grant` linked no folder on Windows, because every absolute Windows path starts with its drive. A leading drive is now accepted; the folder must still be strictly inside the scratch root, with no `.` or `..`.
-- Unsubscribing from a subscription that had already ended on its own, such as a session stream after the shell purged its session, answered `unsubscribed`. It now answers `unknown_subscription`, as the interface says.
-- **Engine, window:** nothing to do. **Apps:** a test that unsubscribed from an ended stream and expected success now gets `unknown_subscription`.
-
-## Unreleased: a short artifact read is refused (client fix)
-
-**Client only, no wire change.** `Agents::artifact` returned what it had read when a chunk came back empty before `meta.bytes`. It now fails with `UnexpectedReply`, as `Blobs::get` does; an empty artifact still reads as empty.
-
-- **Engine:** answer `artifacts.get` with bytes until `meta.bytes`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: shared Rust CI as one reusable workflow (CI only)
-
-**No code or wire change.** The shared checks move to `.github/workflows/rust-ci-shared.yml`, which other repositories call at a fixed commit of this repository instead of keeping a copy of `rust-ci.yml`; this repository calls it directly and drops its `rust-ci.yml`. Check names stay `rust / fmt, clippy, test (ubuntu-latest)`, `rust / file sizes and names` and `rust / dependency licences`. Callers pass each deploy key by name, and every key is optional. The input `id` is now `account`: it checks out isonomic-account into `../isonomic-id` at `ID_REF`. The caller template and migration steps are in `docs/ci.md`.
-
-- **Engine, window, apps:** replace `ci.yml` with the template in `docs/ci.md` and delete `rust-ci.yml`, in its own change; nothing to do when moving `SDK_REF`.
-
-## Unreleased: dropping the last client closes the connection (client fix)
-
-**Client only, no wire change.** When the last `Client` handle was dropped, the client let go of the write half of the connection but its reader kept the read half, so the connection stayed open, with its subscriptions, until the engine next sent something. The reader now stops with the connection, and the engine sees it close at once.
-
-- **Engine:** nothing to do; a connection's subscriptions end when it closes, as before. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-Earlier entries: from SQL numbers staying exact back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from the test engine linking Windows folders back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
