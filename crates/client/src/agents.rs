@@ -273,7 +273,9 @@ impl Agents {
     }
 
     /// An artifact version, latest when `version` is `None`, with its whole
-    /// body: read in chunks of at most `CHUNK_BYTES`, as blobs are.
+    /// body: read in chunks of at most `CHUNK_BYTES`, as blobs are. A chunk
+    /// not for the offset asked, from another version, past the end, or a
+    /// body that ends short is refused with `UnexpectedReply`.
     pub async fn artifact(
         &self,
         artifact: &ArtifactId,
@@ -310,8 +312,12 @@ impl Agents {
                 Some(w) => w.bytes.0.extend_from_slice(&chunk.bytes.0),
             }
             let w = whole.as_ref().unwrap_or_else(|| unreachable!());
-            if w.bytes.0.len() as u64 >= total || empty {
+            if w.bytes.0.len() as u64 == total {
                 return whole.ok_or(ClientError::UnexpectedReply);
+            }
+            // Nothing more before the end: the body is short.
+            if empty {
+                return Err(ClientError::UnexpectedReply);
             }
         }
     }
