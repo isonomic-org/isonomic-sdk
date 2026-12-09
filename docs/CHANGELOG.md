@@ -19,6 +19,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - Unsubscribing from a subscription that had already ended on its own, such as a session stream after the shell purged its session, answered `unsubscribed`. It now answers `unknown_subscription`, as the interface says.
 - **Engine, window:** nothing to do. **Apps:** a test that unsubscribed from an ended stream and expected success now gets `unknown_subscription`.
 
+## Unreleased: shared Rust CI as one reusable workflow (CI only)
+
+**No code or wire change.** The shared checks move to `.github/workflows/rust-ci-shared.yml`, which other repositories call at a fixed commit of this repository instead of keeping a copy of `rust-ci.yml`; this repository calls it directly and drops its `rust-ci.yml`. Check names stay `rust / fmt, clippy, test (ubuntu-latest)`, `rust / file sizes and names` and `rust / dependency licences`. Callers pass each deploy key by name, and every key is optional. The input `id` is now `account`: it checks out isonomic-account into `../isonomic-id` at `ID_REF`. The caller template and migration steps are in `docs/ci.md`.
+
+- **Engine, window, apps:** replace `ci.yml` with the template in `docs/ci.md` and delete `rust-ci.yml`, in its own change; nothing to do when moving `SDK_REF`.
+
 ## Unreleased: dropping the last client closes the connection (client fix)
 
 **Client only, no wire change.** When the last `Client` handle was dropped, the client let go of the write half of the connection but its reader kept the read half, so the connection stayed open, with its subscriptions, until the engine next sent something. The reader now stops with the connection, and the engine sees it close at once.
