@@ -94,7 +94,8 @@ pub(crate) struct State {
     pub(crate) faults: Mutex<HashMap<Interface, faults::Fault>>,
     pub(crate) agents: Mutex<agents::AgentsState>,
     pub(crate) connections: Mutex<connections::ConnectionsState>,
-    /// Lock `agents` first when both are held.
+    /// Lock `grants`, then `agents`, then `permissions`, when more than
+    /// one is held.
     pub(crate) permissions: Mutex<permissions::PermissionsState>,
     /// Connection changes, for every shell status subscription.
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
@@ -145,8 +146,10 @@ impl State {
                 manifest: manifest.clone(),
             },
         );
-        drop(grants);
+        // Narrow before `grants` is let go: a permission granted meanwhile
+        // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
+        drop(grants);
         Ok((app, token))
     }
 }
