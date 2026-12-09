@@ -37,6 +37,8 @@ pub(crate) struct Sub {
     task: JoinHandle<()>,
     stop: Option<oneshot::Sender<()>>,
     owner: Option<Token>,
+    /// A remote model's stream: the person's switch ends it.
+    remote: bool,
 }
 
 impl Sub {
@@ -89,14 +91,32 @@ impl Conn {
         {
             let mut subs = self.subs.lock().unwrap();
             subs.retain(|_, sub| !sub.task.is_finished());
-            subs.insert(subscription, Sub { task, stop, owner });
+            let remote = false;
+            let sub = Sub {
+                task,
+                stop,
+                owner,
+                remote,
+            };
+            subs.insert(subscription, sub);
         }
         // A token revoked while this call was answered: `end_revoked` may
         // have looked before the subscription was here.
         if let Some(token) = check {
             if !self.state.grants.lock().unwrap().contains_key(&token) {
-                end_where(&self.subs, |owner| owner == &token);
+                end_where(&self.subs, |sub| sub.owner.as_ref() == Some(&token));
             }
+        }
+    }
+
+    /// Mark a tracked stream as a remote model's. It ends at once if
+    /// remote models were switched off while the call was answered.
+    pub(crate) fn mark_remote(&self, subscription: u64) {
+        if let Some(sub) = self.subs.lock().unwrap().get_mut(&subscription) {
+            sub.remote = true;
+        }
+        if !self.state.models.lock().unwrap().remote_enabled {
+            end_where(&self.subs, |sub| sub.remote);
         }
     }
 
@@ -452,26 +472,39 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     writing.abort();
 }
 
+/// Every open connection's subscriptions; connections that are gone are
+/// forgotten.
+fn live(state: &State) -> Vec<Arc<Subs>> {
+    let mut streams = state.streams.lock().unwrap();
+    streams.retain(|subs| subs.strong_count() > 0);
+    streams.iter().filter_map(Weak::upgrade).collect()
+}
+
 /// End every subscription opened under a token no app holds any more, on
-/// every open connection, and forget connections that are gone.
+/// every open connection.
 pub(crate) fn end_revoked(state: &State) {
-    let live: Vec<Arc<Subs>> = {
-        let mut streams = state.streams.lock().unwrap();
-        streams.retain(|subs| subs.strong_count() > 0);
-        streams.iter().filter_map(Weak::upgrade).collect()
-    };
+    let live = live(state);
     let grants: HashSet<Token> = state.grants.lock().unwrap().keys().cloned().collect();
     for subs in live {
-        end_where(&subs, |owner| !grants.contains(owner));
+        end_where(&subs, |sub| {
+            sub.owner.as_ref().is_some_and(|t| !grants.contains(t))
+        });
     }
 }
 
-/// End every subscription opened under a token `revoked` names.
-fn end_where(subs: &Subs, revoked: impl Fn(&Token) -> bool) {
+/// End every remote model's stream, on every open connection.
+pub(crate) fn end_remote(state: &State) {
+    for subs in live(state) {
+        end_where(&subs, |sub| sub.remote);
+    }
+}
+
+/// End every subscription `ended` picks.
+fn end_where(subs: &Subs, ended: impl Fn(&Sub) -> bool) {
     let mut subs = subs.lock().unwrap();
     let ids: Vec<u64> = subs
         .iter()
-        .filter(|(_, sub)| sub.owner.as_ref().is_some_and(&revoked))
+        .filter(|(_, sub)| ended(sub))
         .map(|(id, _)| *id)
         .collect();
     for id in ids {

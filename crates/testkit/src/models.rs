@@ -75,16 +75,19 @@ pub(crate) struct ModelsState {
     pub(crate) models: Vec<FakeModel>,
     default_chat: Option<String>,
     default_embeddings: Option<String>,
-    remote_enabled: bool,
+    /// The person's switch (`crate::remote`), and whether it was ever set.
+    pub(crate) remote_enabled: bool,
+    pub(crate) remote_chosen: bool,
     requests: Vec<StreamRequest>,
     /// The remote providers the shell connected (`crate::providers`).
     pub(crate) providers: Vec<isonomic_proto::providers::ModelProvider>,
 }
 
 impl ModelsState {
-    /// A connected provider's model; connecting one turns remote on.
+    /// A connected provider's model; connecting one turns remote on,
+    /// unless the switch was set before.
     pub(crate) fn add_remote(&mut self, info: ModelInfo) {
-        self.remote_enabled = true;
+        self.remote_enabled |= !self.remote_chosen;
         self.models.push(FakeModel {
             info,
             size_bytes: None,
@@ -138,6 +141,7 @@ impl Default for ModelsState {
             default_chat: Some("chat-small".into()),
             default_embeddings: Some("embed-small".into()),
             remote_enabled: false,
+            remote_chosen: false,
             requests: Vec::new(),
             providers: Vec::new(),
         }
@@ -205,11 +209,6 @@ impl FakeModels {
 
     pub fn recover(&self, id: &str) {
         self.with_model(id, |model| model.failure = None);
-    }
-
-    /// The user's global switch for remote models. Off by default.
-    pub fn set_remote_enabled(&self, enabled: bool) {
-        self.with(|m| m.remote_enabled = enabled);
     }
 
     pub fn set_default_chat(&self, id: Option<&str>) {
@@ -297,6 +296,7 @@ async fn play(
     subscription: u64,
     conn_out: tokio::sync::mpsc::Sender<ServerMessage>,
     mut cancel: oneshot::Receiver<()>,
+    meter: Option<crate::remote::Meter>,
 ) {
     let send = |chunk: ModelChunk| {
         let out = conn_out.clone();
@@ -315,6 +315,9 @@ async fn play(
         }
         match step {
             Step::Chunk(chunk) => {
+                if let (Some(meter), Some(usage)) = (&meter, &chunk.usage) {
+                    meter.count(usage);
+                }
                 let last = chunk.stop.is_some();
                 if !send(chunk).await || last {
                     return;
@@ -481,10 +484,17 @@ pub(crate) async fn dispatch(
             )),
         },
         Call::ModelsStream(request) => {
-            match resolve(state, caller, request.model.as_deref(), "chat") {
+            let named = request.model.as_deref();
+            match crate::remote::project_ok(request.project.as_deref())
+                .and_then(|()| resolve(state, caller, named, "chat"))
+            {
                 Err(error) => Err(error),
                 Ok((info, script)) => {
                     let steps = script.unwrap_or_else(|| echo(&request));
+                    let project = request.project.clone();
+                    let meter = (info.remote)
+                        .then(|| crate::remote::Meter::new(state, caller, project, &info.id));
+                    let remote = info.remote;
                     state.models.lock().unwrap().requests.push(request);
                     let subscription = conn.open_subscription();
                     let reply = Reply::Stream {
@@ -494,15 +504,24 @@ pub(crate) async fn dispatch(
                     // The reply goes out before the first chunk.
                     let _ = conn.out.send(result(id, reply)).await;
                     let (stop, cancel) = oneshot::channel();
-                    let task = tokio::spawn(play(steps, subscription, conn.out.clone(), cancel));
+                    let out = conn.out.clone();
+                    let task = tokio::spawn(play(steps, subscription, out, cancel, meter));
                     conn.track(subscription, task, Some(stop), token);
+                    if remote {
+                        conn.mark_remote(subscription);
+                    }
                     return None;
                 }
             }
         }
         Call::ModelsCatalogue(_) | Call::ModelsRemove(_) => crate::catalogue::answer(state, call),
-        Call::ModelsProviders(_) | Call::ModelsProviderAdd(_) | Call::ModelsProviderRemove(_) => {
-            crate::providers::answer(state, call)
+        Call::ModelsProviders(_)
+        | Call::ModelsProviderAdd(_)
+        | Call::ModelsProviderRemove(_)
+        | Call::ModelsProviderTest(_)
+        | Call::ModelsProviderEdit(_) => crate::providers::answer(state, call),
+        Call::ModelsUsage(_) | Call::ModelsRemote(_) | Call::ModelsRemoteState(_) => {
+            crate::remote::answer(state, call)
         }
         Call::ModelsDownload(_) | Call::ModelsDownloadCancel(_) | Call::ModelsRecommended(_) => {
             return crate::downloads::dispatch(state, conn, id, token, call).await;

@@ -43,10 +43,12 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `models.catalogue_local` | List only local models in `models.catalogue`, each once |
 | `models.remove_unknown` | Refuse `models.remove` of a model it does not know with `unknown_model` |
 | `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found`. No check adds a provider |
+| `models.remote_calls` | Refuse `models.provider_test` and `models.provider_edit` of an id it never minted with `provider_not_found`; answer `models.usage` with at most one row per app, project and model, and only the named app's rows when one is named; answer `models.remote_state`, take `models.remote` set to what the switch already is, and read the same state back. No check turns the switch or reaches a provider |
+| `models.project_checked` | Refuse a `models.stream` whose `project` is blank or over 128 bytes with `bad_request`, before it chooses a model |
 | `models.embed` | Answer `models.embed` of three inputs with three vectors of one non-zero length, naming the model it chose; serve an app the model its manifest names, and refuse one outside it with `capability_denied` |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
-| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
+| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add`, `provider_remove`, `provider_test`, `provider_edit`, `usage`, `remote` and `remote_state`, `approvals.user_action`, `permissions.grant` and `revoke`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
 | `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql` and `agents` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
 | `tokens.named_model` | Refuse a model outside the manifest's list with `capability_denied` |
 | `tokens.other_scope` | Refuse an app publishing to, or listening on, another app's events |
@@ -71,7 +73,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `agents.replay` | Start a session's log with `session.start` at seq 1; replay from a seq starting at the next event |
 | `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse `sessions.purge` and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |
 | `agents.purge_shell_only` | Refuse an app's purge of its own sessions with `capability_denied` and keep them; on the shell's purge naming that app, delete its sessions and leave every other app's |
-| `agents.model_rules` | Refuse with `capability_denied` a session on a model outside the app's manifest, whether named on `sessions.create` or reached through a preset the app stored (its reply model or its title model) |
+| `agents.model_rules` | Refuse with `capability_denied` a session on a model outside the app's manifest, whether named on `sessions.create` or reached through a preset the app stored (its reply model or its title model); and refuse with `bad_request` a `sessions.create` whose `project` is blank or over 128 bytes, before it looks for the model |
 | `agents.session_ended` | End a session's stream with `session_ended` when the shell purges its app |
 | `agents.purge_names_app` | Refuse the shell's `sessions.purge {}`, which names no app, with `bad_request`, and delete nothing |
 | `agents.unknown_subscription` | Refuse unsubscribing from a stream that is not open with `unknown_subscription` |

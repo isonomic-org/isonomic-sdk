@@ -81,3 +81,36 @@
 {"type":"response","id":216,"error":{"code":"provider_not_found","message":"no provider example"}}
 {"type":"request","id":217,"token":"tok-hello-1","method":"models.provider_add","params":{"name":"Example Models","format":"chat","url":"https://models.example.com/v1","secret":"test-key-0001"}}
 {"type":"response","id":217,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.provider_add"}}
+{"type":"request","id":220,"method":"models.provider_test","params":{"id":"example"}}
+{"type":"response","id":220,"result":{"provider":{"id":"example","name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","state":"ready","models":3}}}
+{"type":"response","id":221,"result":{"provider":{"id":"example","name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","state":"failed","error":"The provider did not accept the key.","models":3}}}
+{"type":"response","id":222,"error":{"code":"provider_not_found","message":"no provider other"}}
+{"type":"request","id":223,"method":"models.provider_edit","params":{"id":"example","name":"Example Models (work)","url":"https://work.example.com/v1","secret":"test-key-0003"}}
+{"type":"response","id":223,"result":{"provider":{"id":"example","name":"Example Models (work)","key":"example","format":"chat","url":"https://work.example.com/v1","state":"ready","models":2}}}
+{"type":"request","id":224,"method":"models.provider_edit","params":{"id":"example","name":"Example"}}
+{"type":"response","id":224,"result":{"provider":{"id":"example","name":"Example","key":"example","format":"chat","url":"https://work.example.com/v1","state":"ready","models":2}}}
+{"type":"request","id":225,"method":"models.provider_edit","params":{"id":"example","url":"http://work.example.com/v1"}}
+{"type":"response","id":225,"error":{"code":"provider_refused","message":"A provider's address must be a web address that starts with https://."}}
+{"type":"request","id":226,"token":"tok-hello-1","method":"models.stream","params":{"model":"example/chat-remote","messages":[{"role":"user","content":"Hello"}],"project":"trip-to-lisbon"}}
+{"type":"request","id":227,"method":"models.usage","params":{}}
+{"type":"response","id":227,"result":{"usage":[{"model":"example/chat-remote","replies":1,"input_tokens":12,"output_tokens":40,"reasoning_tokens":0,"cached_input_tokens":0},{"app":"com.isonomic.hello","model":"example/chat-remote","replies":2,"input_tokens":310,"output_tokens":96,"reasoning_tokens":0,"cached_input_tokens":0},{"app":"com.isonomic.hello","project":"trip-to-lisbon","model":"example/chat-remote","replies":14,"input_tokens":52840,"output_tokens":6120,"reasoning_tokens":1830,"cached_input_tokens":41200}]}}
+{"type":"request","id":228,"method":"models.usage","params":{"app":"com.isonomic.chat"}}
+{"type":"response","id":228,"result":{"usage":[]}}
+{"type":"request","id":229,"method":"models.remote","params":{"on":false}}
+{"type":"response","id":229,"result":{"done":{}}}
+{"type":"event","subscription":34,"event":"model_chunk","data":{"text":"It is","stop":"cancelled"}}
+{"type":"request","id":230,"method":"models.remote_state","params":{}}
+{"type":"response","id":230,"result":{"remote_state":{"on":false}}}
+{"type":"request","id":231,"method":"models.remote","params":{"on":true}}
+{"type":"response","id":232,"result":{"remote_state":{"on":true}}}
+{"type":"request","id":233,"token":"tok-hello-1","method":"models.provider_test","params":{"id":"example"}}
+{"type":"response","id":233,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.provider_test"}}
+{"type":"request","id":234,"token":"tok-hello-1","method":"models.provider_edit","params":{"id":"example","secret":"test-key-0004"}}
+{"type":"response","id":234,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.provider_edit"}}
+{"type":"request","id":235,"token":"tok-hello-1","method":"models.usage","params":{}}
+{"type":"response","id":235,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.usage"}}
+{"type":"request","id":236,"token":"tok-hello-1","method":"models.remote","params":{"on":true}}
+{"type":"response","id":236,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.remote"}}
+{"type":"request","id":237,"token":"tok-hello-1","method":"models.remote_state","params":{}}
+{"type":"response","id":237,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.remote_state"}}
+{"type":"response","id":238,"error":{"code":"bad_request","message":"the project is too long"}}

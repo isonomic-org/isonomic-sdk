@@ -1,6 +1,6 @@
 # `models` interface
 
-Chat completions, model listing and embeddings, through the engine's model gateway. Local models only by default; remote providers are opt-in per app (manifest) and per user (the global switch). Every example is a frozen fixture in `crates/proto/fixtures/v0/models.jsonl`.
+Chat completions, model listing and embeddings, through the engine's model gateway. Local models only by default; remote providers are opt-in per app (manifest) and per person (a connected provider, and the switch). Every example is a frozen fixture in `crates/proto/fixtures/v0/models.jsonl`. Remote providers, usage and the switch: [`models-remote.md`](models-remote.md).
 
 Needs the `models` capability. An app sees and uses only the models its manifest names (`ids`), or any (`any: true`); remote models only with `remote: true`.
 
@@ -21,6 +21,11 @@ Needs the `models` capability. An app sees and uses only the models its manifest
 | `models.providers` | `{}` | `providers [ModelProvider]`: the remote providers the person connected. Shell only |
 | `models.provider_add` | `AddProvider` | `provider ModelProvider`: the key is checked and kept, and the provider's models are listed. Shell only |
 | `models.provider_remove` | `{ id }` | `done {}`: the key is forgotten and the provider's models leave the list. Shell only |
+| `models.provider_test` | `{ id }` | `provider ModelProvider`: its models are listed again with the kept key; `state` says how that went. Shell only |
+| `models.provider_edit` | `{ id, name?, url?, secret? }` | `provider ModelProvider`: changed in place; a new `secret` replaces the kept key. Shell only |
+| `models.usage` | `{ app? }` | `usage [ModelUsage]`: what remote models used, per app, project and model. Shell only |
+| `models.remote` | `{ on }` | `done {}`: every remote model is on or off. Shell only |
+| `models.remote_state` | `{}` | `remote_state { on }`. Shell only |
 
 `model` left out means the user's default chat (or embeddings) model; the reply names the one chosen.
 
@@ -31,7 +36,7 @@ Needs the `models` capability. An app sees and uses only the models its manifest
 
 ## Streaming
 
-`StreamRequest`: `messages` (each `role` of `system`, `user`, `assistant` or `tool`, with `content`; assistant messages may carry `tool_calls`, tool messages a `tool_call_id`), and optionally `model`, `tools`, `temperature`, `max_tokens` and `reasoning`. `reasoning` asks the model to think before answering where it can; left out, the engine decides (off on slow machines). Tool schemas and arguments are JSON text.
+`StreamRequest`: `messages` (each `role` of `system`, `user`, `assistant` or `tool`, with `content`; assistant messages may carry `tool_calls`, tool messages a `tool_call_id`), and optionally `model`, `tools`, `temperature`, `max_tokens`, `reasoning` and `project`. `project` is the caller's own id for the project the reply belongs to: a remote model's usage is counted to it ([`models-remote.md`](models-remote.md)). `reasoning` asks the model to think before answering where it can; left out, the engine decides (off on slow machines). Tool schemas and arguments are JSON text.
 
 ```json
 {"type":"request","id":22,"token":"tok-hello-1","method":"models.stream","params":{"model":"chat-small","messages":[{"role":"system","content":"Be brief."},{"role":"user","content":"What time is it in Lisbon?"}],"tools":[{"name":"clock","description":"The time in a city","schema":"{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}"}],"temperature":0.5,"max_tokens":512,"reasoning":true}}
@@ -49,7 +54,7 @@ A `model_chunk` may carry any of: `text`, `reasoning`, `tool_calls` (deltas: the
 | `end` | The answer is complete |
 | `max_tokens` | The `max_tokens` limit was reached |
 | `tool_calls` | Run the tools it called, then send their results in a new stream |
-| `cancelled` | `models.cancel`, or the user's remote switch cut a remote stream |
+| `cancelled` | `models.cancel`, or the person's switch (`models.remote { on: false }`) cut a remote model's stream |
 | `error` | The model failed mid-stream; the chunk's `error` says why |
 
 ```json
@@ -110,27 +115,15 @@ Some models always produce reasoning and cannot answer without it. On a machine 
 - **Not offered:** `models.list` leaves it out. `models.catalogue` leaves it out when it is not installed; an installed one stays listed with `fits: false` and a `fit_reason` saying it always reasons and reasoning is off on this machine, so Settings can still remove it.
 - **Refused with `unsupported`:** `models.download`, `models.stream`, `models.embed` and `sessions.create` naming it, the message giving that reason as plain words to show. An explicit `reasoning` in the request, or in a preset, does not change this. The check comes before `model_unavailable`: a model that always reasons and is not installed answers `unsupported`.
 
-## Remote providers
+## Remote models
 
-The person connects a remote model provider in Settings with their own key, and pays the provider themselves. The three calls are the shell's alone; an app never reaches them, and never sees a key.
+Remote providers, what their models used and the person's switch for them are in [`models-remote.md`](models-remote.md):
 
-- **`models.provider_add { name, key?, format, url, secret }`** connects one.
-  - `format` is the wire format the provider speaks: `chat` (chat completions: `POST <url>/chat/completions`, `GET <url>/models`, the key as a bearer token) or `messages` (`POST <url>/messages`, `GET <url>/models`, the key in that format's key header).
-  - `url` is the provider's base address. `https` only; plain `http` is accepted for this computer's own loopback address, for a model server the person runs themselves.
-  - `secret` is the person's key. `AddProvider`'s `Debug` prints `[secret]`; never log the call as JSON.
-  - `key` is the window's own catalogue key (it picks the logo); the engine keeps it as given.
-  - The engine checks the key by listing the provider's models, then keeps it in the computer's key store: never in a file, a log, a reply or an event. `provider_refused` carries plain words to show as given (a URL it will not call, a provider it could not reach, a key turned down); nothing was kept.
-- **`ModelProvider`** is `{ id, name, key?, format, url, state, error?, models }`. The engine mints `id` from the catalogue key, or from the name when the key is missing or empty (lowercase letters, digits and dashes). `state` is `ready`, or `failed` with `error` in plain words when the engine could not list its models when it last tried; its models as last listed stay available.
-- **A provider's models** are in `models.list` with `remote: true`, under the id `<provider id>/<the provider's own model id>`. They are used like any model: `models.stream`, and `sessions.create { model }`. The default model is never a remote one: a caller names it. `models.info` gives one the state `ready`, with no size or license. Embeddings from a remote model answer `unsupported`.
-- **Opt-in.** Connecting a provider is the person's opt-in to remote models; with none connected there is no remote model. An app still needs `remote: true` in its `models` capability to see or use one. An app without it never sees a remote model in `models.list`, and the engine answers `capability_denied` when it names one. `remote_disabled` stays reserved for an engine with a separate switch.
-- **`models.provider_remove { id }`** forgets the key and takes the provider's models off the list. A reply already streaming from one runs to its end. `provider_not_found` for no such id.
+- **Providers.** The person connects a remote model provider in Settings with their own key (`models.providers`, `provider_add`, `provider_remove`), tests it (`provider_test`) and changes it in place (`provider_edit`). Its models are in `models.list` with `remote: true`, under `<provider id>/<the provider's own model id>`.
+- **Projects and usage.** `project` on a `StreamRequest` (and on `sessions.create`) is the caller's own id for one of its projects. `models.usage` lists what remote models used per app, project and model.
+- **The switch.** `models.remote { on }` turns every remote model on or off, and `models.remote_state {}` reads it. Off refuses remote models with `remote_disabled` and ends each remote reply still streaming with its last chunk, `stop: cancelled`.
 
-```json
-{"type":"request","id":211,"method":"models.provider_add","params":{"name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","secret":"test-key-0001"}}
-{"type":"response","id":211,"result":{"provider":{"id":"example","name":"Example Models","key":"example","format":"chat","url":"https://models.example.com/v1","state":"ready","models":1}}}
-```
-
-The client: `client.models().providers()`, `add_provider(AddProvider)` and `remove_provider(id)`. The test engine calls nothing and drops the key: a provider added there is `ready` with one remote chat model, `<id>/chat-remote`, and adding one turns remote models on.
+All of these calls are the shell's alone; any caller that may use a model may set `project`.
 
 ## Errors
 
@@ -141,13 +134,14 @@ The client: `client.models().providers()`, `add_provider(AddProvider)` and `remo
 | `unsupported` | The model cannot do this (embeddings from a chat model), or it always reasons on a machine where reasoning is off (below) |
 | `insufficient_memory` | The memory gate refused; `memory` carries `required_bytes`, `available_bytes` and `reason` |
 | `model_unavailable` | The worker is degraded or crashed, or the model is not installed (download it first) |
-| `remote_disabled` | The model is remote and the user's switch is off |
+| `remote_disabled` | The model is remote and the person's switch is off (`models.remote`) |
+| `bad_request` | A `project` that is blank, over 128 bytes or holding a control character |
 | `unknown_subscription` | `models.cancel` for a stream that ended or is not the caller's |
 | `not_downloading` | `models.download_cancel` for a model with no download running |
 | `not_installed` | `models.remove` for a model whose file is not on the machine |
 | `download_running` | `models.remove` while the model downloads; cancel first |
-| `provider_not_found` | `models.provider_remove` for a provider that is not connected |
-| `provider_refused` | `models.provider_add` the engine refused; the message is plain words to show |
+| `provider_not_found` | `models.provider_remove`, `provider_test` or `provider_edit` for a provider that is not connected |
+| `provider_refused` | `models.provider_add` or `provider_edit` the engine refused; the message is plain words to show |
 
 ```json
 {"type":"response","id":27,"error":{"code":"insufficient_memory","message":"not enough free memory to load the model without thrashing; try a smaller model or a remote one","memory":{"required_bytes":21474836480,"available_bytes":6442450944,"reason":"not enough free memory to load the model without thrashing; try a smaller model or a remote one"}}}
@@ -155,7 +149,7 @@ The client: `client.models().providers()`, `add_provider(AddProvider)` and `remo
 
 ## Testing
 
-`TestEngine::models()` scripts the fake: `add`, `script` (steps of chunks, `Hold(gate)` and `Fail`), `refuse` and `admit`, `fail` and `recover`, `set_remote_enabled`, and `requests` / `cancels` for assertions. Without a script, `chat-small` echoes the last user message word by word.
+`TestEngine::models()` scripts the fake: `add`, `script` (steps of chunks, `Hold(gate)` and `Fail`), `refuse` and `admit`, `fail` and `recover`, `set_remote_enabled`, and `requests` / `cancels` for assertions (providers, usage and the switch: [`models-remote.md`](models-remote.md)). Without a script, `chat-small` echoes the last user message word by word.
 
 Installing: `uninstall(model)` makes a model `not_installed`, and `installed(model)` reads it back. `script_download(model, steps)` plays `DownloadStep::Progress(bytes)`, `Hold(gate)` and `Fail(error)`; without a script a download arrives in four quarters. `recommend(profile, model)` sets the first model per profile (`chat-small` for `standard` and `high`, none for `low`). `TestEngine::set_profile(HardwareProfile)` sets what `system.profile` says and what `models.recommended` chooses for, so a test can run a machine below `MEMORY_FLOOR`.
 

@@ -150,9 +150,15 @@ pub enum Reply {
     Permissions(Box<permissions::Permissions>),
     /// Answer to `models.providers`.
     Providers(Vec<providers::ModelProvider>),
-    /// Answer to `models.provider_add`. (`models.provider_remove` answers
-    /// `done`.)
+    /// Answer to `models.provider_add`, `models.provider_test` and
+    /// `models.provider_edit`. (`models.provider_remove` answers `done`.)
     Provider(providers::ModelProvider),
+    /// Answer to `models.usage`.
+    Usage(Vec<usage::ModelUsage>),
+    /// Answer to `models.remote_state`. (`models.remote` answers `done`.)
+    RemoteState {
+        on: bool,
+    },
 }
 
 impl Reply {

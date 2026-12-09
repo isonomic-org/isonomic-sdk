@@ -128,10 +128,10 @@ pub enum ErrorCode {
     NotLinkable,
     /// No model provider with that id.
     ProviderNotFound,
-    /// `models.provider_add` the engine refused: a URL it will not call,
-    /// a provider it could not reach, or a key the provider turned down.
-    /// The message is plain words for the window to show; nothing was
-    /// kept.
+    /// `models.provider_add` or `models.provider_edit` the engine
+    /// refused: a URL it will not call, a provider it could not reach, or
+    /// a key the provider turned down. The message is plain words for the
+    /// window to show; nothing was kept or changed.
     ProviderRefused,
     /// A code from a newer engine.
     #[serde(other)]

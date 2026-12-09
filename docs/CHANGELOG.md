@@ -2,6 +2,16 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: provider test and edit, projects, remote usage and the remote switch (#159)
+
+**Wire:** additive; the protocol stays at version 0. Five `models` methods, shell only: `models.provider_test { id }` and `models.provider_edit { id, name?, url?, secret? }` answer `provider ModelProvider`; `models.usage { app? }` answers `usage [{ app?, project?, model, replies, input_tokens, output_tokens, reasoning_tokens, cached_input_tokens }]`; `models.remote { on }` answers `done {}`; `models.remote_state {}` answers `remote_state { on }`. An optional `project` (plain text, at most 128 bytes) on `models.stream` and `sessions.create`. No new error code: `provider_not_found` and `provider_refused` now also answer the test and the edit, `remote_disabled` is what the switch answers, and a bad `project` is `bad_request`. New fixture lines in `models.jsonl` (ids 220 to 238) and `agents-2.jsonl` (ids 219 and 220). See `docs/interfaces/models-remote.md`, which now also holds the remote providers section of `models.md`.
+
+**Rust:** `StreamRequest` and `CreateSession` gain the field `project`; code that builds either with every field named adds `project: None`. `FakeModels::set_remote_enabled(false)` now also cuts running remote streams, and connecting a provider in the test engine no longer turns remote models on once the switch was set.
+
+- **Engine:** answer the five methods and refuse them to every app token (`proto::auth` does once `SDK_REF` moves). `provider_test` lists the provider's models with the kept key and answers its state; a failed try is an answer with `state: failed`, not an error. `provider_edit` is all or nothing, tries a new address or key before keeping it, and never quotes either in a refusal. Check `project` with `usage::check_project` before choosing a model, and count each remote reply to the token's app, the `project` and the model. With the switch off, answer `remote_disabled` for a remote model, end each remote stream with a last chunk `stop: cancelled`, and leave `models.list` and the providers as they are. Run the new checks `models.remote_calls` and `models.project_checked`.
+- **Window:** `client.models()` has `test_provider`, `edit_provider`, `usage`, `set_remote` and `remote`. Read `models.remote_state` to show remote models as off; they stay listed.
+- **Apps:** may set `project` on `models.stream` and `sessions.create`; nothing else changes. A remote reply can now end with `stop: cancelled` when the person turns remote models off.
+
 ## Unreleased: harness at 25a19d8
 
 **No wire change.** The harness pin moves from ffbc903 to 25a19d8. `FileSystem::undo_with(app, by, overwrite)` (by default `undo`) is for an undo the person confirmed after `files.undo_conflict`: with `overwrite` the places are put back over what was changed outside the engine since. What is there now goes to the Trash, never away; a removed folder above what comes back is made again; and the service notes that the undo overwrote, with what it moved. All or nothing: every place, both ends of a move and every folder above, is checked before anything changes. `files.changed_since`, every permission check, and the refusal for a folder above a place that is now a file all stay.

@@ -33,3 +33,6 @@
 {"type":"response","id":209,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call sessions.purge"}}
 {"type":"request","id":218,"token":"tok-chat-1","method":"sessions.create","params":{"preset":"travel","model":"chat-small"}}
 {"type":"response","id":218,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not use model chat-large"}}
+{"type":"request","id":219,"token":"tok-chat-1","method":"sessions.create","params":{"preset":"chat","model":"example/chat-remote","project":"trip-to-lisbon"}}
+{"type":"request","id":220,"token":"tok-chat-1","method":"sessions.create","params":{"preset":"chat","project":" "}}
+{"type":"response","id":220,"error":{"code":"bad_request","message":"the project is blank"}}
