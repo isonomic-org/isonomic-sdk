@@ -289,7 +289,9 @@ fn words(sql: &str) -> Option<Vec<String>> {
                 }
             }
         } else if c == b'"' {
+            // A quoted name stands as the word `"`, whatever it holds.
             i += 1 + sql[i + 1..].find('"')? + 1;
+            out.push("\"".into());
         } else if b[i..].starts_with(b"--") {
             i = line_end(b, i);
         } else if b[i..].starts_with(b"/*") {
@@ -334,8 +336,8 @@ fn words(sql: &str) -> Option<Vec<String>> {
             i += tag_len;
             i += sql[i..].find(tag)? + tag_len;
         } else {
-            if c == b';' {
-                out.push(";".into());
+            if matches!(c, b';' | b'(' | b')') {
+                out.push(char::from(c).to_string());
             }
             i += 1;
         }
@@ -343,10 +345,32 @@ fn words(sql: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// Does this `explain` (the first of `words`) only plan a read? Its options are plain words,
+/// `analyze` not among them and no quoted name (an option name may be
+/// quoted), and what it explains starts with `select`, `with`, `values` or
+/// `table`.
+fn explains_a_read(words: &[String]) -> bool {
+    let mut rest = words.iter().map(String::as_str).skip(1).peekable();
+    if rest.next_if_eq(&"(").is_some() {
+        for option in rest.by_ref() {
+            match option {
+                ")" => break,
+                "(" | "\"" | ";" => return false,
+                _ => {}
+            }
+        }
+    } else {
+        rest.next_if_eq(&"verbose");
+    }
+    matches!(rest.next(), Some("select" | "with" | "values" | "table"))
+}
+
 /// Is `sql` one plain read: a single `select`, `with`, `values`, `table`,
 /// `show` or `explain` statement, outside quotes and comments naming no
 /// `insert`, `update`, `delete`, `merge`, `into` or `analyze` and taking no
-/// `for share` lock? A trailing `;` is allowed, any other is not. It reads
+/// row lock (`for update`, `for no key update`, `for share`, `for key
+/// share`)? An `explain` takes only unquoted options and explains a read.
+/// Semicolons are allowed at the end only. It reads
 /// literals as the database does (`''` and, in `E'...'`, a backslash
 /// escape a quote; `$$` after a number opens a literal) and is
 /// conservative: a statement it cannot read for sure, such as an
@@ -366,11 +390,14 @@ pub fn is_plain_read(sql: &str) -> bool {
     while words.last().is_some_and(|w| w == ";") {
         words.pop();
     }
-    let first = words.first().map(String::as_str);
+    let first = words.iter().find(|w| *w != "(").map(String::as_str);
     if !matches!(
         first,
         Some("select" | "with" | "values" | "table" | "show" | "explain")
     ) {
+        return false;
+    }
+    if first == Some("explain") && !explains_a_read(&words) {
         return false;
     }
     let lock = words
