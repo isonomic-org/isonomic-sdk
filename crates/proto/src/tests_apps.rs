@@ -512,3 +512,19 @@ fn schema_names_are_checked_and_owned_once() {
         Ok(())
     );
 }
+
+#[test]
+fn a_session_runs_on_the_named_model_and_its_own_presets_title_model() {
+    use crate::auth::session_models;
+    assert_eq!(session_models(None, None), Vec::<&str>::new());
+    assert_eq!(session_models(Some("a"), None), ["a"]);
+    assert_eq!(session_models(None, Some(("a", Some("t")))), ["a", "t"]);
+    let named = session_models(Some("b"), Some(("a", Some("t"))));
+    assert_eq!(
+        named,
+        ["b", "t"],
+        "a named model replaces the reply model, not the title model"
+    );
+    assert_eq!(session_models(Some("a"), Some(("a", Some("a")))), ["a"]);
+    assert_eq!(session_models(Some("b"), Some(("a", None))), ["b"]);
+}
