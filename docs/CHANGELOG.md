@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: fixture files are size-checked and may be split (#94)
+
+**No wire change.** The size check in `rust-ci-shared.yml` now covers `*.jsonl`. `agents.jsonl` was over the 20 KB limit, so its lines from id 123 on moved, unchanged and in order, to `agents-2.jsonl`; a full fixture file goes on as `<interface>-2.jsonl`. `cargo xtask frozen-fixtures` accepts a line that moves unchanged to another fixture file (each removed line must come back as often as it was there) and reads fixture files as text whatever `.gitattributes` says.
+
+- **Engine, window:** code that reads `agents.jsonl` by name reads `agents-2.jsonl` too. **Other repositories:** the shared size check covers `*.jsonl` from this commit on, once they move their pin.
+
 ## Unreleased: shared Rust CI as one reusable workflow (CI only)
 
 **No code or wire change.** The shared checks move to `.github/workflows/rust-ci-shared.yml`, which other repositories call at a fixed commit of this repository instead of keeping a copy of `rust-ci.yml`; this repository calls it directly and drops its `rust-ci.yml`. Check names stay `rust / fmt, clippy, test (ubuntu-latest)`, `rust / file sizes and names` and `rust / dependency licences`. Callers pass each deploy key by name, and every key is optional. The input `id` is now `account`: it checks out isonomic-account into `../isonomic-id` at `ID_REF`. The caller template and migration steps are in `docs/ci.md`.

@@ -81,9 +81,13 @@ fn a_typed_ask_is_answered_typed_or_in_text() {
 /// Every ask answer in the fixtures is one the specs accept.
 #[test]
 fn the_fixture_answers_are_valid() {
-    let fixtures = include_str!("../fixtures/v0/agents.jsonl");
+    let fixtures = [
+        include_str!("../fixtures/v0/agents.jsonl"),
+        include_str!("../fixtures/v0/agents-2.jsonl"),
+    ];
     let mut seen = 0;
-    for line in fixtures.lines().filter(|l| l.contains("answered")) {
+    let lines = fixtures.iter().flat_map(|f| f.lines());
+    for line in lines.filter(|l| l.contains("answered")) {
         let Ok(ClientMessage::Request { call, .. }) = serde_json::from_str(line) else {
             continue;
         };

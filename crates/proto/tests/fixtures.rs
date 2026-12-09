@@ -88,7 +88,13 @@ fn interface_files_hold_only_their_own_methods() {
     for (file, number, line) in fixtures() {
         if let Ok(ClientMessage::Request { call, .. }) = serde_json::from_str(&line) {
             let interface = call.interface().name();
-            assert_eq!(file, format!("{interface}.jsonl"), "line {number}");
+            // A full file goes on as `<interface>-2.jsonl` and so on.
+            let stem = file.trim_end_matches(".jsonl");
+            let base = match stem.rsplit_once('-') {
+                Some((base, n)) if n.parse::<u32>().is_ok_and(|n| n >= 2) => base,
+                _ => stem,
+            };
+            assert_eq!(base, interface, "{file}:{number}");
         }
     }
 }

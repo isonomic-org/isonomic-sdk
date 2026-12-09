@@ -433,7 +433,7 @@ jobs:
         env:
           LIMIT: ${{ inputs.max-file-bytes }}
         run: |
-          big=$(git ls-files -z -- '*.rs' '*.md' '*.toml' '*.yml' '*.yaml' '*.json' \
+          big=$(git ls-files -z -- '*.rs' '*.md' '*.toml' '*.yml' '*.yaml' '*.json' '*.jsonl' \
             | xargs -0 -r wc -c | awk -v limit="$LIMIT" '$2 != "total" && $1 > limit {print}')
           if [ -n "$big" ]; then
             echo "::error::files over $LIMIT bytes:"
