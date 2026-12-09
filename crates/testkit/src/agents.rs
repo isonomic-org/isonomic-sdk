@@ -19,7 +19,7 @@ use harness_host::{
     MemoryHost, Update, UserActionToken,
 };
 use harness_toolkit::files::MemoryFs;
-use isonomic_proto::agents::schema::{Event as Event_, Profile};
+use isonomic_proto::agents::schema::Event as Event_;
 use isonomic_proto::agents::{
     ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
     SessionEvent, SessionId, ToolKind,
@@ -38,19 +38,19 @@ pub(crate) struct AgentsState {
     /// The linked folders the host's files kit works on, in memory.
     pub(crate) files: Arc<MemoryFs>,
     /// The skills the host offers, kept across restarts.
-    skills: Arc<dyn harness_skills::SkillStore>,
+    pub(crate) skills: Arc<dyn harness_skills::SkillStore>,
     /// The settings the host was started with, kept for the next restart.
-    cfg: HostConfig,
+    pub(crate) cfg: HostConfig,
     pub(crate) known: HashSet<String>,
     /// Whether each granted app may save skills, from its manifest's
     /// `agents.skills.save`, given again to every fresh host.
-    skill_save: HashMap<String, bool>,
+    pub(crate) skill_save: HashMap<String, bool>,
 }
 
 impl AgentsState {
     /// A fresh host over `files` and `skills`, with the files kit and the
     /// skill tools registered.
-    fn over(
+    pub(crate) fn over(
         cfg: HostConfig,
         files: Arc<MemoryFs>,
         skills: Arc<dyn harness_skills::SkillStore>,
@@ -64,14 +64,6 @@ impl AgentsState {
             known: HashSet::new(),
             skill_save: HashMap::new(),
         }
-    }
-
-    /// Whether `app`'s sessions are offered `skill_save`: only when its
-    /// manifest has `agents.skills.save`. Kept across restarts.
-    pub(crate) fn allow_skill_save(&mut self, app: &str, allowed: bool) {
-        self.skill_save.insert(app.to_string(), allowed);
-        let scopes = &self.memory.scopes;
-        scopes.allow_skill_save(&isonomic_proto::agents::AppId::from(app), allowed);
     }
 
     pub(crate) fn with_skills(skills: Arc<dyn harness_skills::SkillStore>) -> Self {
@@ -430,38 +422,6 @@ impl FakeAgents {
         let mut agents = self.state.agents.lock().unwrap();
         agents.app(app);
         agents.memory.reconnect(app);
-    }
-
-    /// Run the host under this hardware profile (`standard` by default),
-    /// which decides, among other things, whether display tools are offered.
-    /// It starts a fresh host: call it before any session is created.
-    pub fn set_profile(&self, profile: Option<Profile>) {
-        self.restart(|cfg| cfg.profile = profile);
-    }
-
-    /// Let each app spend at most this many tokens across all its sessions
-    /// (no limit by default); a turn past it stops on the budget until the
-    /// shell purges the app. It starts a fresh host: call it before any
-    /// session is created.
-    pub fn set_app_token_limit(&self, tokens: Option<u64>) {
-        self.restart(|cfg| cfg.app_limits.tokens = tokens);
-    }
-
-    /// A fresh host with one setting changed and the others kept.
-    fn restart(&self, change: impl FnOnce(&mut HostConfig)) {
-        let mut agents = self.state.agents.lock().unwrap();
-        let mut cfg = agents.cfg.clone();
-        change(&mut cfg);
-        // The linked folders stay; the fresh host holds no grants: give it
-        // back what was granted.
-        let (files, skills) = (agents.files.clone(), agents.skills.clone());
-        let saves = std::mem::take(&mut agents.skill_save);
-        *agents = AgentsState::over(cfg, files, skills);
-        for (app, allowed) in saves {
-            agents.allow_skill_save(&app, allowed);
-        }
-        let permissions = self.state.permissions.lock().unwrap();
-        permissions.reissue(&agents.memory.grants);
     }
 
     /// A session's events as the host stored them.

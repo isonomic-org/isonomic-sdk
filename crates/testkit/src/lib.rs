@@ -15,6 +15,7 @@
 
 mod agents;
 mod agents_map;
+mod agents_restart;
 mod blobs;
 mod catalogue;
 mod conn;
