@@ -9,10 +9,12 @@
 //! Every place is noted when its change is first seen, which is before
 //! anything outside can touch the folder. Where a later change of the same
 //! turn already covers part of a place, that part is left open: it holds
-//! what the later change left, not this one. The rest is noted at once. An
-//! open part is filled in the moment the change covering it is undone,
+//! what the later change left, not this one. The rest is noted at once.
+//! Each time a change is undone, the open parts are worked out again, and
+//! every path no change covers any longer is filled in at that moment,
 //! from what that undo put back, so nothing done in between is ever taken
-//! for what the change left.
+//! for what the change left. A change made in a later turn opens nothing:
+//! what the earlier change left was noted before it.
 
 use std::collections::HashMap;
 
@@ -121,27 +123,40 @@ pub(crate) fn note(left: &mut Left, agents: &AgentsState, all: &[FileChange]) {
     }
 }
 
-/// A change was just undone: fill in the open parts nothing covers any
-/// longer, from what is there now. Call it before anything else can touch
-/// the folder. `all` is oldest first, with that change undone.
+/// A change was just undone: work out again which parts of each place
+/// are still covered, and fill in every path that was open and no longer
+/// is, from what is there now: the undo has just put it back. A folder on
+/// the way to a part stays open while that part is. Call it before
+/// anything else can touch the folder. `all` is oldest first, with that
+/// change undone.
 pub(crate) fn fill(left: &mut Left, agents: &AgentsState, all: &[FileChange]) {
     for (at, change) in all.iter().enumerate() {
         let Some(noted) = left.get_mut(&key(change)) else {
             continue;
         };
         for (place, noted) in places(change).zip(noted) {
-            let (closed, open): (Vec<String>, Vec<String>) = std::mem::take(&mut noted.open)
-                .into_iter()
-                .partition(|part| !place_covered(all, at, part));
-            noted.open = open;
-            if closed.is_empty() {
+            if noted.open.is_empty() {
                 continue;
             }
-            // What was noted before stays; the closed parts, and the
-            // folders on the way to them, are as they are now.
+            // Only what was open stays open: a part covered now lies in
+            // an old part, or holds one.
+            let was = std::mem::take(&mut noted.open);
+            for part in covers(all, at, place) {
+                let narrowed: Vec<&String> = match was.iter().any(|old| under(&part, old)) {
+                    true => vec![&part],
+                    false => was.iter().filter(|old| under(old, &part)).collect(),
+                };
+                for part in narrowed {
+                    if !noted.open.contains(part) {
+                        noted.open.push(part.clone());
+                    }
+                }
+            }
+            let closed = |path: &str| is_open(path, &was) && !is_open(path, &noted.open);
             let now = held(agents, change, place, &noted.open);
-            noted.held.retain(|(path, _)| !is_open(path, &closed));
-            let filled = now.into_iter().filter(|(path, _)| is_open(path, &closed));
+            noted.held.retain(|(path, _)| !closed(path));
+            let filled = now.into_iter().filter(|(path, _)| closed(path));
+            let filled: Held = filled.collect();
             noted.held.extend(filled);
             noted.held.sort();
         }

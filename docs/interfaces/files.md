@@ -110,5 +110,5 @@ The list is the engine's own record; the undo is its file service's (`harness_to
 - `put(folder, path, text)` puts a file there with no change recorded, as the person's own edit would (over a file a session changed, that change's undo then answers `undo_conflict`); `read` and `snapshot` read it back, for comparing a folder before and after.
 - `keep_nothing(folder)`: changes there from now on ask as ones that cannot be undone and list with `reversible: false`.
 - The list is read from the session logs, and the undo is the kit's own in-memory store's, so the rules above are the kit's. Each link has its own in-memory folder, so two apps never share a file.
-- A change's `id` is made of its session and call. Changes made at the same clock time list by session, then in the session's order: move the clock (`agents().advance`) between calls to tell sessions apart.
+- A change's `id` is made of its session and call. Changes list in the order they were made, whatever the clock says; only changes that two sessions make within one call to the engine fall back to their time, then their session.
 - `file_change` events follow every call that may have made or altered a change, and `agents().advance`.

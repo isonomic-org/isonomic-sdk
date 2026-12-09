@@ -11,8 +11,9 @@
 //! on, so what an undo puts back, and when it is refused because a later
 //! change touched the same places, is exactly what the kit does.
 //!
-//! Changes made at the same clock time list by session, then in the
-//! session's own order: move the clock to tell sessions apart.
+//! Changes list in the order the engine first saw them, which is the
+//! order they were made in: it looks after every call that may have made
+//! one.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -38,6 +39,9 @@ pub(crate) struct FilesState {
     announced: HashMap<String, FileChange>,
     /// What each change left at its places, for the undo's check.
     left: left::Left,
+    /// The order the changes were first seen in, by session and call.
+    order: HashMap<(SessionId, CallId), u64>,
+    next_order: u64,
 }
 
 fn error(code: ErrorCode, message: impl Into<String>) -> WireError {
@@ -133,11 +137,14 @@ fn session_changes(
     changes
 }
 
-/// Every change of every session, oldest first.
+/// Every change of every session, oldest first: in the order they were
+/// first seen. The engine looks after every call that may have made one,
+/// so that is the order they were made in; only changes two sessions made
+/// within one such call fall back to their time, then their session.
 fn journal(
     agents: &AgentsState,
     permissions: &PermissionsState,
-    files: &FilesState,
+    files: &mut FilesState,
 ) -> Vec<FileChange> {
     let mut sessions = agents.memory.store.sessions();
     sessions.sort_by(|a, b| a.as_str().cmp(b.as_str()));
@@ -145,8 +152,17 @@ fn journal(
         .iter()
         .flat_map(|s| session_changes(agents, permissions, files, s))
         .collect();
-    // Stable: at one clock time, by session and then the session's order.
     all.sort_by_key(|change| change.at);
+    let key = |c: &FileChange| (c.session.clone(), c.call.clone());
+    files.order.retain(|k, _| all.iter().any(|c| key(c) == *k));
+    for change in &all {
+        if !files.order.contains_key(&key(change)) {
+            files.next_order += 1;
+            files.order.insert(key(change), files.next_order);
+        }
+    }
+    all.sort_by_key(|change| files.order[&key(change)]);
+    left::note(&mut files.left, agents, &all);
     all
 }
 
@@ -164,7 +180,7 @@ fn changes(state: &State, app: Option<&str>, request: ListChanges) -> Result<Rep
     }
     let agents = state.agents.lock().unwrap();
     let permissions = state.permissions.lock().unwrap();
-    let files = state.files.lock().unwrap();
+    let mut files = state.files.lock().unwrap();
     // Another app's session or folder answers as if it did not exist.
     if let Some(session) = &request.session {
         if owner(&agents, session).is_none_or(|o| o.as_str() != named) {
@@ -184,7 +200,7 @@ fn changes(state: &State, app: Option<&str>, request: ListChanges) -> Result<Rep
                 .is_none_or(|s| *s == change.session)
             && request.folder.as_ref().is_none_or(|f| *f == change.folder)
     };
-    let mut all = journal(&agents, &permissions, &files);
+    let mut all = journal(&agents, &permissions, &mut files);
     all.retain(wanted);
     all.reverse();
     let from = match &request.cursor {
@@ -215,8 +231,7 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     let agents = state.agents.lock().unwrap();
     let permissions = state.permissions.lock().unwrap();
     let mut files = state.files.lock().unwrap();
-    let all = journal(&agents, &permissions, &files);
-    left::note(&mut files.left, &agents, &all);
+    let all = journal(&agents, &permissions, &mut files);
     let found = all
         .iter()
         .position(|c| c.app == request.app && c.id == request.change);
@@ -234,11 +249,20 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
         let message = "Nothing was kept to undo this change with.";
         return Err(error(ErrorCode::NotUndoable, message));
     }
-    // A place that no longer holds what the change left was changed by
-    // something else: the earlier state goes over it only when told to.
-    // (Under a later recorded change, the store refuses below.)
-    if !request.overwrite && left::covered(&all, at).is_none() {
+    // A place that does not hold what the change left was changed by
+    // something else: the earlier state goes over it only when
+    // told to. Checked whatever the order of the changes, so nothing is
+    // ever written over such a place unasked; a later recorded change is
+    // named first.
+    let later = |place: &str| {
+        let message = format!("A later change touched {place}. Undo that change first.");
+        error(ErrorCode::ChangedSince, message)
+    };
+    if !request.overwrite {
         if let Some(place) = left::conflict(&files.left, &agents, &change) {
+            if let Some(covered) = left::covered(&all, at) {
+                return Err(later(covered));
+            }
             let message = format!("{place} was changed since. Nothing was undone.");
             return Err(error(ErrorCode::UndoConflict, message));
         }
@@ -250,17 +274,13 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     let store = Arc::clone(&agents.files);
     let done = agents.memory.block_on(store.undo(&change.app, &by));
     done.map_err(|e| match e.code {
-        files_errors::CHANGED_SINCE => {
-            let place = left::covered(&all, at).unwrap_or(&change.path);
-            let message = format!("A later change touched {place}. Undo that change first.");
-            error(ErrorCode::ChangedSince, message)
-        }
+        files_errors::CHANGED_SINCE => later(left::covered(&all, at).unwrap_or(&change.path)),
         _ => error(ErrorCode::Internal, e.message),
     })?;
     files.undone.insert((by.session, by.call));
     change.undone = true;
-    // The changes this one covered hold what they left again.
-    let all = journal(&agents, &permissions, &files);
+    // The changes this one covered hold what they left there again.
+    let all = journal(&agents, &permissions, &mut files);
     left::fill(&mut files.left, &agents, &all);
     Ok(Reply::Undone(Box::new(change)))
 }
@@ -277,8 +297,7 @@ pub(crate) fn sync(state: &State) {
             return;
         }
         let mut files = state.files.lock().unwrap();
-        let all = journal(&agents, &permissions, &files);
-        left::note(&mut files.left, &agents, &all);
+        let all = journal(&agents, &permissions, &mut files);
         let news: Vec<FileChange> = all
             .iter()
             .filter(|c| files.announced.get(&c.id) != Some(c))
