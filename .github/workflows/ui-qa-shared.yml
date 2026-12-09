@@ -116,7 +116,7 @@ env:
 jobs:
   plan:
     name: plan
-    runs-on: ${{ fromJSON(startsWith(inputs.linux-runner, '[') && inputs.linux-runner || toJSON(inputs.linux-runner)) }}
+    runs-on: ${{ fromJSON(startsWith(inputs.linux-runner, '[') && inputs.linux-runner || toJSON(inputs.linux-runner != '' && inputs.linux-runner || 'ubuntu-latest')) }}
     timeout-minutes: 2
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}

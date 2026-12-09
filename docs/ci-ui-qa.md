@@ -13,7 +13,7 @@ The caller's job must be named `ui-qa` and must call the shared workflow itself.
 
 ## Runners and minutes
 
-GitHub-hosted macOS and Windows runners are for public repositories only, under the organisation's Actions budget rule; macOS minutes cost about ten times as much as Linux. Private repositories keep the default, Linux only, or run macOS and Windows on runners of their own through `macos-runner` and `windows-runner`. Nothing in the workflow turns macOS or Windows on by itself: the caller sets `macos: true` or `windows: true`.
+GitHub-hosted macOS and Windows runners are used only by public repositories; macOS minutes cost about ten times as much as Linux. Private repositories keep the default, Linux only, or run macOS and Windows on runners of their own through `macos-runner` and `windows-runner`. Nothing in the workflow turns macOS or Windows on by itself: the caller sets `macos: true` or `windows: true`.
 
 ## Caller template
 
@@ -95,4 +95,4 @@ The same job can sit in a `ci.yml` that runs on pull requests; nothing in the wo
 
 `SDK_DEPLOY_KEY`, `UI_DEPLOY_KEY` and `HARNESS_DEPLOY_KEY` are as in the shared Rust CI; all optional.
 
-`QA_EXTRA_KEY` (optional) turns on the extra step. A step first checks whether it was passed, without showing it; when it is empty (not passed, or a pull request from a fork) the extra step is skipped with a notice and the job still passes. When it is there, `extra-command` runs with it in the environment variable `QA_EXTRA_KEY`, and no other step sees it. Never print it from the command.
+`QA_EXTRA_KEY` (optional) turns on the extra step. A step first checks whether it was passed, without showing it; when it is empty (not passed, or a pull request from a fork) the extra step is skipped with a notice and the job still passes. When it is there, `extra-command` runs with it in the environment variable `QA_EXTRA_KEY`; only that step, and the check that it is set, receive it. Code from the commit under test runs earlier in the same job and can reach it (for example through the job's environment files), so pass it only from trusted triggers (manual, scheduled, same-repository pushes), never from `pull_request_target`. Never print it from the command.
