@@ -227,6 +227,8 @@ async fn the_catalogue_lists_local_models_installed_or_not() {
         reason.contains("64 GB") && reason.contains("16 GB"),
         "{reason}"
     );
+    assert_eq!(large.required_bytes, Some(64 << 30));
+    assert_eq!(small.required_bytes, None, "it fits");
     assert_eq!(large.about.as_deref(), Some("A large model."));
     assert_eq!(large.publisher.as_deref(), Some("Test Lab"));
     engine.set_profile(HardwareProfile {
@@ -234,7 +236,20 @@ async fn the_catalogue_lists_local_models_installed_or_not() {
         total_memory_bytes: 128 << 30,
         available_memory_bytes: 96 << 30,
     });
-    assert!(models.catalogue().await.unwrap()[2].fits);
+    let large = &models.catalogue().await.unwrap()[2];
+    assert!(large.fits && large.required_bytes.is_none());
+}
+
+#[tokio::test]
+async fn a_model_the_gate_refuses_needs_what_the_gate_asked_for() {
+    let engine = TestEngine::new();
+    engine
+        .models()
+        .refuse("chat-small", 24 << 30, 16 << 30, "not enough memory");
+    let entries = engine.client().models().catalogue().await.unwrap();
+    let small = &entries[0];
+    assert!(!small.fits);
+    assert_eq!(small.required_bytes, Some(24 << 30));
 }
 
 #[tokio::test]

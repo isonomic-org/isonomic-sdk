@@ -330,7 +330,7 @@ pub struct Recommendation {
 pub struct GetCatalogue {}
 
 /// One local model this machine could install or has installed, as the
-/// window's model setup lists it.
+/// window's first run and model setup list it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogueEntry {
     /// What `models.info` says of it, `state` included (`not_installed`,
@@ -349,6 +349,11 @@ pub struct CatalogueEntry {
     /// two, to show as given beside the label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit_reason: Option<String>,
+    /// With `fits: false` because of memory: the memory the model needs,
+    /// in bytes, for the window to show beside this machine's. Absent when
+    /// it fits, when unknown, or when memory is not why it does not fit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_bytes: Option<u64>,
 }
 
 /// Params of `models.remove`: delete an installed local model's file.
