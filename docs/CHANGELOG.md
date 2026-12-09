@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: harness at 9de6d7e
+
+**No wire change.** The harness pin moves from 78b8f36 to 9de6d7e. In the test engine: a message, an answer or a worded decision over 8 MiB of JSON, and a client tool list or preset text over that bound, answer `bad_request`; an engine tool call that never returns is given up when its turn is cancelled; a fork whose point is missing from its parent is refused rather than taking the whole parent; an attachment's owner is checked without reading its bytes.
+
+- **Engine:** build on harness 9de6d7e, the same commit. Its blob store may implement `BlobStore::meta` (a default reads the blob); a store that only reads can run the files contract's reading rows (`contract::run_reads`); `ScopeResolver::may_save_skills(app)` decides whether an app's sessions are offered `skill_save` (default true) — answer it from the app's manifest once skills are on the wire. **Window, apps:** nothing beyond moving `SDK_REF`.
+
 ## Unreleased: shared UI QA workflow (CI)
 
 **No code or wire change.** New reusable workflow `.github/workflows/ui-qa-shared.yml` runs a caller-given UI QA command on Linux, and on macOS and Windows when the caller sets `macos` or `windows` (runner labels are inputs, for runners of a repository's own), optionally under `xvfb-run`, and uploads a caller-given path as `ui-qa-<os>` whatever the result. An optional `QA_EXTRA_KEY` secret turns on one extra command, the only step it is given to (code from the commit under test can still reach it, so pass it only from trusted triggers); without it that step is skipped with a notice. Checks read `ui-qa / linux` and so on. `docs/ci-ui-qa.md` has the caller and every input.

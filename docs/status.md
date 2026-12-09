@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-10 · Harness at 9de6d7e
+
+- The harness pin moves from 78b8f36 to 9de6d7e. No SDK code changed. The test engine cannot answer `ScopeResolver::may_save_skills` yet: the harness's in-memory host builds its own scope resolver, which always answers true, so per-app skill saving waits for a way to set it there.
+
 ## 2026-12-09 · A message over the frame limit no longer stops the connection
 
 - The test engine's writer no longer ends on one message over `MAX_FRAME_BYTES`: a reply is answered `too_large`, a model stream ends with an error chunk, a session event is left out (for now) so the reader sees a gap and the client's stream goes on past it, and `sessions.list` pages by bytes as well as by count (#78, in part). `docs/versioning.md` states what every engine must do. Open: reading a durable event larger than one frame needs a wire addition.
