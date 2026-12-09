@@ -12,16 +12,15 @@ name: rust-ci
 #   rust / fmt, clippy, test (ubuntu-latest)
 #   rust / file sizes and names
 #   rust / dependency licences
-# Call this file directly from the job `rust`: a workflow in between adds its
-# own job name to every check name. macOS runs on manual and scheduled runs
-# only, as rust / fmt, clippy, test (macos-latest): its minutes cost about ten
-# times as much, and the monthly budget is fixed.
+# Call this file directly from the job `rust` (docs/ci.md says why). macOS
+# runs on manual and scheduled runs only: its minutes cost about ten times as
+# much, and the monthly budget is fixed.
 #
 # Inside this workflow the github context is the caller's: the checkouts
 # without a repository, and github.event.repository.name, are the caller's.
 #
 # Every action is pinned to a full commit hash, with its version in a
-# comment; move a pin by hand after reading what changed. Checkouts of other
+# comment; move a pin after reading what changed. Checkouts of other
 # repositories keep no credentials in their git config afterwards. Every
 # sibling repository is public: a deploy key is used when the caller passes
 # one, and the job's token reads the repository otherwise.
@@ -106,6 +105,17 @@ on:
         description: Fail if an older product name appears in files or commit history.
         type: boolean
         default: true
+      blocked-names:
+        description: >-
+          Names no tracked file, commit or pull request text may hold, as
+          lines "<length> <sha256>"; docs/ci.md has the format. Empty skips
+          the check.
+        type: string
+        default: ""
+      blocked-names-exempt:
+        description: Files or folders the blocked-name check skips, space or line separated.
+        type: string
+        default: ""
       licences:
         description: Check every dependency's licence against the allow-list.
         type: boolean
@@ -152,9 +162,8 @@ jobs:
         shell: bash
         working-directory: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.account) && github.event.repository.name || '.' }}
     steps:
-      # The hosted Linux runner ships tool sets these jobs never use. Removing
-      # them first frees about 20 GB, so a large build and its cache save do
-      # not run out of disk. It takes a few seconds and changes no cache key.
+      # Frees about 20 GB of tool sets these jobs never use, so a large build
+      # and its cache save do not run out of disk.
       - name: Free disk space
         if: runner.os == 'Linux'
         # Runs before the checkout, so the job's default directory does not exist yet.
@@ -284,7 +293,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq $pkgs
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-12-08
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master as of 2026-11-15
         with:
           toolchain: ${{ inputs.toolchain }}
           components: rustfmt, clippy
@@ -492,3 +501,26 @@ jobs:
               bad = True
           sys.exit(1 if bad else 0)
           PY
+
+      # The script comes from the commit of this workflow the caller pinned.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .rust-ci-shared
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: No blocked names in files, commits or the pull request
+        env:
+          BLOCKED_NAMES: ${{ inputs.blocked-names }}
+          BLOCKED_NAMES_EXEMPT: ${{ inputs.blocked-names-exempt }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.head_ref }}
+          SHA: ${{ job.workflow_sha }}
+        run: |
+          if [ "$(git -C .rust-ci-shared rev-parse HEAD)" != "$SHA" ]; then
+            echo "::error::the check script is not at this workflow's commit"; exit 1
+          fi
+          python3 -I .rust-ci-shared/.github/scripts/blocked-names.py
