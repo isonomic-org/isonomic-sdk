@@ -25,6 +25,7 @@ mod faults;
 mod identity;
 mod models;
 mod permissions;
+mod presence;
 mod providers;
 mod recovery;
 mod sql;
@@ -99,6 +100,10 @@ pub(crate) struct State {
     pub(crate) permissions: Mutex<permissions::PermissionsState>,
     /// Connection changes, for every shell status subscription.
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
+    /// Every connection's subscriptions, to end a revoked token's.
+    pub(crate) streams: Mutex<Vec<std::sync::Weak<conn::Subs>>>,
+    /// Which apps have a connection open.
+    pub(crate) presence: Mutex<presence::Presence>,
     next_token: AtomicU64,
 }
 
@@ -209,6 +214,8 @@ impl TestEngine {
                 connections: Mutex::new(connections::ConnectionsState::default()),
                 permissions: Mutex::new(permissions::PermissionsState::default()),
                 connection_changes: broadcast::channel(64).0,
+                streams: Mutex::new(Vec::new()),
+                presence: Mutex::new(presence::Presence::default()),
                 next_token: AtomicU64::new(1),
             }),
         }
@@ -340,9 +347,13 @@ impl TestEngine {
         self.state.faults.lock().unwrap().remove(&interface);
     }
 
-    /// Withdraw every token, like an engine that lost its grants.
+    /// Withdraw every token, like an engine that lost its grants. Calls
+    /// under them answer `unknown_token` from then on, and every stream
+    /// they opened ends: a generation with its `cancelled` chunk, any other
+    /// stream by sending nothing more.
     pub fn revoke_all(&self) {
         self.state.grants.lock().unwrap().clear();
+        conn::end_revoked(&self.state);
     }
 
     /// Every call received so far, oldest first.
@@ -388,6 +399,10 @@ impl TestEngine {
     }
 
     /// Drop every connection and refuse new ones, like a crashed engine.
+    /// The agent host hears that each app that had called on a dropped
+    /// connection went (as with [`FakeAgents::disconnect`]) before the
+    /// client sees the connection end, and that it is back when it calls
+    /// again on a new connection.
     pub fn go_offline(&self) {
         self.state.online.send_replace(false);
     }
