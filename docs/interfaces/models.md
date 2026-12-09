@@ -83,7 +83,7 @@ Settings lists models and uninstalls them. Both calls are the shell's, like the 
 - **`models.catalogue {}`** lists every local model the engine knows for this machine, installed or not, never a remote one. Each `CatalogueEntry` is the model's `ModelDetail` (the fields of `models.info`, flattened, `state` included: `not_installed`, `downloading`, `stopped`, `ready` ...) plus:
   - `about`: one line for a list row;
   - `publisher`: who publishes it;
-  - `fits`: whether this machine's memory admits it; the window labels it Recommended, or Not recommended when false;
+  - `fits`: whether this machine admits it (its memory, and for a model that always reasons, whether reasoning can run here); the window labels it Recommended, or Not recommended when false. A model that always reasons is listed with `fits: false` on a machine where reasoning is always off, and `fit_reason` says so;
   - `fit_reason`: why, in a sentence or two about this machine, shown as given beside the label.
   - `about`, `publisher` and `fit_reason` are absent when unknown.
 - **`models.remove { id }`** deletes an installed local model's file, so the person can uninstall it. The model is then `not_installed`, and `models.download` fetches it again. It is refused with:
@@ -129,7 +129,7 @@ The client: `client.models().providers()`, `add_provider(AddProvider)` and `remo
 | --- | --- |
 | `capability_denied` | No `models` capability, a model the manifest does not name, or a remote model without `remote` |
 | `unknown_model` | No such model, or no default of the kind asked for |
-| `unsupported` | The model cannot do this (embeddings from a chat model) |
+| `unsupported` | The model cannot do this (embeddings from a chat model), or it always reasons and reasoning is always off on this machine: `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse such a model |
 | `insufficient_memory` | The memory gate refused; `memory` carries `required_bytes`, `available_bytes` and `reason` |
 | `model_unavailable` | The worker is degraded or crashed, or the model is not installed (download it first) |
 | `remote_disabled` | The model is remote and the user's switch is off |
