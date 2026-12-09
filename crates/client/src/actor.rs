@@ -39,9 +39,17 @@ struct Pending {
     events: Option<mpsc::UnboundedSender<Event>>,
     /// The request's token, to close what it opens if its caller is gone.
     token: Option<Token>,
-    /// When the call times out, while its caller still waits.
+    /// When the call times out while its caller waits; after that, when
+    /// its route is dropped if no reply has come.
     deadline: Option<Instant>,
+    /// The call's timeout, to set the second deadline from.
+    timeout: std::time::Duration,
 }
+
+/// A call that timed out stays routed for this many timeouts in all, in
+/// case a late reply opens a subscription to close; then it is forgotten,
+/// so an engine that never answers cannot grow the routes without limit.
+const LINGER: u32 = 10;
 
 /// A call the actor makes on its own, with the token it is made under.
 type Own = (Option<Token>, Call);
@@ -83,9 +91,10 @@ impl Routes {
     }
 
     /// Fail every call whose deadline has passed with `TimedOut`. A call
-    /// whose reply may open a subscription stays routed without a caller,
-    /// so a late reply closes what it opens; any other is forgotten, and a
-    /// late reply to it is dropped.
+    /// whose reply may open a subscription stays routed without a caller
+    /// until `LINGER` timeouts have passed, so a late reply closes what it
+    /// opens; any other is forgotten at once. A late reply to a forgotten
+    /// call is dropped.
     fn expire(&mut self, now: Instant) {
         while let Some(&(deadline, id)) = self.deadlines.first() {
             if deadline > now {
@@ -95,11 +104,15 @@ impl Routes {
             let Some(mut pending) = self.pending.remove(&id) else {
                 continue;
             };
-            if let Some(reply) = pending.reply.take() {
-                let _ = reply.send(Err(ClientError::TimedOut));
-            }
+            let Some(reply) = pending.reply.take() else {
+                // Its second deadline: no reply came at all.
+                continue;
+            };
+            let _ = reply.send(Err(ClientError::TimedOut));
             if pending.events.is_some() {
-                pending.deadline = None;
+                let forget = deadline + pending.timeout * (LINGER - 1);
+                pending.deadline = Some(forget);
+                self.deadlines.insert((forget, id));
                 self.pending.insert(id, pending);
             }
         }
@@ -365,7 +378,8 @@ async fn serve(
                         routes.deadlines.insert((deadline, id));
                     }
                     let reply = Some(reply);
-                    let pending = Pending { reply, events, token: kept, deadline };
+                    let timeout = timeout.unwrap_or_default();
+                    let pending = Pending { reply, events, token: kept, deadline, timeout };
                     routes.pending.insert(id, pending);
                 }
                 None => break true,

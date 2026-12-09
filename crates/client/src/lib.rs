@@ -15,7 +15,8 @@
 //!   fast with `Disconnected` while the engine is unreachable (after at
 //!   most five seconds for an engine that connects and never answers), and
 //!   with `TimedOut` when a connected engine does not answer within
-//!   `Options::call_timeout` (30 seconds unless set).
+//!   `Options::call_timeout` (30 seconds unless set; see `waits_long` for
+//!   the calls it does not time).
 //! - `Client::scoped(token)`: an [`AppClient`] that names one app's
 //!   capability token on every call. This is the only client an app sees.
 //! - subscriptions: a call whose reply opens a subscription hands back a
@@ -32,6 +33,7 @@ mod blobs;
 mod connections;
 mod events;
 mod models;
+mod options;
 mod permissions;
 mod scoped;
 mod sql;
@@ -58,35 +60,6 @@ pub type Connecting = Pin<Box<dyn Future<Output = io::Result<BoxedStream>> + Sen
 
 /// How to open a connection. Called again for every reconnect.
 pub type Connector = Arc<dyn Fn() -> Connecting + Send + Sync>;
-
-#[derive(Debug, Clone)]
-pub struct Options {
-    /// Sent in `hello`, for the engine's logs.
-    pub name: String,
-    /// First wait before reconnecting; doubles up to `reconnect_max`.
-    pub reconnect_min: Duration,
-    pub reconnect_max: Duration,
-    /// How long a call waits for its reply once sent, before it fails with
-    /// `ClientError::TimedOut`. `None` waits for as long as the connection
-    /// lasts. Only the reply is timed: a subscription the reply opens stays
-    /// open however long it runs. `Client::with_call_timeout` sets it for
-    /// one handle. [`DEFAULT_CALL_TIMEOUT`] unless set.
-    pub call_timeout: Option<Duration>,
-}
-
-/// The call timeout `Options::new` sets.
-pub const DEFAULT_CALL_TIMEOUT: Duration = Duration::from_secs(30);
-
-impl Options {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            reconnect_min: Duration::from_millis(100),
-            reconnect_max: Duration::from_secs(2),
-            call_timeout: Some(DEFAULT_CALL_TIMEOUT),
-        }
-    }
-}
 
 /// What a view needs to draw: are we connected, and what is running.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -132,6 +105,7 @@ pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
 pub use models::{DownloadStream, ModelStream, Models};
+pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
 pub use permissions::Permissions;
 pub use scoped::AppClient;
 pub use sql::{LiveQuery, Sql};
@@ -191,7 +165,7 @@ pub struct Client {
     /// The same watch's sender, so `connections().remove` can drop an id.
     connections_tx: std::sync::Arc<watch::Sender<ConnectionStates>>,
     /// How long this handle's calls wait for a reply.
-    timeout: Option<Duration>,
+    timeout: options::CallTimeout,
 }
 
 impl Client {
@@ -202,7 +176,7 @@ impl Client {
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
         let connections_tx = std::sync::Arc::new(connections_tx);
-        let timeout = options.call_timeout;
+        let timeout = options::CallTimeout::Default(options.call_timeout);
         let watches = actor::Watches {
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
@@ -217,13 +191,14 @@ impl Client {
         }
     }
 
-    /// The same connection, with calls made through the returned handle
-    /// (and the interfaces and app clients taken from it) waiting `timeout`
-    /// for a reply instead of `Options::call_timeout`; `None` for no limit.
-    /// For a call known to take long, such as a large query.
+    /// The same connection, with every call made through the returned
+    /// handle (and the interfaces and app clients taken from it) waiting
+    /// `timeout` for a reply instead of `Options::call_timeout`, the long
+    /// calls of [`waits_long`] included; `None` for no limit. For a call
+    /// known to take long, such as a large query.
     pub fn with_call_timeout(&self, timeout: Option<Duration>) -> Self {
         Self {
-            timeout,
+            timeout: options::CallTimeout::Every(timeout),
             ..self.clone()
         }
     }
@@ -329,11 +304,11 @@ impl Client {
         let (reply, answer) = oneshot::channel();
         let request = Request {
             token,
+            timeout: self.timeout.of(&call),
             call,
             reply,
             events,
             connection,
-            timeout: self.timeout,
         };
         self.requests
             .send(request)
@@ -367,11 +342,11 @@ impl Client {
         let (reply, _) = oneshot::channel();
         let _ = self.requests.try_send(Request {
             token,
+            timeout: self.timeout.of(&call),
             call,
             reply,
             events: None,
             connection: Some(connection),
-            timeout: self.timeout,
         });
     }
 

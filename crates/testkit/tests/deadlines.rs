@@ -14,7 +14,7 @@ use isonomic_client::{
     DEFAULT_CALL_TIMEOUT,
 };
 use isonomic_proto::io::read_frame;
-use isonomic_proto::manifest::AgentsAccess;
+use isonomic_proto::manifest::{AgentsAccess, ModelAccess};
 use isonomic_proto::{Capabilities, Json, Manifest, MAX_FRAME_BYTES};
 use isonomic_testkit::{Interface, TestEngine};
 use serde_json::json;
@@ -30,6 +30,10 @@ fn manifest(id: &str) -> Manifest {
         icon: "clock".into(),
         capabilities: Capabilities {
             agents: Some(AgentsAccess::default()),
+            models: Some(ModelAccess {
+                any: true,
+                ..Default::default()
+            }),
             ..Default::default()
         },
         schemas: vec![],
@@ -57,6 +61,23 @@ async fn turn_ends(stream: &mut SessionStream) {
 fn a_call_waits_thirty_seconds_unless_told_otherwise() {
     assert_eq!(DEFAULT_CALL_TIMEOUT, Duration::from_secs(30));
     assert_eq!(Options::new("t").call_timeout, Some(DEFAULT_CALL_TIMEOUT));
+    let none = Options::new("t").with_call_timeout(None);
+    assert_eq!(none.call_timeout, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_that_may_take_long_waits_unless_its_handle_sets_a_timeout() {
+    let engine = TestEngine::new();
+    let app = engine.app_client(&manifest("com.isonomic.chat"));
+    engine.slow(Interface::Models, Duration::from_secs(120));
+    let started = Instant::now();
+    let vectors = app.models().embed(None, vec!["blue".into()]).await.unwrap();
+    assert_eq!(vectors.len(), 1);
+    assert!(started.elapsed() >= Duration::from_secs(120));
+
+    let quick = app.with_call_timeout(Some(Duration::from_secs(1)));
+    let refused = quick.models().embed(None, vec!["blue".into()]).await;
+    assert!(matches!(refused, Err(ClientError::TimedOut)), "{refused:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -153,7 +174,9 @@ async fn send_json(stream: &mut DuplexStream, value: serde_json::Value) {
 /// A client on one scripted connection, with a short call timeout. The
 /// engine greets, then hands each request to the test on `requests` and
 /// writes whatever the test sends on the returned sender.
-fn scripted() -> (
+fn scripted(
+    timeout: Duration,
+) -> (
     Client,
     mpsc::UnboundedReceiver<serde_json::Value>,
     mpsc::UnboundedSender<serde_json::Value>,
@@ -196,15 +219,14 @@ fn scripted() -> (
             }
         }
     });
-    let mut options = Options::new("deadlines");
-    options.call_timeout = Some(Duration::from_millis(50));
+    let options = Options::new("deadlines").with_call_timeout(Some(timeout));
     let client = Client::start(&tokio::runtime::Handle::current(), connector, options);
     (client, requests, answers)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_late_reply_is_dropped_and_the_connection_kept() {
-    let (client, mut requests, answers) = scripted();
+    let (client, mut requests, answers) = scripted(Duration::from_millis(50));
     let events = client.events();
     let data = Json::new(&json!({})).unwrap();
     let late = events.publish("t", data.clone(), None).await;
@@ -215,6 +237,7 @@ async fn a_late_reply_is_dropped_and_the_connection_kept() {
         .unwrap();
 
     // The next call is answered only by its own reply.
+    let events = client.with_call_timeout(None).events();
     let next = tokio::spawn(async move { events.publish("t", data, None).await });
     let second = requests.recv().await.unwrap();
     assert_ne!(second["id"], first["id"]);
@@ -227,7 +250,7 @@ async fn a_late_reply_is_dropped_and_the_connection_kept() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_subscription_that_opens_after_its_call_timed_out_is_closed() {
-    let (client, mut requests, answers) = scripted();
+    let (client, mut requests, answers) = scripted(Duration::from_millis(50));
     let refused = client.events().subscribe(&[]).await;
     assert!(
         matches!(refused, Err(ClientError::TimedOut)),
@@ -246,4 +269,63 @@ async fn a_subscription_that_opens_after_its_call_timed_out_is_closed() {
     let close = requests.recv().await.unwrap();
     assert_eq!(close["method"], "events.unsubscribe");
     assert_eq!(close["params"]["subscription"], 7);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_subscribe_that_never_hears_back_is_forgotten_after_ten_timeouts() {
+    let timeout = Duration::from_secs(1);
+    let (client, mut requests, answers) = scripted(timeout);
+    let refused = client.events().subscribe(&[]).await;
+    assert!(
+        matches!(refused, Err(ClientError::TimedOut)),
+        "{:?}",
+        refused.err()
+    );
+    let subscribe = requests.recv().await.unwrap();
+    tokio::time::sleep(timeout * 10).await;
+
+    // The late reply now finds no route, so nothing is closed: the next
+    // request the engine sees is the publish, answered after it.
+    let events = client.with_call_timeout(None).events();
+    let data = Json::new(&json!({})).unwrap();
+    let publish = tokio::spawn(async move { events.publish("t", data, None).await });
+    let next = requests.recv().await.unwrap();
+    assert_eq!(next["method"], "events.publish");
+    answers
+        .send(json!({
+            "type": "response",
+            "id": subscribe["id"],
+            "result": {"listening": {"subscription": 7}},
+        }))
+        .unwrap();
+    answers
+        .send(json!({"type": "response", "id": next["id"], "result": {"published": {}}}))
+        .unwrap();
+    publish.await.unwrap().unwrap();
+    // Let every task settle; a close would have been sent by now.
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert!(requests.try_recv().is_err(), "a close was sent");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_subscribe_that_hears_back_within_ten_timeouts_is_closed() {
+    let timeout = Duration::from_secs(1);
+    let (client, mut requests, answers) = scripted(timeout);
+    let refused = client.events().subscribe(&[]).await;
+    assert!(
+        matches!(refused, Err(ClientError::TimedOut)),
+        "{:?}",
+        refused.err()
+    );
+    let subscribe = requests.recv().await.unwrap();
+    tokio::time::sleep(timeout * 8).await;
+    answers
+        .send(json!({
+            "type": "response",
+            "id": subscribe["id"],
+            "result": {"listening": {"subscription": 7}},
+        }))
+        .unwrap();
+    let close = requests.recv().await.unwrap();
+    assert_eq!(close["method"], "events.unsubscribe");
 }
