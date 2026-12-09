@@ -10,9 +10,9 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
-## 2026-12-10 · Harness at 9de6d7e
+## 2026-12-09 · Harness at 9de6d7e
 
-- The harness pin moves from 78b8f36 to 9de6d7e. No SDK code changed. The test engine cannot answer `ScopeResolver::may_save_skills` yet: the harness's in-memory host builds its own scope resolver, which always answers true, so per-app skill saving waits for a way to set it there.
+- The harness pin moves from 78b8f36 to 9de6d7e. No SDK code changed. The test engine does not answer `ScopeResolver::may_save_skills` yet: the harness's in-memory host builds its own scope resolver (always true). It could build its own host with a wrapping resolver; the simpler way, a setter on the in-memory scopes, is expected from the harness, and per-app skill saving is wired then, with skills on the wire.
 
 ## 2026-12-09 · A message over the frame limit no longer stops the connection
 
