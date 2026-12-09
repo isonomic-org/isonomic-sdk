@@ -24,6 +24,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 No SDK code, test or example needed a change. hello-app and every test pass on it.
 
+## Unreleased: a short or misplaced blob read is refused (client fix)
+
+**Client only, no wire change.** `Blobs::get` returned whatever it had read when a chunk came back empty, even short of the blob's `size`, and did not check that a reply was for the offset it asked, so an engine that ignored `offset` gave repeated bytes as success. It now fails with `UnexpectedReply` when a reply's `offset` differs from the one asked, its bytes would run past `size`, or the read ends short. The offset and overrun checks match reading an artifact.
+
+- **Engine:** answer `blobs.get` from the `offset` asked, with bytes until `size`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: schema names are checked, and a schema has one owner (behaviour change for manifests)
 
 **No wire change.** `Manifest::validate` now also refuses, with `invalid_manifest`: a schema name that does not start with a lowercase letter or is over 63 bytes; a name the engine keeps for itself (`public`, `information_schema`, `isonomic`, and anything starting `pg_` or `isonomic_`); the same schema declared twice; and any of these in `capabilities.sql.schemas`. The new `Manifest::check_owners(granted)` refuses a manifest that declares a schema another app already owns; granting the same app again is unaffected. `proto::auth::authorize_schema` answers `bad_request` when the shell names a malformed schema. The test engine applies all of this in `apps.grant`.
