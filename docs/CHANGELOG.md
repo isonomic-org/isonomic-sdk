@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: models that always reason, on a machine where reasoning is off (docs)
+
+**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
+
+- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
+
 ## Unreleased: client fix, an unread stream holds a bounded amount (#81)
 
 **No wire change.** Every subscription's events waited in an unbounded queue, so a stream nobody read (a thread in a background tab) held every event of its session. Each stream now holds at most `MAX_QUEUED` (4,096) unread events and `MAX_QUEUED_BYTES` (4 MiB) of their frames, a bound per stream. When one more does not fit: a newer `rows_changed` or download progress replaces the unread ones that are not final; a `live_delta` is dropped; any other event first drops queued deltas, rows and progress. A stream's last event (a `stop` chunk, a download's outcome, `session_ended`) is then kept even over the bound; any other event that still does not fit makes the client close the subscription on the engine. A `SessionStream` then delivers what it holds, the new `SessionUpdate::Behind { after }` with `after` equal to `last_seq()`, and `None`; subscribing again from `after` reads on with nothing durable lost. `Gap` keeps its meaning. An `EventStream` ends with `overflowed()` true; a `ModelStream` is cancelled and ends with the new `ClientError::Overflowed`. New: `Subscription::overflowed`, `queued` and `queued_bytes`, and `SessionStream::queued` and `queued_bytes`.

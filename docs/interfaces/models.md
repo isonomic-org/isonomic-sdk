@@ -67,6 +67,7 @@ The window's first run, V1 local models only. All three calls (and the model set
 - **The download is the engine's.** `models.download` starts it, or attaches to it if it is already running. The first event says where it stands, so a window that closed and came back calls `models.download` again and carries on. Dropping a `DownloadStream` only stops following it. An installed model answers with one final `installed` event; its `received_bytes` is the file size, or 0 when the size is unknown.
 - **Sizes may be unknown.** `total_bytes` and `size_bytes` are absent, never 0, when the engine does not know the size yet; show bytes received instead of a percentage.
 - **Progress.** `download_progress { model, received_bytes, total_bytes? }`. The last event has `outcome`: `installed` (the model is then `stopped`, ready to load), `failed` (with `error`), or `cancelled`.
+- **A model that always reasons** cannot be downloaded on a machine where reasoning is off: `models.download` answers `unsupported` (see the section below).
 - **Cancel** names the model, since several windows may follow one download. `not_downloading` when none is running. A remote model answers `unsupported`; there is nothing to download.
 
 ```json
@@ -83,7 +84,7 @@ Settings lists models and uninstalls them. Both calls are the shell's, like the 
 - **`models.catalogue {}`** lists every local model the engine knows for this machine, installed or not, never a remote one. Each `CatalogueEntry` is the model's `ModelDetail` (the fields of `models.info`, flattened, `state` included: `not_installed`, `downloading`, `stopped`, `ready` ...) plus:
   - `about`: one line for a list row;
   - `publisher`: who publishes it;
-  - `fits`: whether this machine's memory admits it; the window labels it Recommended, or Not recommended when false;
+  - `fits`: whether this machine admits it (its memory, and whether a model that always reasons can run here, below); the window labels it Recommended, or Not recommended when false;
   - `fit_reason`: why, in a sentence or two about this machine, shown as given beside the label.
   - `about`, `publisher` and `fit_reason` are absent when unknown.
 - **`models.remove { id }`** deletes an installed local model's file, so the person can uninstall it. The model is then `not_installed`, and `models.download` fetches it again. It is refused with:
@@ -100,6 +101,14 @@ Settings lists models and uninstalls them. Both calls are the shell's, like the 
 ```
 
 The client: `client.models().catalogue()` and `client.models().remove(id)`.
+
+## Models that always reason
+
+Some models always produce reasoning and cannot answer without it. On a machine where the engine never runs reasoning (its reasoning policy for this machine is off, as on slow machines where `reasoning` left out means off), such a model can never answer, and the engine treats it so everywhere. Nothing on the wire marks a model as always reasoning; the window learns it only from these answers.
+
+- **Never picked:** the engine's own choices pass over it: the default and smallest-model choices, `models.recommended`, and the default chosen on a slow machine.
+- **Not offered:** `models.list` leaves it out. `models.catalogue` leaves it out when it is not installed; an installed one stays listed with `fits: false` and a `fit_reason` saying it always reasons and reasoning is off on this machine, so Settings can still remove it.
+- **Refused with `unsupported`:** `models.download`, `models.stream`, `models.embed` and `sessions.create` naming it, the message giving that reason as plain words to show. An explicit `reasoning` in the request, or in a preset, does not change this. The check comes before `model_unavailable`: a model that always reasons and is not installed answers `unsupported`.
 
 ## Remote providers
 
@@ -129,7 +138,7 @@ The client: `client.models().providers()`, `add_provider(AddProvider)` and `remo
 | --- | --- |
 | `capability_denied` | No `models` capability, a model the manifest does not name, or a remote model without `remote` |
 | `unknown_model` | No such model, or no default of the kind asked for |
-| `unsupported` | The model cannot do this (embeddings from a chat model) |
+| `unsupported` | The model cannot do this (embeddings from a chat model), or it always reasons on a machine where reasoning is off (below) |
 | `insufficient_memory` | The memory gate refused; `memory` carries `required_bytes`, `available_bytes` and `reason` |
 | `model_unavailable` | The worker is degraded or crashed, or the model is not installed (download it first) |
 | `remote_disabled` | The model is remote and the user's switch is off |
@@ -150,4 +159,4 @@ The client: `client.models().providers()`, `add_provider(AddProvider)` and `remo
 
 Installing: `uninstall(model)` makes a model `not_installed`, and `installed(model)` reads it back. `script_download(model, steps)` plays `DownloadStep::Progress(bytes)`, `Hold(gate)` and `Fail(error)`; without a script a download arrives in four quarters. `recommend(profile, model)` sets the first model per profile (`chat-small` for `standard` and `high`, none for `low`). `TestEngine::set_profile(HardwareProfile)` sets what `system.profile` says and what `models.recommended` chooses for, so a test can run a machine below `MEMORY_FLOOR`.
 
-Model setup: the catalogue is every local fake model, with the state `models.info` gives it. `describe(model, about, publisher)` sets its line and publisher. A model fits unless the memory gate refuses it (`refuse`) or its size is over the profile's total memory; `fit_reason` says which, with the memory in GB. `models.remove` makes a model `not_installed`.
+Model setup: the catalogue is every local fake model, with the state `models.info` gives it. `describe(model, about, publisher)` sets its line and publisher. A model fits unless the memory gate refuses it (`refuse`) or its size is over the profile's total memory (the test engine does not model models that always reason); `fit_reason` says which, with the memory in GB. `models.remove` makes a model `not_installed`.
