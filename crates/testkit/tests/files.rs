@@ -54,9 +54,12 @@ fn code<T: std::fmt::Debug>(result: Result<T, ClientError>) -> ErrorCode {
 
 /// Link `<scratch>/<name>` to `app` for reading and changes; its id.
 async fn link(engine: &TestEngine, app: &str, name: &str) -> String {
+    link_as(engine, app, name, FolderAccess::ReadWrite).await
+}
+
+async fn link_as(engine: &TestEngine, app: &str, name: &str, access: FolderAccess) -> String {
     let root = engine.permissions().scratch_root();
     let path = root.join(name).to_string_lossy().into_owned();
-    let access = FolderAccess::ReadWrite;
     let grant = GrantPermission {
         app: app.into(),
         grant: Grantable::Folder(LinkFolder { path, access }),
@@ -278,6 +281,10 @@ async fn a_move_and_a_trash_are_listed_and_come_back() {
     assert_eq!(moved.path, "Design/notes.md");
     assert_eq!(moved.to.as_deref(), Some("Design/archive/notes.md"));
     assert_eq!(engine.files().read(&folder, "icons/home.svg"), None);
+    // Narrowed to reading, the folder still takes the person's undo.
+    let narrowed = link_as(&engine, CHAT, "Design", FolderAccess::Read).await;
+    assert_eq!(narrowed, folder);
+    assert!(listed(&engine, CHAT).await.iter().all(FileChange::can_undo));
     let files = engine.client().files();
     for change in &changes {
         files.undo(CHAT, &change.id).await.unwrap();
