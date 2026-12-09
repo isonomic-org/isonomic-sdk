@@ -522,8 +522,9 @@ fn a_session_runs_on_the_named_model_and_its_own_presets_title_model() {
     let named = session_models(Some("b"), Some(("a", Some("t"))));
     assert_eq!(
         named,
-        ["b", "a", "t"],
-        "naming a model keeps the title model"
+        ["b", "t"],
+        "a named model replaces the reply model, not the title model"
     );
     assert_eq!(session_models(Some("a"), Some(("a", Some("a")))), ["a"]);
+    assert_eq!(session_models(Some("b"), Some(("a", None))), ["b"]);
 }

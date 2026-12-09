@@ -11,11 +11,17 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
-## Unreleased: a named model no longer skips the preset's model check
+## Unreleased: a named model no longer skips the preset's title model check
 
-**No wire change; a call the rules already refused is now refused.** `sessions.create { model }` on a preset the app stored itself now checks the preset's models against the manifest too, as `sessions.create` without `model` always did: its `[model] id` and its `title_model` (a remote one only with `remote`), besides the model named. Before, naming a model skipped that check, and the title step could run on a `title_model` the manifest does not allow. New: `proto::auth::session_models` lists every model a session may run on, for the engine to check each with `authorize_model`. One new fixture pair, id 218 in `agents-2.jsonl`.
+**No wire change; a call the rules already refused is now refused.** `sessions.create { model }` on a preset the app stored itself now also checks that preset's `title_model` against the manifest (a remote one only with `remote`; it must run too), as `sessions.create` without `model` always did. A named model replaces the preset's `[model] id`, which then never runs and is not checked, but the title step still runs on `title_model`; before, naming a model skipped that check, and the title step could run on a title model the manifest does not allow. A `title_model` is checked even on a hardware profile where the title step would not use it, since the profile can change. New: `proto::auth::session_models` lists every model a session may run on (the named model, or else the preset's `[model] id`, then its `title_model`), for the engine to check each with `authorize_model`. One new fixture pair, id 218 in `agents-2.jsonl`.
 
-- **Engine:** check every model `session_models` lists (the named one and the app's own preset's reply and title models) with `authorize_model` before creating the session, and refuse with `capability_denied`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+- **Engine:** before creating the session, check every model `session_models` lists with `authorize_model` (and that each runs), and refuse with `capability_denied`. Read the models from the same preset version the session is created on, so a `presets.put` in between cannot bring in an unchecked `title_model`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: a grant is judged under the current manifest
+
+**No wire change.** The `permissions` contract now states that a grant's kit check and what it records happen together, under the manifest that is current all the while, and that approving a new manifest and dropping what it no longer names happen together too. In the test engine a `permissions.grant` (a folder link or the `web` switch) made while the shell approves a manifest without that kit no longer leaves the app holding a folder, a switch or host grants for the dropped kit: the grant either lands first and is dropped with the kit, or comes after and answers `capability_denied`. Two approvals of one app at the same time also drop kits in the order they were approved.
+
+- **Engine:** make the kit check and the link or switch one step with respect to a manifest's replacement and narrowing (one lock, or re-check under the lock that records the grant). **Window, apps:** nothing to do beyond moving `SDK_REF`.
 
 ## Unreleased: harness at 5418771
 

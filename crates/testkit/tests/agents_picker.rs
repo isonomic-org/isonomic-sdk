@@ -241,11 +241,42 @@ async fn naming_a_model_does_not_let_a_presets_title_model_past_the_rule() {
             ErrorCode::CapabilityDenied
         );
     }
-    // A preset's reply model is held to the rule too, even when named over.
-    let text = preset_with("large", "chat-large", None);
-    let stored = agents.put_preset(&text).await.unwrap().id.to_string();
-    let named = agents.create_with(create_on(&stored, "chat-small")).await;
-    assert_eq!(code(named), ErrorCode::CapabilityDenied);
+}
+
+#[tokio::test]
+async fn a_named_model_replaces_the_presets_reply_model_which_is_not_checked() {
+    use isonomic_proto::manifest::ModelAccess;
+    let engine = engine_with_large_and_cloud();
+    let mut chat = manifest("com.isonomic.chat", true);
+    chat.capabilities.models = Some(ModelAccess {
+        ids: vec!["chat-small".into()],
+        ..Default::default()
+    });
+    let agents = engine.client().scoped(engine.grant(&chat)).agents();
+    // A reply model the manifest does not allow, one that is not there, and
+    // none at all (the host's default): the named model runs instead.
+    let large = preset_with("large", "chat-large", None);
+    let gone = preset_with("gone", "chat-gone", None);
+    let bare = "id = \"bare\"\nversion = 1\nname = \"Bare\"\nclass = \"interactive\"\n\n[persona]\nprompt = \"Be brief.\"\n\n[limits]\ntokens = 20000\nsteps = 8\nwall_ms = 60000\n";
+    for text in [large.as_str(), gone.as_str(), bare] {
+        let stored = agents.put_preset(text).await.unwrap().id.to_string();
+        let session = agents.create_with(create_on(&stored, "chat-small")).await;
+        let session = session.unwrap();
+        assert_eq!(
+            agents
+                .open(&session)
+                .await
+                .unwrap()
+                .summary
+                .model
+                .as_deref(),
+            Some("chat-small")
+        );
+        assert_eq!(
+            code(agents.create(&stored).await),
+            ErrorCode::CapabilityDenied
+        );
+    }
 }
 
 #[tokio::test]
