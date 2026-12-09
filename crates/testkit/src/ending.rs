@@ -55,10 +55,13 @@ impl Sub {
             }
         }
         self.task.abort();
+        // A shutdown ends a session stream with the general end: a client
+        // from before these reasons skips it and resumes from `last_seq()`
+        // after the connection drops, where `session_ended` would read to
+        // it as the session being gone.
         let session_reason = match reason {
             SubscriptionEndReason::Revoked => Some(EndReason::Revoked),
             SubscriptionEndReason::AccessLost => Some(EndReason::AccessLost),
-            SubscriptionEndReason::EngineShutdown => Some(EndReason::EngineShutdown),
             _ => None,
         };
         let event = match (self.kind, session_reason) {

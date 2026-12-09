@@ -28,12 +28,13 @@ An engine sends `subscription_ended` for any kind of subscription, with two exce
 | `purged` | The session is gone; do not subscribe again |
 | `revoked` | The session is still there; subscribe again only under a new token |
 | `access_lost` | The session is still there; subscribe again once the manifest allows it |
-| `engine_shutdown` | Sent on shutdown, before connections drop; subscribe again from `last_seq()` after reconnecting |
+| any other (`unrecognized` in the client) | Treat it as a dropped connection: subscribe again from `last_seq()` after reconnecting |
 
 ```json
 {"type":"event","subscription":45,"event":"session_ended","data":{"session":"s-1","reason":"revoked"}}
-{"type":"event","subscription":46,"event":"session_ended","data":{"session":"s-1","reason":"engine_shutdown"}}
 ```
+
+On shutdown an engine ends a session stream with `subscription_ended` (`engine_shutdown`), not `session_ended`, before connections drop. A client from before these reasons skips it, sees the connection drop and resumes from `last_seq()`, as it should; this client gives `SessionUpdate::Ended(EndReason::EngineShutdown)`: subscribe again from `last_seq()` after reconnecting. An older window reads `session_ended` with `revoked` or `access_lost` as `unrecognized` and, as its docs said for any `Ended`, does not subscribe again; that is the right outcome for a revoke, and for lost access until the manifest allows it again.
 
 A client still reads `subscription_ended` on either kind as the end.
 
@@ -50,4 +51,4 @@ The test engine sends these ends:
 - Purging a session (`sessions.purge`) ends its streams with `session_ended` (`purged`); nothing more is sent.
 - `TestEngine::revoke_all()`: every stream its tokens opened ends `revoked`; a model stream with `stop: cancelled`, a session stream with `session_ended` (`revoked`). Every end is sent, even into a full outbox.
 - Granting an app again with a manifest that no longer lets it read a schema (a listed schema dropped, or the `sql` capability gone): its live queries on that schema end `access_lost`; the others go on.
-- `TestEngine::end_subscriptions(reason)`: every open subscription ends with `reason`, the shell's too; a model stream with `stop: cancelled`, a session stream with `session_ended` for `revoked`, `access_lost` and `engine_shutdown`. Use `EngineShutdown` and then `go_offline()` to play an engine shutting down. `system.shutdown` alone ends nothing in the test engine, and `go_offline()` drops connections with no end event, like a crash.
+- `TestEngine::end_subscriptions(reason)`: every open subscription ends with `reason`, the shell's too; a model stream with `stop: cancelled`, a session stream with `session_ended` for `revoked` and `access_lost`, and with `subscription_ended` otherwise (`engine_shutdown` included). Use `EngineShutdown` and then `go_offline()` to play an engine shutting down. `system.shutdown` alone ends nothing in the test engine, and `go_offline()` drops connections with no end event, like a crash.

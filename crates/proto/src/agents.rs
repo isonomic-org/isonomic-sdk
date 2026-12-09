@@ -457,7 +457,9 @@ pub enum EndReason {
     /// took the access away). The session is still there.
     AccessLost,
     /// The engine is shutting down. Subscribe again from `last_seq()`
-    /// after reconnecting.
+    /// after reconnecting. An engine sends this as `subscription_ended`
+    /// (`engine_shutdown`), never as `session_ended`, so older clients
+    /// resume; the client reports it with this reason.
     EngineShutdown,
     #[serde(other)]
     Unrecognized,
