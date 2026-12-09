@@ -2,7 +2,7 @@
 
 An app's own data in the Capsule's database: query and change it with typed rows, run several statements as one transaction, and keep live queries whose result the engine pushes whenever it changes. Chat's thread list, projects and settings live here. Every example is a frozen fixture in `crates/proto/fixtures/v0/sql.jsonl`.
 
-Needs the `sql` capability. An app owns the schemas its manifest declares (`schemas`) and may read and write them; it may only read the other apps' schemas listed under `capabilities.sql.schemas`. A call runs in `schema`, or in the app's first own schema when `schema` is absent. The shell must name a schema and may use any. `proto::auth::authorize_schema` makes this decision for the engine and the testkit alike.
+Needs the `sql` capability. An app owns the schemas its manifest declares (`schemas`) and may read and write them; it may only read the other apps' schemas listed under `capabilities.sql.schemas`. A call runs in `schema`, or in the app's first own schema when `schema` is absent. The shell must name a well-formed schema and may use any. `proto::auth::authorize_schema` makes this decision for the engine and the testkit alike.
 
 ## Methods
 
@@ -14,7 +14,7 @@ Needs the `sql` capability. An app owns the schemas its manifest declares (`sche
 | `sql.subscribe` | `{ sql, params?, schema? }` | `live_query { subscription, rows }`, then `rows_changed` events |
 | `sql.unsubscribe` | `{ subscription }` | `unsubscribed {}` |
 
-Parameters are positional (`$1`, `$2`, …). A value is `null`, `true`/`false`, an integer, a float (always written with a decimal point), text, or `{"bytes":"<base64>"}`. `Rows` is `{ columns: [{ name, type }], rows: [[value]] }`; `type` is the database's own type name, as a string. A live query sends the whole new result on every change; only the token that opened it can end it.
+Parameters are positional (`$1`, `$2`, …). A value is `null`, `true`/`false`, an integer, a float (written with a decimal point or an exponent, so it reads back as a float), text, or `{"bytes":"<base64>"}`. Integers are signed 64-bit: a whole number from 2^63 up fails to decode, and a number beyond what JSON keeps exactly arrives as a float, so an engine sends a value outside that range (a large `numeric` or an unsigned value) as text. NaN and infinity cannot be sent: the client refuses such a call with `ClientError::Unencodable` and keeps the connection. A live-query update that fails to decode is skipped, so the subscriber keeps the rows it had. `Rows` is `{ columns: [{ name, type }], rows: [[value]] }`; `type` is the database's own type name, as a string. A live query sends the whole new result on every change; only the token that opened it can end it.
 
 ```json
 {"type":"request","id":70,"token":"tok-hello-1","method":"sql.query","params":{"sql":"select id, title, pinned from threads where archived = $1 order by updated desc","params":[false]}}
@@ -30,7 +30,7 @@ Parameters are positional (`$1`, `$2`, …). A value is `null`, `true`/`false`, 
 | --- | --- |
 | `capability_denied` | No `sql` capability; no schema of its own; a schema it may not use; a write to a read-only schema |
 | `sql_error` | The database refused the statement; the message says why |
-| `bad_request` | The shell did not name a schema |
+| `bad_request` | The shell did not name a schema, or named a malformed one |
 | `unknown_subscription` | Unsubscribing from a live query that ended or is not the caller's |
 
 ## Testing

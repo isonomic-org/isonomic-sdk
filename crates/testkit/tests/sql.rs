@@ -258,3 +258,48 @@ async fn sql_errors_and_the_capability_check() {
         ErrorCode::CapabilityDenied
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_schema_belongs_to_the_first_app_that_declares_it() {
+    let engine = TestEngine::new();
+    let shell = engine.client();
+    shell.grant(chat()).await.unwrap();
+    // Another app may not declare a schema chat owns, even among others.
+    let squatter = app("com.isonomic.other", &["other", "chat_cache"], None);
+    let refused = shell.grant(squatter).await;
+    assert_eq!(code(refused), ErrorCode::InvalidManifest);
+    // Chat may grant itself again with the same schemas.
+    assert!(shell.grant(chat()).await.is_ok());
+    // Its schemas stay its own after its tokens are revoked.
+    engine.revoke_all();
+    let squatter = app("com.isonomic.other", &["chat"], None);
+    assert_eq!(
+        code(shell.grant(squatter).await),
+        ErrorCode::InvalidManifest
+    );
+    // Reserved and malformed names are refused, declared or listed.
+    for name in ["public", "pg_catalog", "isonomic_engine", "9lives", "a-b"] {
+        let declared = app("com.isonomic.x", &[name], None);
+        assert_eq!(
+            code(shell.grant(declared).await),
+            ErrorCode::InvalidManifest
+        );
+        let reads = SqlAccess {
+            schemas: vec![name.into()],
+        };
+        let listed = app("com.isonomic.x", &["x"], Some(reads));
+        assert_eq!(code(shell.grant(listed).await), ErrorCode::InvalidManifest);
+    }
+    // The shell may name a reserved schema, but not a malformed one.
+    let sql = engine.client().sql();
+    assert!(sql
+        .in_schema("public")
+        .query("select 1", vec![])
+        .await
+        .is_ok());
+    let odd = sql.in_schema("x; drop schema chat");
+    assert_eq!(
+        code(odd.query("select 1", vec![]).await),
+        ErrorCode::BadRequest
+    );
+}
