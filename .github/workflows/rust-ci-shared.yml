@@ -440,7 +440,7 @@ jobs:
           done < <(git ls-files -z -- '*.rs' '*.md' '*.toml' '*.yml' '*.yaml' '*.json')
           if [ -n "$big" ]; then
             echo "::error::files over $LIMIT bytes:"
-            echo "$big"
+            printf '%s' "$big"
             exit 1
           fi
 
