@@ -88,7 +88,31 @@ fn interface_files_hold_only_their_own_methods() {
     for (file, number, line) in fixtures() {
         if let Ok(ClientMessage::Request { call, .. }) = serde_json::from_str(&line) {
             let interface = call.interface().name();
-            assert_eq!(file, format!("{interface}.jsonl"), "line {number}");
+            // A full file goes on as `<interface>-2.jsonl` and so on.
+            let stem = file.trim_end_matches(".jsonl");
+            let base = match stem.rsplit_once('-') {
+                Some((base, n)) if n.parse::<u32>().is_ok_and(|n| n >= 2) => base,
+                _ => stem,
+            };
+            assert_eq!(base, interface, "{file}:{number}");
         }
+    }
+}
+
+/// The fixture folder holds only `<stem>.jsonl` files (lower-case letters,
+/// digits and dashes), no folders or links: the files the frozen-fixtures
+/// check counts, so every frozen line is one tested here.
+#[test]
+fn the_fixture_folder_holds_only_jsonl_files() {
+    for entry in std::fs::read_dir(fixture_dir()).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let kind = entry.file_type().unwrap();
+        let stem = name.strip_suffix(".jsonl").unwrap_or_default();
+        let plain = !stem.is_empty()
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        assert!(kind.is_file() && plain, "{name}");
     }
 }

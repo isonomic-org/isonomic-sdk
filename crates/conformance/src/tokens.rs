@@ -23,6 +23,7 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/events.jsonl"),
     include_str!("../../proto/fixtures/v0/sql.jsonl"),
     include_str!("../../proto/fixtures/v0/agents.jsonl"),
+    include_str!("../../proto/fixtures/v0/agents-2.jsonl"),
     include_str!("../../proto/fixtures/v0/identity.jsonl"),
     include_str!("../../proto/fixtures/v0/connections.jsonl"),
     include_str!("../../proto/fixtures/v0/permissions.jsonl"),
@@ -229,4 +230,21 @@ pub async fn shutdown_refused(target: Target) -> Outcome {
     let result = app.call(Call::SystemShutdown).await;
     refused(result, ErrorCode::CapabilityDenied, "system.shutdown")?;
     ok(target.shell.status().await, "status after the refusal").map(|_| ())
+}
+
+#[cfg(test)]
+mod fixture_files {
+    /// The list above names every fixture file, `-2` files included, so
+    /// none is left out of the token check.
+    #[test]
+    fn every_fixture_file_is_checked() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../proto/fixtures/v0");
+        let mut files = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            assert!(super::FIXTURES.contains(&text.as_str()));
+            files += 1;
+        }
+        assert_eq!(files, super::FIXTURES.len());
+    }
 }
