@@ -108,6 +108,10 @@ on:
         description: Check every dependency's licence against the allow-list.
         type: boolean
         default: true
+      timeout-minutes:
+        description: Time limit for each fmt, clippy and test job.
+        type: number
+        default: 45
     secrets:
       SDK_DEPLOY_KEY:
         required: false
@@ -133,7 +137,7 @@ jobs:
   check:
     name: fmt, clippy, test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     outputs:
       # Only the Linux leg runs the check. Other legs emit nothing, so they
       # cannot overwrite its result.
