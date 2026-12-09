@@ -23,7 +23,6 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use isonomic_proto::agents::Seq;
 use isonomic_proto::Event;
 use tokio::sync::Notify;
 
@@ -32,20 +31,14 @@ pub const MAX_QUEUED: usize = 4096;
 /// The most bytes of frames one subscription holds unread.
 pub const MAX_QUEUED_BYTES: usize = 4 << 20;
 
-/// Why a queue stopped taking events though its reader is still there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Overflow {
-    /// The first session event that was not kept, when one was.
-    pub(crate) first_lost: Option<Seq>,
-}
-
 #[derive(Default)]
 struct Inner {
     items: VecDeque<(Event, usize)>,
     bytes: usize,
     /// No more events will come: the sender is gone.
     ended: bool,
-    overflow: Option<Overflow>,
+    /// Stopped taking events though its reader is still there.
+    overflowed: bool,
     /// The reader is gone, or has taken over closing the subscription.
     released: bool,
 }
@@ -113,7 +106,7 @@ impl Sender {
         if inner.released {
             return Pushed::Gone;
         }
-        if inner.overflow.is_some() {
+        if inner.overflowed {
             return Pushed::Overflowed;
         }
         if !inner.fits(size) {
@@ -127,11 +120,7 @@ impl Sender {
         }
         // Nothing comes after a stream's last event: it may go one over.
         if !inner.fits(size) && !event.is_final() {
-            let first_lost = match &event {
-                Event::SessionEvent(e) => Some(e.seq),
-                _ => None,
-            };
-            inner.overflow = Some(Overflow { first_lost });
+            inner.overflowed = true;
             drop(inner);
             self.0.ready.notify_one();
             return Pushed::Overflowed;
@@ -171,7 +160,7 @@ impl Receiver {
                     }
                     return Some(event);
                 }
-                if inner.ended || inner.overflow.is_some() {
+                if inner.ended || inner.overflowed {
                     return None;
                 }
             }
@@ -179,12 +168,12 @@ impl Receiver {
         }
     }
 
-    pub(crate) fn overflow(&self) -> Option<Overflow> {
+    pub(crate) fn overflowed(&self) -> bool {
         self.0
             .inner
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .overflow
+            .overflowed
     }
 
     /// Events and frame bytes waiting unread.
@@ -199,7 +188,7 @@ impl Receiver {
     pub(crate) fn release(&self) -> bool {
         let mut inner = self.0.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.released = true;
-        inner.overflow.is_none()
+        !inner.overflowed
     }
 }
 

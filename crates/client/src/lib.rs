@@ -166,7 +166,7 @@ impl Subscription {
     /// Whether it ended because it was not read fast enough: events after
     /// those still queued were dropped, and the client closed it.
     pub fn overflowed(&self) -> bool {
-        self.events.overflow().is_some()
+        self.events.overflowed()
     }
 
     /// Events received and not yet read.
@@ -177,11 +177,6 @@ impl Subscription {
     /// The bytes of the frames that carried them.
     pub fn queued_bytes(&self) -> usize {
         self.events.queued().1
-    }
-
-    /// The first session event that overflow dropped, when one was.
-    pub(crate) fn first_lost(&self) -> Option<isonomic_proto::agents::Seq> {
-        self.events.overflow().and_then(|o| o.first_lost)
     }
 
     /// Stop taking events before the stream closes it; `false` when the

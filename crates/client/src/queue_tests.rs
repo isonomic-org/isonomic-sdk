@@ -1,7 +1,7 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use isonomic_proto::agents::{LiveDelta, SessionEvent};
+use isonomic_proto::agents::{LiveDelta, Seq, SessionEvent};
 use isonomic_proto::models::{DownloadOutcome, DownloadProgress};
 use isonomic_proto::{Event, ModelChunk, Rows, SqlValue, StopReason};
 
@@ -50,7 +50,7 @@ fn a_full_queue_drops_deltas_then_overflows_on_a_durable_event() {
     let lost = MAX_QUEUED as u64 + 1;
     assert_eq!(tx.push(session_event(lost), 10), Pushed::Overflowed);
     assert_eq!(rx.queued().0, MAX_QUEUED);
-    assert_eq!(rx.overflow().unwrap().first_lost, Some(lost));
+    assert!(rx.overflowed());
     assert_eq!(tx.push(session_event(lost + 1), 10), Pushed::Overflowed);
     // Closed on overflow: the stream must not close it again.
     assert!(!rx.release());
@@ -89,7 +89,7 @@ async fn newer_rows_replace_unread_ones() {
         seen = Some(event);
     }
     assert_eq!(seen, Some(rows(last)));
-    assert!(rx.overflow().is_none());
+    assert!(!rx.overflowed());
 }
 
 #[tokio::test]
@@ -146,7 +146,7 @@ async fn a_downloads_outcome_is_kept_behind_unread_progress() {
         last = Some(event);
     }
     assert_eq!(last, Some(done));
-    assert!(rx.overflow().is_none());
+    assert!(!rx.overflowed());
 }
 
 #[tokio::test]
@@ -166,7 +166,7 @@ async fn a_full_model_stream_still_gets_its_stop_chunk() {
         last = Some(event);
     }
     assert_eq!((read, last), (MAX_QUEUED + 1, Some(stop)));
-    assert!(rx.overflow().is_none());
+    assert!(!rx.overflowed());
 }
 
 #[tokio::test]

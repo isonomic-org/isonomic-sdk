@@ -41,6 +41,9 @@ async fn event(stream: &mut SessionStream) -> Result<SessionEvent, String> {
             Ok(Some(SessionUpdate::Gap { after, next })) => {
                 return Err(format!("the stream skipped from seq {after} to {next}"))
             }
+            Ok(Some(SessionUpdate::Behind { after })) => {
+                return Err(format!("the stream fell behind after seq {after}"))
+            }
             Ok(None) => return Err("the session stream closed".into()),
             Err(_) => return Err("no session event within 5 s".into()),
         }

@@ -65,18 +65,17 @@ async fn an_unread_session_stream_stays_bounded_and_resumes_without_loss() {
     assert!(unread.queued_bytes() <= MAX_QUEUED_BYTES);
     assert!(unread.queued() > 0);
 
-    // Its reader gets what was kept, then a gap, then the end.
+    // Its reader gets what was kept, then `Behind`, then the end.
     let mut seqs: Vec<Seq> = Vec::new();
-    let (after, next) = loop {
-        match unread.next().await.expect("ended without a gap") {
+    let after = loop {
+        match unread.next().await.expect("ended without `Behind`") {
             SessionUpdate::Event(event) => seqs.push(event.seq),
             SessionUpdate::Delta(_) => {}
-            SessionUpdate::Gap { after, next } => break (after, next),
-            SessionUpdate::Ended(reason) => panic!("ended: {reason:?}"),
+            SessionUpdate::Behind { after } => break after,
+            update => panic!("unexpected {update:?}"),
         }
     };
     assert_eq!(after, unread.last_seq());
-    assert_eq!(next, after + 1);
     assert!(unread.next().await.is_none());
     let resume = unread.last_seq();
     drop(unread);

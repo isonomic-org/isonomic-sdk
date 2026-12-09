@@ -176,6 +176,7 @@ impl Agents {
             token: self.token.clone(),
             last_seq: from_seq,
             ended: false,
+            held: None,
         })
     }
 
@@ -368,17 +369,21 @@ pub enum SessionUpdate {
     /// `Ended` before it means the connection dropped: subscribe again from
     /// `last_seq()`.
     Ended(EndReason),
-    /// Events between `after` and `next` never arrived (one was malformed,
-    /// say). Subscribe again from `last_seq()`, which is still `after`, to
-    /// read them; this stream skips the event that showed the gap.
-    ///
-    /// Also the last update of a stream that was not read fast enough: the
-    /// client holds at most [`crate::MAX_QUEUED`] unread events (and
-    /// [`crate::MAX_QUEUED_BYTES`]) for it, dropping deltas first. When a
-    /// durable event does not fit, the stream delivers what it holds, then
-    /// `Gap { after, next }` with `next` the first event it dropped, then
-    /// `None`; subscribe again from `last_seq()` to read on.
+    /// Events after `after` and before `next` did not arrive (one was
+    /// malformed, or too large for one frame). The stream goes on: the
+    /// event at `next` comes as the following update, and `last_seq()`
+    /// moves past the gap with it. A gap may be permanent: an event too
+    /// large to send never comes. To try the missing events again, open a
+    /// second stream from `after`; it re-reads what is still there and
+    /// meets the same gap for what is not, then goes on in the same way.
     Gap { after: Seq, next: Seq },
+    /// The stream was not read fast enough and has ended: `next` returns
+    /// `None` after this. The client holds at most [`crate::MAX_QUEUED`]
+    /// unread updates and [`crate::MAX_QUEUED_BYTES`] for one stream,
+    /// dropping deltas first; when a durable event still does not fit, it
+    /// closes the stream, which delivers what it held, then this. `after`
+    /// is `last_seq()`: subscribe again from it to read on, missing nothing.
+    Behind { after: Seq },
 }
 
 /// A session's events. Dropping it unsubscribes.
@@ -388,6 +393,8 @@ pub struct SessionStream {
     token: Option<Token>,
     last_seq: Seq,
     ended: bool,
+    /// The event that showed a gap, delivered next.
+    held: Option<Box<SessionEvent>>,
 }
 
 impl SessionStream {
@@ -395,14 +402,16 @@ impl SessionStream {
         self.events.id()
     }
 
-    /// Updates received and not yet read; never more than
-    /// [`crate::MAX_QUEUED`].
+    /// Updates received and not yet read: at most [`crate::MAX_QUEUED`],
+    /// or one more when the last is the stream's final event, which is
+    /// always kept.
     pub fn queued(&self) -> usize {
         self.events.queued()
     }
 
-    /// The bytes of the frames that carried them; never more than
-    /// [`crate::MAX_QUEUED_BYTES`], unless one event alone is larger.
+    /// The bytes of the frames that carried them: at most
+    /// [`crate::MAX_QUEUED_BYTES`], unless one event alone is larger or a
+    /// kept final event goes over.
     pub fn queued_bytes(&self) -> usize {
         self.events.queued_bytes()
     }
@@ -419,6 +428,10 @@ impl SessionStream {
         if self.ended {
             return None;
         }
+        if let Some(event) = self.held.take() {
+            self.last_seq = event.seq;
+            return Some(SessionUpdate::Event(event));
+        }
         loop {
             let Some(event) = self.events.next().await else {
                 // Overflowed: say where the stream stopped, once.
@@ -427,17 +440,18 @@ impl SessionStream {
                 }
                 self.ended = true;
                 let after = self.last_seq;
-                let next = self.events.first_lost().unwrap_or(after + 1);
-                return Some(SessionUpdate::Gap { after, next });
+                return Some(SessionUpdate::Behind { after });
             };
             match event {
                 Event::SessionEvent(event) if event.seq <= self.last_seq => continue,
+                // Say where the gap is, then go on from the event after it.
                 Event::SessionEvent(event) if event.seq != self.last_seq + 1 => {
-                    let after = self.last_seq;
-                    return Some(SessionUpdate::Gap {
-                        after,
+                    let gap = SessionUpdate::Gap {
+                        after: self.last_seq,
                         next: event.seq,
-                    });
+                    };
+                    self.held = Some(event);
+                    return Some(gap);
                 }
                 Event::SessionEvent(event) => {
                     self.last_seq = event.seq;
