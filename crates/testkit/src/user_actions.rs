@@ -24,6 +24,9 @@ struct Minted {
     decider: Option<String>,
     session: SessionId,
     approval: ApprovalId,
+    /// When the approval was requested, so a later approval that reused
+    /// its id is not this one.
+    requested_at: u64,
     /// The host's own token for the same decision, which never leaves the
     /// testkit.
     host: UserActionToken,
@@ -45,7 +48,26 @@ fn not_found() -> WireError {
     WireError::new(ErrorCode::NotFound, message)
 }
 
+/// The approvals pending now, in every session: (session, id, requested).
+fn pending(memory: &MemoryHost) -> Vec<(SessionId, ApprovalId, u64)> {
+    let all = memory.block_on(memory.host.list_approvals(&HostCaller::shell()));
+    let all = all.unwrap_or_default().into_iter();
+    all.map(|p| (p.session, p.request.approval, p.requested_at))
+        .collect()
+}
+
 impl UserActions {
+    /// Void every token whose approval is no longer pending, however it
+    /// ended: decided, cancelled with its turn, timed out or purged.
+    fn prune(&mut self, memory: &MemoryHost) {
+        let pending = pending(memory);
+        self.minted.retain(|_, m| {
+            pending.iter().any(|(session, approval, at)| {
+                (session, approval, *at) == (&m.session, &m.approval, m.requested_at)
+            })
+        });
+    }
+
     /// Mint a token for `decider` (`None` for the shell) to decide
     /// `approval` of `session`: only while that approval is pending and the
     /// decider may see it.
@@ -57,21 +79,23 @@ impl UserActions {
         session: &SessionId,
         approval: &ApprovalId,
     ) -> Result<String, WireError> {
-        let pending = memory
+        self.prune(memory);
+        let seen = memory
             .block_on(memory.host.list_approvals(caller))
             .map_err(|_| not_found())?;
-        let waiting = pending
+        let waiting = seen
             .iter()
-            .any(|p| &p.session == session && &p.request.approval == approval);
-        if !waiting {
+            .find(|p| &p.session == session && &p.request.approval == approval);
+        let Some(requested_at) = waiting.map(|p| p.requested_at) else {
             return Err(not_found());
-        }
+        };
         self.next += 1;
         let token = format!("ua-{}-{:016x}", self.next, self.seed.hash_one(self.next));
         let minted = Minted {
             decider: decider.map(str::to_string),
             session: session.clone(),
             approval: approval.clone(),
+            requested_at,
             host: memory.user_action(caller, session, approval),
         };
         self.minted.insert(token.clone(), minted);
@@ -82,7 +106,13 @@ impl UserActions {
     /// this decider and this approval; otherwise for one that never
     /// verifies. A token is spent by the first decision it is good for,
     /// whether the host then takes that decision or refuses it.
-    pub(crate) fn redeem(&mut self, decider: Option<&str>, decide: &mut DecideApproval) {
+    pub(crate) fn redeem(
+        &mut self,
+        memory: &MemoryHost,
+        decider: Option<&str>,
+        decide: &mut DecideApproval,
+    ) {
+        self.prune(memory);
         let Some(token) = decide.user_action.take() else {
             return;
         };
@@ -134,9 +164,69 @@ pub(crate) fn answer(
         Caller::Shell => None,
         Caller::App { id, .. } => Some(id),
     };
-    agents.actions.redeem(decider, &mut decide);
+    agents.actions.redeem(&agents.memory, decider, &mut decide);
     let (session, approval) = (decide.session.clone(), decide.approval.clone());
     let reply = agents::answer(&agents.memory, &host, Call::ApprovalsDecide(decide))?;
     agents.actions.decided(&session, &approval);
     Ok(reply)
+}
+
+#[cfg(test)]
+mod tests {
+    use isonomic_proto::lenient::{decode_client, FromClient};
+    use isonomic_proto::{Call, ClientMessage};
+
+    use super::*;
+
+    const CHAT: &str = "com.isonomic.chat";
+
+    fn call(method: &str, params: &str) -> Call {
+        let line = format!(r#"{{"type":"request","id":1,"method":"{method}","params":{params}}}"#);
+        match decode_client(line.as_bytes()) {
+            FromClient::Message(ClientMessage::Request { call, .. }) => call,
+            _ => panic!("not a request: {line}"),
+        }
+    }
+
+    /// A session of the app's, waiting on one approval.
+    fn waiting(agents: &mut AgentsState) -> (HostCaller, SessionId, ApprovalId) {
+        let app = agents.app(CHAT);
+        let created = agents::answer(
+            &agents.memory,
+            &app,
+            call("sessions.create", r#"{"preset":"test"}"#),
+        );
+        let Ok(Reply::SessionCreated { session }) = created else {
+            panic!("no session: {created:?}");
+        };
+        let tool = r#"[{"name":"post","description":"Post.","input_schema":{"type":"object"},"kind":"client","effects":["acts_outward"],"concurrency":"serial"}]"#;
+        let register = format!(r#"{{"session":"{session}","specs":{tool}}}"#);
+        agents::answer(
+            &agents.memory,
+            &app,
+            call("tools.register_client", &register),
+        )
+        .unwrap();
+        agents.memory.model.calls(&[("post", "{}")]);
+        let send =
+            format!(r#"{{"session":"{session}","content":[{{"type":"text","text":"Post."}}]}}"#);
+        agents::answer(&agents.memory, &app, call("sessions.send", &send)).unwrap();
+        let (_, approval, _) = pending(&agents.memory).pop().expect("an approval");
+        (app, session, approval)
+    }
+
+    #[test]
+    fn a_token_is_void_once_its_approval_ends_without_a_decision() {
+        let mut agents = AgentsState::default();
+        let (app, session, approval) = waiting(&mut agents);
+        agents.mint(Some(CHAT), &session, &approval).unwrap();
+        assert_eq!(agents.actions.minted.len(), 1);
+        let cancel = format!(r#"{{"session":"{session}"}}"#);
+        agents::answer(&agents.memory, &app, call("sessions.cancel", &cancel)).unwrap();
+        assert!(pending(&agents.memory).is_empty(), "the cancel ended it");
+        // The next mint or decision finds it gone and voids its tokens.
+        let again = agents.mint(Some(CHAT), &session, &approval);
+        assert_eq!(again.unwrap_err().code, ErrorCode::NotFound);
+        assert!(agents.actions.minted.is_empty(), "nothing left to spend");
+    }
 }
