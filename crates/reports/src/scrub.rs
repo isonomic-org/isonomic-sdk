@@ -34,7 +34,7 @@
 //!
 //! The person also sees the exact report before anything could be sent.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::secrets::key_char;
 use crate::{patterns, secrets};
@@ -83,37 +83,81 @@ fn once(text: &str, home: Option<&str>) -> String {
 /// Scrub every string in `value` with [`line`], object names included.
 /// Whatever an object holds under a secret's name
 /// ([`secrets::secret_key`]) becomes [`KEY_REMOVED`], however nested, a
-/// number too. In an array, the strings after one that opens a PEM block
-/// go up to the one that closes it.
+/// number too, except a count under a token's name
+/// ([`secrets::token_count`]). A name and its value given apart, as
+/// `["Cookie", "…"]` or `{"name": "password", "value": "…"}`, count as a
+/// secret's name and value. In an array, the strings after one that opens a
+/// PEM block go up to the one that closes it.
 pub fn value(value: &mut Value, home: Option<&str>) {
     match value {
         Value::String(text) => *text = line(text, home),
-        Value::Array(items) => {
-            let mut in_pem = false;
-            for item in items.iter_mut() {
-                if let (true, Value::String(text)) = (in_pem, &*item) {
-                    in_pem = !text.contains("-----END ");
-                    *item = Value::String(KEY_REMOVED.into());
-                    continue;
-                }
-                if let Value::String(text) = &*item {
-                    let begin = text.rfind("-----BEGIN ");
-                    in_pem = begin.is_some_and(|at| !text[at..].contains("-----END "));
-                }
-                self::value(item, home);
-            }
-        }
-        Value::Object(map) => {
-            for (name, mut item) in std::mem::take(map) {
-                if secrets::secret_key(&name) && !item.is_null() {
-                    item = Value::String(KEY_REMOVED.into());
-                } else {
-                    self::value(&mut item, home);
-                }
-                map.insert(line(&name, home), item);
-            }
-        }
+        Value::Array(items) => array(items, home),
+        Value::Object(map) => object(map, home, &[]),
         _ => {}
+    }
+}
+
+fn removed() -> Value {
+    Value::String(KEY_REMOVED.into())
+}
+
+fn array(items: &mut [Value], home: Option<&str>) {
+    if let [Value::String(name), value @ Value::String(_)] = items {
+        let a_name = name.len() <= 64 && !name.contains(char::is_whitespace);
+        if a_name && secrets::secret_key(name) {
+            *value = removed();
+        }
+    }
+    let mut in_pem = false;
+    for item in items.iter_mut() {
+        if let (true, Value::String(text)) = (in_pem, &*item) {
+            in_pem = !text.contains("-----END ");
+            *item = removed();
+            continue;
+        }
+        if let Value::String(text) = &*item {
+            let begin = text.rfind("-----BEGIN ");
+            in_pem = begin.is_some_and(|at| !text[at..].contains("-----END "));
+        }
+        self::value(item, home);
+    }
+}
+
+/// Scrub an object as [`value`] does, leaving the fields named in `keep`
+/// as they are. Fields stay in their order; two names that scrub to the
+/// same one are both kept, the later one numbered (`[key removed] 2`).
+pub fn object(map: &mut Map<String, Value>, home: Option<&str>, keep: &[&str]) {
+    let named = ["name", "key", "header", "field"].iter().any(|n| {
+        map.get(*n)
+            .and_then(Value::as_str)
+            .is_some_and(secrets::secret_key)
+    });
+    for (name, mut item) in std::mem::take(map) {
+        if keep.contains(&name.as_str()) {
+            map.insert(name, item);
+            continue;
+        }
+        let count = |item: &Value| match item {
+            Value::Number(_) => true,
+            Value::String(text) => secrets::digits(text),
+            _ => false,
+        };
+        let paired = named && (name == "value" || name == "values");
+        let secret = secrets::secret_key(&name) && !(secrets::token_count(&name) && count(&item));
+        if (paired || secret) && !item.is_null() {
+            item = removed();
+        } else {
+            self::value(&mut item, home);
+        }
+        let base = line(&name, home);
+        let mut scrubbed = base.clone();
+        for n in 2.. {
+            if !map.contains_key(&scrubbed) {
+                break;
+            }
+            scrubbed = format!("{base} {n}");
+        }
+        map.insert(scrubbed, item);
     }
 }
 

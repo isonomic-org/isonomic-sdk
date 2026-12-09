@@ -43,11 +43,11 @@ pub fn pem(text: &str) -> String {
     out
 }
 
-/// The home folder `home` becomes `~`, any other home folder
+/// The home folder `home` becomes `~`, and so does any other home folder
 /// (`/Users/<name>`, `/home/<name>`, `/var/home/<name>`, `/root`,
-/// `C:\Users\<name>`) too, and the person's user name, the last part of
-/// `home`, becomes [`NAME_REMOVED`] wherever it stands as a word, in any
-/// case.
+/// `C:\Users\<name>`). Under a longer path (`/mnt/c/Users/<name>`) the
+/// user name becomes [`NAME_REMOVED`], and so does the person's user name,
+/// the last part of `home`, wherever it stands as a word, in any case.
 pub fn homes(text: &str, home: Option<&str>) -> String {
     let home = home.map(|h| h.trim_end_matches(['/', '\\']));
     let mut out = match home.filter(|h| h.len() > 1) {
@@ -86,6 +86,8 @@ fn other_homes(text: &str) -> String {
         "/Users/",
         "/users/",
         "/home/",
+        "\\\\Users\\\\",
+        "\\\\users\\\\",
         "\\Users\\",
         "\\users\\",
     ];
@@ -104,24 +106,28 @@ fn other_homes(text: &str) -> String {
         }
         let url = text[..start].ends_with("://");
         let free = url || before(text, start).is_none_or(|c| !(name_char(c) || "/\\~".contains(c)));
-        if !free {
-            continue;
-        }
-        let end = if let Some(root) = ROOTS.iter().find(|r| tail.starts_with(**r)) {
+        let (root, user) = if let Some(root) = ROOTS.iter().find(|r| tail.starts_with(**r)) {
             let seg = &tail[root.len()..];
             let len = seg.find(|c| !name_char(c)).unwrap_or(seg.len());
-            (len > 0).then_some(i + root.len() + len)
-        } else if tail.starts_with("/root") {
-            after(text, i + 5)
-                .is_none_or(|c| !name_char(c))
-                .then_some(i + 5)
+            (root.len(), len)
+        } else if tail.starts_with("/root") && after(text, i + 5).is_none_or(|c| !name_char(c)) {
+            (5, 0)
         } else {
-            None
+            continue;
         };
-        if let Some(end) = end {
+        let users = tail
+            .get(1..6)
+            .is_some_and(|w| w.eq_ignore_ascii_case("users"));
+        if free && (user > 0 || root == 5) {
             out.push_str(&text[done..start]);
             out.push('~');
-            done = end;
+            done = i + root + user;
+        } else if users && user > 0 {
+            // Under a longer path (`/mnt/c/Users/…`, `\\?\C:\Users\…`) the
+            // folder stays and the user name goes.
+            out.push_str(&text[done..i + root]);
+            out.push_str(NAME_REMOVED);
+            done = i + root + user;
         }
     }
     out.push_str(&text[done..]);

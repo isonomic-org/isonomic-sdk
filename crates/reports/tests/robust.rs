@@ -67,6 +67,15 @@ const PIECES: &[&str] = &[
     ".",
     "/",
     "\\",
+    "mysql ",
+    "-p",
+    "--token ",
+    "\\\\Users\\\\",
+    "max_tokens=",
+    "512",
+    "pin=",
+    "dsn=",
+    "/mnt/c/Users/",
 ];
 
 /// A small fixed generator, so every run tries the same texts.
@@ -130,6 +139,11 @@ fn time_grows_in_step_with_length() {
         "pаss ",
         "x=1&",
         "'",
+        "--password ",
+        "mysql -px ",
+        "/mnt/c/Users/a",
+        "dsn=a://u:p@h ",
+        "pin=1 ",
     ];
     for piece in repeated {
         let small = piece.repeat(16_384 / piece.len());

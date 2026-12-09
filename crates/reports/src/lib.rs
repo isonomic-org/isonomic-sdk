@@ -214,22 +214,26 @@ impl Report {
             "tab": self.tab,
         });
         if let Value::Object(map) = &mut doc {
-            map.extend(extra);
-            for (key, value) in &self.extra {
-                map.insert(key.clone(), value.clone());
+            if let Some(id) = &self.id {
+                map.insert("id".into(), Value::String(id.clone()));
             }
-            map.remove("format");
-        }
-        scrub::value(&mut doc, home);
-        if let Value::Object(map) = &mut doc {
-            map.insert("format".into(), FORMAT.into());
+            map.extend(extra);
+            let own_id = self.id.is_some();
+            for (key, value) in &self.extra {
+                if key != "format" && !(own_id && key == "id") {
+                    map.insert(key.clone(), value.clone());
+                }
+            }
+            let keep: &[&str] = if own_id {
+                &["format", "id"]
+            } else {
+                &["format"]
+            };
+            scrub::object(map, home, keep);
             let pins = json!({ "sdk": pin(&build.sdk, home), "chat": pin(&build.chat, home),
                                "engine": pin(&build.engine, home) });
             if let Some(Value::Object(product)) = map.get_mut("product") {
                 product.insert("pins".into(), pins);
-            }
-            if let Some(id) = &self.id {
-                map.insert("id".into(), Value::String(id.clone()));
             }
         }
         doc

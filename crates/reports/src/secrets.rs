@@ -122,6 +122,25 @@ pub fn secret_key(name: &str) -> bool {
     secret_name(name, true)
 }
 
+/// Whether `name` is secret only by holding `token` or `tokens`, as a count
+/// does (`max_tokens`, `prompt_tokens`, `n_tokens`): a number under it stays.
+pub fn token_count(name: &str) -> bool {
+    let folded: Vec<Option<(char, bool)>> = name.chars().map(fold).collect();
+    let joined: String = folded.iter().flatten().map(|(c, _)| *c).collect();
+    let words = words(&folded);
+    let token = |w: &String| w == "token" || w == "tokens";
+    words.iter().any(token)
+        && !SECRET_PARTS.iter().any(|p| joined.contains(p))
+        && !words
+            .iter()
+            .any(|w| !token(w) && SECRET_WORDS.contains(&w.as_str()))
+}
+
+/// Whether `text` is all digits, as a count is.
+pub fn digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
 fn secret_name(name: &str, whole: bool) -> bool {
     let folded: Vec<Option<(char, bool)>> = name.chars().map(fold).collect();
     let joined: String = folded.iter().flatten().map(|(c, _)| *c).collect();
@@ -225,13 +244,17 @@ fn char_at(text: &str, at: usize) -> Option<char> {
 }
 
 /// The value after a secret's name (`password=…`, `api_key: …`,
-/// `"token":"…"`, `Authorization: Bearer …`) becomes [`KEY_REMOVED`]. After
-/// `Authorization`, `Cookie` and `Set-Cookie` the whole rest of the line
-/// goes. A name followed by only spaces loses a key-like value of 16 or
-/// more characters (`secret wJalr…/K7MD…`).
+/// `"token":"…"`, `Authorization: Bearer …`, `--password …`) becomes
+/// [`KEY_REMOVED`]. After `Authorization`, `Cookie` and `Set-Cookie` the
+/// whole rest of the line goes. A name followed by only spaces loses a
+/// key-like value of 16 or more characters (`secret wJalr…/K7MD…`). A
+/// whole name such as `pin`, `sid`, `session` or `key` counts when `=`
+/// follows it directly; a count under a token's name (`max_tokens=512`)
+/// stays; on a line that runs `mysql`, `-p<password>` loses its password.
 pub fn pairs(text: &str) -> String {
     // A name stops at a dot, so `session.rs:12` names no secret.
     let name_char = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-');
+    let mysql = text.to_ascii_lowercase().contains("mysql");
     let mut out = String::with_capacity(text.len());
     let (mut done, mut i) = (0, 0);
     while let Some(c) = char_at(text, i) {
@@ -244,10 +267,15 @@ pub fn pairs(text: &str) -> String {
             i += c.len_utf8();
         }
         let name = &text[start..i];
-        if !secret_name(name, false) {
-            continue;
-        }
-        let Some((value, end)) = value_of(text, i, name) else {
+        let glued = text.as_bytes().get(i) == Some(&b'=');
+        let found = if secret_name(name, false) || (glued && secret_name(name, true)) {
+            value_of(text, i, name)
+        } else if mysql && name.len() > 2 && name.starts_with("-p") && !name.starts_with("--") {
+            Some((start + 2, value_end(text, start + 2, false)))
+        } else {
+            None
+        };
+        let Some((value, end)) = found else {
             continue;
         };
         out.push_str(&text[done..value]);
@@ -278,15 +306,17 @@ fn value_of(text: &str, at: usize, name: &str) -> Option<(usize, usize)> {
         Some(b'=') => !matches!(next, Some(b'=') | Some(b'>')),
         _ => false,
     };
+    let counted = |(value, end): (usize, usize)| {
+        let keep = token_count(name) && digits(&text[value..end]);
+        (end > value && !keep && marker_len(&text[value..]).is_none()).then_some((value, end))
+    };
     if !separated {
         let value = skip(at, false);
         let inline = value > at && !text[at..value].contains(['\n', '\r']);
-        let end = value
-            + text[value..]
-                .find(|c| !key_char(c))
-                .unwrap_or(text.len() - value);
-        let keylike = end - value >= 16 && marker_len(&text[value..]).is_none();
-        return (inline && keylike).then_some((value, end));
+        let end = value_end(text, value, false);
+        let flag = name.starts_with("--") && !text[value..].starts_with('-');
+        let keylike = end - value >= 16 && text[value..end].chars().all(key_char);
+        return counted((value, end)).filter(|_| inline && (flag || keylike));
     }
     let mut value = skip(sep + 1, true);
     for scheme in ["bearer", "basic", "digest", "token"] {
@@ -298,16 +328,31 @@ fn value_of(text: &str, at: usize, name: &str) -> Option<(usize, usize)> {
             value = skip(value + scheme.len(), false);
         }
     }
-    if marker_len(&text[value..]).is_some() {
-        return None;
-    }
     let squashed: String = name.chars().filter_map(fold).map(|(c, _)| c).collect();
-    let stop = |c: char| match WHOLE_LINE.contains(&squashed.as_str()) {
-        true => matches!(c, '\n' | '\r'),
-        false => c.is_whitespace() || ",;&)}]\"'<>".contains(c),
-    };
-    let end = value + text[value..].find(stop).unwrap_or(text.len() - value);
-    (end > value).then_some((value, end))
+    let line = WHOLE_LINE.contains(&squashed.as_str());
+    counted((value, value_end(text, value, line)))
+}
+
+/// Where a value starting at `value` ends: at a line break when it runs to
+/// the end of the line, else at a space or a closing mark. A marker inside
+/// counts as one piece.
+fn value_end(text: &str, value: usize, line: bool) -> usize {
+    let mut at = value;
+    while let Some(c) = char_at(text, at) {
+        if let Some(len) = marker_len(&text[at..]).filter(|_| at > value) {
+            at += len;
+            continue;
+        }
+        let stop = match line {
+            true => matches!(c, '\n' | '\r'),
+            false => c.is_whitespace() || ",;&)}]\"'<>".contains(c),
+        };
+        if stop {
+            break;
+        }
+        at += c.len_utf8();
+    }
+    at
 }
 
 /// The characters a key is made of.

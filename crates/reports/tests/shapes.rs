@@ -150,6 +150,10 @@ fn ordinary_lines_stay_as_they_are() {
         "nomic-embed-text-v1.5.f16.gguf",
         "Qwen2.5-Coder-32B-Instruct-GGUF/qwen2.5-coder-32b-instruct-q4_k_m.gguf",
         "Mixtral-8x7B-Instruct-v0.1.Q4_K_M.gguf",
+        "max_tokens=8192 prompt_tokens=12 completion_tokens=40",
+        "n_tokens = 512, tokens: 512, total_tokens: 64",
+        "password hunter2 is prose",
+        "psql -p 5432 -U app",
     ] {
         assert_eq!(line(text, HOME), text);
     }
@@ -214,12 +218,52 @@ fn each_shape_is_removed() {
         (
             "ssn=1 iban: DE89 cvv=1 dsn=pg://h database_url=x PIN=1",
             "ssn=[key removed] iban: [key removed] cvv=[key removed] dsn=[key removed] \
-             database_url=[key removed] PIN=1",
+             database_url=[key removed] PIN=[key removed]",
         ),
     ];
-    for (text, want) in cases {
+    for (text, want) in cases.into_iter().chain(more()) {
         let once = line(text, HOME);
         assert_eq!(once, want, "{text}");
         assert_eq!(line(&once, HOME), once, "{text}");
     }
+}
+
+fn more() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("dsn=postgres://u:p@h/db ok", "dsn=[key removed] ok"),
+        (
+            "pin=1234 sid=abc session=xyz key=k1",
+            "pin=[key removed] sid=[key removed] session=[key removed] key=[key removed]",
+        ),
+        (
+            "run --password hunter2 --token x --verbose",
+            "run --password [key removed] --token [key removed] --verbose",
+        ),
+        (
+            "mysql -u root -phunter2 db",
+            "mysql -u root -p[key removed] db",
+        ),
+        (
+            "token=abc max_tokens=abc",
+            "token=[key removed] max_tokens=[key removed]",
+        ),
+        (
+            "\\\\?\\C:\\Users\\alice\\x",
+            "\\\\?\\C:\\Users\\[name removed]\\x",
+        ),
+        (
+            "\\\\server\\Users\\alice\\x",
+            "\\\\server\\Users\\[name removed]\\x",
+        ),
+        ("/mnt/c/Users/alice/x", "/mnt/c/Users/[name removed]/x"),
+        (
+            "/System/Volumes/Data/Users/alice/x",
+            "/System/Volumes/Data/Users/[name removed]/x",
+        ),
+        (
+            "{\"p\":\"C:\\\\Users\\\\alice\\\\x\"}",
+            "{\"[text removed]\":\"[text removed]\"}",
+        ),
+        ("at C:\\\\Users\\\\alice\\\\x", "at ~\\\\x"),
+    ]
 }
