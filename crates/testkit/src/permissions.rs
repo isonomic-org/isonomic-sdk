@@ -127,7 +127,8 @@ fn scratch_root() -> PathBuf {
 }
 
 /// Strictly inside the scratch root, by its components alone: nothing is
-/// opened or resolved.
+/// opened or resolved. The comparison is case-sensitive, so on Windows a
+/// path spelled with a different case from the root is refused.
 fn linkable(path: &str) -> bool {
     let path = Path::new(path);
     let root = scratch_root();

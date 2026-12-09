@@ -2,7 +2,7 @@
 
 An app's own data in the Capsule's database: query and change it with typed rows, run several statements as one transaction, and keep live queries whose result the engine pushes whenever it changes. Chat's thread list, projects and settings live here. Every example is a frozen fixture in `crates/proto/fixtures/v0/sql.jsonl`.
 
-Needs the `sql` capability. An app owns the schemas its manifest declares (`schemas`) and may read and write them; it may only read the other apps' schemas listed under `capabilities.sql.schemas`. A call runs in `schema`, or in the app's first own schema when `schema` is absent. The shell must name a schema and may use any. `proto::auth::authorize_schema` makes this decision for the engine and the testkit alike.
+Needs the `sql` capability. An app owns the schemas its manifest declares (`schemas`) and may read and write them; it may only read the other apps' schemas listed under `capabilities.sql.schemas`. A call runs in `schema`, or in the app's first own schema when `schema` is absent. The shell must name a well-formed schema and may use any. `proto::auth::authorize_schema` makes this decision for the engine and the testkit alike.
 
 ## Methods
 
@@ -30,7 +30,7 @@ Parameters are positional (`$1`, `$2`, …). A value is `null`, `true`/`false`, 
 | --- | --- |
 | `capability_denied` | No `sql` capability; no schema of its own; a schema it may not use; a write to a read-only schema |
 | `sql_error` | The database refused the statement; the message says why |
-| `bad_request` | The shell did not name a schema |
+| `bad_request` | The shell did not name a schema, or named a malformed one |
 | `unknown_subscription` | Unsubscribing from a live query that ended or is not the caller's |
 
 ## Testing

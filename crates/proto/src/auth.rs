@@ -11,7 +11,7 @@
 //! token, and so are `sessions.purge`, `permissions.grant` and
 //! `permissions.revoke`.
 
-use crate::manifest::{Capabilities, Manifest};
+use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
 use crate::{agents, permissions, Call, ErrorCode, WireError};
 
 /// The namespace a method belongs to: the part of its name before the dot.
@@ -235,9 +235,15 @@ pub fn authorize_schema(
     write: bool,
 ) -> Result<String, WireError> {
     let Some(manifest) = manifest else {
-        return named
-            .map(str::to_string)
-            .ok_or_else(|| WireError::new(ErrorCode::BadRequest, "the shell must name a schema"));
+        let named = named
+            .ok_or_else(|| WireError::new(ErrorCode::BadRequest, "the shell must name a schema"))?;
+        // The shell may use reserved schemas, but only well-formed names.
+        return match check_schema_name(named) {
+            Err(e @ ManifestError::BadSchema(_)) => {
+                Err(WireError::new(ErrorCode::BadRequest, e.to_string()))
+            }
+            _ => Ok(named.to_string()),
+        };
     };
     let own = |s: &str| manifest.schemas.iter().any(|o| o.name == s);
     let schema = match named {

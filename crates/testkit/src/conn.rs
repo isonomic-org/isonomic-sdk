@@ -59,7 +59,9 @@ impl Conn {
     }
 
     /// Abort a subscription's task. `false` if there was none or it had
-    /// already ended on its own: a finished subscription is not open.
+    /// already ended on its own: a finished subscription is not open. A
+    /// stream that has sent its end but whose task has not yet returned
+    /// still counts as open for that moment.
     pub(crate) fn close(&mut self, subscription: u64) -> bool {
         match self.subs.remove(&subscription) {
             Some(sub) if !sub.task.is_finished() => {
