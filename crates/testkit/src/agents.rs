@@ -39,7 +39,7 @@ pub(crate) struct AgentsState {
     pub(crate) files: Arc<MemoryFs>,
     /// The settings the host was started with, kept for the next restart.
     cfg: HostConfig,
-    known: HashSet<String>,
+    pub(crate) known: HashSet<String>,
 }
 
 impl AgentsState {
@@ -70,7 +70,7 @@ impl AgentsState {
         }
     }
 
-    fn app(&mut self, id: &str) -> HostCaller {
+    pub(crate) fn app(&mut self, id: &str) -> HostCaller {
         let caller = HostCaller::app(id, AppKind::FirstParty);
         if self.known.insert(id.to_string()) {
             let token = CapabilityToken(format!("testkit:{id}"));

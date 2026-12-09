@@ -122,7 +122,7 @@ The testkit serves every agents call with harness-host's `MemoryHost` (at the co
 - `reply(text)` queues the model's next reply. With nothing queued it answers "OK.". `with(|host| ..)` reaches the rest of the host: `host.model.calls(..)` for tool calls, `host.model.push(..)` for any model events.
 - Each call runs what it started to completion before it answers, so a scripted turn has ended by the time `sessions.send` replies. The clock moves only with `advance(ms)`, which also runs timers, timeouts and the watchdog.
 - `user_action(app, session, approval)` mints the token the window would when the person acts; pass it to `decide`.
-- `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back.
+- `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back. A dropped connection does the same: after `TestEngine::go_offline()` every app that had called on it is gone for the host (an open client tool call leaves its session `awaiting_client`) before the client sees the connection end, and it is back with its first call on a new connection.
 - `log(session)` reads the events the host stored.
 
 A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
