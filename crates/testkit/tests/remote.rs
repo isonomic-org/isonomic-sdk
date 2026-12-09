@@ -138,7 +138,10 @@ async fn an_edit_changes_a_provider_in_place() {
     };
     let renamed = models.edit_provider(renamed).await.unwrap();
     assert_eq!(renamed.name, "Work");
-    assert_eq!(engine.models().provider_key("example").as_deref(), Some(KEY));
+    assert_eq!(
+        engine.models().provider_key("example").as_deref(),
+        Some(KEY)
+    );
 
     let moved = EditProvider {
         url: Some("https://work.example.com/v1".into()),
@@ -224,7 +227,10 @@ async fn a_refused_edit_changes_nothing_and_quotes_nothing() {
     assert_eq!(error.code, ErrorCode::ProviderRefused);
     assert_eq!(error.message, words);
     assert_eq!(models.providers().await.unwrap(), before);
-    assert_eq!(engine.models().provider_key("example").as_deref(), Some(KEY));
+    assert_eq!(
+        engine.models().provider_key("example").as_deref(),
+        Some(KEY)
+    );
 
     let rename = EditProvider {
         name: Some("Work".into()),

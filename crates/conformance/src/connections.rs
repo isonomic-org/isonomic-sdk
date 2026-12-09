@@ -127,9 +127,10 @@ pub async fn remote_calls(target: Target) -> Outcome {
     }
     const APP: &str = "com.isonomic.conformance.no-usage";
     let narrowed = ok(models.usage(Some(APP)).await, "models.usage of an app")?;
-    ensure(narrowed.iter().all(|r| r.app.as_deref() == Some(APP)), || {
-        format!("usage of {APP} holds another app's rows")
-    })?;
+    ensure(
+        narrowed.iter().all(|r| r.app.as_deref() == Some(APP)),
+        || format!("usage of {APP} holds another app's rows"),
+    )?;
 
     let on = ok(models.remote().await, "models.remote_state")?;
     ok(models.set_remote(on).await, "models.remote")?;

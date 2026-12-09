@@ -83,7 +83,12 @@ mod tests {
 
     #[test]
     fn a_project_is_short_plain_text() {
-        for project in ["p-1", "Trip to Lisbon", "42", &"x".repeat(MAX_PROJECT_BYTES)] {
+        for project in [
+            "p-1",
+            "Trip to Lisbon",
+            "42",
+            &"x".repeat(MAX_PROJECT_BYTES),
+        ] {
             assert!(check_project(project).is_ok(), "{project}");
         }
         let long = "x".repeat(MAX_PROJECT_BYTES + 1);

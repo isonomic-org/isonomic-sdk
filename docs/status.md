@@ -10,6 +10,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-09 · Provider test and edit, projects, remote usage and the remote switch (#159)
+
+- Five shell-only `models` calls (`provider_test`, `provider_edit`, `usage`, `remote`, `remote_state`) and an optional `project` on `models.stream` and `sessions.create`, with types, client methods, the test engine, fixtures, two conformance checks and `docs/interfaces/models-remote.md` (the remote providers section moved there from `models.md`).
+- Decisions: a failed provider test is an answer (`state: failed`), not an error. A provider edit is all or nothing and keeps `id`, `key` and `format`. A usage row's `app` is absent for the window's own replies. `project` is at most 128 bytes of plain text, checked before a model is chosen. The switch changes only whether remote models can be used: they stay in `models.list`, providers stay connected, and a remote stream it cuts ends with `stop: cancelled`, so the switch needs no other end-of-subscription signal.
+- Open: what a session on a remote model does while the switch is off, a push when the switch turns, and whether anything clears usage (`models-remote.md`, Open points).
+
 ## 2026-12-09 · Harness at 25a19d8
 
 - The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed; the files interface will route its overwrite option through it.
