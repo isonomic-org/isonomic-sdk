@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: test engine fix, slow calls, dropped apps and revoked streams
+
+**No wire change.** Three places where the test engine behaved unlike an engine. A call on an interface slowed with `TestEngine::slow` is answered from a task of its own, so it holds only the calls behind it on the same interface; calls on one interface stay in order, and with nothing slowed every call on a connection is answered in the order sent. `go_offline` tells the agent host that each app on a dropped connection went, so an open client tool call leaves its session `awaiting_client`; the app is back with its first call on a new connection. `revoke_all` ends every stream its tokens opened: a model stream with a last chunk `stop: cancelled`, any other by sending nothing more. `docs/interfaces/apps.md` now says a revoked token's streams end.
+
+- **Engine:** end a token's streams when it is revoked, as above, and tell the session host an app went when its last connection drops. **Window, apps:** a test that slows one interface no longer waits on it for calls to others.
+
 
 
 

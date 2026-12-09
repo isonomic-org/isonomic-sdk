@@ -3,9 +3,16 @@
 
 //! One in-memory connection: the handshake, then each request checked
 //! against its token and answered by the interface it names.
+//!
+//! Requests are answered in the order they arrive, so a call is a fence
+//! for the calls sent before it, with one exception: a call on an
+//! interface the test slowed (`TestEngine::slow`) is answered from a task
+//! of its own once its delay is over, and the calls on other interfaces go
+//! past it. Calls on one interface always stay in order.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 
 use isonomic_proto::auth::{authorize, Caller, Interface};
 use isonomic_proto::io::{read_frame, write_message};
@@ -15,35 +22,59 @@ use isonomic_proto::{
     WireError, PROTOCOL_VERSION,
 };
 use tokio::io::DuplexStream;
+use tokio::sync::oneshot::error::TryRecvError;
 use tokio::sync::{broadcast, mpsc, oneshot};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::{
-    agents, blobs, connections, events, faults, models, permissions, sql, system, CallRecord,
-    Grant, State,
+    agents, blobs, connections, events, faults, models, permissions, presence, sql, system,
+    CallRecord, Grant, State,
 };
 
 /// One open subscription: the task feeding it, how to stop it gracefully,
 /// and the token it was opened under.
-struct Sub {
+pub(crate) struct Sub {
     task: JoinHandle<()>,
     stop: Option<oneshot::Sender<()>>,
     owner: Option<Token>,
 }
 
-/// What a connection owns: its outbox and its open subscriptions.
+impl Sub {
+    /// End the subscription: a stream with an end of its own (a
+    /// generation) is stopped and sends it, any other stops sending.
+    fn end(self) {
+        match self.stop {
+            Some(stop) if !self.task.is_finished() => {
+                if stop.send(()).is_err() {
+                    self.task.abort();
+                }
+            }
+            _ => self.task.abort(),
+        }
+    }
+}
+
+/// A connection's open subscriptions, by id.
+pub(crate) type Subs = Mutex<HashMap<u64, Sub>>;
+
+/// What a connection owns: its outbox, its open subscriptions and the apps
+/// that have called on it. Clones share them: a delayed call is answered
+/// from a task of its own with a clone.
+#[derive(Clone)]
 pub(crate) struct Conn {
     pub(crate) out: mpsc::Sender<ServerMessage>,
-    subs: HashMap<u64, Sub>,
-    next_subscription: u64,
+    subs: Arc<Subs>,
+    next_subscription: Arc<AtomicU64>,
+    /// The apps that have called on this connection, told to the agent
+    /// host as gone when it drops.
+    apps: Arc<Mutex<HashSet<String>>>,
+    state: Arc<State>,
 }
 
 impl Conn {
     /// Reserve the next subscription id.
     pub(crate) fn open_subscription(&mut self) -> u64 {
-        let id = self.next_subscription;
-        self.next_subscription += 1;
-        id
+        self.next_subscription.fetch_add(1, Ordering::SeqCst)
     }
 
     /// Keep the task that feeds a subscription, so it can be stopped.
@@ -54,8 +85,19 @@ impl Conn {
         stop: Option<oneshot::Sender<()>>,
         owner: Option<Token>,
     ) {
-        self.subs.retain(|_, sub| !sub.task.is_finished());
-        self.subs.insert(subscription, Sub { task, stop, owner });
+        let check = owner.clone();
+        {
+            let mut subs = self.subs.lock().unwrap();
+            subs.retain(|_, sub| !sub.task.is_finished());
+            subs.insert(subscription, Sub { task, stop, owner });
+        }
+        // A token revoked while this call was answered: `end_revoked` may
+        // have looked before the subscription was here.
+        if let Some(token) = check {
+            if !self.state.grants.lock().unwrap().contains_key(&token) {
+                end_where(&self.subs, |owner| owner == &token);
+            }
+        }
     }
 
     /// Abort a subscription's task. `false` if there was none or it had
@@ -63,7 +105,8 @@ impl Conn {
     /// stream that has sent its end but whose task has not yet returned
     /// still counts as open for that moment.
     pub(crate) fn close(&mut self, subscription: u64) -> bool {
-        match self.subs.remove(&subscription) {
+        let removed = self.subs.lock().unwrap().remove(&subscription);
+        match removed {
             Some(sub) if !sub.task.is_finished() => {
                 sub.task.abort();
                 true
@@ -76,16 +119,18 @@ impl Conn {
     /// connection, so one app must not end another's subscription. `false`
     /// as well when it had already ended on its own.
     pub(crate) fn close_owned(&mut self, subscription: u64, token: Option<&Token>) -> bool {
-        match self.subs.get(&subscription) {
-            Some(sub) if sub.owner.as_ref() == token => self.close(subscription),
-            _ => false,
-        }
+        let owned = match self.subs.lock().unwrap().get(&subscription) {
+            Some(sub) => sub.owner.as_ref() == token,
+            None => false,
+        };
+        owned && self.close(subscription)
     }
 
     /// Ask a running subscription to finish, if `token` opened it. Apps
     /// share the window's connection, so one app must not stop another's.
     pub(crate) fn cancel(&mut self, subscription: u64, token: Option<&Token>) -> bool {
-        let Some(sub) = self.subs.get_mut(&subscription) else {
+        let mut subs = self.subs.lock().unwrap();
+        let Some(sub) = subs.get_mut(&subscription) else {
             return false;
         };
         if sub.task.is_finished() || sub.owner.as_ref() != token {
@@ -112,39 +157,60 @@ pub(crate) fn result(id: u64, reply: Reply) -> ServerMessage {
     }
 }
 
-/// Answer one request, or `None` when the interface answered it itself.
-async fn dispatch(
-    state: &Arc<State>,
-    conn: &mut Conn,
-    id: u64,
-    token: Option<Token>,
-    call: Call,
-) -> Option<ServerMessage> {
-    let grant: Option<Grant> = match &token {
-        None => None,
-        Some(token) => match state.grants.lock().unwrap().get(token).cloned() {
-            Some(grant) => Some(grant),
-            None => {
-                let error = WireError::new(ErrorCode::UnknownToken, "no app holds this token");
-                return Some(failure(id, error));
-            }
-        },
-    };
-    let caller = match &grant {
+fn caller_of(grant: &Option<Grant>) -> Caller<'_> {
+    match grant {
         None => Caller::Shell,
         Some(grant) => Caller::App {
             id: &grant.manifest.id,
             capabilities: &grant.manifest.capabilities,
         },
+    }
+}
+
+/// Check a request's token and what it may call, and record it, as it
+/// arrives: the grant it is answered under, or the refusal.
+fn admit(
+    state: &Arc<State>,
+    conn: &Conn,
+    token: Option<&Token>,
+    call: &Call,
+) -> Result<Option<Grant>, WireError> {
+    let grant: Option<Grant> = match token {
+        None => None,
+        Some(token) => match state.grants.lock().unwrap().get(token).cloned() {
+            Some(grant) => Some(grant),
+            None => {
+                let error = WireError::new(ErrorCode::UnknownToken, "no app holds this token");
+                return Err(error);
+            }
+        },
     };
+    if let Some(grant) = &grant {
+        let app = &grant.manifest.id;
+        if conn.apps.lock().unwrap().insert(app.clone()) {
+            presence::arrived(state, app);
+        }
+    }
     state.calls.lock().unwrap().push(CallRecord {
         app: grant.as_ref().map(|g| g.manifest.id.clone()),
         method: call.method().to_string(),
     });
-    if let Err(error) = authorize(caller, &call) {
-        return Some(failure(id, error));
-    }
-    if let Err(error) = faults::apply(state, call.interface()).await {
+    authorize(caller_of(&grant), call)?;
+    Ok(grant)
+}
+
+/// Answer one admitted request, or `None` when the interface answered it
+/// itself.
+async fn dispatch(
+    state: &Arc<State>,
+    conn: &mut Conn,
+    id: u64,
+    grant: Option<Grant>,
+    token: Option<Token>,
+    call: Call,
+) -> Option<ServerMessage> {
+    let caller = caller_of(&grant);
+    if let Err(error) = faults::error(state, call.interface()) {
         return Some(failure(id, error));
     }
     let app = grant.as_ref().map(|g| g.manifest.id.as_str());
@@ -244,6 +310,55 @@ async fn dispatch(
     })
 }
 
+/// The calls on each interface that wait for a delay, so the next call on
+/// the same interface waits for them in turn.
+#[derive(Default)]
+struct Lanes {
+    last: HashMap<Interface, oneshot::Receiver<()>>,
+    jobs: JoinSet<()>,
+}
+
+impl Lanes {
+    /// Answer an admitted request: here, in order, or from a task of its
+    /// own when its interface is slowed or a slowed call on it is still
+    /// waiting.
+    async fn answer(
+        &mut self,
+        state: &Arc<State>,
+        conn: &mut Conn,
+        request: (u64, Option<Token>, Call),
+        grant: Option<Grant>,
+    ) -> Option<ServerMessage> {
+        while self.jobs.try_join_next().is_some() {}
+        let (id, token, call) = request;
+        let interface = call.interface();
+        let delay = faults::delay(state, interface);
+        let ahead = self
+            .last
+            .remove(&interface)
+            .and_then(|mut rx| matches!(rx.try_recv(), Err(TryRecvError::Empty)).then_some(rx));
+        if delay.is_none() && ahead.is_none() {
+            return dispatch(state, conn, id, grant, token, call).await;
+        }
+        let (done, next) = oneshot::channel::<()>();
+        self.last.insert(interface, next);
+        let (state, mut conn) = (Arc::clone(state), conn.clone());
+        self.jobs.spawn(async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+            if let Some(ahead) = ahead {
+                let _ = ahead.await;
+            }
+            if let Some(reply) = dispatch(&state, &mut conn, id, grant, token, call).await {
+                let _ = conn.out.send(reply).await;
+            }
+            drop(done);
+        });
+        None
+    }
+}
+
 pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     let (mut reader, mut writer) = tokio::io::split(stream);
     let (out, mut outbox) = mpsc::channel::<ServerMessage>(256);
@@ -257,9 +372,17 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     let mut online = state.online.subscribe();
     let mut conn = Conn {
         out,
-        subs: HashMap::new(),
-        next_subscription: 1,
+        subs: Arc::new(Mutex::new(HashMap::new())),
+        next_subscription: Arc::new(AtomicU64::new(1)),
+        apps: Arc::default(),
+        state: Arc::clone(&state),
     };
+    state
+        .streams
+        .lock()
+        .unwrap()
+        .push(Arc::downgrade(&conn.subs));
+    let mut lanes = Lanes::default();
     let mut greeted = false;
     loop {
         // Dropping a half-read frame is fine here: going offline ends the
@@ -295,15 +418,54 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
                 WireError::new(ErrorCode::HelloRequired, "send hello first"),
             )),
             FromClient::Message(ClientMessage::Request { id, token, call }) => {
-                dispatch(&state, &mut conn, id, token, call).await
+                match admit(&state, &conn, token.as_ref(), &call) {
+                    Err(error) => Some(failure(id, error)),
+                    Ok(grant) => {
+                        let request = (id, token, call);
+                        lanes.answer(&state, &mut conn, request, grant).await
+                    }
+                }
             }
         };
         if let Some(reply) = reply {
             let _ = conn.out.send(reply).await;
         }
     }
-    for sub in conn.subs.into_values() {
+    lanes.jobs.abort_all();
+    for (_, sub) in conn.subs.lock().unwrap().drain() {
         sub.task.abort();
     }
+    // The host hears the apps went before the client sees the end.
+    let apps = std::mem::take(&mut *conn.apps.lock().unwrap());
+    presence::left(&state, apps);
     writing.abort();
+}
+
+/// End every subscription opened under a token no app holds any more, on
+/// every open connection, and forget connections that are gone.
+pub(crate) fn end_revoked(state: &State) {
+    let live: Vec<Arc<Subs>> = {
+        let mut streams = state.streams.lock().unwrap();
+        streams.retain(|subs| subs.strong_count() > 0);
+        streams.iter().filter_map(Weak::upgrade).collect()
+    };
+    let grants: HashSet<Token> = state.grants.lock().unwrap().keys().cloned().collect();
+    for subs in live {
+        end_where(&subs, |owner| !grants.contains(owner));
+    }
+}
+
+/// End every subscription opened under a token `revoked` names.
+fn end_where(subs: &Subs, revoked: impl Fn(&Token) -> bool) {
+    let mut subs = subs.lock().unwrap();
+    let ids: Vec<u64> = subs
+        .iter()
+        .filter(|(_, sub)| sub.owner.as_ref().is_some_and(&revoked))
+        .map(|(id, _)| *id)
+        .collect();
+    for id in ids {
+        if let Some(sub) = subs.remove(&id) {
+            sub.end();
+        }
+    }
 }

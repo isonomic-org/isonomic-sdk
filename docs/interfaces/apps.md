@@ -13,6 +13,8 @@ Params: `{ manifest }`. Reply: `granted { app, token }`.
 
 Granting the same app again replaces its manifest and keeps its earlier tokens valid. Tokens are meant to survive an engine restart (requested of the engine; see `docs/status.md`).
 
+A revoked token is revoked everywhere at once: its calls answer `unknown_token`, and the streams it opened end. A model stream sends its last chunk with `stop: cancelled`; a stream with no last event of its own (events, live queries, session streams) sends nothing more. In the test engine, `TestEngine::revoke_all()` revokes every token this way.
+
 ## The manifest
 
 | Field | Meaning |
