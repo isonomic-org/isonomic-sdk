@@ -126,6 +126,6 @@ The testkit serves every agents call with harness-host's `MemoryHost` (at the co
 
 A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
 
-The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. `proto::auth` refuses an app's `sessions.purge`, and another app's name on `approvals.list`, before the host sees the call. The shell's purge acts for the app it names: `engine.client().agents().purge(Some(app))`. The pinned host's purge deletes the sessions and what they own but does not yet restart the app's usage meter or clear its record; that is the engine's to do, and the testkit follows when the pin moves.
+The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. `proto::auth` refuses an app's `sessions.purge`, and another app's name on `approvals.list`, before the host sees the call. The shell's purge acts for the app it names: `engine.client().agents().purge(Some(app))`. The shell's purge deletes the sessions and what they own, clears the app's record and restarts its usage meter. `engine.agents().set_app_token_limit(Some(n))` gives each app a token limit to try that with (`crates/testkit/tests/agents_budget.rs`).
 
 The conformance suite's `agents.` group runs against this host and the engine's (`docs/conformance.md`).

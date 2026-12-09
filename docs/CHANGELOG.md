@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: harness at 3224c5e; the shell's purge restarts an app's meter
+
+**No wire change.** The harness pin moves from d9511fb to 3224c5e. In the test engine the shell's purge now also restarts the app's usage meter and clears its record, revoking a grant clears the session approvals that rested on it, and the host's new invalid-input refusal (an empty message, a bad title) answers `bad_request`. New: `FakeAgents::set_app_token_limit` sets a per-app token limit.
+
+- **Engine:** build on harness 3224c5e, the same commit, so harness-core is loaded once. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: shared Rust CI as one reusable workflow (CI only)
 
 **No code or wire change.** The shared checks move to `.github/workflows/rust-ci-shared.yml`, which other repositories call at a fixed commit of this repository instead of keeping a copy of `rust-ci.yml`; this repository calls it directly and drops its `rust-ci.yml`. Check names stay `rust / fmt, clippy, test (ubuntu-latest)`, `rust / file sizes and names` and `rust / dependency licences`. Callers pass each deploy key by name, and every key is optional. The input `id` is now `account`: it checks out isonomic-account into `../isonomic-id` at `ID_REF`. The caller template and migration steps are in `docs/ci.md`.
