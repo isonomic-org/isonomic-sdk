@@ -4,6 +4,8 @@ An app's own data in the Capsule's database: query and change it with typed rows
 
 Needs the `sql` capability. An app owns the schemas its manifest declares (`schemas`) and may read and write them; it may only read the other apps' schemas listed under `capabilities.sql.schemas`. A call runs in `schema`, or in the app's first own schema when `schema` is absent. The shell must name a well-formed schema and may use any. `proto::auth::authorize_schema` makes this decision for the engine and the testkit alike.
 
+**Listed schemas are read-only, whatever the method.** `sql.execute` and `sql.batch` on a schema the app lists but does not own are refused. `proto::auth::schema_access` gives the schema and its `SchemaAccess`: `ReadWrite` for the app's own schemas and for the shell, `ReadOnly` for a listed schema. The engine runs every app call under that app's own database role (its own schemas read and write, its listed schemas read only), sends it as one prepared statement (never several statements in one string), and resets the session's state between calls. It opens every `ReadOnly` call's transaction read-only from the start (`BEGIN READ ONLY`, not a setting changed later), so a statement that would change data fails there even if it reaches the database. `sql.query` and `sql.subscribe` go through `proto::auth::authorize_read`, which also requires a `ReadOnly` call to be one plain read (`proto::sql::is_plain_read`) and answers `capability_denied` otherwise: one statement (a trailing `;` only), starting with `select`, `with`, `values`, `table`, `show` or `explain`, and outside quotes and comments naming no `insert`, `update`, `delete`, `merge`, `into` or `analyze` and taking no `for update` or `for share` lock. It reads literals as the database does (with `standard_conforming_strings` on) and refuses what it cannot read for sure: an unterminated literal, a backslash in a standard string, one string straight after another. That check is conservative and approximate, and it can refuse a read that would be harmless; the role, the read-only transaction and the single prepared statement are what hold when a statement it lets through would still write, such as a call to a function that changes data. A query in the app's own schema may be any single statement.
+
 ## Methods
 
 | Method | Params | Reply |
@@ -28,11 +30,11 @@ Parameters are positional (`$1`, `$2`, …). A value is `null`, `true`/`false`, 
 
 | Code | When |
 | --- | --- |
-| `capability_denied` | No `sql` capability; no schema of its own; a schema it may not use; a write to a read-only schema |
+| `capability_denied` | No `sql` capability; no schema of its own; a schema it may not use; a write to a read-only schema, including a query or live query there that is not one plain read |
 | `sql_error` | The database refused the statement; the message says why |
 | `bad_request` | The shell did not name a schema, or named a malformed one |
 | `unknown_subscription` | Unsubscribing from a live query that ended or is not the caller's |
 
 ## Testing
 
-The testkit's database is scripted; it runs no SQL. `TestEngine::sql()` gives `respond(schema, sql, rows)` (also pushed to every live query on that statement), `affect(schema, sql, n)`, `fail(sql, message)` and `statements()`, the log of everything apps ran. Statements match whatever their spacing. Unscripted queries return no rows and unscripted writes change none.
+The testkit's database is scripted; it runs no SQL. `TestEngine::sql()` gives `respond(schema, sql, rows)` (also pushed to every live query on that statement), `affect(schema, sql, n)`, `fail(sql, message)` and `statements()`, the log of everything apps ran. Statements match whatever their spacing. Unscripted queries return no rows and unscripted writes change none. A query or live query on a listed schema that is not one plain read is refused before it is logged, as the engine refuses it.
