@@ -4,16 +4,19 @@
 //! The `connections` interface of the in-memory engine: tool servers kept
 //! in memory, with no network.
 //!
-//! `connections.add` answers `needs_sign_in` for a remote server without a
-//! secret and `ready` (with no tools) otherwise. `connections.sign_in`
-//! answers a fixed local test page, then publishes the connection `ready`
+//! `connections.add` answers `needs_sign_in` for a remote or built-in
+//! server without a secret and `ready` (with no tools) otherwise. A
+//! built-in server's connector must be one a test declared with
+//! [`FakeConnections::set_connectors`]. `connections.sign_in` answers a
+//! fixed local test page, then publishes the connection `ready`
 //! on every shell status subscription, or `failed` when a test asked for
 //! that with [`FakeConnections::fail_sign_ins`].
 
 use std::sync::Arc;
 
 use isonomic_proto::connections::{
-    AddConnection, Connection, ConnectionState, ConnectionTool, Server, SignInStarted,
+    is_connector_key, AddConnection, Connection, ConnectionState, ConnectionTool, Server,
+    SignInStarted,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 
@@ -34,6 +37,7 @@ pub(crate) struct ConnectionsState {
     held: Vec<Held>,
     next: u64,
     sign_in_failure: Option<String>,
+    connectors: Vec<String>,
 }
 
 /// Scripting handle for the fake connections. Cheap to clone.
@@ -81,6 +85,13 @@ impl FakeConnections {
         held.tools = tools;
     }
 
+    /// The catalogue keys a built-in server may name; `connections.add`
+    /// refuses any other with `bad_request`. Empty at first.
+    pub fn set_connectors(&self, keys: &[&str]) {
+        let mut connections = self.state.connections.lock().unwrap();
+        connections.connectors = keys.iter().map(|k| k.to_string()).collect();
+    }
+
     /// Every later sign-in ends `failed` with this message; `None` makes
     /// them succeed again.
     pub fn fail_sign_ins(&self, message: Option<&str>) {
@@ -113,15 +124,27 @@ fn add(state: &State, request: AddConnection) -> Result<Reply, WireError> {
         let message = "a connection needs a name";
         return Err(WireError::new(ErrorCode::BadRequest, message));
     }
+    let mut connections = state.connections.lock().unwrap();
     let needs_sign_in = match &request.server {
         Server::Remote { .. } => request.secret.is_none(),
         Server::Local { .. } => false,
+        Server::Builtin { connector } => {
+            if !is_connector_key(connector) {
+                let message =
+                    "a connector is a catalogue key: lowercase words joined by single dashes";
+                return Err(WireError::new(ErrorCode::BadRequest, message));
+            }
+            if !connections.connectors.contains(connector) {
+                let message = format!("no built-in connector {connector}");
+                return Err(WireError::new(ErrorCode::BadRequest, message));
+            }
+            request.secret.is_none()
+        }
         _ => {
             let message = "this engine does not know that kind of tool server";
             return Err(WireError::new(ErrorCode::BadRequest, message));
         }
     };
-    let mut connections = state.connections.lock().unwrap();
     connections.next += 1;
     let connection = Connection {
         id: format!("conn-{}", connections.next),
@@ -150,7 +173,10 @@ fn sign_in(state: &State, id: &str) -> Result<(String, Option<String>), WireErro
     let Some(held) = connections.held.iter().find(|h| h.connection.id == id) else {
         return Err(not_found(id));
     };
-    if !matches!(held.connection.server, Server::Remote { .. }) {
+    if !matches!(
+        held.connection.server,
+        Server::Remote { .. } | Server::Builtin { .. }
+    ) {
         let message = "This tool server has no sign-in.";
         return Err(WireError::new(ErrorCode::SignInFailed, message));
     }

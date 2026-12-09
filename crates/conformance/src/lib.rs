@@ -86,6 +86,7 @@ pub const CHECKS: &[Check] = &[
     ),
     check!("connections.round_trip", connections::round_trip),
     check!("connections.unknown_id", connections::unknown_id),
+    check!("connections.builtin_unknown", connections::builtin_unknown),
     check!("models.catalogue_local", connections::catalogue_local),
     check!("models.remove_unknown", connections::remove_unknown),
     check!("models.provider_unknown", connections::provider_unknown),

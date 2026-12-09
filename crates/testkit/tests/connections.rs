@@ -110,6 +110,65 @@ async fn a_secret_or_a_local_server_is_ready_at_once() {
     assert_eq!(code(blank), ErrorCode::BadRequest);
 }
 
+fn builtin(name: &str, connector: &str, secret: Option<&str>) -> AddConnection {
+    AddConnection {
+        name: name.into(),
+        key: Some(connector.into()),
+        server: Server::Builtin {
+            connector: connector.into(),
+        },
+        secret: secret.map(ConnectionSecret::new),
+    }
+}
+
+#[tokio::test]
+async fn a_builtin_server_names_a_known_connector() {
+    let engine = TestEngine::new();
+    let shell = shell(&engine).await;
+    let connections = shell.connections();
+    // No connector is known until a test declares it.
+    let unknown = connections.add(builtin("Calendar", "calendar", None)).await;
+    assert_eq!(code(unknown), ErrorCode::BadRequest);
+    engine
+        .connections()
+        .set_connectors(&["calendar", "weather"]);
+    for malformed in ["Calendar", "cal_endar", ""] {
+        let refused = connections.add(builtin("Calendar", malformed, None)).await;
+        assert_eq!(code(refused), ErrorCode::BadRequest, "{malformed:?}");
+    }
+    let other = connections.add(builtin("Mail", "mail", None)).await;
+    assert_eq!(code(other), ErrorCode::BadRequest);
+    // Without a secret it signs in like a remote server.
+    let added = connections
+        .add(builtin("Calendar", "calendar", None))
+        .await
+        .unwrap();
+    assert_eq!(added.state, ConnectionState::NeedsSignIn);
+    let calendar = Server::Builtin {
+        connector: "calendar".into(),
+    };
+    assert_eq!(added.server, calendar);
+    let started = connections.sign_in(&added.id).await.unwrap();
+    assert_eq!(started.url, format!("{SIGN_IN_PAGE}{}", added.id));
+    let ready = heard(&shell, &added.id, ConnectionState::Ready).await;
+    assert_eq!(ready.server, calendar);
+    // With a secret it is ready at once, and the secret arrived.
+    let keyed = connections
+        .add(builtin("Weather", "weather", Some("test-token-0002")))
+        .await
+        .unwrap();
+    assert_eq!(keyed.state, ConnectionState::Ready);
+    assert_eq!(
+        engine.connections().secret(&keyed.id).as_deref(),
+        Some("test-token-0002")
+    );
+    let listed = connections.list().await.unwrap();
+    assert_eq!(listed.len(), 2);
+    assert!(listed
+        .iter()
+        .all(|c| matches!(c.server, Server::Builtin { .. })));
+}
+
 #[tokio::test]
 async fn tools_remove_and_unknown_ids() {
     let engine = TestEngine::new();
