@@ -3,17 +3,22 @@
 
 //! The bounded queue between the connection task and one subscription.
 //!
-//! The task never waits for a reader. A queue holds at most
-//! [`MAX_QUEUED`] events and [`MAX_QUEUED_BYTES`] of their frames (one
+//! The task never waits for a reader. Each subscription's queue holds at
+//! most [`MAX_QUEUED`] events and [`MAX_QUEUED_BYTES`] of their frames (one
 //! event always fits, whatever its size). When a new event does not fit:
 //!
-//! - a newer `rows_changed`, or a download progress that is not the last,
-//!   replaces the queued ones of its kind: only the newest matters;
+//! - a newer `rows_changed`, or any download progress, replaces the queued
+//!   ones of its kind that are not final: only the newest matters;
 //! - a `live_delta` is dropped: deltas are lossy, and the durable event
 //!   that follows them is the truth;
-//! - any other event first makes room by dropping the queued deltas. If it
-//!   still does not fit, the queue overflows: what it holds is still read,
-//!   then it ends, and the subscription is closed on the engine.
+//! - any other event first makes room by dropping what may be dropped (the
+//!   queued deltas, rows and progress that is not final);
+//! - a stream's last event (a model's `stop` chunk, a download's outcome,
+//!   `session_ended`) is then kept even over the bound, so a finished
+//!   stream is never reported as overflowed;
+//! - any other event that still does not fit overflows the queue: what it
+//!   holds is still read, then it ends, and the subscription is closed on
+//!   the engine.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -84,11 +89,19 @@ pub(crate) enum Pushed {
 fn superseded_by(new: &Event) -> Option<fn(&Event) -> bool> {
     match new {
         Event::RowsChanged(_) => Some(|e| matches!(e, Event::RowsChanged(_))),
-        Event::DownloadProgress(p) if p.outcome.is_none() => {
-            Some(|e| matches!(e, Event::DownloadProgress(p) if p.outcome.is_none()))
-        }
+        Event::DownloadProgress(_) => Some(progress),
         _ => None,
     }
+}
+
+/// Download progress that is not the last.
+fn progress(event: &Event) -> bool {
+    matches!(event, Event::DownloadProgress(p) if p.outcome.is_none())
+}
+
+/// What may go to make room for an event that must be kept.
+fn droppable(event: &Event) -> bool {
+    matches!(event, Event::LiveDelta(_) | Event::RowsChanged(_)) || progress(event)
 }
 
 pub(crate) struct Sender(Arc<Shared>);
@@ -109,10 +122,11 @@ impl Sender {
             } else if matches!(event, Event::LiveDelta(_)) {
                 return Pushed::Kept;
             } else {
-                inner.retain(|e| !matches!(e, Event::LiveDelta(_)));
+                inner.retain(|e| !droppable(e));
             }
         }
-        if !inner.fits(size) {
+        // Nothing comes after a stream's last event: it may go one over.
+        if !inner.fits(size) && !event.is_final() {
             let first_lost = match &event {
                 Event::SessionEvent(e) => Some(e.seq),
                 _ => None,
@@ -150,6 +164,11 @@ impl Receiver {
                 let mut inner = self.0.inner.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some((event, size)) = inner.items.pop_front() {
                     inner.bytes -= size;
+                    // Give back what a burst took once it is mostly read.
+                    let (len, capacity) = (inner.items.len(), inner.items.capacity());
+                    if capacity > 256 && len < capacity / 4 {
+                        inner.items.shrink_to(len * 2);
+                    }
                     return Some(event);
                 }
                 if inner.ended || inner.overflow.is_some() {

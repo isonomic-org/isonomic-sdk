@@ -13,9 +13,21 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: client fix, an unread stream holds a bounded amount (#81)
 
-**No wire change.** Every subscription's events waited in an unbounded queue, so a stream nobody read (a thread in a background tab) held every event of its session. Each stream now holds at most `MAX_QUEUED` (4,096) unread events and `MAX_QUEUED_BYTES` (4 MiB) of their frames. When one more does not fit: a newer `rows_changed` or download progress replaces the unread ones; a `live_delta` is dropped; any other event first drops queued deltas, and if it still does not fit the client closes the subscription on the engine. A `SessionStream` then delivers what it holds, `SessionUpdate::Gap { after, next }` with `after` equal to `last_seq()`, and `None`; subscribing again from `last_seq()` reads on with nothing durable lost. An `EventStream` ends with `overflowed()` true; a `ModelStream` is cancelled and ends with the new `ClientError::Overflowed`. New: `Subscription::overflowed`, `queued` and `queued_bytes`, and `SessionStream::queued` and `queued_bytes`. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
+**No wire change.** Every subscription's events waited in an unbounded queue, so a stream nobody read (a thread in a background tab) held every event of its session. Each stream now holds at most `MAX_QUEUED` (4,096) unread events and `MAX_QUEUED_BYTES` (4 MiB) of their frames, a bound per stream. When one more does not fit: a newer `rows_changed` or download progress replaces the unread ones that are not final; a `live_delta` is dropped; any other event first drops queued deltas, rows and progress. A stream's last event (a `stop` chunk, a download's outcome, `session_ended`) is then kept even over the bound; any other event that still does not fit makes the client close the subscription on the engine. A `SessionStream` then delivers what it holds, `SessionUpdate::Gap { after, next }` with `after` equal to `last_seq()`, and `None`; subscribing again from `last_seq()` reads on with nothing durable lost. An `EventStream` ends with `overflowed()` true; a `ModelStream` is cancelled and ends with the new `ClientError::Overflowed`. New: `Subscription::overflowed`, `queued` and `queued_bytes`, and `SessionStream::queued` and `queued_bytes`.
 
 - **Window, apps:** a `match` on `ClientError` gains `Overflowed` (the enum is non-exhaustive). Treat a `Gap` that ends a session stream like any other gap: subscribe again from `last_seq()`. **Engine:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: client fix, every dropped stream is closed (#80)
+
+**No wire change.** Dropping a `SessionStream`, `EventStream`, `LiveQuery` or unfinished `ModelStream` queued its close on the client's 64-place request queue and lost it when the queue was full, so of 300 streams dropped at once only about a hundred were closed on the engine; the rest went on sending events nobody read. A drop's close now goes on a queue of its own that never fills and never blocks the drop, and it is sent before any call made after the drop, so 2,000 streams dropped together send 2,000 unsubscribes. Closes go out even when the dropped streams held the last client handle. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
+
+- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: harness at 78b8f36
+
+**No wire change.** The harness pin moves from 5418771 to 78b8f36. The host now refuses `questions.answer` from a caller that may not decide (a View or third-party code) with `not_allowed_to_decide` and writes nothing (the test engine treats every app as first-party, so it does not produce this); in the test engine an "allow for this session" answer covers the same tool acting the same way on the same place only, and never comes back after its grant is revoked; a cancelled model stream ends even if it never yields.
+
+- **Engine:** build on harness 78b8f36, the same commit; its grants service must pass the grants contract, where the empty session id answers from the standing grants alone. **Window, apps:** an app that answers questions keeps working; a View or third-party caller gets `not_allowed_to_decide`.
 
 ## Unreleased: a grant is judged under the current manifest
 

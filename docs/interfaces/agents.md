@@ -55,7 +55,7 @@ A subscription first replays the durable events after `from_seq`, then sends new
 
 `live_delta` events carry reply text as it streams. They are lossy and may be dropped under load; the durable `assistant` event that follows is the truth, so drop a step's deltas when it arrives.
 
-A stream that is not read holds a bounded amount in the client: at most `MAX_QUEUED` (4,096) unread updates and `MAX_QUEUED_BYTES` (4 MiB) of their frames, one update always fitting. When an update does not fit, the client first drops deltas (a new delta, or the queued ones to make room for a durable event). When a durable event still does not fit, the client closes the subscription on the engine; the stream delivers what it holds, then `SessionUpdate::Gap { after, next }` with `after` equal to `last_seq()` and `next` the first event it dropped, then `None`. Subscribe again from `last_seq()` to read on; nothing durable is lost. `SessionStream::queued()` and `queued_bytes()` say how much is waiting. A stream that is dropped is closed once, by its drop or by the client on overflow.
+A stream that is not read holds a bounded amount in the client, each stream on its own: at most `MAX_QUEUED` (4,096) unread updates and `MAX_QUEUED_BYTES` (4 MiB) of their frames, one update always fitting. When an update does not fit, the client first drops deltas (a new delta, or the queued ones to make room for a durable event). `session_ended`, a stream's last event, is always kept. When any other durable event still does not fit, the client closes the subscription on the engine; the stream delivers what it holds, then `SessionUpdate::Gap { after, next }` with `after` equal to `last_seq()` and `next` the first event it dropped, then `None`. Subscribe again from `last_seq()` to read on; nothing durable is lost. `SessionStream::queued()` and `queued_bytes()` say how much is waiting. A stream that is dropped is closed once, by its drop or by the client on overflow.
 
 A client tool call arrives as a `tool.call` event with `kind: client`; answer it with `tools.result`. A call other than an ask must be answered within the preset's `client_timeout_ms` (60000 by default) of being sent, even while the app is connected; past that it ends as `timeout` (`client.timeout`) and a later `tools.result` is dropped. While the app is gone, the session's status is `awaiting_client` (a `session.status` event, and `awaiting_client` in `sessions.open`).
 
@@ -109,7 +109,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
 | `not_at_turn_boundary` | A fork point inside a turn |
 | `continue_refused` | Nothing to continue, or the model cannot continue it |
-| `not_allowed_to_decide` / `missing_user_action` / `already_decided` | `approvals.decide` refused |
+| `not_allowed_to_decide` / `missing_user_action` / `already_decided` | `approvals.decide` refused; `not_allowed_to_decide` also for `questions.answer` from a caller that may not decide (a View or third-party code), and nothing is written |
 | `session_failed` | The session failed and takes no more input |
 | `invalid_tools` | Specs that are not client tools, names already taken, or names kept for computer control |
 | `bad_request` | `sessions.send` with nothing in it (blank text, no attachment or mention); a title on `sessions.create` or `sessions.rename` over 200 bytes or holding a control character |

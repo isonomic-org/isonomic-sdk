@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use isonomic_proto::agents::{LiveDelta, SessionEvent};
-use isonomic_proto::{Event, Rows, SqlValue};
+use isonomic_proto::models::{DownloadOutcome, DownloadProgress};
+use isonomic_proto::{Event, ModelChunk, Rows, SqlValue, StopReason};
 
 use super::*;
 
@@ -111,4 +112,72 @@ fn a_released_queue_takes_nothing_and_its_stream_closes_it() {
     assert!(rx.release());
     assert_eq!(tx.push(session_event(1), 10), Pushed::Gone);
     drop(rx);
+}
+
+fn chunk(stop: Option<StopReason>) -> Event {
+    Event::ModelChunk(ModelChunk {
+        text: "x".into(),
+        stop,
+        ..Default::default()
+    })
+}
+
+fn download(outcome: Option<DownloadOutcome>) -> Event {
+    Event::DownloadProgress(DownloadProgress {
+        model: "chat-small".into(),
+        received_bytes: 0,
+        total_bytes: None,
+        outcome,
+        error: None,
+    })
+}
+
+#[tokio::test]
+async fn a_downloads_outcome_is_kept_behind_unread_progress() {
+    let (tx, mut rx) = queue();
+    for _ in 0..MAX_QUEUED * 2 {
+        assert_eq!(tx.push(download(None), 10), Pushed::Kept);
+    }
+    let done = download(Some(DownloadOutcome::Installed));
+    assert_eq!(tx.push(done.clone(), 10), Pushed::Kept);
+    drop(tx);
+    let mut last = None;
+    while let Some(event) = rx.recv().await {
+        last = Some(event);
+    }
+    assert_eq!(last, Some(done));
+    assert!(rx.overflow().is_none());
+}
+
+#[tokio::test]
+async fn a_full_model_stream_still_gets_its_stop_chunk() {
+    let (tx, mut rx) = queue();
+    for _ in 0..MAX_QUEUED {
+        assert_eq!(tx.push(chunk(None), 10), Pushed::Kept);
+    }
+    let stop = chunk(Some(StopReason::End));
+    assert_eq!(tx.push(stop.clone(), 10), Pushed::Kept);
+    assert_eq!(rx.queued().0, MAX_QUEUED + 1);
+    drop(tx);
+    let mut read = 0;
+    let mut last = None;
+    while let Some(event) = rx.recv().await {
+        read += 1;
+        last = Some(event);
+    }
+    assert_eq!((read, last), (MAX_QUEUED + 1, Some(stop)));
+    assert!(rx.overflow().is_none());
+}
+
+#[tokio::test]
+async fn a_drained_queue_gives_back_its_room() {
+    let (tx, mut rx) = queue();
+    for seq in 1..=MAX_QUEUED as u64 {
+        tx.push(session_event(seq), 10);
+    }
+    while rx.queued().0 > 0 {
+        rx.recv().await.unwrap();
+    }
+    let capacity = rx.0.inner.lock().unwrap().items.capacity();
+    assert!(capacity <= 256, "kept room for {capacity}");
 }
