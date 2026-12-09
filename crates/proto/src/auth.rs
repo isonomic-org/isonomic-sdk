@@ -202,7 +202,8 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         }
         // Skills belong to the agents capability too: an app reads what is
         // enabled for it, and proposes only when its manifest says so.
-        // Approve, enable, pin and remove were refused above.
+        // Approve, enable, pin, remove and the token mint were refused
+        // above.
         Interface::Skills => {
             let Some(access) = skills_of(capabilities) else {
                 return Err(denied(id, "use skills"));
@@ -231,6 +232,17 @@ pub fn authorize_skills(manifest: &Manifest) -> Result<(), WireError> {
     match skills_of(&manifest.capabilities) {
         Some(_) => Ok(()),
         None => Err(denied(&manifest.id, "use skills")),
+    }
+}
+
+/// May a session of this app be offered the `skill_save` tool, and may
+/// the app call `skills.put`? Only when its manifest has `agents.skills`
+/// with `save`. The engine asks before it offers the tool to a session,
+/// whatever the session's preset says.
+pub fn authorize_skill_save(manifest: &Manifest) -> Result<(), WireError> {
+    match skills_of(&manifest.capabilities) {
+        Some(access) if access.save => Ok(()),
+        _ => Err(denied(&manifest.id, "save skills")),
     }
 }
 

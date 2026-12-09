@@ -81,14 +81,20 @@ fn results(engine: &TestEngine, session: &SessionId) -> Vec<ToolResult> {
     log.into_iter().filter_map(result).collect()
 }
 
-/// Have the model save a skill, and the person allow that save.
-async fn save(engine: &TestEngine, app: &AppClient, session: &SessionId, name: &str) -> ToolResult {
+/// Have the model call `skill_save`.
+async fn ask_to_save(engine: &TestEngine, app: &AppClient, session: &SessionId, name: &str) {
     let input = format!(
         "{{\"name\":\"{name}\",\"description\":\"Fix failing tests.\",\"text\":\"Run them first.\"}}"
     );
     script(engine, "skill_save", &input);
     let agents = app.agents();
     agents.send_text(session, "Remember this.").await.unwrap();
+}
+
+/// Have the model save a skill, and the person allow that save.
+async fn save(engine: &TestEngine, app: &AppClient, session: &SessionId, name: &str) -> ToolResult {
+    ask_to_save(engine, app, session, name).await;
+    let agents = app.agents();
     let pending = agents.approvals(None).await.unwrap();
     assert_eq!(pending.len(), 1, "a save always asks");
     let approval = pending[0].request.approval.clone();
@@ -114,7 +120,7 @@ fn document(name: &str) -> String {
 #[tokio::test]
 async fn a_saved_skill_is_proposed_in_the_window_and_offered_once_approved() {
     let engine = TestEngine::new();
-    let chat = app(&engine, Some(SkillsAccess::default()));
+    let chat = app(&engine, Some(SkillsAccess { save: true }));
     let client = engine.client();
     let shell = client.skills();
     let mut changes = shell.changes();
@@ -131,10 +137,8 @@ async fn a_saved_skill_is_proposed_in_the_window_and_offered_once_approved() {
     let all = shell.list(None).await.unwrap();
     assert_eq!(all.len(), 1);
     let kept = &all[0];
-    assert_eq!(
-        (kept.name.as_str(), kept.state),
-        ("fix-tests", SkillState::Proposed)
-    );
+    let state = (kept.name.as_str(), kept.state);
+    assert_eq!(state, ("fix-tests", SkillState::Proposed));
     assert_eq!(kept.proposed_by, Some(CHAT.into()));
     assert_eq!(kept.description, "Fix failing tests.");
     // The hash the session recorded is the one the window lists.
@@ -150,7 +154,7 @@ async fn a_saved_skill_is_proposed_in_the_window_and_offered_once_approved() {
     }
     assert!(chat.skills().list(None).await.unwrap().is_empty());
 
-    let token = engine.skills().user_action(None);
+    let token = engine.skills().user_action(None, "fix-tests");
     shell.approve("fix-tests", Some(&token)).await.unwrap();
     let second = session(&chat).await;
     let before = requests(&engine);
@@ -170,29 +174,32 @@ async fn a_saved_skill_is_proposed_in_the_window_and_offered_once_approved() {
     assert!(!offered(&engine, before).contains(&"skill_view".to_string()));
 }
 
-/// An app whose manifest does not ask for skills is offered none,
-/// whatever its preset says, and its sessions can save none.
+/// An app whose manifest does not allow saving has no session that saves
+/// a skill, whatever its preset says: the person is never asked and
+/// nothing is kept. Without `agents.skills` at all it is offered no skill
+/// either.
 #[tokio::test]
-async fn an_app_without_the_capability_is_offered_no_skill() {
+async fn a_session_saves_only_when_the_manifest_allows_it() {
     let engine = TestEngine::new();
-    engine.skills().add(
-        SkillRoot::Bundled,
-        None,
-        "plan-a-trip",
-        &document("plan-a-trip"),
-    );
-    let plain = app(&engine, None);
-    let first = session(&plain).await;
-    let before = requests(&engine);
-    let refused = save(&engine, &plain, &first, "fix-tests").await;
-    assert!(!offered(&engine, before).contains(&"skill_view".to_string()));
-    assert_ne!(refused.outcome, ToolOutcome::Ok, "{refused:?}");
-    assert_eq!(engine.skills().kept().len(), 1, "nothing was kept");
-
-    // The same preset, once the manifest asks for skills.
-    let asked = app(&engine, Some(SkillsAccess::default()));
-    let second = session(&asked).await;
-    let before = requests(&engine);
-    asked.agents().send_text(&second, "Hello.").await.unwrap();
-    assert!(offered(&engine, before).contains(&"skill_view".to_string()));
+    let trip = document("plan-a-trip");
+    (engine.skills()).add(SkillRoot::Bundled, None, "plan-a-trip", &trip);
+    for (skills, views) in [(None, false), (Some(SkillsAccess::default()), true)] {
+        let app = app(&engine, skills);
+        let session = session(&app).await;
+        let before = requests(&engine);
+        ask_to_save(&engine, &app, &session, "fix-tests").await;
+        let tools = offered(&engine, before);
+        assert_eq!(tools.contains(&"skill_view".to_string()), views);
+        let pending = app.agents().approvals(None).await.unwrap();
+        assert!(pending.is_empty(), "the person was asked: {pending:?}");
+        let refused = results(&engine, &session).pop().expect("a result");
+        assert_ne!(refused.outcome, ToolOutcome::Ok, "{refused:?}");
+        assert_eq!(engine.skills().kept().len(), 1, "nothing was kept");
+    }
+    // The same preset, once the manifest allows saving.
+    let saver = app(&engine, Some(SkillsAccess { save: true }));
+    let session = session(&saver).await;
+    let saved = save(&engine, &saver, &session, "fix-tests").await;
+    assert_eq!(saved.outcome, ToolOutcome::Ok, "{saved:?}");
+    assert_eq!(engine.skills().kept().len(), 2);
 }

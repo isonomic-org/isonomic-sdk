@@ -6,10 +6,11 @@
 //! manifest allows it, and never changes a kept skill. Every refusal the
 //! fixtures freeze is the one `authorize` gives.
 
-use isonomic_proto::auth::{authorize, authorize_skills, Caller};
+use isonomic_proto::auth::{authorize, authorize_skill_save, authorize_skills, Caller};
 use isonomic_proto::manifest::{AgentsAccess, SkillsAccess};
 use isonomic_proto::skills::{
-    ApproveSkill, EnableSkill, GetSkill, ListSkills, PinSkill, PutSkill, RemoveSkill,
+    ApproveSkill, EnableSkill, GetSkill, ListSkills, MintSkillAction, PinSkill, PutSkill,
+    RemoveSkill, SkillAction,
 };
 use isonomic_proto::{Call, Capabilities, ClientMessage, ErrorCode, Manifest};
 use isonomic_proto::{Outcome, ServerMessage};
@@ -88,7 +89,12 @@ fn changes() -> [Call; 4] {
 #[test]
 fn an_app_token_never_changes_a_kept_skill() {
     let app = manifest(CHAT, true, Some(true));
-    for call in changes() {
+    let mint = Call::SkillsUserAction(MintSkillAction {
+        skill: "tidy-notes".into(),
+        action: SkillAction::Approve,
+        app: None,
+    });
+    for call in changes().into_iter().chain([mint]) {
         assert!(call.window_only(), "{}", call.method());
         assert_eq!(as_app(&app, &call), Err(ErrorCode::CapabilityDenied));
         assert!(authorize(Caller::Shell, &call).is_ok());
@@ -116,8 +122,10 @@ fn an_app_reaches_skills_only_as_its_manifest_says() {
     assert_eq!(as_app(&reader, &put()), denied);
     assert_eq!(as_app(&reader, &list(Some("com.isonomic.notes"))), denied);
     assert!(authorize_skills(&reader).is_ok());
+    assert!(authorize_skill_save(&reader).is_err());
     let writer = manifest(CHAT, true, Some(true));
     assert_eq!(as_app(&writer, &put()), Ok(()));
+    assert!(authorize_skill_save(&writer).is_ok());
     assert_eq!(as_app(&writer, &list(Some("com.isonomic.notes"))), denied);
 }
 
@@ -196,5 +204,5 @@ fn the_refusal_fixtures_are_what_authorize_answers() {
             _ => assert_eq!(verdict, Ok(()), "request {id}"),
         }
     }
-    assert_eq!(checked, 7);
+    assert_eq!(checked, 8);
 }

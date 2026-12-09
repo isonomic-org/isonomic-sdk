@@ -87,6 +87,7 @@ impl Call {
         "skills.enable",
         "skills.pin",
         "skills.remove",
+        "skills.user_action",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -171,6 +172,7 @@ impl Call {
             Call::SkillsEnable(_) => "skills.enable",
             Call::SkillsPin(_) => "skills.pin",
             Call::SkillsRemove(_) => "skills.remove",
+            Call::SkillsUserAction(_) => "skills.user_action",
         }
     }
 
@@ -255,14 +257,15 @@ impl Call {
             | Call::SkillsApprove(_)
             | Call::SkillsEnable(_)
             | Call::SkillsPin(_)
-            | Call::SkillsRemove(_) => Interface::Skills,
+            | Call::SkillsRemove(_)
+            | Call::SkillsUserAction(_) => Interface::Skills,
         }
     }
 
     /// Calls only the window makes, whatever an app's capabilities: the
     /// model install calls, minting a person's user-action token, granting
     /// or revoking a permission, approving, switching, pinning or removing
-    /// a skill, and purging an app's sessions (which also clears the app's
+    /// a skill or minting its token, and purging an app's sessions (which also clears the app's
     /// usage meter and the record of what it did).
     pub fn window_only(&self) -> bool {
         self.installs_models()
@@ -276,6 +279,7 @@ impl Call {
                     | Call::SkillsEnable(_)
                     | Call::SkillsPin(_)
                     | Call::SkillsRemove(_)
+                    | Call::SkillsUserAction(_)
             )
     }
 

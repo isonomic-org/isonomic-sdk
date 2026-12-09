@@ -130,7 +130,7 @@ pub enum Reply {
     /// Answer to `identity.kit_status`. (`identity.kit_saved` answers
     /// `done`.)
     KitStatus(identity::KitStatus),
-    /// Answer to `approvals.user_action`.
+    /// Answer to `approvals.user_action` and `skills.user_action`.
     UserAction {
         token: String,
     },

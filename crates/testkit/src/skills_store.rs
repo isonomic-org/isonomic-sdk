@@ -10,10 +10,10 @@
 //! rebuilds the harness store from.
 //!
 //! The store answers for an app only when its approved manifest has
-//! `agents.skills`: to any other app no skill is enabled and none can be
-//! proposed.
+//! `agents.skills`: to any other app no skill is enabled. A session
+//! proposes only when the manifest also has `save`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard};
 
 use harness_skills::store::contract::wait;
@@ -125,18 +125,22 @@ pub(crate) struct Inner {
     memory: MemorySkills,
     pub(crate) kept: Vec<Kept>,
     /// The apps whose manifests have `agents.skills`.
-    allowed: HashSet<String>,
+    /// and whether with `save`.
+    pub(crate) allowed: HashMap<String, bool>,
     /// Answer for every app: for the harness's contract suite.
     open: bool,
-    /// User-action tokens minted and not yet spent: the app (the shell
-    /// when `None`) and the token.
-    pub(crate) actions: HashSet<(Option<String>, String)>,
-    pub(crate) next_action: u64,
+    /// The person's user-action tokens.
+    pub(crate) actions: crate::skills_actions::Actions,
 }
 
 impl Inner {
     fn allows(&self, app: &AppId) -> bool {
-        self.open || self.allowed.contains(app.as_str())
+        self.open || self.allowed.contains_key(app.as_str())
+    }
+
+    /// Whether `app` may propose: its manifest has `agents.skills.save`.
+    pub(crate) fn saves(&self, app: &str) -> bool {
+        self.open || self.allowed.get(app) == Some(&true)
     }
 
     /// The kept skill of a name: the one in `root`, or the one that wins.
@@ -187,10 +191,9 @@ impl Default for Store {
             inner: Mutex::new(Inner {
                 memory: MemorySkills::new(),
                 kept: Vec::new(),
-                allowed: HashSet::new(),
+                allowed: HashMap::new(),
                 open: false,
-                actions: HashSet::new(),
-                next_action: 0,
+                actions: Default::default(),
             }),
             changes: broadcast::channel(64).0,
         }
@@ -206,13 +209,13 @@ impl Store {
         let _ = self.changes.send(skill);
     }
 
-    /// The shell approved a manifest for `app`: whether it has
+    /// The shell approved a manifest for `app`: `Some(save)` when it has
     /// `agents.skills`.
-    pub(crate) fn allow(&self, app: &str, allowed: bool) {
+    pub(crate) fn allow(&self, app: &str, skills: Option<bool>) {
         let mut inner = self.lock();
-        match allowed {
-            true => inner.allowed.insert(app.to_string()),
-            false => inner.allowed.remove(app),
+        match skills {
+            Some(save) => inner.allowed.insert(app.to_string(), save),
+            None => inner.allowed.remove(app),
         };
     }
 
@@ -275,10 +278,12 @@ impl Store {
     }
 
     pub(crate) fn approve(&self, name: &str) -> Option<SkillDetail> {
-        self.change(name, Some(Root::Personal), |k, memory| {
+        let approved = self.change(name, Some(Root::Personal), |k, memory| {
             (k.approved, k.on) = (true, true);
             memory.approve(&k.name);
-        })
+        })?;
+        self.lock().actions.acted(name);
+        Some(approved)
     }
 
     pub(crate) fn pin(&self, name: &str, root: Option<Root>, pinned: bool) -> Option<SkillDetail> {
@@ -297,6 +302,7 @@ impl Store {
         };
         let mut gone = inner.kept.remove(at).wire(true);
         inner.rebuild();
+        inner.actions.acted(name);
         drop(inner);
         gone.state = SkillState::Removed;
         self.tell(gone);
@@ -330,6 +336,7 @@ impl Store {
         };
         let detail = kept.detail(true);
         inner.keep(kept);
+        inner.actions.acted(name);
         drop(inner);
         self.tell(detail.skill.clone());
         Ok(detail)
@@ -403,7 +410,13 @@ impl SkillStore for Store {
     }
 
     fn taken<'a>(&'a self, app: &'a AppId, folder: &'a str) -> BoxFuture<'a, bool> {
-        Box::pin(async move { wait(self.lock().memory.taken(app, folder)) })
+        // The host has no switch yet to withhold `skill_save` from a session
+        // of an app that may not save. For such an app every name answers
+        // taken, so its save is refused before the person is asked.
+        Box::pin(async move {
+            let inner = self.lock();
+            !inner.saves(app.as_str()) || wait(inner.memory.taken(app, folder))
+        })
     }
 
     fn propose<'a>(
@@ -414,7 +427,7 @@ impl SkillStore for Store {
         now: Millis,
     ) -> BoxFuture<'a, StoreResult<String>> {
         Box::pin(async move {
-            if !self.lock().allows(app) {
+            if !self.lock().saves(app.as_str()) {
                 let message = "This app cannot save skills.";
                 return Err(StoreError::new(errors::UNAVAILABLE, message));
             }

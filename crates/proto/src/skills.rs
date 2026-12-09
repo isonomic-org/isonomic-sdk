@@ -135,7 +135,8 @@ pub struct GetSkill {
 /// Params of `skills.put`: propose a new personal skill. The engine writes
 /// the `SKILL.md` itself, a header of `name` and `description` and then
 /// `text`, so what is kept reads back as what was sent. An app's call
-/// needs a user-action token. `Debug` never prints the token.
+/// needs a user-action token (`skills.user_action`). `Debug` never prints
+/// the token.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PutSkill {
     pub name: String,
@@ -158,8 +159,8 @@ impl std::fmt::Debug for PutSkill {
 }
 
 /// Params of `skills.approve`, shell only: the person read a proposed
-/// personal skill and approved it. Needs a user-action token. `Debug`
-/// never prints the token.
+/// personal skill and approved it. Needs a user-action token
+/// (`skills.user_action`). `Debug` never prints the token.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApproveSkill {
     pub name: String,
@@ -174,6 +175,33 @@ impl std::fmt::Debug for ApproveSkill {
             .field("user_action", &crate::agents::hidden(&self.user_action))
             .finish()
     }
+}
+
+/// What a skill's user-action token is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum SkillAction {
+    /// An app's `skills.put` of that name.
+    Put,
+    /// The shell's `skills.approve` of that proposed skill.
+    Approve,
+    /// An action from a newer client: nothing is minted for it.
+    #[serde(other)]
+    Unrecognized,
+}
+
+/// Params of `skills.user_action`, shell only: the window mints the token
+/// when the person acts. For `put`, `app` is the app that will propose
+/// the skill; for `approve` the token is the shell's own and `app` is
+/// absent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MintSkillAction {
+    /// The skill's name.
+    pub skill: String,
+    pub action: SkillAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<AppId>,
 }
 
 /// Params of `skills.enable`, shell only: switch a skill on or off.

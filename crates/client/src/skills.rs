@@ -9,8 +9,8 @@
 use std::collections::BTreeMap;
 
 use isonomic_proto::skills::{
-    ApproveSkill, EnableSkill, GetSkill, ListSkills, PinSkill, PutSkill, RemoveSkill, Skill,
-    SkillDetail, SkillRoot,
+    ApproveSkill, EnableSkill, GetSkill, ListSkills, MintSkillAction, PinSkill, PutSkill,
+    RemoveSkill, Skill, SkillAction, SkillDetail, SkillRoot,
 };
 use isonomic_proto::{Call, Reply, Token};
 use tokio::sync::watch;
@@ -130,6 +130,29 @@ impl Skills {
         let call = Call::SkillsRemove(RemoveSkill { name });
         match self.client.send(self.token.clone(), call, None).await? {
             Reply::Done {} => Ok(()),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Shell only: mint the person's token when they act on a skill. For
+    /// `SkillAction::Put`, `app` is the app that will call `put` with that
+    /// name; for `SkillAction::Approve` the token is the shell's own and
+    /// `app` is `None`. The token is good for that one call. It is minted
+    /// only for something the decider can act on: otherwise `not_found`,
+    /// or `skill_exists` for a put of a name already kept.
+    pub async fn user_action(
+        &self,
+        skill: &str,
+        action: SkillAction,
+        app: Option<&str>,
+    ) -> Result<String, ClientError> {
+        let call = Call::SkillsUserAction(MintSkillAction {
+            skill: skill.to_string(),
+            action,
+            app: app.map(Into::into),
+        });
+        match self.client.send(self.token.clone(), call, None).await? {
+            Reply::UserAction { token } => Ok(token),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

@@ -14,9 +14,12 @@ use std::sync::Arc;
 
 use harness_skills::save::Draft;
 use harness_skills::{errors, Root, StoreError};
+use isonomic_proto::agents::schema::skills::name_problems;
 use isonomic_proto::agents::schema::Value;
 use isonomic_proto::agents::AppId;
-use isonomic_proto::skills::{PutSkill, Skill, SkillDetail, SkillRoot};
+use isonomic_proto::skills::{
+    MintSkillAction, PutSkill, Skill, SkillAction, SkillDetail, SkillRoot,
+};
 use isonomic_proto::{Call, ErrorCode, Reply, WireError};
 
 use crate::skills_store::{store_root, Store};
@@ -79,15 +82,21 @@ fn get(store: &Store, app: Option<&str>, name: &str, root: Option<Root>) -> Opti
     Some(store.lock().find(name, root)?.detail(whole))
 }
 
-/// Spend the person's token for `app` (the shell when `None`).
-fn spend(
+/// Whether the call carries the person's token for this decider (the
+/// shell when `None`), this action and this skill.
+fn acted(
     store: &Store,
     app: Option<&str>,
-    token: Option<String>,
-    what: &str,
+    token: &Option<String>,
+    action: SkillAction,
+    skill: &str,
 ) -> Result<(), WireError> {
-    let key = (app.map(str::to_string), token.unwrap_or_default());
-    match store.lock().actions.remove(&key) {
+    let good = (store.lock().actions).good(token.as_deref(), app, action, skill);
+    let what = match action {
+        SkillAction::Approve => "Approving",
+        _ => "Proposing",
+    };
+    match good {
         true => Ok(()),
         false => Err(error(
             ErrorCode::MissingUserAction,
@@ -96,9 +105,43 @@ fn spend(
     }
 }
 
+/// `skills.user_action`: mint the person's token, only for something the
+/// decider can act on.
+fn mint(store: &Store, r: MintSkillAction) -> Result<String, WireError> {
+    let mut inner = store.lock();
+    let app = r.app.as_ref().map(AppId::as_str);
+    let bad = |why: &str| Err(error(ErrorCode::BadRequest, why));
+    match (r.action, app) {
+        (SkillAction::Approve, None) => {
+            let found = inner.find(&r.skill, Some(Root::Personal));
+            if !found.is_some_and(|k| k.proposed()) {
+                return Err(error(ErrorCode::NotFound, "no such proposed skill"));
+            }
+        }
+        (SkillAction::Put, Some(app)) => {
+            if !inner.saves(app) {
+                let message = "no such app that may propose a skill";
+                return Err(error(ErrorCode::NotFound, message));
+            }
+            if !name_problems(&r.skill).is_empty() || Root::parse(&r.skill).is_some() {
+                let message = "the name is not a skill's name";
+                return Err(error(ErrorCode::InvalidSkill, message));
+            }
+            if inner.kept.iter().any(|k| k.name == r.skill) {
+                let message = format!("A skill named {} already exists.", r.skill);
+                return Err(error(ErrorCode::SkillExists, message));
+            }
+        }
+        (SkillAction::Approve, Some(_)) => return bad("only the shell approves a skill"),
+        (SkillAction::Put, None) => return bad("the shell's own put needs no token"),
+        _ => return bad("no such action"),
+    }
+    Ok(inner.actions.mint(app, r.action, &r.skill))
+}
+
 fn put(store: &Store, app: Option<&str>, put: PutSkill) -> Result<SkillDetail, WireError> {
     if app.is_some() {
-        spend(store, app, put.user_action, "Proposing")?;
+        acted(store, app, &put.user_action, SkillAction::Put, &put.name)?;
     }
     let input = Value::object([
         ("name", Value::from(put.name.as_str())),
@@ -139,8 +182,8 @@ fn approve(store: &Store, name: &str) -> Result<SkillDetail, WireError> {
 }
 
 /// Answer one `skills.*` call. `proto::auth` has already kept out apps
-/// without `agents.skills`, kept every app out of approve, enable, pin and
-/// remove and out of other apps' lists, and kept `skills.put` to apps
+/// without `agents.skills`, kept every app out of approve, enable, pin,
+/// remove and the token mint and out of other apps' lists, and kept `skills.put` to apps
 /// whose manifests allow it.
 pub(crate) fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Reply, WireError> {
     let store = &*state.skills;
@@ -159,9 +202,10 @@ pub(crate) fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Rep
         Call::SkillsGet(r) => detail(get(store, app, &r.name, root_of(r.root)?)),
         Call::SkillsPut(r) => put(store, app, r).map(|kept| Reply::Skill(Box::new(kept))),
         Call::SkillsApprove(r) => {
-            spend(store, None, r.user_action, "Approving")?;
+            acted(store, None, &r.user_action, SkillAction::Approve, &r.name)?;
             approve(store, &r.name).map(|kept| Reply::Skill(Box::new(kept)))
         }
+        Call::SkillsUserAction(r) => mint(store, r).map(|token| Reply::UserAction { token }),
         Call::SkillsEnable(r) => {
             let root = root_of(r.root)?;
             let proposed = store.lock().find(&r.name, root).map(|k| k.proposed());
@@ -207,17 +251,24 @@ impl FakeSkills {
         self.state.skills.put_file(root, name, path, text);
     }
 
-    /// A user-action token, as the window mints one when the person acts:
-    /// for `app`'s next `skills.put`, or with `None` for the shell's next
-    /// `skills.approve`. It is spent by the first call that carries it.
-    pub fn user_action(&self, app: Option<&str>) -> String {
-        let mut inner = self.state.skills.lock();
-        inner.next_action += 1;
-        let token = format!("ua:skills:{}:{}", app.unwrap_or("shell"), inner.next_action);
-        inner
-            .actions
-            .insert((app.map(str::to_string), token.clone()));
-        token
+    /// A user-action token, as the window mints one with
+    /// `skills.user_action` when the person acts: for `app`'s put of
+    /// `skill`, or with `None` for the shell's approval of it. It is good
+    /// for that call alone, and void once the skill is put, approved or
+    /// removed. Where the engine would mint none (an app that may not
+    /// propose, a name already kept, no such proposal), the token
+    /// returned is good for nothing.
+    pub fn user_action(&self, app: Option<&str>, skill: &str) -> String {
+        let action = match app {
+            Some(_) => SkillAction::Put,
+            None => SkillAction::Approve,
+        };
+        let mint = MintSkillAction {
+            skill: skill.to_string(),
+            action,
+            app: app.map(AppId::from),
+        };
+        crate::skills::mint(&self.state.skills, mint).unwrap_or_else(|_| "void".to_string())
     }
 
     /// Every kept skill as the window's list shows it, by root and name.

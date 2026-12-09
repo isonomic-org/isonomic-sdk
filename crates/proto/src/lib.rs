@@ -350,6 +350,10 @@ pub enum Call {
     /// Shell only: delete a personal skill.
     #[serde(rename = "skills.remove")]
     SkillsRemove(skills::RemoveSkill),
+    /// Shell only: the user-action token for a person's put or approval
+    /// of a skill.
+    #[serde(rename = "skills.user_action")]
+    SkillsUserAction(skills::MintSkillAction),
 }
 
 /// What the engine sends.

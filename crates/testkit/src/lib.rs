@@ -30,6 +30,7 @@ mod presence;
 mod providers;
 mod recovery;
 mod skills;
+mod skills_actions;
 mod skills_store;
 mod sql;
 mod system;
@@ -165,7 +166,8 @@ impl State {
         // Narrow before `grants` is let go: a permission granted meanwhile
         // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
-        let skills = isonomic_proto::auth::authorize_skills(&manifest).is_ok();
+        let asked = manifest.capabilities.agents.as_ref();
+        let skills = asked.and_then(|a| a.skills.as_ref()).map(|s| s.save);
         self.skills.allow(&manifest.id, skills);
         drop(grants);
         Ok((app, token))

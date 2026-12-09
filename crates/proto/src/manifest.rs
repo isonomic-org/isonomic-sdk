@@ -132,7 +132,8 @@ pub struct AgentsAccess {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsAccess {
     /// The app may propose a personal skill with `skills.put`, when the
-    /// person acts. What it proposes is off until the person approves it.
+    /// person acts, and its sessions may be offered the `skill_save` tool.
+    /// What is proposed is off until the person approves it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub save: bool,
 }

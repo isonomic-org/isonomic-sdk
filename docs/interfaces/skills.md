@@ -17,13 +17,13 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 | `skills.remove` | Shell only | `{ name }` | `done {}`. Personal skills only, in any state |
 
 ```json
-{"type":"request","id":240,"token":"tok-chat-1","method":"skills.list","params":{}}
-{"type":"response","id":240,"result":{"skills":[{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},{"name":"cite-sources","root":"app","state":"on","description":"Cite every source a reply rests on.","hash":"41d0b7e2c6a98f15","owner":"com.isonomic.chat"},{"name":"tidy-notes","root":"personal","state":"on","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446","pinned":true,"last_used":1700000300000}]}}
-{"type":"request","id":249,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next.","user_action":"ua-91"}}
-{"type":"response","id":249,"result":{"skill":{"skill":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"},"document":"---\nname: weekly-summary\ndescription: 'Write the weekly summary from the week's notes.'\n---\nStart with what changed, then what is next.\n"}}}
-{"type":"request","id":254,"method":"skills.approve","params":{"name":"tidy-notes","user_action":"ua-93"}}
-{"type":"request","id":259,"method":"skills.enable","params":{"name":"plan-a-trip","root":"bundled","on":false}}
-{"type":"request","id":264,"method":"skills.remove","params":{"name":"weekly-summary"}}
+{"type":"request","id":300,"token":"tok-chat-1","method":"skills.list","params":{}}
+{"type":"response","id":300,"result":{"skills":[{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},{"name":"cite-sources","root":"app","state":"on","description":"Cite every source a reply rests on.","hash":"41d0b7e2c6a98f15","owner":"com.isonomic.chat"},{"name":"tidy-notes","root":"personal","state":"on","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446","pinned":true,"last_used":1700000300000}]}}
+{"type":"request","id":309,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next.","user_action":"ua-101"}}
+{"type":"response","id":309,"result":{"skill":{"skill":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"},"document":"---\nname: weekly-summary\ndescription: 'Write the weekly summary from the week's notes.'\n---\nStart with what changed, then what is next.\n"}}}
+{"type":"request","id":314,"method":"skills.approve","params":{"name":"tidy-notes","user_action":"ua-103"}}
+{"type":"request","id":319,"method":"skills.enable","params":{"name":"plan-a-trip","root":"bundled","on":false}}
+{"type":"request","id":324,"method":"skills.remove","params":{"name":"weekly-summary"}}
 ```
 
 ## Shapes
@@ -38,8 +38,8 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 - **`SkillDetail`**: `skill`, `document` (the whole `SKILL.md`) and `files`: the paths beside it that a session may be shown, under `references/` and `assets/`, sorted. Scripts are never listed. File contents are not on the wire.
 
 ```json
-{"type":"request","id":245,"token":"tok-chat-1","method":"skills.get","params":{"name":"plan-a-trip"}}
-{"type":"response","id":245,"result":{"skill":{"skill":{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},"document":"---\nname: plan-a-trip\ndescription: Plan a trip day by day. Use when the person asks for an itinerary.\nmetadata:\n  version: \"2\"\n---\nAsk for the dates first.\n","files":["assets/template.md","references/cities.md"]}}}
+{"type":"request","id":305,"token":"tok-chat-1","method":"skills.get","params":{"name":"plan-a-trip"}}
+{"type":"response","id":305,"result":{"skill":{"skill":{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},"document":"---\nname: plan-a-trip\ndescription: Plan a trip day by day. Use when the person asks for an itinerary.\nmetadata:\n  version: \"2\"\n---\nAsk for the dates first.\n","files":["assets/template.md","references/cities.md"]}}}
 ```
 
 ## Events
@@ -64,14 +64,14 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 - **An agent's save is the same proposal.** A session whose preset has `[skills] save = true` is offered the `skill_save` tool. Each call asks the person, showing the name, the description and the whole text; allowed, the skill is kept exactly as by `skills.put`: `proposed`, with `proposed_by` the session's app, and a `skill` event for the window. No session event kind is added: the save is the session's tool call, its approval and its result, whose `meta` records `skill`, `state: proposed` and `hash`.
 
 ```json
-{"type":"request","id":250,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next."}}
-{"type":"response","id":250,"error":{"code":"missing_user_action","message":"Proposing a skill needs a user action."}}
-{"type":"request","id":252,"method":"skills.put","params":{"name":"plan-a-trip","description":"Plan a trip.","text":"Ask for the dates first."}}
-{"type":"response","id":252,"error":{"code":"skill_exists","message":"A skill named plan-a-trip already exists."}}
-{"type":"request","id":255,"method":"skills.approve","params":{"name":"tidy-notes"}}
-{"type":"response","id":255,"error":{"code":"missing_user_action","message":"Approving a skill needs a user action."}}
-{"type":"request","id":256,"token":"tok-chat-1","method":"skills.approve","params":{"name":"weekly-summary","user_action":"ua-94"}}
-{"type":"response","id":256,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call skills.approve"}}
+{"type":"request","id":310,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next."}}
+{"type":"response","id":310,"error":{"code":"missing_user_action","message":"Proposing a skill needs a user action."}}
+{"type":"request","id":312,"method":"skills.put","params":{"name":"plan-a-trip","description":"Plan a trip.","text":"Ask for the dates first."}}
+{"type":"response","id":312,"error":{"code":"skill_exists","message":"A skill named plan-a-trip already exists."}}
+{"type":"request","id":315,"method":"skills.approve","params":{"name":"tidy-notes"}}
+{"type":"response","id":315,"error":{"code":"missing_user_action","message":"Approving a skill needs a user action."}}
+{"type":"request","id":316,"token":"tok-chat-1","method":"skills.approve","params":{"name":"weekly-summary","user_action":"ua-104"}}
+{"type":"response","id":316,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call skills.approve"}}
 ```
 
 ## Errors
