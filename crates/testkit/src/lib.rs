@@ -169,6 +169,10 @@ impl State {
         let asked = manifest.capabilities.agents.as_ref();
         let skills = asked.and_then(|a| a.skills.as_ref()).map(|s| s.save);
         self.skills.allow(&manifest.id, skills);
+        // The host offers `skill_save` only to sessions of an app that may
+        // save; one already open keeps the tool but is refused at the call.
+        let save = skills == Some(true);
+        self.agents.lock().unwrap().allow_skill_save(&app, save);
         drop(grants);
         Ok((app, token))
     }

@@ -7,7 +7,7 @@
 //! for skills is offered none.
 
 use isonomic_client::AppClient;
-use isonomic_proto::agents::schema::{Event, ToolOutcome, ToolResult};
+use isonomic_proto::agents::schema::{Event, Profile, ToolOutcome, ToolResult};
 use isonomic_proto::agents::{DecideApproval, DecisionInput, SessionId};
 use isonomic_proto::manifest::{AgentsAccess, ModelAccess, SkillsAccess};
 use isonomic_proto::skills::{SkillRoot, SkillState};
@@ -174,10 +174,10 @@ async fn a_saved_skill_is_proposed_in_the_window_and_offered_once_approved() {
     assert!(!offered(&engine, before).contains(&"skill_view".to_string()));
 }
 
-/// An app whose manifest does not allow saving has no session that saves
-/// a skill, whatever its preset says: the person is never asked and
-/// nothing is kept. Without `agents.skills` at all it is offered no skill
-/// either.
+/// An app whose manifest does not allow saving is offered no `skill_save`,
+/// whatever its preset says: a call to it anyway is refused, the person is
+/// never asked and nothing is kept. Without `agents.skills` at all it is
+/// offered no skill either.
 #[tokio::test]
 async fn a_session_saves_only_when_the_manifest_allows_it() {
     let engine = TestEngine::new();
@@ -190,6 +190,7 @@ async fn a_session_saves_only_when_the_manifest_allows_it() {
         ask_to_save(&engine, &app, &session, "fix-tests").await;
         let tools = offered(&engine, before);
         assert_eq!(tools.contains(&"skill_view".to_string()), views);
+        assert!(!tools.contains(&"skill_save".to_string()), "{tools:?}");
         let pending = app.agents().approvals(None).await.unwrap();
         assert!(pending.is_empty(), "the person was asked: {pending:?}");
         let refused = results(&engine, &session).pop().expect("a result");
@@ -199,7 +200,35 @@ async fn a_session_saves_only_when_the_manifest_allows_it() {
     // The same preset, once the manifest allows saving.
     let saver = app(&engine, Some(SkillsAccess { save: true }));
     let session = session(&saver).await;
+    let before = requests(&engine);
     let saved = save(&engine, &saver, &session, "fix-tests").await;
+    assert!(offered(&engine, before).contains(&"skill_save".to_string()));
     assert_eq!(saved.outcome, ToolOutcome::Ok, "{saved:?}");
     assert_eq!(engine.skills().kept().len(), 2);
+}
+
+/// Whether sessions are offered `skill_save` follows the app's newest
+/// manifest, and holds across a fresh host.
+#[tokio::test]
+async fn a_regrant_and_a_restart_keep_the_save_switch() {
+    let engine = TestEngine::new();
+    let saver = app(&engine, Some(SkillsAccess { save: true }));
+    assert!(offers_save(&engine, &saver).await);
+    let reader = app(&engine, Some(SkillsAccess { save: false }));
+    assert!(!offers_save(&engine, &reader).await, "a re-grant drops it");
+    assert!(!offers_save(&engine, &saver).await, "for every token");
+    engine.agents().set_profile(Some(Profile::Standard));
+    assert!(!offers_save(&engine, &reader).await, "off after a restart");
+    let saver = app(&engine, Some(SkillsAccess { save: true }));
+    assert!(offers_save(&engine, &saver).await, "a re-grant brings it");
+    engine.agents().set_profile(Some(Profile::Standard));
+    assert!(offers_save(&engine, &saver).await, "on after a restart");
+}
+
+/// Whether a new session of `app` is offered `skill_save`.
+async fn offers_save(engine: &TestEngine, app: &AppClient) -> bool {
+    let session = session(app).await;
+    let before = requests(engine);
+    app.agents().send_text(&session, "Hello.").await.unwrap();
+    offered(engine, before).contains(&"skill_save".to_string())
 }

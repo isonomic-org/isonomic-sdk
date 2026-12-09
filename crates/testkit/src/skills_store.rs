@@ -11,7 +11,8 @@
 //!
 //! The store answers for an app only when its approved manifest has
 //! `agents.skills`: to any other app no skill is enabled. A session
-//! proposes only when the manifest also has `save`.
+//! proposes only when the manifest also has `save`; without it the host
+//! offers the app's sessions no `skill_save` at all.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard};
@@ -410,13 +411,7 @@ impl SkillStore for Store {
     }
 
     fn taken<'a>(&'a self, app: &'a AppId, folder: &'a str) -> BoxFuture<'a, bool> {
-        // The host has no switch yet to withhold `skill_save` from a session
-        // of an app that may not save. For such an app every name answers
-        // taken, so its save is refused before the person is asked.
-        Box::pin(async move {
-            let inner = self.lock();
-            !inner.saves(app.as_str()) || wait(inner.memory.taken(app, folder))
-        })
+        Box::pin(async move { wait(self.lock().memory.taken(app, folder)) })
     }
 
     fn propose<'a>(
@@ -427,6 +422,8 @@ impl SkillStore for Store {
         now: Millis,
     ) -> BoxFuture<'a, StoreResult<String>> {
         Box::pin(async move {
+            // The host offers no `skill_save` to such an app's sessions and
+            // refuses the call; this refuses it once more.
             if !self.lock().saves(app.as_str()) {
                 let message = "This app cannot save skills.";
                 return Err(StoreError::new(errors::UNAVAILABLE, message));

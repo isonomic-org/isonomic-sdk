@@ -11,7 +11,7 @@
 //! a scripted turn finished by the time `sessions.send` answers. Timers move
 //! only with [`FakeAgents::advance`].
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use harness_host::{
@@ -42,6 +42,9 @@ pub(crate) struct AgentsState {
     /// The settings the host was started with, kept for the next restart.
     cfg: HostConfig,
     pub(crate) known: HashSet<String>,
+    /// Whether each granted app may save skills, from its manifest's
+    /// `agents.skills.save`, given again to every fresh host.
+    skill_save: HashMap<String, bool>,
 }
 
 impl AgentsState {
@@ -59,7 +62,16 @@ impl AgentsState {
             skills,
             cfg,
             known: HashSet::new(),
+            skill_save: HashMap::new(),
         }
+    }
+
+    /// Whether `app`'s sessions are offered `skill_save`: only when its
+    /// manifest has `agents.skills.save`. Kept across restarts.
+    pub(crate) fn allow_skill_save(&mut self, app: &str, allowed: bool) {
+        self.skill_save.insert(app.to_string(), allowed);
+        let scopes = &self.memory.scopes;
+        scopes.allow_skill_save(&isonomic_proto::agents::AppId::from(app), allowed);
     }
 
     pub(crate) fn with_skills(skills: Arc<dyn harness_skills::SkillStore>) -> Self {
@@ -443,7 +455,11 @@ impl FakeAgents {
         // The linked folders stay; the fresh host holds no grants: give it
         // back what was granted.
         let (files, skills) = (agents.files.clone(), agents.skills.clone());
+        let saves = std::mem::take(&mut agents.skill_save);
         *agents = AgentsState::over(cfg, files, skills);
+        for (app, allowed) in saves {
+            agents.allow_skill_save(&app, allowed);
+        }
         let permissions = self.state.permissions.lock().unwrap();
         permissions.reissue(&agents.memory.grants);
     }
