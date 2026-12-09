@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-09 · Harness at 5418771
+
+- The harness pin moves from 91b1c17 to 5418771: a session's row is written before its events reach a subscriber, and title replies are cleaned before they become titles. No SDK code changed; the test engine follows.
+
 ## 2026-12-09 · Harness at 91b1c17; the shell's purge restarts an app's meter
 
 - The harness pin moves from d9511fb to 91b1c17. Its host refuses an app's own purge, and the shell's purge clears the app's usage meter and record with its sessions. Revoking a grant clears the session approvals that rested on it; a saved skill's name is unique across apps; a command holding hidden or display-changing characters is refused. The host's new `InvalidInput` error (an empty message, a bad title) is `bad_request` on the wire.
