@@ -84,6 +84,8 @@ pub(crate) struct State {
     /// revoked: the schemas it declared stay its own.
     owners: Mutex<HashMap<String, Manifest>>,
     pub(crate) calls: Mutex<Vec<CallRecord>>,
+    /// How many calls were received, for `wait_for_calls`.
+    pub(crate) call_count: watch::Sender<usize>,
     pub(crate) models: Mutex<models::ModelsState>,
     pub(crate) cancels: watch::Sender<u32>,
     pub(crate) blobs: Mutex<blobs::BlobsState>,
@@ -197,6 +199,7 @@ impl TestEngine {
                 grants: Mutex::new(HashMap::new()),
                 owners: Mutex::new(HashMap::new()),
                 calls: Mutex::new(Vec::new()),
+                call_count: watch::channel(0).0,
                 models: Mutex::new(models::ModelsState::default()),
                 cancels: watch::channel(0).0,
                 blobs: Mutex::new(blobs::BlobsState::default()),
@@ -348,6 +351,22 @@ impl TestEngine {
     /// Every call received so far, oldest first.
     pub fn calls(&self) -> Vec<CallRecord> {
         self.state.calls.lock().unwrap().clone()
+    }
+
+    /// Wait until at least `count` calls of `method` have been received.
+    pub async fn wait_for_calls(&self, method: &str, count: usize) {
+        let mut received = self.state.call_count.subscribe();
+        loop {
+            let seen = (self.state.calls.lock().unwrap().iter())
+                .filter(|c| c.method == method)
+                .count();
+            if seen >= count {
+                return;
+            }
+            if received.changed().await.is_err() {
+                return;
+            }
+        }
     }
 
     /// Replace (or add) one service and tell every subscriber.

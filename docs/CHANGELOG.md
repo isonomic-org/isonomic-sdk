@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: client fix, an unread stream holds a bounded amount (#81)
+
+**No wire change.** Every subscription's events waited in an unbounded queue, so a stream nobody read (a thread in a background tab) held every event of its session. Each stream now holds at most `MAX_QUEUED` (4,096) unread events and `MAX_QUEUED_BYTES` (4 MiB) of their frames. When one more does not fit: a newer `rows_changed` or download progress replaces the unread ones; a `live_delta` is dropped; any other event first drops queued deltas, and if it still does not fit the client closes the subscription on the engine. A `SessionStream` then delivers what it holds, `SessionUpdate::Gap { after, next }` with `after` equal to `last_seq()`, and `None`; subscribing again from `last_seq()` reads on with nothing durable lost. An `EventStream` ends with `overflowed()` true; a `ModelStream` is cancelled and ends with the new `ClientError::Overflowed`. New: `Subscription::overflowed`, `queued` and `queued_bytes`, and `SessionStream::queued` and `queued_bytes`. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
+
+- **Window, apps:** a `match` on `ClientError` gains `Overflowed` (the enum is non-exhaustive). Treat a `Gap` that ends a session stream like any other gap: subscribe again from `last_seq()`. **Engine:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: a grant is judged under the current manifest
 
 **No wire change.** The `permissions` contract now states that a grant's kit check and what it records happen together, under the manifest that is current all the while, and that approving a new manifest and dropping what it no longer names happen together too. In the test engine a `permissions.grant` (a folder link or the `web` switch) made while the shell approves a manifest without that kit no longer leaves the app holding a folder, a switch or host grants for the dropped kit: the grant either lands first and is dropped with the kit, or comes after and answers `capability_denied`. Two approvals of one app at the same time also drop kits in the order they were approved.

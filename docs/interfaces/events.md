@@ -6,6 +6,8 @@ No capability is needed: an app reaches only its own scope, keyed by its app id.
 
 Delivery is live only: at most once, in the publisher's order, to the subscribers present when the message is published. Nothing is stored; a subscriber that falls far behind misses messages. State that must survive belongs in `sql` or `blobs`.
 
+In the client, an `EventStream` holds at most `MAX_QUEUED` (4,096) unread events and `MAX_QUEUED_BYTES` (4 MiB) of their frames. When one more does not fit, the client closes the subscription: `next` returns what is queued, then `None`, and `EventStream::overflowed()` is true. Subscribe again to follow on; what was published in between is missed.
+
 ## Methods
 
 | Method | Params | Reply |

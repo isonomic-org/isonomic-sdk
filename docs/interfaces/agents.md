@@ -55,6 +55,8 @@ A subscription first replays the durable events after `from_seq`, then sends new
 
 `live_delta` events carry reply text as it streams. They are lossy and may be dropped under load; the durable `assistant` event that follows is the truth, so drop a step's deltas when it arrives.
 
+A stream that is not read holds a bounded amount in the client: at most `MAX_QUEUED` (4,096) unread updates and `MAX_QUEUED_BYTES` (4 MiB) of their frames, one update always fitting. When an update does not fit, the client first drops deltas (a new delta, or the queued ones to make room for a durable event). When a durable event still does not fit, the client closes the subscription on the engine; the stream delivers what it holds, then `SessionUpdate::Gap { after, next }` with `after` equal to `last_seq()` and `next` the first event it dropped, then `None`. Subscribe again from `last_seq()` to read on; nothing durable is lost. `SessionStream::queued()` and `queued_bytes()` say how much is waiting. A stream that is dropped is closed once, by its drop or by the client on overflow.
+
 A client tool call arrives as a `tool.call` event with `kind: client`; answer it with `tools.result`. A call other than an ask must be answered within the preset's `client_timeout_ms` (60000 by default) of being sent, even while the app is connected; past that it ends as `timeout` (`client.timeout`) and a later `tools.result` is dropped. While the app is gone, the session's status is `awaiting_client` (a `session.status` event, and `awaiting_client` in `sessions.open`).
 
 ### Display tools

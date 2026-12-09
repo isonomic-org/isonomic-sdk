@@ -141,6 +141,7 @@ async fn dispatch(
         app: grant.as_ref().map(|g| g.manifest.id.clone()),
         method: call.method().to_string(),
     });
+    state.call_count.send_modify(|n| *n += 1);
     if let Err(error) = authorize(caller, &call) {
         return Some(failure(id, error));
     }

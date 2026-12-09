@@ -31,6 +31,7 @@ mod connections;
 mod events;
 mod models;
 mod permissions;
+mod queue;
 mod scoped;
 mod sql;
 mod transport;
@@ -103,6 +104,10 @@ pub enum ClientError {
     /// stays up.
     #[error("the call holds a value the wire cannot carry")]
     Unencodable,
+    /// A stream was not read fast enough: it held as many unread events
+    /// as the client keeps for one, so it was closed. Start it again.
+    #[error("the stream was not read fast enough and was closed")]
+    Overflowed,
 }
 
 pub use agents::{Agents, SessionStream, SessionUpdate};
@@ -111,6 +116,7 @@ pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
 pub use models::{DownloadStream, ModelStream, Models};
 pub use permissions::Permissions;
+pub use queue::{MAX_QUEUED, MAX_QUEUED_BYTES};
 pub use scoped::AppClient;
 pub use sql::{LiveQuery, Sql};
 #[cfg(windows)]
@@ -124,7 +130,7 @@ pub(crate) struct Request {
     /// The reply, with the number of the connection that answered it.
     pub(crate) reply: oneshot::Sender<Result<(Reply, u64), ClientError>>,
     /// Where to deliver events if the reply opens a subscription.
-    pub(crate) events: Option<mpsc::UnboundedSender<Event>>,
+    pub(crate) events: Option<queue::Sender>,
     /// Send only on this connection, and fail with `Disconnected` on any
     /// other. Calls that name a subscription set it: ids are numbered per
     /// connection, so on a later one the same id is a different stream.
@@ -132,13 +138,16 @@ pub(crate) struct Request {
 }
 
 /// The events of one subscription, in order. Ends (`None`) when the
-/// subscription's last event has arrived or the connection drops.
+/// subscription's last event has arrived, the connection drops, or it
+/// overflowed: the client holds at most [`MAX_QUEUED`] unread events and
+/// [`MAX_QUEUED_BYTES`] of their frames for it, and closes it on the engine
+/// when a new event does not fit (see [`Subscription::overflowed`]).
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
     /// The connection the subscription was opened on.
     connection: u64,
-    events: mpsc::UnboundedReceiver<Event>,
+    events: queue::Receiver,
 }
 
 impl Subscription {
@@ -154,6 +163,33 @@ impl Subscription {
 
     pub async fn next(&mut self) -> Option<Event> {
         self.events.recv().await
+    }
+
+    /// Whether it ended because it was not read fast enough: events after
+    /// those still queued were dropped, and the client closed it.
+    pub fn overflowed(&self) -> bool {
+        self.events.overflow().is_some()
+    }
+
+    /// Events received and not yet read.
+    pub fn queued(&self) -> usize {
+        self.events.queued().0
+    }
+
+    /// The bytes of the frames that carried them.
+    pub fn queued_bytes(&self) -> usize {
+        self.events.queued().1
+    }
+
+    /// The first session event that overflow dropped, when one was.
+    pub(crate) fn first_lost(&self) -> Option<isonomic_proto::agents::Seq> {
+        self.events.overflow().and_then(|o| o.first_lost)
+    }
+
+    /// Stop taking events before the stream closes it; `false` when the
+    /// client closed it already on overflow.
+    pub(crate) fn release(&self) -> bool {
+        self.events.release()
     }
 }
 
@@ -265,7 +301,7 @@ impl Client {
         &self,
         token: Option<Token>,
         call: Call,
-        events: Option<mpsc::UnboundedSender<Event>>,
+        events: Option<queue::Sender>,
     ) -> Result<Reply, ClientError> {
         Ok(self.request(token, call, events, None).await?.0)
     }
@@ -284,7 +320,7 @@ impl Client {
         &self,
         token: Option<Token>,
         call: Call,
-        events: Option<mpsc::UnboundedSender<Event>>,
+        events: Option<queue::Sender>,
         connection: Option<u64>,
     ) -> Result<(Reply, u64), ClientError> {
         let (reply, answer) = oneshot::channel();
@@ -307,7 +343,7 @@ impl Client {
         token: Option<Token>,
         call: Call,
     ) -> Result<(Reply, Subscription), ClientError> {
-        let (sender, events) = mpsc::unbounded_channel();
+        let (sender, events) = queue::queue();
         let (reply, connection) = self.request(token, call, Some(sender), None).await?;
         let id = reply
             .opened_subscription()
