@@ -45,6 +45,8 @@ struct Held {
 pub(crate) struct PermissionsState {
     apps: BTreeMap<String, Held>,
     next_folder: u64,
+    /// Every folder id ever linked, with its app.
+    linked_once: HashSet<(String, String)>,
     next_action: u64,
     /// User-action tokens minted and not yet spent, by app.
     actions: HashSet<(String, String)>,
@@ -169,6 +171,23 @@ fn plain(parts: impl IntoIterator<Item = Part>) -> bool {
 }
 
 impl PermissionsState {
+    /// Whether `folder` is linked to `app` now.
+    pub(crate) fn links(&self, app: &str, folder: &str) -> bool {
+        let held = self.apps.get(app);
+        held.is_some_and(|h| h.folders.iter().any(|f| f.id == folder))
+    }
+
+    /// Whether `folder` is or once was linked to `app`.
+    pub(crate) fn linked_once(&self, app: &str, folder: &str) -> bool {
+        let key = (app.to_string(), folder.to_string());
+        self.linked_once.contains(&key)
+    }
+
+    /// Whether any folder was ever linked to any app.
+    pub(crate) fn ever_linked(&self) -> bool {
+        self.next_folder > 0
+    }
+
     fn list(&self, manifest: &Manifest) -> Permissions {
         let held = self.apps.get(&manifest.id);
         let named = manifest.capabilities.agents.as_ref();
@@ -231,6 +250,8 @@ impl PermissionsState {
                     reachable: true,
                 };
                 held.folders.push(folder.clone());
+                let once = (app.to_string(), folder.id.clone());
+                self.linked_once.insert(once);
                 folder
             }
         };
