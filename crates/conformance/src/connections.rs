@@ -11,7 +11,9 @@
 use std::collections::HashSet;
 
 use isonomic_proto::connections::{AddConnection, Server};
-use isonomic_proto::ErrorCode;
+use isonomic_proto::providers::EditProvider;
+use isonomic_proto::usage::MAX_PROJECT_BYTES;
+use isonomic_proto::{ErrorCode, Message, StreamRequest};
 
 use crate::{ensure, ok, refused, Outcome, Target};
 
@@ -95,4 +97,59 @@ pub async fn provider_unknown(target: Target) -> Outcome {
         ErrorCode::ProviderNotFound,
         "models.provider_remove",
     )
+}
+
+/// The shell's remote model calls, without calling out to a provider: an
+/// id the engine never minted is `provider_not_found` for a test and an
+/// edit, usage has one row per app, project and model and narrows to an
+/// app, and the switch reads back what it was set to. The switch is only
+/// ever set to what it already is.
+pub async fn remote_calls(target: Target) -> Outcome {
+    const NO_SUCH: &str = "conformance-no-such-provider";
+    let models = target.shell.models();
+    let found = ErrorCode::ProviderNotFound;
+    let tested = models.test_provider(NO_SUCH).await;
+    refused(tested, found, "models.provider_test")?;
+    let edit = EditProvider {
+        id: NO_SUCH.into(),
+        name: Some("Conformance".into()),
+        url: None,
+        secret: None,
+    };
+    let edited = models.edit_provider(edit).await;
+    refused(edited, found, "models.provider_edit")?;
+
+    let rows = ok(models.usage(None).await, "models.usage")?;
+    let mut seen = HashSet::new();
+    for row in &rows {
+        let key = (row.app.clone(), row.project.clone(), row.model.clone());
+        ensure(seen.insert(key), || format!("two usage rows for {row:?}"))?;
+    }
+    const APP: &str = "com.isonomic.conformance.no-usage";
+    let narrowed = ok(models.usage(Some(APP)).await, "models.usage of an app")?;
+    ensure(narrowed.iter().all(|r| r.app.as_deref() == Some(APP)), || {
+        format!("usage of {APP} holds another app's rows")
+    })?;
+
+    let on = ok(models.remote().await, "models.remote_state")?;
+    ok(models.set_remote(on).await, "models.remote")?;
+    let after = ok(models.remote().await, "models.remote_state")?;
+    ensure(after == on, || {
+        format!("the switch was set to {on} and reads {after}")
+    })
+}
+
+/// A `project` that is not short plain text is `bad_request`, before a
+/// model is chosen, on `models.stream`.
+pub async fn project_checked(target: Target) -> Outcome {
+    for bad in [" ".to_string(), "x".repeat(MAX_PROJECT_BYTES + 1)] {
+        let request = StreamRequest {
+            messages: vec![Message::user("conformance")],
+            project: Some(bad),
+            ..Default::default()
+        };
+        let stream = target.shell.models().stream(request).await;
+        refused(stream.map(|_| ()), ErrorCode::BadRequest, "a bad project")?;
+    }
+    Ok(())
 }
