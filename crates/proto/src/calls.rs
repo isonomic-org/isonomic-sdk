@@ -80,6 +80,11 @@ impl Call {
         "models.providers",
         "models.provider_add",
         "models.provider_remove",
+        "models.provider_test",
+        "models.provider_edit",
+        "models.usage",
+        "models.remote",
+        "models.remote_state",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -157,6 +162,11 @@ impl Call {
             Call::ModelsProviders(_) => "models.providers",
             Call::ModelsProviderAdd(_) => "models.provider_add",
             Call::ModelsProviderRemove(_) => "models.provider_remove",
+            Call::ModelsProviderTest(_) => "models.provider_test",
+            Call::ModelsProviderEdit(_) => "models.provider_edit",
+            Call::ModelsUsage(_) => "models.usage",
+            Call::ModelsRemote(_) => "models.remote",
+            Call::ModelsRemoteState(_) => "models.remote_state",
         }
     }
 
@@ -183,7 +193,12 @@ impl Call {
             | Call::ModelsRemove(_)
             | Call::ModelsProviders(_)
             | Call::ModelsProviderAdd(_)
-            | Call::ModelsProviderRemove(_) => Interface::Models,
+            | Call::ModelsProviderRemove(_)
+            | Call::ModelsProviderTest(_)
+            | Call::ModelsProviderEdit(_)
+            | Call::ModelsUsage(_)
+            | Call::ModelsRemote(_)
+            | Call::ModelsRemoteState(_) => Interface::Models,
             Call::BlobsPut { .. }
             | Call::BlobsCreate { .. }
             | Call::BlobsWrite { .. }
@@ -254,9 +269,10 @@ impl Call {
     }
 
     /// `models.download`, `download_cancel`, `recommended`, `catalogue`,
-    /// `remove` and the provider calls (`providers`, `provider_add`,
-    /// `provider_remove`): the shell's alone, like `system.*`, whatever the
-    /// app's capabilities.
+    /// `remove`, the provider calls (`providers`, `provider_add`,
+    /// `provider_remove`, `provider_test`, `provider_edit`), `usage`,
+    /// `remote` and `remote_state`: the shell's alone, like `system.*`,
+    /// whatever the app's capabilities.
     pub fn installs_models(&self) -> bool {
         matches!(
             self,
@@ -268,6 +284,11 @@ impl Call {
                 | Call::ModelsProviders(_)
                 | Call::ModelsProviderAdd(_)
                 | Call::ModelsProviderRemove(_)
+                | Call::ModelsProviderTest(_)
+                | Call::ModelsProviderEdit(_)
+                | Call::ModelsUsage(_)
+                | Call::ModelsRemote(_)
+                | Call::ModelsRemoteState(_)
         )
     }
 }

@@ -47,6 +47,7 @@ impl Agents {
             title: None,
             location_opt_in: false,
             model: None,
+            project: None,
         })
         .await
     }

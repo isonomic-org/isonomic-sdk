@@ -1,15 +1,19 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `models.providers`, `provider_add` and `provider_remove` in the
-//! in-memory engine. Nothing is called and the key is dropped at once: a
-//! provider added here is `ready` with one remote chat model,
-//! `<provider id>/chat-remote`, which streams like any fake model.
-//! Connecting one turns remote models on, as on the engine.
+//! `models.providers`, `provider_add`, `provider_remove`, `provider_test`
+//! and `provider_edit` in the in-memory engine. Nothing is called, and the
+//! key is kept only for a test to read back: a provider added here is
+//! `ready` with one remote chat model, `<provider id>/chat-remote`, which
+//! streams like any fake model. Connecting one turns remote models on,
+//! unless the switch was set before. A test makes a provider unreachable
+//! with `FakeModels::fail_provider`.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-use isonomic_proto::providers::{AddProvider, ModelProvider, ProviderFormat, ProviderState};
+use isonomic_proto::providers::{
+    AddProvider, EditProvider, ModelProvider, ProviderFormat, ProviderState,
+};
 use isonomic_proto::{Call, ErrorCode, ModelInfo, Reply, WireError};
 
 use crate::State;
@@ -94,21 +98,75 @@ fn address_allowed(url: &str) -> bool {
     host(authority).is_some_and(|host| secure || is_loopback(&host))
 }
 
-fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
-    if request.name.trim().is_empty() {
+/// The rules a provider's name, address and key each keep, for the ones
+/// a call carries. A refusal names the field and the rule, never a value.
+fn check(name: Option<&str>, url: Option<&str>, secret: Option<&str>) -> Result<(), WireError> {
+    if name.is_some_and(|name| name.trim().is_empty()) {
         let message = "a provider needs a name";
         return Err(WireError::new(ErrorCode::BadRequest, message));
     }
-    if request.format == ProviderFormat::Unrecognized {
-        return Err(refused("This engine does not know that provider format."));
-    }
-    if !address_allowed(request.url.trim()) {
+    if url.is_some_and(|url| !address_allowed(url.trim())) {
         let message = "A provider's address must be a web address that starts with https://.";
         return Err(refused(message));
     }
-    if request.secret.reveal().trim().is_empty() {
+    if secret.is_some_and(|secret| secret.trim().is_empty()) {
         return Err(refused("A provider needs a key."));
     }
+    Ok(())
+}
+
+fn not_found(id: &str) -> WireError {
+    WireError::new(ErrorCode::ProviderNotFound, format!("no provider {id}"))
+}
+
+/// `models.provider_test`: the provider as the try left it.
+fn test(state: &State, id: &str) -> Result<Reply, WireError> {
+    let mut models = state.models.lock().unwrap();
+    let found = models.providers.iter_mut().find(|p| p.id == id);
+    let provider = found.ok_or_else(|| not_found(id))?;
+    let fault = state.remote.lock().unwrap().faults.get(id).cloned();
+    provider.state = match fault {
+        Some(_) => ProviderState::Failed,
+        None => ProviderState::Ready,
+    };
+    provider.error = fault;
+    Ok(Reply::Provider(provider.clone()))
+}
+
+/// `models.provider_edit`: all of it or none. A new address or key is
+/// tried first, as `provider_add` tries one.
+fn edit(state: &State, request: EditProvider) -> Result<Reply, WireError> {
+    let mut models = state.models.lock().unwrap();
+    let found = models.providers.iter_mut().find(|p| p.id == request.id);
+    let provider = found.ok_or_else(|| not_found(&request.id))?;
+    let secret = request.secret.as_ref().map(|s| s.reveal());
+    check(request.name.as_deref(), request.url.as_deref(), secret)?;
+    let mut remote = state.remote.lock().unwrap();
+    if request.url.is_some() || secret.is_some() {
+        if let Some(words) = remote.faults.get(&request.id) {
+            return Err(refused(words));
+        }
+        (provider.state, provider.error) = (ProviderState::Ready, None);
+    }
+    if let Some(name) = request.name {
+        provider.name = name;
+    }
+    if let Some(url) = request.url {
+        provider.url = url;
+    }
+    if let Some(secret) = secret {
+        remote.keys.insert(request.id, secret.to_string());
+    }
+    Ok(Reply::Provider(provider.clone()))
+}
+
+fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
+    let secret = request.secret.reveal();
+    check(Some(&request.name), None, None)?;
+    if request.format == ProviderFormat::Unrecognized {
+        return Err(refused("This engine does not know that provider format."));
+    }
+    check(None, Some(&request.url), Some(secret))?;
     let mut models = state.models.lock().unwrap();
     let base = base_id(request.key.as_deref(), &request.name);
     let mut id = base.clone();
@@ -128,6 +186,9 @@ fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
         models: 1,
     };
     models.providers.push(provider.clone());
+    let mut remote = state.remote.lock().unwrap();
+    remote.keys.insert(id.clone(), secret.to_string());
+    drop(remote);
     models.add_remote(ModelInfo {
         id: format!("{id}/chat-remote"),
         name: "Chat Remote".into(),
@@ -144,9 +205,12 @@ fn remove(state: &State, id: &str) -> Result<Reply, WireError> {
     let before = models.providers.len();
     models.providers.retain(|p| p.id != id);
     if models.providers.len() == before {
-        let message = format!("no provider {id}");
-        return Err(WireError::new(ErrorCode::ProviderNotFound, message));
+        return Err(not_found(id));
     }
+    let mut remote = state.remote.lock().unwrap();
+    remote.keys.remove(id);
+    remote.faults.remove(id);
+    drop(remote);
     let prefix = format!("{id}/");
     models.models.retain(|m| !m.info.id.starts_with(&prefix));
     Ok(Reply::Done {})
@@ -161,6 +225,8 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
         }
         Call::ModelsProviderAdd(request) => add(state, request),
         Call::ModelsProviderRemove(request) => remove(state, &request.id),
+        Call::ModelsProviderTest(request) => test(state, &request.id),
+        Call::ModelsProviderEdit(request) => edit(state, request),
         other => Err(WireError::new(
             ErrorCode::UnknownMethod,
             format!("the testkit has no method {}", other.method()),

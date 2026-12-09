@@ -253,7 +253,8 @@ fn create_models(
         .try_for_each(|m| authorize_model(caller, m, false))?;
     models
         .iter()
-        .try_for_each(|m| crate::models::session_model(state, caller, m))
+        .try_for_each(|m| crate::models::session_model(state, caller, m))?;
+    crate::remote::project_ok(create.project.as_deref())
 }
 
 /// Answer one agents call, or `None` when a subscription answered itself.
@@ -343,10 +344,16 @@ pub(crate) async fn dispatch(
             })
         }
         call => {
+            let project = crate::remote::session_project(&call);
             let mut agents = state.agents.lock().unwrap();
             let caller = agents.caller(caller);
-            Some(match answer(&agents.memory, &caller, call) {
-                Ok(reply) => result(id, reply),
+            let answered = answer(&agents.memory, &caller, call);
+            drop(agents);
+            Some(match answered {
+                Ok(reply) => {
+                    crate::remote::created(state, project, &reply);
+                    result(id, reply)
+                }
                 Err(error) => failure(id, error),
             })
         }

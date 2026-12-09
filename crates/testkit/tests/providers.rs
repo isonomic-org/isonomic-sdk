@@ -93,6 +93,7 @@ async fn a_provider_is_added_listed_used_and_removed() {
         temperature: None,
         max_tokens: None,
         reasoning: None,
+        project: None,
     };
     assert!(may.stream(request.clone()).await.is_ok());
     assert_eq!(
