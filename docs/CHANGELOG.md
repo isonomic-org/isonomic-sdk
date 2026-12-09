@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: reports fix, the same field order in every build (#139)
+
+**No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
+
+- **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
+
 ## Unreleased: models that always reason, on a machine where reasoning is off (docs)
 
 **No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
@@ -78,16 +84,4 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 - **Engine, window, apps:** nothing to do; to use the check, move the pin in `ci.yml` to this commit and pass `blocked-names`.
 
-## Unreleased: harness at 91b1c17; the shell's purge restarts an app's meter
-
-**No wire change.** The harness pin moves from d9511fb to 91b1c17. In the test engine the shell's purge now also restarts the app's usage meter and clears its record, revoking a grant clears the session approvals that rested on it, a client tool result that arrives before its call is dispatched is now taken rather than dropped, and the host's new invalid-input refusal (an empty message, a bad title) answers `bad_request`. A client tool call other than an ask now times out after the preset's `client_timeout_ms` (60000 by default) even while the app is connected, and a later `tools.result` is dropped; `tools.register_client` also refuses names kept for computer control; a model name over 200 bytes or holding a control character answers `model_unavailable`. New: `FakeAgents::set_app_token_limit` sets a per-app token limit.
-
-- **Engine:** build on harness 91b1c17, the same commit, so harness-core is loaded once; its file service must pass the files contract's new `changed_since` row. The re-exported `agents::Access` gains a field `also: Vec<Scope>`; code that builds it with a struct literal adds `also: vec![]`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: fixture files are size-checked and may be split (#94)
-
-**No wire change.** The size check in `rust-ci-shared.yml` now covers `*.jsonl`. `agents.jsonl` was over the 20 KB limit, so its lines from id 123 on moved, unchanged and in order, to `agents-2.jsonl`; a full fixture file goes on as `<interface>-2.jsonl`. `cargo xtask frozen-fixtures` now compares the fixture lines themselves rather than a diff: every line of the `*.jsonl` files directly in each `fixtures/v<N>/` at the base must still be in that folder's `*.jsonl` files, byte for byte (a `\r` included) and as often as before, so a line may move between files there and nothing else. It reads files as stored, whatever `.gitattributes` says, and counts only regular files. A test keeps the fixture folder to `*.jsonl` files only, and the conformance token check and the ask test read every agents file.
-
-- **Engine, window:** code that reads `agents.jsonl` by name reads `agents-2.jsonl` too. **Other repositories:** the shared size check covers `*.jsonl` from this commit on, once they move their pin.
-
-Earlier entries: from the test engine linking Windows folders back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from the harness at 91b1c17 back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.

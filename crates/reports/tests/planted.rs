@@ -21,12 +21,14 @@ const ID_KEY: &str = "3f9c0a7e1b2d4c5f8e6a7b9c0d1e2f3a3f9c0a7e1b2d4c5f8e6a7b9c0d
 const SHORT_ID: &str = "isonomic:7Q4K-M2XD-9PLV";
 
 fn write(report: &Report) -> Value {
-    report.to_json(
-        &Build::default(),
-        &System::default(),
-        Some(HOME),
-        1_700_000_000,
-    )
+    report
+        .document(
+            &Build::default(),
+            &System::default(),
+            Some(HOME),
+            1_700_000_000,
+        )
+        .to_value()
 }
 
 fn assert_clean(doc: &Value) {

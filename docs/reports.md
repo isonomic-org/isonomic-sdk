@@ -4,7 +4,7 @@
 
 ## Format 1
 
-One JSON document per report, written by `Report::to_json(&build, &system, home, unix_secs)`:
+One JSON document per report, written by `Report::document(&build, &system, home, unix_secs)`, in the order below in every build (the report's own `id` comes after `tab`; an `id` that only `extra` gives is written with `extra`; see Field order):
 
 | Field | What |
 | --- | --- |
@@ -23,6 +23,10 @@ One JSON document per report, written by `Report::to_json(&build, &system, home,
 | `model` | The engine's `model_server_failed`: `{ id, runtime, restarts, last_exit }` |
 | Anything else | `Report::extra`'s fields, scrubbed like the rest |
 
+## Field order
+
+A `Document` writes its top-level fields in this order whatever map type `serde_json` was built with: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `Report::extra`'s fields in the map's order (sorted unless `preserve_order` is on). A field `extra` sets again (`kind`, say) keeps the report's place for it. The objects the report builds keep the order in the table: `component` (`id`, `version`), `product` (`version`, `build`, `arch`, `pins`: `sdk`, `chat`, `engine`), `system`, `when`, `service` and `model`. Any other nested object, as in `extra`, follows `serde_json`'s map type. Serialize the `Document` with any `serde_json` writer, or use `to_string()` (compact) or `to_pretty()`; `to_value()` gives a `Value` to read, whose order follows the map type. `Report::to_json` (deprecated) returns that `Value`.
+
 ## Ids (`id`)
 
 A receiver drops duplicates by id.
@@ -34,7 +38,7 @@ A receiver drops duplicates by id.
 
 ## Scrubbing (`scrub`)
 
-`Report::to_json` passes the whole document through `scrub::value`: every string, in every field and at any depth (`component`, `product`, `system`, `message`, `backtrace`, `log_tail`, `tab`, `service`, `model` and every `extra` field, arrays and nested objects included), object names too. Only `format`, `id`, numbers and the build pins (kept when they are 7 to 40 hex digits, a commit) are left as they are. An `extra` field named `format` is ignored; one named `id` is written only when the report has no id of its own. Fields keep their order: with ordered maps (`serde_json`'s `preserve_order`, or this crate's `preserve-order` feature) `format` comes first, `id` after `tab`, then `service` or `model`, then `extra`. Two names that scrub to the same one are both kept, the later numbered (`[key removed] 2`).
+`Report::document` passes the whole document through `scrub::value`: every string, in every field and at any depth (`component`, `product`, `system`, `message`, `backtrace`, `log_tail`, `tab`, `service`, `model` and every `extra` field, arrays and nested objects included), object names too. Only `format`, `id`, numbers and the build pins (kept when they are 7 to 40 hex digits, a commit) are left as they are. An `extra` field named `format` is ignored; one named `id` is written only when the report has no id of its own. Fields keep their order (see Field order). Two names that scrub to the same one are both kept, the later numbered (`[key removed] 2`).
 
 Whatever an object holds under a secret's name becomes `[key removed]`, however nested; a number or a list becomes that string too. A name counts as a secret's when it does as written or once scrubbed; the markers themselves never do, so a name such as `a@b.co` (written `[email removed]`) keeps its value, on every pass. A count under a name that is secret only by `token` or `tokens` (`max_tokens`, `prompt_tokens`, `n_tokens`: `secrets::token_count`) stays when it is a number or all digits. A name and its value given apart count too: a two-string list `["Cookie", "…"]` and an object whose `name`, `key`, `header` or `field` is a secret's name lose the second string and `value` (or `values`). A name is a secret's (`secrets::secret_key`) when, in any case, split into words at punctuation and camel-case humps, it holds one of `secrets::SECRET_WORDS` (`password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `auth`, `authorization`, `bearer`, `cookie`, `credential`, `signature`, `mnemonic`, `jwt`, `otp`, `csrf`, `email`, `phone`, `privkey`, `ssn`, `iban`, `cvv`, `cvc`, `dsn`, …); when its letters and digits run together hold one of `secrets::SECRET_PARTS` (`apikey`, `accesskey`, `privatekey`, `accesstoken`, `refreshtoken`, `idtoken`, `sessionid`, `sessiontoken`, `clientsecret`, `cardnumber`, `creditcard`, `databaseurl`, `recoverykey`, `recoveryphrase`, `seedphrase`, `signingkey`, `sshkey`, `pincode`, …); or when the whole name is one of `secrets::WHOLE_NAMES` (`key`, `pin`, `session`, `sid`, `seed`, `salt`, `recovery`, `nonce`, `mail`, `mobile`, `sig`). So `api_key`, `apiKey`, `X-Api-Key`, `Set-Cookie`, `access_token`, `ISONOMIC_TOKEN`, `PIN` and `card_number` all match; `sort_key`, `session_count`, `tokenizer` and `name` don't. Full-width letters and Cyrillic or Greek look-alikes count as the Latin letter; one other non-Latin letter inside a name of four or more letters stands for any letter.
 
