@@ -21,14 +21,15 @@ use harness_host::{
 use harness_toolkit::files::MemoryFs;
 use isonomic_proto::agents::schema::{Event as Event_, Profile};
 use isonomic_proto::agents::{
-    ApprovalId, CallId, EndReason, ForkReason, PresetId, SessionEnded, SessionEvent, SessionId,
-    ToolKind,
+    ApprovalId, CallId, EndReason, ForkReason, ListSessions, PresetId, SessionEnded, SessionEvent,
+    SessionId, ToolKind,
 };
 use isonomic_proto::auth::{authorize_model, Caller};
 use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireError};
 
 use crate::agents_map as map;
 use crate::conn::{failure, result, Conn};
+use crate::oversize;
 use crate::State;
 
 /// The host, and which apps it has been told about.
@@ -96,10 +97,18 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
             run(memory, host.create_session(caller, &preset, options))
                 .map(|session| Reply::SessionCreated { session })
         }
+        // A page holds as many sessions as fit in one frame.
         Call::SessionsList(f) => {
-            run(memory, host.list_sessions(caller, map::filter(f))).map(|page| Reply::Sessions {
-                items: page.items.into_iter().map(map::summary).collect(),
-                next: page.next,
+            let count = |reply: &Reply| match reply {
+                Reply::Sessions { items, .. } => items.len(),
+                _ => 0,
+            };
+            oversize::paged(f.limit, count, |limit| {
+                let f = map::filter(ListSessions { limit, ..f.clone() });
+                run(memory, host.list_sessions(caller, f)).map(|page| Reply::Sessions {
+                    items: page.items.into_iter().map(map::summary).collect(),
+                    next: page.next,
+                })
             })
         }
         Call::SessionsOpen(r) => run(memory, host.open_session(caller, &r.session))

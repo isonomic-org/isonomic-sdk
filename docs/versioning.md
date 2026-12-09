@@ -8,6 +8,18 @@
 - **Unknown is not fatal.** Unknown fields are ignored. An unknown error code decodes as `unrecognized`. A client skips an event kind it does not know; a reply kind it does not know fails only that call. An engine answers a method it does not know with `unknown_method` and the request's own id (`proto::lenient`).
 - **A shape change is a version bump.** CI refuses any edit to an existing fixture line. To change a shape: raise `PROTOCOL_VERSION`, add `fixtures/v<new>/`, keep the old version decodable in the engine, and announce it in the changelog.
 
+## Messages over the frame limit
+
+A frame holds at most `MAX_FRAME_BYTES` (1 MiB) of JSON. No single message may stop a connection: what does not fit is never written, and the frames after it still go.
+
+- **A call** that does not fit fails alone in the client (`ClientError::TooLarge`); nothing is sent.
+- **A reply** that does not fit is answered with the error `too_large`, the request's own id, and a message giving the size. Lists are paged so a page always fits: `sessions.list` ends a page early and `next` goes on from there.
+- **A model chunk** that does not fit ends its stream with a last chunk `stop: error` whose `error` is `too_large`.
+- **A durable session event** that does not fit is left out. The next event shows the reader a gap (`SessionUpdate::Gap`) at its seq; the events after it still arrive, and a subscription from before it meets the same gap again. Reading such an event is not yet possible on the wire.
+- **A `live_delta`** that does not fit is dropped: deltas are lossy, and the `assistant` event replaces them. **A `rows_changed`** that does not fit is dropped; the next result replaces the whole of it. **Any other event** that does not fit is dropped.
+
+An engine logs every message it left out or answered in place. The test engine records each in `TestEngine::unsent()`.
+
 ## The Rust API
 
 - `Call`, `Reply`, `Event`, `ErrorCode` and `auth::Interface` are `#[non_exhaustive]`: a `match` on them needs a `_` arm, so new variants do not break consumers.

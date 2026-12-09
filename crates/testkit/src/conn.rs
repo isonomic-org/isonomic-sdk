@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use isonomic_proto::auth::{authorize, Caller, Interface};
-use isonomic_proto::io::{read_frame, write_message};
+use isonomic_proto::io::read_frame;
 use isonomic_proto::lenient::{decode_client, FromClient};
 use isonomic_proto::{
     negotiate, Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage, Token,
@@ -19,8 +19,8 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::{
-    agents, blobs, connections, events, faults, models, permissions, sql, system, CallRecord,
-    Grant, State,
+    agents, blobs, connections, events, faults, models, oversize, permissions, sql, system,
+    CallRecord, Grant, State,
 };
 
 /// One open subscription: the task feeding it, how to stop it gracefully,
@@ -247,9 +247,14 @@ async fn dispatch(
 pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     let (mut reader, mut writer) = tokio::io::split(stream);
     let (out, mut outbox) = mpsc::channel::<ServerMessage>(256);
+    // One message that does not fit never ends the writer: it is answered
+    // or left out (see `oversize`), and the frames after it still go.
+    let unsent = state.clone();
     let writing = tokio::spawn(async move {
+        let mut frames = oversize::Writer::default();
         while let Some(message) = outbox.recv().await {
-            if write_message(&mut writer, &message).await.is_err() {
+            let written = frames.write(&mut writer, &unsent.unsent, message);
+            if written.await.is_err() {
                 return;
             }
         }
