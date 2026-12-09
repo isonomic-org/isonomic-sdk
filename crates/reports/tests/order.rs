@@ -9,12 +9,14 @@ use isonomic_reports::{Build, Component, Kind, Report, System};
 use serde_json::{json, Value};
 
 fn write(report: &Report) -> Value {
-    report.to_json(
-        &Build::default(),
-        &System::default(),
-        Some("/Users/omar"),
-        1,
-    )
+    report
+        .document(
+            &Build::default(),
+            &System::default(),
+            Some("/Users/omar"),
+            1,
+        )
+        .to_value()
 }
 
 fn with_extra(extra: Value) -> Report {
@@ -25,10 +27,23 @@ fn with_extra(extra: Value) -> Report {
     report
 }
 
-/// With ordered maps the document is written in the order it is built:
-/// `format` first, `id` after `tab`, then the service or model, then
-/// `extra`.
-#[cfg(feature = "preserve-order")]
+/// The names of an object's fields in `text` (compact JSON), in the order
+/// written, where `text` holds no other `"name":`.
+fn names_in(text: &str, names: &[&str]) -> Vec<String> {
+    let mut found: Vec<(usize, String)> = names
+        .iter()
+        .filter_map(|n| {
+            text.find(&format!("\"{n}\":"))
+                .map(|at| (at, n.to_string()))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, n)| n).collect()
+}
+
+/// In every build, whatever map type `serde_json` uses: `format` first,
+/// `id` after `tab`, then the service or model, then `extra` in its own
+/// order; the objects the report builds in their documented order.
 #[test]
 fn fields_keep_their_order() {
     let service = Component::Service {
@@ -41,15 +56,22 @@ fn fields_keep_their_order() {
     report.extra.insert("zeta".into(), json!(1));
     report.extra.insert("format".into(), json!(9));
     report.extra.insert("alpha".into(), json!(2));
-    let doc = write(&report);
-    assert!(doc.to_string().starts_with("{\"format\":1,"), "{doc}");
-    let names: Vec<&str> = doc
-        .as_object()
-        .unwrap()
+    let doc = report.document(
+        &Build::default(),
+        &System::default(),
+        Some("/Users/omar"),
+        1,
+    );
+    let text = doc.to_string();
+    assert!(text.starts_with("{\"format\":1,\"kind\":"), "{text}");
+    let names: Vec<&str> = doc.fields().map(|(name, _)| name).collect();
+    let extra: Vec<&str> = report
+        .extra
         .keys()
         .map(String::as_str)
+        .filter(|n| *n != "format")
         .collect();
-    let want = [
+    let mut want = vec![
         "format",
         "kind",
         "component",
@@ -62,17 +84,49 @@ fn fields_keep_their_order() {
         "tab",
         "id",
         "service",
-        "zeta",
-        "alpha",
     ];
+    want.extend(extra);
     assert_eq!(names, want);
-    let product: Vec<&str> = doc["product"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(product, ["version", "build", "arch", "pins"]);
+    // Top-level names follow a comma; nested `id`s follow a brace.
+    let mut from = 0;
+    for name in &want[1..] {
+        let at = text[from..].find(&format!(",\"{name}\":"));
+        from += at.unwrap_or_else(|| panic!("{name} after {from} in {text}")) + 1;
+    }
+    let at = |name: &str| text.find(&format!("\"{name}\":")).unwrap();
+    let product = &text[at("product")..at("system")];
+    let inner = ["version", "build", "arch", "pins", "sdk", "chat", "engine"];
+    assert_eq!(names_in(product, &inner), inner, "{product}");
+    let system = &text[at("system")..at("when")];
+    let inner = ["macos", "profile", "memory_gb", "capsule_format"];
+    assert_eq!(names_in(system, &inner), inner, "{system}");
+    let service = &text[at("service")..];
+    let inner = ["name", "version", "restarts", "last_exit"];
+    assert_eq!(names_in(service, &inner), inner, "{service}");
+    assert!(text[at("when")..].starts_with("\"when\":{\"unix_secs\":1,\"uptime_secs\":0}"));
+    assert!(text[at("component")..].starts_with("\"component\":{\"id\":"));
+    // The indented text and any serializer write the same order.
+    assert_eq!(serde_json::to_string(&doc).unwrap(), text);
+    let pretty = doc.to_pretty();
+    assert!(
+        pretty.starts_with("{\n  \"format\": 1,\n  \"kind\": "),
+        "{pretty}"
+    );
+    let value: Value = serde_json::from_str(&pretty).unwrap();
+    assert_eq!(value, doc.to_value());
+}
+
+/// A field `extra` sets again keeps the report's place for it.
+#[test]
+fn extra_replaces_a_field_in_its_place() {
+    let mut report = with_extra(json!({ "kind": "custom", "tab": "x" }));
+    report.extra.insert("later".into(), json!(1));
+    let doc = report.document(&Build::default(), &System::default(), None, 1);
+    let names: Vec<&str> = doc.fields().map(|(name, _)| name).collect();
+    assert_eq!(&names[..3], ["format", "kind", "component"]);
+    assert_eq!(names.last(), Some(&"later"));
+    assert_eq!(doc.get("kind"), Some(&json!("custom")));
+    assert_eq!(doc.get("tab"), Some(&json!("x")));
 }
 
 #[test]
@@ -144,7 +198,7 @@ fn object_names_are_judged_as_written_and_scrub_the_same_again() {
     assert_eq!(doc["x session=[key removed]"], 2, "{doc}");
     assert_eq!(doc["headers"][0][1], "kept");
     assert_eq!(doc["pair"]["value"], "kept");
-    // Again, keeping the report's own id and format as `to_json` does.
+    // Again, keeping the report's own id and format as `document` does.
     let mut again = doc.as_object().unwrap().clone();
     isonomic_reports::scrub::object(&mut again, Some("/Users/omar"), &["format", "id"]);
     assert_eq!(Value::Object(again), doc);
