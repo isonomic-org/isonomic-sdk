@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: only the window's connection speaks for the shell
+
+**Contract change, no shape change.** The engine listens in two places: the engine endpoint, for apps, and a new window endpoint, for the window alone (`locate::window_socket` and `WINDOW_SOCKET`, `run/window.sock` beside the engine socket; `locate::window_pipe` and `WINDOW_PIPE_PREFIX` on Windows). A call without a token is the shell's only on the window endpoint; on the engine endpoint it is refused with `capability_denied` (`docs/interfaces/apps.md`, "Who is the shell"; new fixture pair id 230 in `apps.jsonl`). In the testkit, `TestEngine::app_connector()` connects as to the engine endpoint, and `app_client(manifest)` now runs on it, so an app's code under test can no longer reach `apps.grant`, `system.*`, `sessions.purge`, `permissions.grant` or `approvals.user_action` by leaving its token off. On it, `live().system` stays `None` and `connections().changes()` stays empty, since that status is the shell's; an app linked into the window (`client().scoped(token)`) still sees the window's.
+
+- **Engine:** listen on the window endpoint too, the user's only and made as the engine socket is (on Windows, first instance only, local clients only); take a call without a token as the shell's only there, and answer one on the engine endpoint with `capability_denied`. **Window:** connect with `unix_connector(locate::window_socket(root, uid))`, or `pipe_connector(locate::window_pipe(root))` on Windows. **Apps:** a test that waited on `live().system` from `app_client` uses `engine.client().scoped(engine.grant(&manifest))`.
+
 ## Unreleased: a grant is judged under the current manifest
 
 **No wire change.** The `permissions` contract now states that a grant's kit check and what it records happen together, under the manifest that is current all the while, and that approving a new manifest and dropping what it no longer names happen together too. In the test engine a `permissions.grant` (a folder link or the `web` switch) made while the shell approves a manifest without that kit no longer leaves the app holding a folder, a switch or host grants for the dropped kit: the grant either lands first and is dropped with the kit, or comes after and answers `capability_denied`. Two approvals of one app at the same time also drop kits in the order they were approved.
