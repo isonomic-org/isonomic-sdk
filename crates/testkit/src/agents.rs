@@ -16,13 +16,13 @@ use std::sync::Arc;
 
 use harness_host::{
     memory_config, AppKind, Caller as HostCaller, CapabilityToken, HostConfig, HostError,
-    MemoryHost, Update, UserActionToken,
+    MemoryHost, Update, UserActionToken as HostUserAction,
 };
 use harness_toolkit::files::MemoryFs;
 use isonomic_proto::agents::schema::{Event as Event_, Profile};
 use isonomic_proto::agents::{
     ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
-    SessionEvent, SessionId, ToolKind,
+    SessionEvent, SessionId, ToolKind, UserActionToken,
 };
 use isonomic_proto::auth::{authorize_model, session_models, Caller};
 use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireError};
@@ -155,7 +155,7 @@ fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply,
             })
         }
         Call::ApprovalsDecide(r) => {
-            let token = r.user_action.map(UserActionToken);
+            let token = r.user_action.map(|t| HostUserAction(t.into_string()));
             let decision = map::decision(r.decision);
             let (session, approval) = (&r.session, &r.approval);
             let decide =
@@ -331,7 +331,12 @@ pub(crate) async fn dispatch(
                 .memory
                 .user_action(&decider, &r.session, &r.approval)
                 .0;
-            Some(result(id, Reply::UserAction { token }))
+            Some(result(
+                id,
+                Reply::UserAction {
+                    token: UserActionToken::new(token),
+                },
+            ))
         }
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {
@@ -389,13 +394,13 @@ impl FakeAgents {
         app: Option<&str>,
         session: &SessionId,
         approval: &ApprovalId,
-    ) -> String {
+    ) -> UserActionToken {
         let mut agents = self.state.agents.lock().unwrap();
         let caller = match app {
             None => HostCaller::shell(),
             Some(app) => agents.app(app),
         };
-        agents.memory.user_action(&caller, session, approval).0
+        UserActionToken::new(agents.memory.user_action(&caller, session, approval).0)
     }
 
     /// The app goes away: its open client tool calls wait for it, and its

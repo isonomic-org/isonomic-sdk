@@ -5,6 +5,7 @@
 //! approvals. The window grants and revokes; an app reads its own and asks
 //! the window to put a question to the person.
 
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::permissions::{
     Asked, GrantPermission, ListPermissions, Permissions as Held, RequestPermission, Revocable,
     RevokePermission,
@@ -73,8 +74,12 @@ impl Permissions {
     /// An app asks the window to show the folder picker or a kit's first
     /// question. `user_action` is the person's token; without it the engine
     /// refuses with `missing_user_action` and nothing is shown.
-    pub async fn request(&self, ask: Asked, user_action: Option<&str>) -> Result<(), ClientError> {
-        let user_action = user_action.map(str::to_string);
+    pub async fn request(
+        &self,
+        ask: Asked,
+        user_action: Option<&UserActionToken>,
+    ) -> Result<(), ClientError> {
+        let user_action = user_action.cloned();
         self.done(Call::PermissionsRequest(RequestPermission {
             ask,
             user_action,

@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use isonomic_client::{AppClient, ClientError, SessionStream, SessionUpdate};
 use isonomic_proto::agents::schema::{Concurrency, Effect, Event, ToolKind, ToolOutcome, Value};
-use isonomic_proto::agents::{ClientToolResult, DecisionInput, SessionEvent, ToolSpec};
+use isonomic_proto::agents::{
+    ClientToolResult, DecisionInput, SessionEvent, ToolSpec, UserActionToken,
+};
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
 use isonomic_testkit::TestEngine;
@@ -178,26 +180,21 @@ async fn an_approval_needs_the_persons_user_action() {
         .await;
     assert_eq!(code(refused), ErrorCode::MissingUserAction);
     let forged = agents
-        .decide(&session, &approval, DecisionInput::Allow, Some("forged"))
+        .decide(
+            &session,
+            &approval,
+            DecisionInput::Allow,
+            Some(&UserActionToken::new("forged")),
+        )
         .await;
     assert_eq!(code(forged), ErrorCode::MissingUserAction);
     let person = engine.agents().user_action(Some(id), &session, &approval);
     agents
-        .decide(
-            &session,
-            &approval,
-            DecisionInput::Allow,
-            Some(person.as_str()),
-        )
+        .decide(&session, &approval, DecisionInput::Allow, Some(&person))
         .await
         .unwrap();
     let again = agents
-        .decide(
-            &session,
-            &approval,
-            DecisionInput::Allow,
-            Some(person.as_str()),
-        )
+        .decide(&session, &approval, DecisionInput::Allow, Some(&person))
         .await;
     assert_eq!(code(again), ErrorCode::AlreadyDecided);
     let log = engine.agents().log(&session);
@@ -333,12 +330,7 @@ async fn an_approval_is_named_by_its_session_as_well_as_its_id() {
         .clone();
     let person = engine.agents().user_action(Some(id), &held, &approval);
     let elsewhere = agents
-        .decide(
-            &other,
-            &approval,
-            DecisionInput::Allow,
-            Some(person.as_str()),
-        )
+        .decide(&other, &approval, DecisionInput::Allow, Some(&person))
         .await;
     assert_eq!(code(elsewhere), ErrorCode::NotFound);
     let answered = isonomic_proto::agents::AnswerQuestion {
@@ -350,12 +342,7 @@ async fn an_approval_is_named_by_its_session_as_well_as_its_id() {
     };
     assert_eq!(code(agents.answer(answered).await), ErrorCode::NotFound);
     agents
-        .decide(
-            &held,
-            &approval,
-            DecisionInput::Allow,
-            Some(person.as_str()),
-        )
+        .decide(&held, &approval, DecisionInput::Allow, Some(&person))
         .await
         .unwrap();
 }
@@ -416,14 +403,9 @@ async fn equal_approval_ids_in_two_apps_stay_apart() {
     let person = engine
         .agents()
         .user_action(Some(chat_id), session, approval);
-    chat.decide(
-        session,
-        approval,
-        DecisionInput::Allow,
-        Some(person.as_str()),
-    )
-    .await
-    .unwrap();
+    chat.decide(session, approval, DecisionInput::Allow, Some(&person))
+        .await
+        .unwrap();
     let (notes, _, _) = &pending[1];
     assert_eq!(
         notes.approvals(None).await.unwrap().len(),
@@ -482,12 +464,7 @@ async fn the_window_mints_the_persons_token_and_apps_cannot() {
         .await
         .unwrap();
     agents
-        .decide(
-            &session,
-            &approval,
-            DecisionInput::Allow,
-            Some(token.as_str()),
-        )
+        .decide(&session, &approval, DecisionInput::Allow, Some(&token))
         .await
         .unwrap();
 }

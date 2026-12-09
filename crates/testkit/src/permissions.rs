@@ -22,7 +22,7 @@ use std::sync::Arc;
 use harness_toolkit::files::MemoryFs;
 use harness_toolkit::{MemoryGrants, Standing};
 use isonomic_proto::agents::kits::{Effect, Scope, ScopeKind, KITS};
-use isonomic_proto::agents::AppId;
+use isonomic_proto::agents::{AppId, UserActionToken};
 use isonomic_proto::auth::authorize_kit;
 use isonomic_proto::permissions::{
     Asked, FolderAccess, GrantPermission, Grantable, KitState, KitSwitch, LinkFolder, LinkedFolder,
@@ -392,7 +392,8 @@ pub(crate) fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Rep
         Call::PermissionsRequest(request) => {
             let app = app.unwrap_or_default().to_string();
             let mut permissions = state.permissions.lock().unwrap();
-            let token = request.user_action.unwrap_or_default();
+            let token = request.user_action.map(UserActionToken::into_string);
+            let token = token.unwrap_or_default();
             if !permissions.actions.remove(&(app.clone(), token)) {
                 let message = "Asking the person for a permission needs a user action.";
                 return Err(error(ErrorCode::MissingUserAction, message));
@@ -423,12 +424,12 @@ impl FakePermissions {
     /// A user-action token for `app`, as the window mints one when the
     /// person acts. Pass it to `permissions.request`; it is spent by the
     /// first request that carries it.
-    pub fn user_action(&self, app: &str) -> String {
+    pub fn user_action(&self, app: &str) -> UserActionToken {
         let mut permissions = self.state.permissions.lock().unwrap();
         permissions.next_action += 1;
         let token = format!("ua:permissions:{app}:{}", permissions.next_action);
         permissions.actions.insert((app.to_string(), token.clone()));
-        token
+        UserActionToken::new(token)
     }
 
     /// What the window was asked to show, oldest first: the app and what it

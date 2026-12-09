@@ -204,20 +204,11 @@ impl Asked {
 
 /// Params of `permissions.request`. Needs a user-action token; the window
 /// decides what to show. `Debug` never prints the token.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestPermission {
     pub ask: Asked,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
-}
-
-impl std::fmt::Debug for RequestPermission {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RequestPermission")
-            .field("ask", &self.ask)
-            .field("user_action", &crate::agents::hidden(&self.user_action))
-            .finish()
-    }
+    pub user_action: Option<crate::agents::UserActionToken>,
 }
 
 #[cfg(test)]
@@ -229,18 +220,24 @@ mod tests {
     fn debug_never_prints_a_user_action_token() {
         let ask = RequestPermission {
             ask: Asked::Folder,
-            user_action: Some("ua-secret-1".into()),
+            user_action: Some(crate::agents::UserActionToken::new("ua-secret-1")),
         };
         let shown = format!("{ask:?} {:?}", crate::Call::PermissionsRequest(ask.clone()));
         assert!(!shown.contains("ua-secret-1"), "{shown}");
-        assert!(shown.contains("user_action: Some(\"..\")"), "{shown}");
+        assert!(
+            shown.contains("user_action: Some(UserActionToken(..))"),
+            "{shown}"
+        );
         let decide: crate::agents::DecideApproval = serde_json::from_str(
             r#"{"session":"s-1","approval":"a-1","decision":"allow","user_action":"ua-secret-2"}"#,
         )
         .unwrap();
         let shown = format!("{decide:?}");
         assert!(!shown.contains("ua-secret-2"), "{shown}");
-        assert!(shown.contains("user_action: Some(\"..\")"), "{shown}");
+        assert!(
+            shown.contains("user_action: Some(UserActionToken(..))"),
+            "{shown}"
+        );
         assert!(
             shown.contains("approval:") && shown.contains("remember: None"),
             "{shown}"
