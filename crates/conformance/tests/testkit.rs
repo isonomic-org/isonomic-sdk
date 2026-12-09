@@ -45,7 +45,10 @@ async fn a_filter_runs_only_its_checks() {
             "blobs.round_trip",
             "blobs.chunked",
             "blobs.private",
-            "blobs.max_bytes"
+            "blobs.max_bytes",
+            "blobs.wrong_offset",
+            "blobs.resume",
+            "blobs.incomplete"
         ]
     );
 }
@@ -105,6 +108,10 @@ async fn an_engine_that_ignores_tokens_fails() {
         "sql.schemas",
         "agents.isolated",
         "agents.purge_shell_only",
+        "agents.rename_archive",
+        "agents.fork",
+        "agents.presets_put",
+        "models.embed",
         "permissions.shell_only",
         "permissions.scoped",
         "permissions.request_needs_person",
@@ -112,7 +119,14 @@ async fn an_engine_that_ignores_tokens_fails() {
     ] {
         assert!(failed.contains(name), "{name} passed:\n{report}");
     }
-    for name in ["wire.welcome", "wire.unknown_method", "blobs.round_trip"] {
+    for name in [
+        "wire.welcome",
+        "wire.unknown_method",
+        "wire.oversize_reply",
+        "wire.in_flight",
+        "blobs.round_trip",
+        "blobs.resume",
+    ] {
         assert!(!failed.contains(name), "{name} failed:\n{report}");
     }
 }
