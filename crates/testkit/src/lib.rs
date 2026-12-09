@@ -245,9 +245,9 @@ impl TestEngine {
     /// The same, with the background task on a given runtime. Use this from
     /// a UI test, whose own executor is not Tokio.
     pub fn client_on(&self, runtime: &tokio::runtime::Handle) -> Client {
-        let mut options = Options::new("test");
-        options.reconnect_min = std::time::Duration::from_millis(5);
-        options.reconnect_max = std::time::Duration::from_millis(20);
+        let options = Options::new("test")
+            .with_reconnect_min(std::time::Duration::from_millis(5))
+            .with_reconnect_max(std::time::Duration::from_millis(20));
         Client::start(runtime, self.connector(), options)
     }
 
