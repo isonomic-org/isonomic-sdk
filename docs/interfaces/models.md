@@ -81,12 +81,12 @@ The window's first run, V1 local models only. All three calls (and the model set
 
 Settings lists models and uninstalls them, and the first run lists what to install. Both calls are the shell's, like the install calls above.
 
-- **`models.catalogue {}`** lists every local model the engine knows for this machine, installed or not, never a remote one. Each `CatalogueEntry` is the model's `ModelDetail` (the fields of `models.info`, flattened, `state` included: `not_installed`, `downloading`, `stopped`, `ready` ...) plus:
+- **`models.catalogue {}`** lists every local chat and embeddings model the engine knows for this machine, installed or not, never a remote one; the window groups them by kind from `capabilities`. It is also the first run's list to install from. A model that cannot answer on this machine (one that always reasons, where reasoning is off) is left out unless it is installed; an installed one stays, so it can be removed. Each `CatalogueEntry` is the model's `ModelDetail` (the fields of `models.info`, flattened, `state` included: `not_installed`, `downloading`, `stopped`, `ready` ...) plus:
   - `about`: one line for a list row;
   - `publisher`: who publishes it;
   - `fits`: whether this machine admits it (its memory, and whether a model that always reasons can run here, below); the window labels it Recommended, or Not recommended when false;
   - `fit_reason`: why, in a sentence or two about this machine, shown as given beside the label;
-  - `required_bytes`: with `fits: false` because of memory, the memory the model needs, to show beside this machine's (`system.profile`). Absent when it fits, when unknown, or when memory is not the reason.
+  - `required_bytes`: with `fits: false` because of memory, the memory the model needs (the same number `insufficient_memory` reports for it), to show beside this machine's (`system.profile`). Absent when it fits, when unknown, or when memory is not the reason.
   - `about`, `publisher`, `fit_reason` and `required_bytes` are absent when unknown.
 - **The first run's list.** The catalogue is also the list the window's first run offers to install from: on a new machine every entry is `not_installed`, `recommended` marks the one to start with (as `models.recommended` names), and `models.download` fetches the one chosen. `models.list` is no substitute: it answers installed models only. The capabilities (`chat`, `embeddings` ...) sort the list into tabs. Models that always reason and cannot run here are not offered (below).
 - **`models.remove { id }`** deletes an installed local model's file, so the person can uninstall it. The model is then `not_installed`, and `models.download` fetches it again. It is refused with:
