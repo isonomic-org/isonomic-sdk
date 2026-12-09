@@ -15,7 +15,8 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - A new `skills` interface: an app reads the skills enabled for it and may propose one; the window lists every kept skill and alone approves, switches, pins and removes. A proposed skill is off until the person approves it. A `skill` event tells the window of each change, a skill an agent saved included. The manifest's `agents.skills` gates it all, sessions too. Contract: `docs/interfaces/skills.md`.
 - Decisions: `skills.put` takes `name`, `description` and `text`, the fields and checks of the agent's own save, so both end in the same proposal; removal is the window's alone, since a kept personal skill is the person's; file contents and folder import are not on the wire yet.
 - The test engine's store is the harness's in-memory skill store, shared with its agent host, and passes the harness's store contract.
-- Open: how the user-action tokens for `skills.put` and `skills.approve` are minted (as for `permissions.request`).
+- `skills.user_action` (shell only) mints the person's token for one put or one approval of one skill, only for what the decider can act on; a token is void once its skill is acted on. Saving needs `agents.skills.save`: without it `skill_save` is offered to no session of the app.
+- Open: the agent host cannot yet withhold `skill_save` by app, so the test engine refuses the call before the person is asked; the host should take the flag. The token is a string until the shared token type lands.
 
 ## 2026-12-09 · A message over the frame limit no longer stops the connection
 

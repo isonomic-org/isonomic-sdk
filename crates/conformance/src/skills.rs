@@ -5,13 +5,17 @@
 //! skill exists for no app until the person approves it, and an app
 //! reaches skills only as far as its manifest says.
 //!
-//! Each check proposes one personal skill as the shell, under a name that
-//! starts with `conformance-`, and removes it again. No check approves a
-//! skill: that takes the person.
+//! Each check proposes one personal skill, under a name that starts with
+//! `conformance-`, and removes it again. One check approves its skill,
+//! with a token the shell mints, and removes it at once.
+//!
+//! No check sends input, so that a session of an app without `save` is
+//! not offered `skill_save` is not checked here: see
+//! `docs/conformance.md`.
 
 use isonomic_client::{AppClient, Skills};
 use isonomic_proto::manifest::{AgentsAccess, SkillsAccess};
-use isonomic_proto::skills::SkillState;
+use isonomic_proto::skills::{SkillAction, SkillState};
 use isonomic_proto::{Capabilities, ErrorCode};
 
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
@@ -178,6 +182,78 @@ pub async fn put_rules(target: Target) -> Outcome {
         let kept = ok(shell.get(name, None).await, "skills.get")?;
         ensure(kept.document.contains(TEXT), || {
             format!("the kept skill does not hold its text: {kept:?}")
+        })
+    }
+    .await;
+    let removed = shell.remove(name).await;
+    result?;
+    ok(removed, "skills.remove")
+}
+
+/// The whole path: the shell mints a token for an app's put, the app
+/// proposes, the shell mints a token for the approval and approves, and
+/// the skill is then enabled for an app. A token is minted only for what
+/// can be acted on, is good for one skill, one decider and one act, and
+/// is void once the skill is acted on.
+pub async fn round_trip(target: Target) -> Outcome {
+    let name = "conformance-round-trip";
+    let other = "conformance-round-trip-other";
+    let writer = app(&target, "skills-round-trip", Some(true)).await?;
+    let reader = app(&target, "skills-round-trip-reader", Some(false)).await?;
+    let (writer_id, reader_id) = (
+        "com.isonomic.conformance.skills-round-trip",
+        "com.isonomic.conformance.skills-round-trip-reader",
+    );
+    let shell = target.shell.skills();
+    for left in [name, other] {
+        let _ = shell.remove(left).await;
+    }
+    let (put, approve) = (SkillAction::Put, SkillAction::Approve);
+    let (missing, none) = (ErrorCode::MissingUserAction, ErrorCode::NotFound);
+    let minted = writer
+        .skills()
+        .user_action(name, put, Some(writer_id))
+        .await;
+    refused(minted, ErrorCode::CapabilityDenied, "an app mints a token")?;
+    let minted = shell.user_action(name, put, Some(reader_id)).await;
+    refused(minted, none, "mint a put for an app without save")?;
+    let minted = shell.user_action(name, approve, None).await;
+    refused(minted, none, "mint an approval of no proposal")?;
+
+    let for_other = shell.user_action(other, put, Some(writer_id)).await;
+    let for_other = ok(for_other, "mint a put")?;
+    let token = ok(
+        shell.user_action(name, put, Some(writer_id)).await,
+        "mint a put",
+    )?;
+    let own = writer.skills();
+    let wrong = own.put(name, DESCRIPTION, TEXT, Some(&for_other)).await;
+    refused(wrong, missing, "put with another skill's token")?;
+    let kept = ok(
+        own.put(name, DESCRIPTION, TEXT, Some(&token)).await,
+        "an app's put",
+    )?;
+    let result = async {
+        ensure(kept.skill.state == SkillState::Proposed, || {
+            format!("an app's put is {:?}", kept.skill.state)
+        })?;
+        let taken = shell.user_action(name, put, Some(writer_id)).await;
+        refused(taken, ErrorCode::SkillExists, "mint a put of a kept name")?;
+        let approval = ok(
+            shell.user_action(name, approve, None).await,
+            "mint an approval",
+        )?;
+        let wrong = shell.approve(name, Some(&for_other)).await;
+        refused(wrong, missing, "approve with a put's token")?;
+        let approved = ok(shell.approve(name, Some(&approval)).await, "skills.approve")?;
+        ensure(approved.skill.state == SkillState::On, || {
+            format!("an approved skill is {:?}", approved.skill.state)
+        })?;
+        let again = shell.approve(name, Some(&approval)).await;
+        refused(again, missing, "a token used twice")?;
+        let listed = ok(reader.skills().list(None).await, "an app's skills.list")?;
+        ensure(listed.iter().any(|s| s.name == name), || {
+            "an approved skill is not listed for an app".into()
         })
     }
     .await;

@@ -20,7 +20,7 @@ On Windows the engine listens on a named pipe instead: pass `isonomic_client::pi
 
 `run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why.
 
-The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, add and remove one tool server connection, link and unlink one empty folder, propose and remove personal skills (names starting `conformance-`; none is ever approved), and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
+The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, add and remove one tool server connection, link and unlink one empty folder, propose and remove personal skills (names starting `conformance-`; one is approved and removed at once), and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
 
 ## The checks
 
@@ -42,7 +42,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found`. No check adds a provider |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
-| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, `skills.approve`, `enable`, `pin` and `remove`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
+| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, `skills.approve`, `enable`, `pin`, `remove` and `user_action`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
 | `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql` and `agents` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
 | `tokens.named_model` | Refuse a model outside the manifest's list with `capability_denied` |
 | `tokens.other_scope` | Refuse an app publishing to, or listening on, another app's events |
@@ -71,13 +71,14 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `skills.approve_needs_person` | Keep a skill the shell puts as `proposed`; refuse `skills.approve` without a user-action token, or with one never minted, with `missing_user_action`, and `skills.enable` of it with `bad_request`; list it for no app and answer an app's `skills.get` of it with `not_found`; refuse a second `skills.remove` with `not_found` |
 | `skills.scoped` | Refuse `skills.list` and `skills.get` to an app without `agents.skills`, an app naming another app, and `skills.put` from an app without `save`, with `capability_denied`; refuse an app's `skills.put` without a user-action token, or with one never minted, with `missing_user_action`; keep nothing |
 | `skills.put_rules` | Refuse `skills.put` of a name already kept with `skill_exists`, and of a name, description or text the format refuses with `invalid_skill` |
+| `skills.round_trip` | Refuse `skills.user_action` to an app with `capability_denied`; mint no token for an app without `save` or for no proposal (`not_found`), nor for a put of a kept name (`skill_exists`); keep an app's put made with its token as `proposed`; refuse a put or an approval carrying another skill's or another act's token, and a token used twice, with `missing_user_action`; switch the skill `on` at `skills.approve` with the shell's token, and list it for an app from then |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
 `permissions.scoped` links one empty folder that it makes under the system's temporary directory and removes again; the engine under test must be able to link a folder there.
 
 An engine stops the streams a token opened when it revokes the token (`docs/interfaces/apps.md`); no check covers it yet, since the checks cannot revoke a token over the wire. The test engine's own tests do.
 
-Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model.
+That a session of an app without `agents.skills.save` is not offered `skill_save` is not checked either, for the same reason as these. Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model.
 
 ## How we know the checks bite
 

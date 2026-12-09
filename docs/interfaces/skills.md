@@ -15,12 +15,17 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 | `skills.enable` | Shell only | `{ name, root?, on }` | `skill SkillDetail` |
 | `skills.pin` | Shell only | `{ name, root?, pinned }` | `skill SkillDetail` |
 | `skills.remove` | Shell only | `{ name }` | `done {}`. Personal skills only, in any state |
+| `skills.user_action` | Shell only | `{ skill, action: put\|approve, app? }` | `user_action { token }`: the person's token for that one call. For `put`, `app` is the app that will propose; for `approve` the token is the shell's own |
 
 ```json
 {"type":"request","id":300,"token":"tok-chat-1","method":"skills.list","params":{}}
 {"type":"response","id":300,"result":{"skills":[{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},{"name":"cite-sources","root":"app","state":"on","description":"Cite every source a reply rests on.","hash":"41d0b7e2c6a98f15","owner":"com.isonomic.chat"},{"name":"tidy-notes","root":"personal","state":"on","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446","pinned":true,"last_used":1700000300000}]}}
+{"type":"request","id":329,"method":"skills.user_action","params":{"skill":"weekly-summary","action":"put","app":"com.isonomic.chat"}}
+{"type":"response","id":329,"result":{"user_action":{"token":"ua-101"}}}
 {"type":"request","id":309,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next.","user_action":"ua-101"}}
 {"type":"response","id":309,"result":{"skill":{"skill":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"},"document":"---\nname: weekly-summary\ndescription: 'Write the weekly summary from the week's notes.'\n---\nStart with what changed, then what is next.\n"}}}
+{"type":"request","id":330,"method":"skills.user_action","params":{"skill":"tidy-notes","action":"approve"}}
+{"type":"response","id":330,"result":{"user_action":{"token":"ua-103"}}}
 {"type":"request","id":314,"method":"skills.approve","params":{"name":"tidy-notes","user_action":"ua-103"}}
 {"type":"request","id":319,"method":"skills.enable","params":{"name":"plan-a-trip","root":"bundled","on":false}}
 {"type":"request","id":324,"method":"skills.remove","params":{"name":"weekly-summary"}}
@@ -53,15 +58,17 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 
 ## Rules
 
-- **The manifest asks.** `agents: { skills: {} }` in an app's approved manifest lets its sessions be offered skills and lets it call `skills.list` and `skills.get`; `skills: { save: true }` also lets it call `skills.put`. Without `agents.skills` every call is `capability_denied`, and the engine's store answers nothing for the app: no skill is enabled for it and none can be proposed by its sessions, whatever a preset says (`auth::authorize_skills`). Which enabled skills a session is then offered is the preset's `[skills]` table.
+- **The manifest asks.** `agents: { skills: {} }` in an app's approved manifest lets its sessions be offered skills and lets it call `skills.list` and `skills.get`. Without it every call is `capability_denied`, and the engine's store answers nothing for the app: no skill is enabled for it, whatever a preset says (`auth::authorize_skills`). Which enabled skills a session is then offered is the preset's `[skills]` table.
+- **Saving is asked for by name.** `skills: { save: true }` lets the app call `skills.put` and lets its sessions be offered the `skill_save` tool. Without `save` the engine offers `skill_save` to no session of the app, whatever its preset says (`auth::authorize_skill_save`), and keeps nothing such a session proposes.
 - **An app sees what is enabled for it**: bundled skills that are on, its own app skills, and personal skills the person approved and left on. A skill that is off, a proposal, and another app's own skill answer `not_found`, as if they did not exist. An app naming another app in `skills.list` is `capability_denied`.
-- **Only the window changes a kept skill.** `proto::auth` refuses `skills.approve`, `enable`, `pin` and `remove` to every app token with `capability_denied`, whatever its manifest says.
+- **Only the window changes a kept skill.** `proto::auth` refuses `skills.approve`, `enable`, `pin`, `remove` and `user_action` to every app token with `capability_denied`, whatever its manifest says.
 - **A put only proposes.** `skills.put` keeps a new personal skill that is off and not approved. It never replaces, edits, enables or removes a skill. A name any kept skill has is `skill_exists`: any root, any state, and any app's own skills, since an approved personal skill would win over them in every app. The answer says only that the name is taken.
 - **A put is held to what a person can read.** The engine writes the `SKILL.md` itself: a header of `name` and `description`, then `text`. So what is kept reads back as what was sent, and names no tools. `description` is 1 to 1,024 characters, put on one line; `text` is not empty and at most 16 KiB (`skills::MAX_TEXT_BYTES`); neither may hold a character that does not show (a control character other than a line break or a tab, a zero-width character, a direction mark and the like). Spaces at the ends are dropped. Anything else is `invalid_skill`, and the message says which.
 - **An app's put needs the person.** Under an app's token `skills.put` without a verified user-action token is `missing_user_action` and nothing is kept, so nothing a model writes proposes a skill this way. The shell's own put needs none.
-- **Approving needs the person.** `skills.approve` without a verified user-action token is `missing_user_action`. It is a separate act from whatever let the skill be proposed. A proposal whose name a bundled or app skill has taken since is `skill_exists`. Approving a skill that is approved already changes nothing. `skills.enable` never approves: on a proposed skill it is `bad_request`.
+- **The window mints the tokens.** `skills.user_action` is the shell's alone. It mints only for something the decider can act on: for `put`, an app whose manifest has `save` (else `not_found`) and a name that passes the format (`invalid_skill`) and that no kept skill has (`skill_exists`); for `approve`, a personal skill that is proposed (else `not_found`). `put` without `app`, and `approve` with one, are `bad_request`. A token is random, and good for one decider, one action and one skill: it puts or approves nothing else. It is not spent by a call the engine refuses, and it is void once its skill is acted on by anyone: put under that name, approved or removed.
+- **Approving needs the person.** `skills.approve` without a verified user-action token is `missing_user_action`. It is a separate act from whatever let the skill be proposed. A proposal whose name a bundled or app skill has taken since is `skill_exists`. No token is minted for a skill that is approved already, so it is not approved twice. `skills.enable` never approves: on a proposed skill it is `bad_request`.
 - **Removing is for personal skills**, in any state; any other name is `not_found`. A person's no to a proposal is `skills.remove`.
-- **An agent's save is the same proposal.** A session whose preset has `[skills] save = true` is offered the `skill_save` tool. Each call asks the person, showing the name, the description and the whole text; allowed, the skill is kept exactly as by `skills.put`: `proposed`, with `proposed_by` the session's app, and a `skill` event for the window. No session event kind is added: the save is the session's tool call, its approval and its result, whose `meta` records `skill`, `state: proposed` and `hash`.
+- **An agent's save is the same proposal.** A session whose preset has `[skills] save = true`, of an app whose manifest has `save`, is offered the `skill_save` tool. Each call asks the person, showing the name, the description and the whole text; allowed, the skill is kept exactly as by `skills.put`: `proposed`, with `proposed_by` the session's app, and a `skill` event for the window. No session event kind is added: the save is the session's tool call, its approval and its result, whose `meta` records `skill`, `state: proposed` and `hash`.
 
 ```json
 {"type":"request","id":310,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next."}}
@@ -78,12 +85,12 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 
 | Code | When |
 | --- | --- |
-| `capability_denied` | An app without `agents.skills`; an app token on `approve`, `enable`, `pin` or `remove`; an app naming another app; `skills.put` from an app without `save` |
+| `capability_denied` | An app without `agents.skills`; an app token on `approve`, `enable`, `pin`, `remove` or `user_action`; an app naming another app; `skills.put` from an app without `save` |
 | `missing_user_action` | An app's `skills.put`, or `skills.approve`, without the person's verified token |
-| `skill_exists` | `skills.put` of a name a kept skill has; `skills.approve` of a proposal whose name was taken since |
-| `invalid_skill` | `skills.put` of a name, description or text the format refuses |
-| `not_found` | No such skill for this caller; no personal skill of that name for `approve` and `remove` |
-| `bad_request` | `skills.enable` of a proposed skill |
+| `skill_exists` | `skills.put`, or a token for one, of a name a kept skill has; `skills.approve` of a proposal whose name was taken since |
+| `invalid_skill` | `skills.put` of a name, description or text the format refuses; a token for a put of such a name |
+| `not_found` | No such skill for this caller; no personal skill of that name for `approve` and `remove`; `skills.user_action` for an app that may not propose, or for no proposed skill |
+| `bad_request` | `skills.enable` of a proposed skill; `skills.user_action` for a `put` without `app`, an `approve` with one, or an action it does not know |
 
 An engine from before this interface answers every method with `unknown_method`, and an older client skips the `skill` event.
 
@@ -92,11 +99,12 @@ An engine from before this interface answers every method with `unknown_method`,
 - Answer from its skill store, the one its agent host is given, so the window's list and what sessions are offered never differ. `skills.list` under an app's token is the store's enabled skills for that app; `skills.put` and `skill_save` both end in the store's proposal, with the same checks; the name rule is the store's (`taken`).
 - Ask `auth::authorize_skills` for every app the store answers for, and answer nothing for an app without `agents.skills`.
 - Send a `skill` event to every shell status subscription for each change, a session's save included.
-- Verify user-action tokens for `skills.put` (minted for that app) and `skills.approve` (minted for the shell), each spent by one call.
+- **Never offer `skill_save` to a session of an app whose manifest lacks `agents.skills.save`**, whatever the session's preset says: ask `auth::authorize_skill_save` when the session is created, forked or read back, and leave the tool out of what the session is offered. Refuse such a session's proposal in the store as well.
+- Mint user-action tokens in `skills.user_action` as the rules above set out, and verify them for an app's `skills.put` and for `skills.approve`.
 
 ## Open points
 
-- **How the two tokens are minted.** `approvals.user_action` mints for one approval of one session; a put and an approval of a skill have neither. The same question is open for `permissions.request`.
+- **The token's type.** `skills.user_action` answers `user_action { token }` like `approvals.user_action`, with the token as a string; it moves to the shared user-action token type together with the other mint calls. `permissions.request` still has no mint call of its own.
 - **Importing a folder.** A skill with files, or with header fields beyond `name` and `description`, is not put over the wire yet; an import by path would be a new method.
 - **Reading a file's text**, and paging a very long list, are not on the wire; `skills.list` answers `too_large` past one frame.
 
@@ -106,6 +114,7 @@ An engine from before this interface answers every method with `unknown_method`,
 
 - The store is the harness's own in-memory skill store, shared with the test engine's agent host, and passes the harness's store contract. So a session with `[skills]` in its preset is offered what the window's list shows as enabled, and a scripted `skill_save` lands in the list as `proposed`.
 - `add(root, owner, name, document)` keeps a skill as an install would: bundled and app skills on, a personal one proposed. `add_file` puts a file beside it. Nothing is checked on the way in; `add` sends the `skill` event.
-- `user_action(app)` mints the person's token for that app's next `skills.put`; `user_action(None)` for the shell's next `skills.approve`. `kept()` is every kept skill.
-- `engine.grant(manifest)` decides whether the store answers for the app: without `agents.skills` its sessions are offered no skill, and a save by one of them is refused as it is written.
+- `user_action(Some(app), skill)` mints the person's token for that app's put of that name, and `user_action(None, skill)` for the shell's approval of it, by the rules of `skills.user_action`; where the engine would mint none, the token it returns is good for nothing. `kept()` is every kept skill.
+- `engine.grant(manifest)` decides what the store answers for the app: without `agents.skills` its sessions are offered no skill.
+- **`skill_save` and an app without `save`.** The agent host the test engine runs on has no switch yet to withhold the tool by app, so such a session is still handed `skill_save` when its preset says so. The test engine makes the call fail instead: it is refused before the person is asked (the host's answer is that the name is taken), no approval is raised and nothing is kept. An engine must withhold the tool itself; the host should take the flag from `auth::authorize_skill_save`.
 - `hash` is not cryptographic, and `skills.put` records no time.

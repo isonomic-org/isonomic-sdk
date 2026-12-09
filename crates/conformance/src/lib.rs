@@ -127,6 +127,7 @@ pub const CHECKS: &[Check] = &[
     check!("skills.approve_needs_person", skills::approve_needs_person),
     check!("skills.scoped", skills::scoped),
     check!("skills.put_rules", skills::put_rules),
+    check!("skills.round_trip", skills::round_trip),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 
