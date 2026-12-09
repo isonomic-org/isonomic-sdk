@@ -79,14 +79,16 @@ The window's first run, V1 local models only. All three calls (and the model set
 
 ## The model setup
 
-Settings lists models and uninstalls them. Both calls are the shell's, like the install calls above.
+Settings lists models and uninstalls them, and the first run lists what to install. Both calls are the shell's, like the install calls above.
 
 - **`models.catalogue {}`** lists every local model the engine knows for this machine, installed or not, never a remote one. Each `CatalogueEntry` is the model's `ModelDetail` (the fields of `models.info`, flattened, `state` included: `not_installed`, `downloading`, `stopped`, `ready` ...) plus:
   - `about`: one line for a list row;
   - `publisher`: who publishes it;
   - `fits`: whether this machine admits it (its memory, and whether a model that always reasons can run here, below); the window labels it Recommended, or Not recommended when false;
-  - `fit_reason`: why, in a sentence or two about this machine, shown as given beside the label.
-  - `about`, `publisher` and `fit_reason` are absent when unknown.
+  - `fit_reason`: why, in a sentence or two about this machine, shown as given beside the label;
+  - `required_bytes`: with `fits: false` because of memory, the memory the model needs, to show beside this machine's (`system.profile`). Absent when it fits, when unknown, or when memory is not the reason.
+  - `about`, `publisher`, `fit_reason` and `required_bytes` are absent when unknown.
+- **The first run's list.** The catalogue is also the list the window's first run offers to install from: on a new machine every entry is `not_installed`, `recommended` marks the one to start with (as `models.recommended` names), and `models.download` fetches the one chosen. `models.list` is no substitute: it answers installed models only. The capabilities (`chat`, `embeddings` ...) sort the list into tabs. Models that always reason and cannot run here are not offered (below).
 - **`models.remove { id }`** deletes an installed local model's file, so the person can uninstall it. The model is then `not_installed`, and `models.download` fetches it again. It is refused with:
   - `unknown_model` for no such model;
   - `unsupported` for a remote model;
@@ -159,4 +161,4 @@ The client: `client.models().providers()`, `add_provider(AddProvider)` and `remo
 
 Installing: `uninstall(model)` makes a model `not_installed`, and `installed(model)` reads it back. `script_download(model, steps)` plays `DownloadStep::Progress(bytes)`, `Hold(gate)` and `Fail(error)`; without a script a download arrives in four quarters. `recommend(profile, model)` sets the first model per profile (`chat-small` for `standard` and `high`, none for `low`). `TestEngine::set_profile(HardwareProfile)` sets what `system.profile` says and what `models.recommended` chooses for, so a test can run a machine below `MEMORY_FLOOR`.
 
-Model setup: the catalogue is every local fake model, with the state `models.info` gives it. `describe(model, about, publisher)` sets its line and publisher. A model fits unless the memory gate refuses it (`refuse`) or its size is over the profile's total memory (the test engine does not model models that always reason); `fit_reason` says which, with the memory in GB. `models.remove` makes a model `not_installed`.
+Model setup: the catalogue is every local fake model, with the state `models.info` gives it. `describe(model, about, publisher)` sets its line and publisher. A model fits unless the memory gate refuses it (`refuse`) or its size is over the profile's total memory (the test engine does not model models that always reason); `fit_reason` says which, with the memory in GB, and `required_bytes` is what the gate asked for or the file size. `models.remove` makes a model `not_installed`.

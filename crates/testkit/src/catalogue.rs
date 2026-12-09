@@ -6,9 +6,10 @@
 //!
 //! The catalogue lists every local fake model, installed or not, with the
 //! state `models.info` gives it. A model fits unless the memory gate
-//! refuses it or its file is larger than the machine's memory.
+//! refuses it or its file is larger than the machine's memory; then
+//! `required_bytes` is what the gate asked for, or the file size.
 
-use isonomic_proto::models::{CatalogueEntry, ModelDetail, ModelState};
+use isonomic_proto::models::{CatalogueEntry, MemoryRefusal, ModelDetail, ModelState};
 use isonomic_proto::{Call, ErrorCode, Reply, WireError};
 
 use crate::downloads::{recommended_id, state_of};
@@ -45,6 +46,7 @@ fn catalogue(state: &State) -> Reply {
             publisher: m.publisher.clone(),
             fits: fits(m.refusal.is_none(), m.size_bytes, memory),
             fit_reason: Some(fit_reason(m.refusal.is_none(), m.size_bytes, memory)),
+            required_bytes: required_bytes(m.refusal.as_ref(), m.size_bytes, memory),
         })
         .collect();
     Reply::Catalogue(entries)
@@ -52,6 +54,16 @@ fn catalogue(state: &State) -> Reply {
 
 fn fits(admitted: bool, size: Option<u64>, memory: u64) -> bool {
     admitted && size.is_none_or(|size| size <= memory)
+}
+
+/// The memory a model that does not fit needs: what the gate asked for,
+/// or its file size when that is over the machine's memory.
+fn required_bytes(refusal: Option<&MemoryRefusal>, size: Option<u64>, memory: u64) -> Option<u64> {
+    match (refusal, size) {
+        (Some(refusal), _) => Some(refusal.required_bytes),
+        (None, Some(size)) if size > memory => Some(size),
+        _ => None,
+    }
 }
 
 const GIB: u64 = 1 << 30;
