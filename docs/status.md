@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-09 · Isonomic UI at 07898bc
+
+`UI_REF` moves to 07898bc: press states for every pressable (`PressableExt`, `PressTintExt`), underlines and strikes over text ranges, an invalid state on number input, select and date picker, and new `extra` components (`docs/CHANGELOG.md`). No SDK code changed; clippy and every test pass on it.
+
 ## 2026-12-07 · Public repository: what an outside reader can build
 
 - This repository and `isonomic-harness` are both public. `harness-core`, `harness-host` and `harness-toolkit` are fetched from `https://github.com/isonomic-org/isonomic-harness.git` at the pinned commit, so anyone can build and test `proto`, `client`, `testkit` and `conformance` with no key. `crates/app` and `examples/` also need the `isonomic-ui` sibling checkout (`../isonomic-ui` at the commit in `UI_REF`), which CI still fetches with a key. The harness commit is unchanged (d9511fb).
