@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-09 · Harness at 2a3109c
+
+- The harness pin moves from 9de6d7e to 2a3109c: file changes that cannot be undone at a place ask instead of being refused, and the in-memory host can withhold `skill_save` per app. No SDK code changed; the test engine sets that per-app switch with skills on the wire.
+
 ## 2026-12-09 · Harness at 9de6d7e
 
 - The harness pin moves from 78b8f36 to 9de6d7e. No SDK code changed. The test engine does not answer `ScopeResolver::may_save_skills` yet: the harness's in-memory host builds its own scope resolver (always true). It could build its own host with a wrapping resolver; the simpler way, a setter on the in-memory scopes, is expected from the harness, and per-app skill saving is wired then, with skills on the wire.

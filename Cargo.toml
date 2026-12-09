@@ -29,12 +29,12 @@ sha2 = "0.10"
 # Session event types, re-exported by the proto. Pinned: change only with a
 # changelog entry. Every repository that builds with this one must spell the
 # URL and `rev` exactly the same, or cargo builds two copies.
-harness-core = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "9de6d7e92c58520ed94df07144077e90c1eae098" }
+harness-core = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "2a3109c297c17a8db42a802e534f570627658751" }
 # The host the testkit runs agent sessions on, at the same commit.
-harness-host = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "9de6d7e92c58520ed94df07144077e90c1eae098" }
+harness-host = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "2a3109c297c17a8db42a802e534f570627658751" }
 isonomic-app = { path = "crates/app" }
 # The in-memory grants the testkit's host checks, at the same commit.
-harness-toolkit = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "9de6d7e92c58520ed94df07144077e90c1eae098" }
+harness-toolkit = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "2a3109c297c17a8db42a802e534f570627658751" }
 # Isonomic UI is a sibling checkout pinned to the commit in UI_REF, the same
 # way the engine and the window pin this repo. Only the app crate (and apps)
 # depend on it.
