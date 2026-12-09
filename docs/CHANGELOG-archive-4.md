@@ -1,0 +1,51 @@
+# Changelog, earlier entries (4)
+
+Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive-3.md`.
+
+## Unreleased: a short or misplaced blob read is refused (client fix)
+
+**Client only, no wire change.** `Blobs::get` returned whatever it had read when a chunk came back empty, even short of the blob's `size`, and did not check that a reply was for the offset it asked, so an engine that ignored `offset` gave repeated bytes as success. It now fails with `UnexpectedReply` when a reply's `offset` differs from the one asked, its bytes would run past `size`, or the read ends short. The offset and overrun checks match reading an artifact.
+
+- **Engine:** answer `blobs.get` from the `offset` asked, with bytes until `size`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: schema names are checked, and a schema has one owner (behaviour change for manifests)
+
+**No wire change.** `Manifest::validate` now also refuses, with `invalid_manifest`: a schema name that does not start with a lowercase letter or is over 63 bytes; a name the engine keeps for itself (`public`, `information_schema`, `isonomic`, and anything starting `pg_` or `isonomic_`); the same schema declared twice; and any of these in `capabilities.sql.schemas`. The new `Manifest::check_owners(granted)` refuses a manifest that declares a schema another app already owns; granting the same app again is unaffected. `proto::auth::authorize_schema` answers `bad_request` when the shell names a malformed schema. The test engine applies all of this in `apps.grant`.
+
+- **Engine:** call `check_owners` with every granted manifest before `apps.grant` issues a token, and keep the first owner of each schema. **Window, apps:** check that your manifests' schema names still pass `validate`.
+
+## Unreleased: a welcome for another version is refused (client fix)
+
+**Client only, no wire change.** The client offers version 0 in `hello` but accepted a `welcome` naming any version. It now treats a `welcome` for a version it did not offer as a failed attempt: it does not report connected, and retries with its usual backoff.
+
+- **Engine:** answer `welcome` only with a version from `hello`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: the Unix connector checks who serves the socket (client)
+
+**Client only, no wire change.** `unix_connector` now checks, before sending anything, that the process serving the engine socket runs as the same user, and refuses the connection with `PermissionDenied` otherwise, as `pipe_connector` already does on Windows. The socket can live in a shared temporary directory when the engine's root is deep.
+
+- **Engine:** run as the person's own user. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: the handshake has a time limit (client fix)
+
+**Client only, no wire change.** An engine that accepted the connection and never answered `hello` (starting, hung, or not an engine) held every call for ever. Connecting and the handshake now get five seconds; after that the attempt counts as failed, waiting calls fail with `Disconnected`, and the client retries with its usual backoff.
+
+- **Engine:** answer `hello` within five seconds of accepting. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: only status events reach the live view (client fix)
+
+**Client only, no wire change.** An event for a subscription the client did not know (a stream already dropped, a cancelled subscribe, one it never opened) was taken for a status event: `service_status` changed `Live.system`, and `connection` was written into `connections().changes()`, which could bring back a connection that `remove` had just taken out. The client now keeps the status subscription's id from its `subscribed` reply and drops events for any other unknown id.
+
+- **Engine:** send status events under the subscription id named in the `subscribed` reply, as the interface already says. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: a subscribe given up on is closed on the engine (client fix)
+
+**Client only, no wire change.** When the caller of a subscribing call gave up after the request was sent (a `timeout`, a `select!`, a view closed while it loads), the engine still opened the subscription and nothing ever closed it, so a live query kept running for the life of the connection. The client now closes it as soon as the reply arrives: `events.unsubscribe`, `sql.unsubscribe`, `sessions.unsubscribe`, `system.unsubscribe` or `models.cancel`, under the same token. Downloads are left running, as before: the engine owns them.
+
+- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`. An engine may see an unsubscribe right after the subscribe it answered.
+
+## Unreleased: a stream from before a reconnect no longer ends a newer one (client fix)
+
+**Client only, no wire change.** Subscription ids are numbered per connection, so after a reconnect a new stream can get the id an old one had. Dropping the old `EventStream`, `LiveQuery`, `SessionStream` or `ModelStream`, or calling `ModelStream::cancel` on it, sent its unsubscribe or cancel on the new connection and ended the new stream, which on the window's shared connection could be another app's. Each subscription now remembers the connection it was opened on, and its unsubscribe or cancel is sent only there; once that connection is gone the call is dropped (`cancel` answers `Disconnected`). This also covers an unsubscribe queued while the client was reconnecting.
+
+- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.

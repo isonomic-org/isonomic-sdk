@@ -23,6 +23,15 @@ impl AppClient {
         Self { client, token }
     }
 
+    /// The same app client, with calls waiting `timeout` for a reply
+    /// instead of `Options::call_timeout`; `None` for no limit.
+    pub fn with_call_timeout(&self, timeout: Option<std::time::Duration>) -> Self {
+        Self {
+            client: self.client.with_call_timeout(timeout),
+            token: self.token.clone(),
+        }
+    }
+
     pub fn token(&self) -> &Token {
         &self.token
     }
