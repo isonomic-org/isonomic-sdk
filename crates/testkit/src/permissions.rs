@@ -169,6 +169,17 @@ fn plain(parts: impl IntoIterator<Item = Part>) -> bool {
 }
 
 impl PermissionsState {
+    /// Whether `folder` is linked to `app` now.
+    pub(crate) fn links(&self, app: &str, folder: &str) -> bool {
+        let held = self.apps.get(app);
+        held.is_some_and(|h| h.folders.iter().any(|f| f.id == folder))
+    }
+
+    /// Whether any folder was ever linked to any app.
+    pub(crate) fn ever_linked(&self) -> bool {
+        self.next_folder > 0
+    }
+
     fn list(&self, manifest: &Manifest) -> Permissions {
         let held = self.apps.get(&manifest.id);
         let named = manifest.capabilities.agents.as_ref();

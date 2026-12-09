@@ -1,0 +1,26 @@
+{"type":"request","id":400,"method":"files.changes","params":{"app":"com.isonomic.chat","folder":"folder-1","limit":4}}
+{"type":"response","id":400,"result":{"file_changes":{"items":[{"id":"change-9","app":"com.isonomic.chat","session":"s-2","call":"c-4","folder":"folder-1","path":"Design/old-icons","kind":"trash","at":1765300000000,"reversible":true,"undone":false},{"id":"change-8","app":"com.isonomic.chat","session":"s-1","call":"c-12","folder":"folder-1","path":"Design/export.bin","kind":"write","at":1765299000000,"reversible":false,"undone":false},{"id":"change-7","app":"com.isonomic.chat","session":"s-1","call":"c-11","folder":"folder-1","path":"Design/notes.md","to":"Design/archive/notes.md","kind":"move","at":1765298000000,"reversible":true,"undone":false},{"id":"change-6","app":"com.isonomic.chat","session":"s-1","call":"c-9","folder":"folder-1","path":"Design/tokens.css","kind":"edit","at":1765297000000,"reversible":true,"undone":true}],"next":"change-6"}}}
+{"type":"request","id":401,"method":"files.changes","params":{"app":"com.isonomic.chat","folder":"folder-1","cursor":"change-6","limit":4}}
+{"type":"response","id":401,"result":{"file_changes":{"items":[{"id":"change-5","app":"com.isonomic.chat","session":"s-1","call":"c-7","folder":"folder-1","path":"Design/tokens.css","kind":"write","at":1765296000000,"reversible":true,"undone":false}]}}}
+{"type":"request","id":402,"token":"tok-chat-1","method":"files.changes","params":{"session":"s-2"}}
+{"type":"request","id":403,"token":"tok-chat-1","method":"files.changes","params":{}}
+{"type":"request","id":404,"method":"files.changes","params":{}}
+{"type":"response","id":404,"error":{"code":"bad_request","message":"the shell must name the app whose changes to list"}}
+{"type":"request","id":405,"token":"tok-chat-1","method":"files.changes","params":{"app":"com.isonomic.notes"}}
+{"type":"response","id":405,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not reach the file changes of com.isonomic.notes"}}
+{"type":"request","id":406,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-9"}}
+{"type":"response","id":406,"result":{"undone":{"id":"change-9","app":"com.isonomic.chat","session":"s-2","call":"c-4","folder":"folder-1","path":"Design/old-icons","kind":"trash","at":1765300000000,"reversible":true,"undone":true}}}
+{"type":"event","subscription":7,"event":"file_change","data":{"id":"change-9","app":"com.isonomic.chat","session":"s-2","call":"c-4","folder":"folder-1","path":"Design/old-icons","kind":"trash","at":1765300000000,"reversible":true,"undone":true}}
+{"type":"event","subscription":7,"event":"file_change","data":{"id":"change-10","app":"com.isonomic.chat","session":"s-2","call":"c-6","folder":"folder-1","path":"Design/notes.md","kind":"write","at":1765301000000,"reversible":true,"undone":false}}
+{"type":"request","id":407,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-5"}}
+{"type":"response","id":407,"error":{"code":"changed_since","message":"A later change touched tokens.css. Undo that change first."}}
+{"type":"request","id":408,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-8"}}
+{"type":"response","id":408,"error":{"code":"not_undoable","message":"Nothing was kept to undo this change with."}}
+{"type":"request","id":409,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-6"}}
+{"type":"response","id":409,"error":{"code":"already_undone","message":"This change was already undone."}}
+{"type":"request","id":410,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-3"}}
+{"type":"response","id":410,"error":{"code":"folder_not_linked","message":"The folder this change was made in is no longer linked."}}
+{"type":"request","id":411,"method":"files.undo","params":{"app":"com.isonomic.notes","change":"change-9"}}
+{"type":"response","id":411,"error":{"code":"not_found","message":"no such change for this app"}}
+{"type":"request","id":412,"token":"tok-chat-1","method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-9"}}
+{"type":"response","id":412,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call files.undo"}}

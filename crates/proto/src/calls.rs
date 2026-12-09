@@ -80,6 +80,8 @@ impl Call {
         "models.providers",
         "models.provider_add",
         "models.provider_remove",
+        "files.changes",
+        "files.undo",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -157,6 +159,8 @@ impl Call {
             Call::ModelsProviders(_) => "models.providers",
             Call::ModelsProviderAdd(_) => "models.provider_add",
             Call::ModelsProviderRemove(_) => "models.provider_remove",
+            Call::FilesChanges(_) => "files.changes",
+            Call::FilesUndo(_) => "files.undo",
         }
     }
 
@@ -235,13 +239,15 @@ impl Call {
             | Call::PermissionsList(_)
             | Call::PermissionsRevoke(_)
             | Call::PermissionsRequest(_) => Interface::Permissions,
+            Call::FilesChanges(_) | Call::FilesUndo(_) => Interface::Files,
         }
     }
 
     /// Calls only the window makes, whatever an app's capabilities: the
     /// model install calls, minting a person's user-action token, granting
-    /// or revoking a permission, and purging an app's sessions (which also
-    /// clears the app's usage meter and the record of what it did).
+    /// or revoking a permission, undoing a change in a linked folder, and
+    /// purging an app's sessions (which also clears the app's usage meter
+    /// and the record of what it did).
     pub fn window_only(&self) -> bool {
         self.installs_models()
             || matches!(
@@ -250,6 +256,7 @@ impl Call {
                     | Call::SessionsPurge(_)
                     | Call::PermissionsGrant(_)
                     | Call::PermissionsRevoke(_)
+                    | Call::FilesUndo(_)
             )
     }
 

@@ -133,6 +133,16 @@ pub enum ErrorCode {
     /// The message is plain words for the window to show; nothing was
     /// kept.
     ProviderRefused,
+    /// `files.undo` of a change the engine holds nothing to undo with.
+    NotUndoable,
+    /// `files.undo` of a change that was already undone.
+    AlreadyUndone,
+    /// `files.undo` while a later change that is not undone touched one
+    /// of the same places: undo that one first. Nothing was changed.
+    ChangedSince,
+    /// `files.undo` of a change in a folder that is no longer linked to
+    /// the app.
+    FolderNotLinked,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

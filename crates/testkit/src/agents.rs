@@ -366,7 +366,10 @@ impl FakeAgents {
     /// (`memory.model.text(..)`, `.calls(..)`, `.push(..)`), its store, its
     /// clients. Do not hold the host across an `.await`.
     pub fn with<T>(&self, f: impl FnOnce(&MemoryHost) -> T) -> T {
-        f(&self.state.agents.lock().unwrap().memory)
+        let out = f(&self.state.agents.lock().unwrap().memory);
+        // Whatever ran may have changed files: tell the shell.
+        crate::files::sync(&self.state);
+        out
     }
 
     /// The model's next reply: this text, then the end of the turn. With

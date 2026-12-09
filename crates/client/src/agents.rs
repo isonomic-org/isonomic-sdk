@@ -150,7 +150,17 @@ impl Agents {
             app: app.map(AppId::from),
         });
         match self.call(call).await? {
-            Reply::Purged(report) => Ok(report),
+            Reply::Purged(report) => {
+                // The app's file changes went with its sessions.
+                let gone = |c: &isonomic_proto::files::FileChange| Some(c.app.as_str()) == app;
+                let files = &self.client.files_tx;
+                files.send_if_modified(|states| {
+                    let before = states.len();
+                    states.retain(|_, change| !gone(change));
+                    states.len() != before
+                });
+                Ok(report)
+            }
             _ => Err(ClientError::UnexpectedReply),
         }
     }
