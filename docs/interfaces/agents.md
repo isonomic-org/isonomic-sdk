@@ -15,7 +15,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 | Method | Params | Reply |
 | --- | --- | --- |
 | `sessions.create` | `{ preset, title?, location_opt_in?, model? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's |
-| `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }` |
+| `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }`. `limit` is the most a page holds (0 means 50); a page also stops before it would pass one frame, and `next` goes on from its last item, so a large `limit` is never `too_large` |
 | `sessions.open` | `{ session }` | `session_snapshot { summary, turn_open?, approvals, questions, awaiting_client }` |
 | `sessions.fork` | `{ session, at: {before_turn\|after_turn: turn}, reason? }` | `session_created { session }` |
 | `sessions.archive` | `{ session, archived }` | `done {}` |
@@ -48,7 +48,7 @@ Approval, question and call ids are minted per session, so two sessions can each
 
 ## Events
 
-A stream's last event is `session_ended { session, reason }` (`reason: purged`): `SessionStream::next` returns `SessionUpdate::Ended(reason)`, then `None`. A `None` with no `Ended` before it means the connection dropped, so subscribe again from `last_seq()`; after `Ended`, do not, since the session is gone. If a sequence number is ever skipped (a malformed event the client could not read, say), `next` returns `SessionUpdate::Gap { after, next }` instead of the event; subscribe again from `last_seq()` to read the missing ones.
+A stream's last event is `session_ended { session, reason }` (`reason: purged`): `SessionStream::next` returns `SessionUpdate::Ended(reason)`, then `None`. A `None` with no `Ended` before it means the connection dropped, so subscribe again from `last_seq()`; after `Ended`, do not, since the session is gone. If a sequence number is ever skipped (a malformed event the client could not read, or one too large for a frame), `next` returns `SessionUpdate::Gap { after, next }`, then the event at `next`, and goes on; `last_seq()` moves past the gap. A gap may be permanent. To try the missing events again, open a second stream from `after`: it re-reads what is still there and meets the same gap for the rest.
 
 
 A subscription first replays the durable events after `from_seq`, then sends new ones as they are written, with no gap or duplicate at the seam. Each `session_event` is one `SessionEvent` (`session`, `seq`, `at`, `turn?`, `step?`, then `type` and its fields). To resume after a reconnect, subscribe from the last `seq` seen (`SessionStream::last_seq`).
@@ -122,7 +122,7 @@ The testkit serves every agents call with harness-host's `MemoryHost` (at the co
 - `reply(text)` queues the model's next reply. With nothing queued it answers "OK.". `with(|host| ..)` reaches the rest of the host: `host.model.calls(..)` for tool calls, `host.model.push(..)` for any model events.
 - Each call runs what it started to completion before it answers, so a scripted turn has ended by the time `sessions.send` replies. The clock moves only with `advance(ms)`, which also runs timers, timeouts and the watchdog.
 - `user_action(app, session, approval)` mints the token the window would when the person acts; pass it to `decide`.
-- `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back.
+- `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back. A dropped connection does the same: after `TestEngine::go_offline()` every app that had called on it is gone for the host (an open client tool call leaves its session `awaiting_client`) before the client sees the connection end, and it is back with its first call on a new connection.
 - `log(session)` reads the events the host stored.
 
 A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
