@@ -82,7 +82,9 @@ pub async fn wrong_offset(target: Target) -> Outcome {
         let handle = blob.handle.as_str();
         write(&app, handle, 0, b"abcd").await?;
         for offset in [0, 2, 6] {
-            let call = write_call(handle, offset, b"zzzz");
+            // Two bytes: every one of these writes ends inside the declared
+            // size, so the offset is the only thing wrong with it.
+            let call = write_call(handle, offset, b"zz");
             let what = format!("a write at {offset} after 4 bytes");
             refused(app.call(call).await, ErrorCode::BadRequest, &what)?;
         }
@@ -103,7 +105,8 @@ pub async fn wrong_offset(target: Target) -> Outcome {
 
 /// A writer whose connection is gone carries on from another: `blobs.info`
 /// reports `written`, the next write at that offset is taken, and the blob
-/// reads back whole.
+/// reads back whole. A handle belongs to the app that stored it, not to a
+/// connection, so the app's token reaches it from anywhere.
 pub async fn resume(target: Target) -> Outcome {
     let spec = manifest("blobs-resume", capabilities(), &[]);
     let options = Options::new("isonomic-conformance-blob-writer")
@@ -119,12 +122,20 @@ pub async fn resume(target: Target) -> Outcome {
     let blob = create(&writer, 8).await?;
     let handle = blob.handle.clone();
     let wrote = write(&writer, &handle, 0, b"abc").await;
-    // The first connection goes away mid-blob.
+    // The first connection goes away mid-blob. Its client lets go of its
+    // live state once it has shut the connection; wait for that, so the
+    // next write really comes after the disconnect.
+    let mut live = first.live();
     drop(writer);
     drop(first);
+    let closed = async { while live.changed().await.is_ok() {} };
+    let closed = tokio::time::timeout(Duration::from_secs(5), closed).await;
     let app = target.shell.scoped(token);
     let result = async {
         wrote?;
+        ensure(closed.is_ok(), || {
+            "the first connection was still open 5 s after its client was dropped".into()
+        })?;
         let reported = info(&app, &handle).await?;
         ensure(reported.written == 3 && reported.size == 8, || {
             format!("after the disconnect the blob reports {reported:?}")

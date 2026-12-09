@@ -138,6 +138,8 @@ pub async fn presets_put(target: Target) -> Outcome {
         .map(|p| p.reference.version)
         .max()
         .unwrap_or(0);
+    // A new version each run, so an engine that refuses to store a version
+    // it already holds still passes on a rerun.
     let text = preset(ID, stored + 1);
     let saved = ok(owner.put_preset(&text).await, "presets.put")?;
     ensure(saved.id.to_string() == ID, || {
