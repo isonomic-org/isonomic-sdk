@@ -15,7 +15,9 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 **Proto and client.** `SqlValue` no longer changes a number on the way through. A whole number from 2^63 up to 2^64 - 1 used to decode as a rounded `Float`; it now fails to decode. A NaN or infinite `Float` used to encode as `null`; it now fails to encode, and the client answers that call with the new `ClientError::Unencodable`, sends nothing and keeps the connection. A live-query update carrying an out-of-range integer is skipped, not delivered. Every other value, and every fixture line, encodes and decodes as before. The doc rule on floats now says what is written: a decimal point or an exponent (`1e+20`).
 
-- **Engine:** send a SQL number outside the signed 64-bit range (a large `numeric` or unsigned value) as text, and never NaN or infinity. **Window, apps:** handle `ClientError::Unencodable` where `ClientError` is matched exhaustively.
+`ClientError` is now `#[non_exhaustive]`, so later variants do not break callers; a `match` on it needs a `_` arm.
+
+- **Engine (and any app that writes SQL values itself, chat included):** send a SQL number outside the signed 64-bit range (a large `numeric` or an unsigned value) as text, and never NaN or infinity. **Window, apps:** add a `_` arm where `ClientError` is matched, and expect `ClientError::Unencodable` from a call whose params hold NaN or infinity.
 
 ## Unreleased: schema names are checked, and a schema has one owner (behaviour change for manifests)
 

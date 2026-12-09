@@ -90,6 +90,7 @@ pub struct Live {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ClientError {
     #[error("not connected to the engine")]
     Disconnected,
