@@ -13,9 +13,9 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: harness at 3224c5e; the shell's purge restarts an app's meter
 
-**No wire change.** The harness pin moves from d9511fb to 3224c5e. In the test engine the shell's purge now also restarts the app's usage meter and clears its record, revoking a grant clears the session approvals that rested on it, and the host's new invalid-input refusal (an empty message, a bad title) answers `bad_request`. New: `FakeAgents::set_app_token_limit` sets a per-app token limit.
+**No wire change.** The harness pin moves from d9511fb to 3224c5e. In the test engine the shell's purge now also restarts the app's usage meter and clears its record, revoking a grant clears the session approvals that rested on it, and the host's new invalid-input refusal (an empty message, a bad title) answers `bad_request`. A client tool call other than an ask now times out after the preset's `client_timeout_ms` (60000 by default) even while the app is connected, and a later `tools.result` is dropped; `tools.register_client` also refuses names kept for computer control; a model name over 200 bytes or holding a control character answers `model_unavailable`. New: `FakeAgents::set_app_token_limit` sets a per-app token limit.
 
-- **Engine:** build on harness 3224c5e, the same commit, so harness-core is loaded once. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+- **Engine:** build on harness 3224c5e, the same commit, so harness-core is loaded once. The re-exported `agents::Access` gains a field `also: Vec<Scope>`; code that builds it with a struct literal adds `also: vec![]`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
 
 ## Unreleased: shared Rust CI as one reusable workflow (CI only)
 
