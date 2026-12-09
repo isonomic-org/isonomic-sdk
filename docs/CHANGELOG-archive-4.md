@@ -2,6 +2,56 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive-3.md`.
 
+## Unreleased: harness at 5418771
+
+**No wire change.** The harness pin moves from 91b1c17 to 5418771. In the test engine a session's row is written before its events reach a subscriber, so a session that just started is listed and opens; and a title step's reply is cleaned before it becomes the title (a turn header, a thinking block, a `Title:` label, quotes and list marks are dropped and one line kept, the first or the one after a lead-in ending in `:`; nothing left gives the heuristic title). A session purged while its row is being written gets none of that batch's events.
+
+- **Engine:** build on harness 5418771, the same commit. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: blocked-name check and size exemptions in the shared Rust CI (CI only)
+
+**No code or wire change.** `rust-ci-shared.yml` takes a new optional input `size-exempt`: shell globs of files the size limit skips, such as generated ABIs; names are still checked (#121). The `ui` checkout now names the repository by its current name, `isonomic-ui-kit`, still into `../isonomic-ui`. It also takes two optional inputs, `blocked-names` and `blocked-names-exempt`. The job `rust / file sizes and names` gets a step, "No blocked names in files, commits or the pull request", that fails when a listed name appears in a tracked text file, a commit or the pull request's title, body or branch; the list holds only each name's length and SHA-256 (format in `docs/ci.md`). With `blocked-names` empty, the default, the step prints a notice and passes, so callers that pass neither input see no change. The comment on the rust-toolchain pin now gives that commit's real date; the pin is unchanged.
+
+- **Engine, window, apps:** nothing to do; to use the check, move the pin in `ci.yml` to this commit and pass `blocked-names`.
+
+## Unreleased: harness at 91b1c17; the shell's purge restarts an app's meter
+
+**No wire change.** The harness pin moves from d9511fb to 91b1c17. In the test engine the shell's purge now also restarts the app's usage meter and clears its record, revoking a grant clears the session approvals that rested on it, a client tool result that arrives before its call is dispatched is now taken rather than dropped, and the host's new invalid-input refusal (an empty message, a bad title) answers `bad_request`. A client tool call other than an ask now times out after the preset's `client_timeout_ms` (60000 by default) even while the app is connected, and a later `tools.result` is dropped; `tools.register_client` also refuses names kept for computer control; a model name over 200 bytes or holding a control character answers `model_unavailable`. New: `FakeAgents::set_app_token_limit` sets a per-app token limit.
+
+- **Engine:** build on harness 91b1c17, the same commit, so harness-core is loaded once; its file service must pass the files contract's new `changed_since` row. The re-exported `agents::Access` gains a field `also: Vec<Scope>`; code that builds it with a struct literal adds `also: vec![]`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: fixture files are size-checked and may be split (#94)
+
+**No wire change.** The size check in `rust-ci-shared.yml` now covers `*.jsonl`. `agents.jsonl` was over the 20 KB limit, so its lines from id 123 on moved, unchanged and in order, to `agents-2.jsonl`; a full fixture file goes on as `<interface>-2.jsonl`. `cargo xtask frozen-fixtures` now compares the fixture lines themselves rather than a diff: every line of the `*.jsonl` files directly in each `fixtures/v<N>/` at the base must still be in that folder's `*.jsonl` files, byte for byte (a `\r` included) and as often as before, so a line may move between files there and nothing else. It reads files as stored, whatever `.gitattributes` says, and counts only regular files. A test keeps the fixture folder to `*.jsonl` files only, and the conformance token check and the ask test read every agents file.
+
+- **Engine, window:** code that reads `agents.jsonl` by name reads `agents-2.jsonl` too. **Other repositories:** the shared size check covers `*.jsonl` from this commit on, once they move their pin.
+
+## Unreleased: the test engine links Windows folders and refuses ended subscriptions (test engine fix)
+
+**Test engine only, no wire change.**
+
+- `permissions.grant` linked no folder on Windows, because every absolute Windows path starts with its drive. A leading drive is now accepted; the folder must still be strictly inside the scratch root, with no `.` or `..`.
+- Unsubscribing from a subscription that had already ended on its own, such as a session stream after the shell purged its session, answered `unsubscribed`. It now answers `unknown_subscription`, as the interface says.
+- **Engine, window:** nothing to do. **Apps:** a test that unsubscribed from an ended stream and expected success now gets `unknown_subscription`.
+
+## Unreleased: a short artifact read is refused (client fix)
+
+**Client only, no wire change.** `Agents::artifact` returned what it had read when a chunk came back empty before `meta.bytes`. It now fails with `UnexpectedReply`, as `Blobs::get` does; an empty artifact still reads as empty.
+
+- **Engine:** answer `artifacts.get` with bytes until `meta.bytes`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: shared Rust CI as one reusable workflow (CI only)
+
+**No code or wire change.** The shared checks move to `.github/workflows/rust-ci-shared.yml`, which other repositories call at a fixed commit of this repository instead of keeping a copy of `rust-ci.yml`; this repository calls it directly and drops its `rust-ci.yml`. Check names stay `rust / fmt, clippy, test (ubuntu-latest)`, `rust / file sizes and names` and `rust / dependency licences`. Callers pass each deploy key by name, and every key is optional. The input `id` is now `account`: it checks out isonomic-account into `../isonomic-id` at `ID_REF`. The caller template and migration steps are in `docs/ci.md`.
+
+- **Engine, window, apps:** replace `ci.yml` with the template in `docs/ci.md` and delete `rust-ci.yml`, in its own change; nothing to do when moving `SDK_REF`.
+
+## Unreleased: dropping the last client closes the connection (client fix)
+
+**Client only, no wire change.** When the last `Client` handle was dropped, the client let go of the write half of the connection but its reader kept the read half, so the connection stayed open, with its subscriptions, until the engine next sent something. The reader now stops with the connection, and the engine sees it close at once.
+
+- **Engine:** nothing to do; a connection's subscriptions end when it closes, as before. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: SQL numbers stay exact or are refused (#91, needs-master)
 
 **Proto and client.** `SqlValue` no longer changes a number on the way through. A whole number from 2^63 up to 2^64 - 1 used to decode as a rounded `Float`; it now fails to decode. A NaN or infinite `Float` used to encode as `null`; it now fails to encode, and the client answers that call with the new `ClientError::Unencodable`, sends nothing and keeps the connection. A live-query update carrying an out-of-range integer is skipped, not delivered. Every other value, and every fixture line, encodes and decodes as before. The doc rule on floats now says what is written: a decimal point or an exponent (`1e+20`).

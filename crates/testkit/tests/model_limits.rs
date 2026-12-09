@@ -1,8 +1,8 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Input too large for a model: `models.stream` and `models.embed` answer
-//! `too_large`, and a stream can end with it part way.
+//! Input over a model's context: `models.stream` and `models.embed` answer
+//! `context_exceeded`, and a stream can end with it part way.
 
 use std::time::Duration;
 
@@ -51,19 +51,19 @@ async fn within<T>(future: impl std::future::Future<Output = T>) -> T {
         .expect("timed out")
 }
 
-async fn hello(engine: &TestEngine) -> AppClient {
+fn hello(engine: &TestEngine) -> AppClient {
     engine.app_client(&app())
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_stream_over_the_model_limit_is_too_large_and_one_under_it_runs() {
+async fn a_stream_over_the_model_limit_is_refused_and_one_under_it_runs() {
     let engine = TestEngine::new();
     // "Be brief." is 9 characters, so 11 more fit in 20.
     engine.models().limit_input("chat-small", Some(20));
-    let models = hello(&engine).await.models();
+    let models = hello(&engine).models();
 
     let refused = models.stream(ask("this message is too long")).await;
-    assert_eq!(code(refused.map(|_| ())), ErrorCode::TooLarge);
+    assert_eq!(code(refused.map(|_| ())), ErrorCode::ContextExceeded);
     assert!(engine.models().requests().is_empty(), "nothing was run");
 
     let text = within(models.stream(ask("short one")).await.unwrap().text()).await;
@@ -74,10 +74,10 @@ async fn a_stream_over_the_model_limit_is_too_large_and_one_under_it_runs() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_embedding_input_over_the_limit_is_too_large() {
+async fn an_embedding_input_over_the_limit_is_refused() {
     let engine = TestEngine::new();
     engine.models().limit_input("embed-small", Some(5));
-    let models = hello(&engine).await.models();
+    let models = hello(&engine).models();
     let ok = models
         .embed(None, vec!["blue".into(), "green".into()])
         .await;
@@ -85,18 +85,21 @@ async fn an_embedding_input_over_the_limit_is_too_large() {
     let refused = models
         .embed(None, vec!["blue".into(), "purple".into()])
         .await;
-    assert_eq!(code(refused), ErrorCode::TooLarge);
+    assert_eq!(code(refused), ErrorCode::ContextExceeded);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_stream_can_end_too_large_part_way() {
+async fn a_stream_can_end_with_the_context_exceeded_part_way() {
     let engine = TestEngine::new();
-    let over = WireError::new(ErrorCode::TooLarge, "the reply is over the model's context");
+    let over = WireError::new(
+        ErrorCode::ContextExceeded,
+        "the reply is over the model's context",
+    );
     engine.models().script(
         "chat-small",
         vec![Step::Chunk(ModelChunk::text("par")), Step::Fail(over)],
     );
-    let models = hello(&engine).await.models();
+    let models = hello(&engine).models();
     let mut stream = models.stream(ask("hi")).await.unwrap();
     let mut last = None;
     while let Some(chunk) = within(stream.next()).await {
@@ -104,17 +107,34 @@ async fn a_stream_can_end_too_large_part_way() {
     }
     let last = last.unwrap();
     assert_eq!(last.stop, Some(StopReason::Error));
-    assert_eq!(last.error.unwrap().code, ErrorCode::TooLarge);
+    assert_eq!(last.error.unwrap().code, ErrorCode::ContextExceeded);
     // `text()` turns it into the call's error.
     let stream = models.stream(ask("hi")).await.unwrap();
-    assert_eq!(code(within(stream.text()).await), ErrorCode::TooLarge);
+    assert_eq!(
+        code(within(stream.text()).await),
+        ErrorCode::ContextExceeded
+    );
 }
 
-/// The code is the one blobs already use, so a client that knows blobs
-/// decodes the model case as `TooLarge`, not `unrecognized`.
+/// The error codes of a build from before `context_exceeded`, as it
+/// decoded them: an unknown code falls to its catch-all.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum OldCode {
+    ModelUnavailable,
+    TooLarge,
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct OldError {
+    code: OldCode,
+}
+
 #[test]
-fn the_model_case_decodes_as_the_existing_code() {
-    let reply = r#"{"type":"response","id":240,"error":{"code":"too_large","message":"9120 tokens is over the context of 8192 for model chat-small"}}"#;
+fn the_new_code_decodes_here_and_as_unrecognized_on_an_older_client() {
+    let reply = r#"{"type":"response","id":240,"error":{"code":"context_exceeded","message":"9120 tokens is over the context of 8192 for model chat-small"}}"#;
     let ServerMessage::Response {
         outcome: Outcome::Error(error),
         ..
@@ -122,13 +142,21 @@ fn the_model_case_decodes_as_the_existing_code() {
     else {
         panic!("not an error response");
     };
-    assert_eq!(error.code, ErrorCode::TooLarge);
-    let chunk = r#"{"type":"event","subscription":40,"event":"model_chunk","data":{"stop":"error","error":{"code":"too_large","message":"the reply is over the context of 8192 for model chat-small"}}}"#;
+    assert_eq!(error.code, ErrorCode::ContextExceeded);
+    let chunk = r#"{"type":"event","subscription":40,"event":"model_chunk","data":{"stop":"error","error":{"code":"context_exceeded","message":"the reply is over the context of 8192 for model chat-small"}}}"#;
     let ServerMessage::Event { event, .. } = serde_json::from_str(chunk).unwrap() else {
         panic!("not an event");
     };
     let Event::ModelChunk(chunk) = event else {
         panic!("not a chunk");
     };
-    assert_eq!(chunk.error.unwrap().code, ErrorCode::TooLarge);
+    assert_eq!(chunk.error.unwrap().code, ErrorCode::ContextExceeded);
+
+    let body: serde_json::Value = serde_json::from_str(reply).unwrap();
+    let old: OldError = serde_json::from_value(body["error"].clone()).unwrap();
+    assert_eq!(old.code, OldCode::Unrecognized);
+    // A code this build does not know decodes the same way here.
+    let newer = r#"{"code":"over_quota","message":"m"}"#;
+    let newer: isonomic_proto::WireError = serde_json::from_str(newer).unwrap();
+    assert_eq!(newer.code, ErrorCode::Unrecognized);
 }
