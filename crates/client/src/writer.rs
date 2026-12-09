@@ -29,11 +29,12 @@ pub(super) struct Out<'a> {
 /// `false` when the connection failed.
 pub(super) async fn deliver(
     message: FromServer,
+    size: usize,
     out: &mut Out<'_>,
     routes: &mut Routes,
     watches: &Watches,
 ) -> bool {
-    let Some((token, call)) = route(message, out.connection, routes, watches) else {
+    let Some((token, call)) = route(message, size, out.connection, routes, watches) else {
         return true;
     };
     // Its answer finds no pending call and is dropped.

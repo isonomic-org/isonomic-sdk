@@ -355,8 +355,10 @@ impl Agents {
     }
 }
 
-/// One thing a session stream delivers.
+/// One thing a session stream delivers. Later builds may add kinds, so a
+/// `match` on it needs a `_` arm.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum SessionUpdate {
     /// A durable event, in sequence order. Events this build does not know
     /// arrive as `schema::Event::Unknown`; render them generically.
@@ -377,6 +379,13 @@ pub enum SessionUpdate {
     /// second stream from `after`; it re-reads what is still there and
     /// meets the same gap for what is not, then goes on in the same way.
     Gap { after: Seq, next: Seq },
+    /// The stream was not read fast enough and has ended: `next` returns
+    /// `None` after this. The client holds at most [`crate::MAX_QUEUED`]
+    /// unread updates and [`crate::MAX_QUEUED_BYTES`] for one stream,
+    /// dropping deltas first; when a durable event still does not fit, it
+    /// closes the stream, which delivers what it held, then this. `after`
+    /// is `last_seq()`: subscribe again from it to read on, missing nothing.
+    Behind { after: Seq },
 }
 
 /// A session's events. Dropping it unsubscribes.
@@ -393,6 +402,20 @@ pub struct SessionStream {
 impl SessionStream {
     pub fn subscription(&self) -> u64 {
         self.events.id()
+    }
+
+    /// Updates received and not yet read: at most [`crate::MAX_QUEUED`],
+    /// or one more when the last is the stream's final event, which is
+    /// always kept.
+    pub fn queued(&self) -> usize {
+        self.events.queued()
+    }
+
+    /// The bytes of the frames that carried them: at most
+    /// [`crate::MAX_QUEUED_BYTES`], unless one event alone is larger or a
+    /// kept final event goes over.
+    pub fn queued_bytes(&self) -> usize {
+        self.events.queued_bytes()
     }
 
     /// The last durable sequence number delivered: subscribe from it after
@@ -412,7 +435,16 @@ impl SessionStream {
             return Some(SessionUpdate::Event(event));
         }
         loop {
-            match self.events.next().await? {
+            let Some(event) = self.events.next().await else {
+                // Overflowed: say where the stream stopped, once.
+                if !self.events.overflowed() {
+                    return None;
+                }
+                self.ended = true;
+                let after = self.last_seq;
+                return Some(SessionUpdate::Behind { after });
+            };
+            match event {
                 Event::SessionEvent(event) if event.seq <= self.last_seq => continue,
                 // Say where the gap is, then go on from the event after it.
                 Event::SessionEvent(event) if event.seq != self.last_seq + 1 => {
@@ -452,6 +484,10 @@ impl std::fmt::Debug for SessionStream {
 
 impl Drop for SessionStream {
     fn drop(&mut self) {
+        // Closed already if it overflowed.
+        if !self.events.release() {
+            return;
+        }
         let call = Call::SessionsUnsubscribe {
             subscription: self.events.id(),
         };

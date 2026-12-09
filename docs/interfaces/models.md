@@ -56,7 +56,7 @@ A `model_chunk` may carry any of: `text`, `reasoning`, `tool_calls` (deltas: the
 {"type":"event","subscription":11,"event":"model_chunk","data":{"stop":"error","error":{"code":"model_unavailable","message":"the model worker crashed"}}}
 ```
 
-Only the app that opened a stream can cancel it. Dropping a `ModelStream` in the client cancels it.
+Only the app that opened a stream can cancel it. Dropping a `ModelStream` in the client cancels it. A `ModelStream` holds at most `MAX_QUEUED` (4,096) unread chunks and `MAX_QUEUED_BYTES` (4 MiB) of their frames; when one more does not fit, the client cancels the stream, which ends after the queued chunks with `ClientError::Overflowed`. The bound is per stream. A stream's last chunk (the one with `stop`) is always kept, even over the bound. A download's progress events not read in time are replaced by newer ones, and its last one, with `outcome`, is always kept, so a finished download is never reported as overflowed.
 
 ## Installing a model
 

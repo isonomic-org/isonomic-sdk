@@ -59,7 +59,9 @@ async fn until(stream: &mut SessionStream, last: &str) -> Vec<SessionEvent> {
             }
             SessionUpdate::Delta(_) => {}
             SessionUpdate::Gap { after, next } => panic!("gap from {after} to {next}"),
+            SessionUpdate::Behind { after } => panic!("behind after {after}"),
             SessionUpdate::Ended(reason) => panic!("ended: {reason:?}"),
+            other => panic!("unexpected {other:?}"),
         }
     }
 }
