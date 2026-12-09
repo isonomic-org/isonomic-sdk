@@ -6,12 +6,13 @@
 //! statement changes (`affect`) and which statements fail (`fail`), then
 //! read back every statement an app ran (`statements`). Changing a query's
 //! result pushes it to every live query on it, as the real engine does when
-//! a write changes the result.
+//! a write changes the result. A query on a schema the app only lists must
+//! be one plain read (`proto::auth::authorize_read`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use isonomic_proto::auth::authorize_schema;
+use isonomic_proto::auth::{authorize_read, authorize_schema};
 use isonomic_proto::sql::{normalize, Statement};
 use isonomic_proto::{
     Call, ErrorCode, Event, Manifest, Reply, Rows, ServerMessage, SqlValue, Token, WireError,
@@ -141,7 +142,7 @@ pub(crate) async fn dispatch(
             params,
             schema,
         } => Some(answer((|| {
-            let schema = authorize_schema(manifest, schema.as_deref(), false)?;
+            let (schema, _) = authorize_read(manifest, schema.as_deref(), &sql)?;
             let mut db = state.sql.lock().unwrap();
             let statement = Statement { sql, params };
             db.check(&statement)?;
@@ -179,7 +180,7 @@ pub(crate) async fn dispatch(
             schema,
         } => {
             let opened = (|| {
-                let schema = authorize_schema(manifest, schema.as_deref(), false)?;
+                let (schema, _) = authorize_read(manifest, schema.as_deref(), &sql)?;
                 let mut db = state.sql.lock().unwrap();
                 let statement = Statement { sql, params };
                 db.check(&statement)?;

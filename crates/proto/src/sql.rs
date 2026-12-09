@@ -173,6 +173,123 @@ pub fn normalize(sql: &str) -> String {
     sql.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Words that make a select-family statement more than a plain read
+/// wherever they stand outside quotes and comments: a data-changing `with`
+/// (`with gone as (delete ...) select ...`), `select ... into` (which
+/// creates a table), a `for update` lock, and `explain analyze` (which runs
+/// the statement).
+const NOT_READ: &[&str] = &[
+    "insert", "update", "delete", "merge", "into", "analyze", "analyse",
+];
+
+/// The words of `sql` outside string literals, quoted names and comments,
+/// lowercased, with `;` as a word of its own. `None` when a literal, name or
+/// comment does not end.
+fn words(sql: &str) -> Option<Vec<String>> {
+    let b = sql.as_bytes();
+    let (mut i, mut out) = (0, Vec::<String>::new());
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    while i < b.len() {
+        let c = b[i];
+        if word(c) && c != b'$' {
+            let start = i;
+            while i < b.len() && word(b[i]) {
+                i += 1;
+            }
+            out.push(sql[start..i].to_ascii_lowercase());
+        } else if c == b'\'' {
+            // `E'...'` lets a backslash escape the quote.
+            let escapes = matches!(out.last().map(String::as_str), Some("e"))
+                && i > 0
+                && matches!(b[i - 1], b'e' | b'E');
+            i += 1;
+            loop {
+                match b.get(i)? {
+                    b'\\' if escapes => i += 2,
+                    b'\'' => break,
+                    _ => i += 1,
+                }
+            }
+            i += 1;
+        } else if c == b'"' {
+            i += 1 + sql[i + 1..].find('"')? + 1;
+        } else if b[i..].starts_with(b"--") {
+            i = sql[i..].find('\n').map_or(b.len(), |n| i + n);
+        } else if b[i..].starts_with(b"/*") {
+            // Comments nest.
+            let mut depth = 0usize;
+            loop {
+                if b[i..].starts_with(b"/*") {
+                    depth += 1;
+                    i += 2;
+                } else if b[i..].starts_with(b"*/") {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+                if i >= b.len() && depth > 0 {
+                    return None;
+                }
+            }
+        } else if c == b'$' && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
+            i += 1; // a parameter, `$1`
+            while i < b.len() && b[i].is_ascii_digit() {
+                i += 1;
+            }
+        } else if c == b'$' {
+            // A dollar-quoted literal, `$$...$$` or `$tag$...$tag$`.
+            let tag_len = sql[i + 1..].find('$')? + 2;
+            let tag = &sql[i..i + tag_len];
+            if !tag[1..tag_len - 1].bytes().all(|t| word(t) && t != b'$') {
+                return None;
+            }
+            i += tag_len;
+            i += sql[i..].find(tag)? + tag_len;
+        } else {
+            if c == b';' {
+                out.push(";".into());
+            }
+            i += 1;
+        }
+    }
+    Some(out)
+}
+
+/// Is `sql` one plain read: a single `select`, `with`, `values`, `table`,
+/// `show` or `explain` statement, outside quotes and comments naming no
+/// `insert`, `update`, `delete`, `merge`, `into` or `analyze` and taking no
+/// `for share` lock? A trailing `;` is allowed, any other is not. Conservative: a statement it
+/// cannot read, such as an unterminated literal, is not one. This is the
+/// test engine's check for a query on a schema an app may only read; the
+/// engine's guarantee is that it runs such a query in a read-only
+/// transaction.
+pub fn is_plain_read(sql: &str) -> bool {
+    let Some(mut words) = words(sql) else {
+        return false;
+    };
+    while words.last().is_some_and(|w| w == ";") {
+        words.pop();
+    }
+    let first = words.first().map(String::as_str);
+    if !matches!(
+        first,
+        Some("select" | "with" | "values" | "table" | "show" | "explain")
+    ) {
+        return false;
+    }
+    let lock = words
+        .windows(2)
+        .any(|w| w[0] == "for" && matches!(w[1].as_str(), "update" | "share" | "no" | "key"));
+    !lock
+        && !words
+            .iter()
+            .any(|w| w == ";" || NOT_READ.contains(&w.as_str()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

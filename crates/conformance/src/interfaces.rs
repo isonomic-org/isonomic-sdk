@@ -218,8 +218,9 @@ pub async fn owner_only(target: Target) -> Outcome {
     }
 }
 
-/// Own schemas for anything, listed schemas for reads only, nothing else;
-/// the shell names its schema.
+/// Own schemas for anything, listed schemas for reads only (a query or live
+/// query there must be one plain read), nothing else; the shell names its
+/// schema.
 pub async fn sql_schemas(target: Target) -> Outcome {
     let reads = SqlAccess {
         schemas: vec!["conformance_listed".into()],
@@ -242,6 +243,18 @@ pub async fn sql_schemas(target: Target) -> Outcome {
         write,
         ErrorCode::CapabilityDenied,
         "a write to a listed schema",
+    )?;
+    let sneaked = listed.query("delete from t returning *", vec![]).await;
+    refused(
+        sneaked,
+        ErrorCode::CapabilityDenied,
+        "a query that writes a listed schema",
+    )?;
+    let live = listed.live("select 1; delete from t", vec![]).await;
+    refused(
+        live,
+        ErrorCode::CapabilityDenied,
+        "a live query that writes a listed schema",
     )?;
     let foreign = sql.in_schema("conformance_foreign");
     let read = foreign.query("select 1", vec![]).await;
