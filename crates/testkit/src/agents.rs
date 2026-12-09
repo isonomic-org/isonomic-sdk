@@ -29,6 +29,7 @@ use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireEr
 
 use crate::agents_map as map;
 use crate::conn::{failure, result, Conn};
+use crate::user_actions::{self, UserActions};
 use crate::State;
 
 /// The host, and which apps it has been told about.
@@ -39,6 +40,8 @@ pub(crate) struct AgentsState {
     /// The settings the host was started with, kept for the next restart.
     cfg: HostConfig,
     known: HashSet<String>,
+    /// The person's tokens the testkit handed out.
+    pub(crate) actions: UserActions,
 }
 
 impl AgentsState {
@@ -49,6 +52,7 @@ impl AgentsState {
             files,
             cfg,
             known: HashSet::new(),
+            actions: UserActions::default(),
         }
     }
 }
@@ -62,14 +66,14 @@ impl Default for AgentsState {
 impl AgentsState {
     /// The host's caller for an SDK caller. An app is introduced to the
     /// host (and counted as connected) the first time it calls.
-    fn caller(&mut self, caller: Caller<'_>) -> HostCaller {
+    pub(crate) fn caller(&mut self, caller: Caller<'_>) -> HostCaller {
         match caller {
             Caller::Shell => HostCaller::shell(),
             Caller::App { id, .. } => self.app(id),
         }
     }
 
-    fn app(&mut self, id: &str) -> HostCaller {
+    pub(crate) fn app(&mut self, id: &str) -> HostCaller {
         let caller = HostCaller::app(id, AppKind::FirstParty);
         if self.known.insert(id.to_string()) {
             let token = CapabilityToken(format!("testkit:{id}"));
@@ -87,7 +91,11 @@ fn run<T>(
     memory.block_on(call)
 }
 
-fn answer(memory: &MemoryHost, caller: &HostCaller, call: Call) -> Result<Reply, WireError> {
+pub(crate) fn answer(
+    memory: &MemoryHost,
+    caller: &HostCaller,
+    call: Call,
+) -> Result<Reply, WireError> {
     let host = &memory.host;
     let done = |r: Result<(), HostError>| r.map(|()| Reply::Done {});
     let reply = match call {
@@ -314,15 +322,11 @@ pub(crate) async fn dispatch(
         }
         Call::ApprovalsUserAction(r) => {
             let mut agents = state.agents.lock().unwrap();
-            let decider = match &r.app {
-                None => HostCaller::shell(),
-                Some(app) => agents.app(app.as_str()),
-            };
-            let token = agents
-                .memory
-                .user_action(&decider, &r.session, &r.approval)
-                .0;
-            Some(result(id, Reply::UserAction { token }))
+            let app = r.app.as_ref().map(|app| app.as_str());
+            Some(match agents.mint(app, &r.session, &r.approval) {
+                Ok(token) => result(id, Reply::UserAction { token }),
+                Err(error) => failure(id, error),
+            })
         }
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {
@@ -335,8 +339,7 @@ pub(crate) async fn dispatch(
         }
         call => {
             let mut agents = state.agents.lock().unwrap();
-            let caller = agents.caller(caller);
-            Some(match answer(&agents.memory, &caller, call) {
+            Some(match user_actions::answer(&mut agents, caller, call) {
                 Ok(reply) => result(id, reply),
                 Err(error) => failure(id, error),
             })
@@ -374,7 +377,9 @@ impl FakeAgents {
 
     /// A user-action token, as the window mints one when a person acts on
     /// `approval` in `session`, for the app `app` (the shell when `None`).
-    /// Pass it to `Agents::decide`.
+    /// Pass it to `Agents::decide`; the first decision spends it. For an
+    /// approval that is not pending, or one `app` may not see, nothing is
+    /// minted and the token returned is good for nothing.
     pub fn user_action(
         &self,
         app: Option<&str>,
@@ -382,11 +387,8 @@ impl FakeAgents {
         approval: &ApprovalId,
     ) -> String {
         let mut agents = self.state.agents.lock().unwrap();
-        let caller = match app {
-            None => HostCaller::shell(),
-            Some(app) => agents.app(app),
-        };
-        agents.memory.user_action(&caller, session, approval).0
+        let minted = agents.mint(app, session, approval);
+        minted.unwrap_or_else(|_| user_actions::VOID.to_string())
     }
 
     /// The app goes away: its open client tool calls wait for it, and its

@@ -29,6 +29,7 @@ mod providers;
 mod recovery;
 mod sql;
 mod system;
+mod user_actions;
 
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
