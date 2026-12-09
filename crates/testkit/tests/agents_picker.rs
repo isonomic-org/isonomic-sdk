@@ -193,3 +193,81 @@ async fn a_stored_presets_title_model_is_held_to_the_rule_too() {
     let stored = agents.put_preset(&fine).await.unwrap();
     agents.create(&stored.id.to_string()).await.unwrap();
 }
+
+/// A local chat model and a remote one, besides the built-in `chat-small`.
+fn engine_with_large_and_cloud() -> TestEngine {
+    let engine = TestEngine::new();
+    for (id, remote) in [("chat-large", false), ("chat-cloud", true)] {
+        engine.models().add(isonomic_proto::ModelInfo {
+            id: id.into(),
+            name: id.into(),
+            context_length: Some(32768),
+            capabilities: vec!["chat".into()],
+            remote,
+            recommended: false,
+        });
+    }
+    engine
+}
+
+fn create_on(preset: &str, model: &str) -> isonomic_proto::agents::CreateSession {
+    isonomic_proto::agents::CreateSession {
+        preset: preset.into(),
+        title: None,
+        location_opt_in: false,
+        model: Some(model.into()),
+    }
+}
+
+#[tokio::test]
+async fn naming_a_model_does_not_let_a_presets_title_model_past_the_rule() {
+    use isonomic_proto::manifest::ModelAccess;
+    let engine = engine_with_large_and_cloud();
+    let mut chat = manifest("com.isonomic.chat", true);
+    chat.capabilities.models = Some(ModelAccess {
+        ids: vec!["chat-small".into(), "chat-cloud".into()],
+        ..Default::default()
+    });
+    let agents = engine.client().scoped(engine.grant(&chat)).agents();
+    // A title model the manifest does not name, and a remote one without
+    // `remote`: refused whether or not the call names a model.
+    for title in ["chat-large", "chat-cloud"] {
+        let text = preset_with(&format!("titled-{title}"), "chat-small", Some(title));
+        let stored = agents.put_preset(&text).await.unwrap().id.to_string();
+        let named = agents.create_with(create_on(&stored, "chat-small")).await;
+        assert_eq!(code(named), ErrorCode::CapabilityDenied, "{title}");
+        assert_eq!(
+            code(agents.create(&stored).await),
+            ErrorCode::CapabilityDenied
+        );
+    }
+    // A preset's reply model is held to the rule too, even when named over.
+    let text = preset_with("large", "chat-large", None);
+    let stored = agents.put_preset(&text).await.unwrap().id.to_string();
+    let named = agents.create_with(create_on(&stored, "chat-small")).await;
+    assert_eq!(code(named), ErrorCode::CapabilityDenied);
+}
+
+#[tokio::test]
+async fn the_title_step_runs_on_the_presets_title_model_when_a_model_is_named() {
+    use isonomic_proto::manifest::ModelAccess;
+    let engine = engine_with_large_and_cloud();
+    let mut chat = manifest("com.isonomic.chat", true);
+    chat.capabilities.models = Some(ModelAccess {
+        ids: vec!["chat-small".into(), "chat-large".into()],
+        ..Default::default()
+    });
+    let agents = engine.client().scoped(engine.grant(&chat)).agents();
+    let text = preset_with("titled", "chat-large", Some("chat-large"));
+    let stored = agents.put_preset(&text).await.unwrap().id.to_string();
+    let session = agents
+        .create_with(create_on(&stored, "chat-small"))
+        .await
+        .unwrap();
+    agents.send_text(&session, "Hi").await.unwrap();
+    let asked: Vec<String> = engine.agents().with(|host| {
+        let requests = host.model.requests.lock().unwrap();
+        requests.iter().map(|r| r.model.clone()).collect()
+    });
+    assert_eq!(asked, ["chat-small", "chat-large"], "reply, then title");
+}

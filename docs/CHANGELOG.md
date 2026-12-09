@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: a named model no longer skips the preset's model check
+
+**No wire change; a call the rules already refused is now refused.** `sessions.create { model }` on a preset the app stored itself now checks the preset's models against the manifest too, as `sessions.create` without `model` always did: its `[model] id` and its `title_model` (a remote one only with `remote`), besides the model named. Before, naming a model skipped that check, and the title step could run on a `title_model` the manifest does not allow. New: `proto::auth::session_models` lists every model a session may run on, for the engine to check each with `authorize_model`. One new fixture pair, id 218 in `agents-2.jsonl`.
+
+- **Engine:** check every model `session_models` lists (the named one and the app's own preset's reply and title models) with `authorize_model` before creating the session, and refuse with `capability_denied`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: harness at 5418771
 
 **No wire change.** The harness pin moves from 91b1c17 to 5418771. In the test engine a session's row is written before its events reach a subscriber, so a session that just started is listed and opens; and a title step's reply is cleaned before it becomes the title (a turn header, a thinking block, a `Title:` label, quotes and list marks are dropped and one line kept, the first or the one after a lead-in ending in `:`; nothing left gives the heuristic title). A session purged while its row is being written gets none of that batch's events.

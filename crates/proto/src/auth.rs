@@ -282,3 +282,25 @@ pub fn authorize_model(caller: Caller<'_>, model: &str, remote: bool) -> Result<
         _ => Err(denied(id, format_args!("use model {model}"))),
     }
 }
+
+/// Every model a session from `sessions.create` may run on, each for the
+/// engine to check with [`authorize_model`] once it knows where the model
+/// runs: the model the call names (`named`), and every model a preset of
+/// the app's own names (`own`: its `[model] id` and its `title_model`).
+/// Naming a model replaces only the reply model; the title step still runs
+/// on the preset's title model, so a named model never stands in for that
+/// check. `own` is `None` for a built-in preset, which is the engine's
+/// choice. Each model is listed once, in that order.
+pub fn session_models<'a>(
+    named: Option<&'a str>,
+    own: Option<(&'a str, Option<&'a str>)>,
+) -> Vec<&'a str> {
+    let preset = own.into_iter().flat_map(|(id, title)| [Some(id), title]);
+    let mut models: Vec<&str> = Vec::new();
+    for model in std::iter::once(named).chain(preset).flatten() {
+        if !models.contains(&model) {
+            models.push(model);
+        }
+    }
+    models
+}
