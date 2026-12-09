@@ -8,12 +8,13 @@
 use std::collections::HashMap;
 
 use isonomic_proto::agents::SchemaVersion;
+use isonomic_proto::frame::{self, FrameError};
 use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::lenient::{decode_server, FromServer};
 use isonomic_proto::{
     Call, ClientMessage, Event, Outcome, Reply, ServerMessage, Token, PROTOCOL_VERSION,
 };
-use tokio::io::ReadHalf;
+use tokio::io::{AsyncWriteExt, ReadHalf};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::{BoxedStream, ClientError, ConnectionStates, Connector, Live, Options, Request};
@@ -273,7 +274,23 @@ async fn serve(
                     // Kept only when the reply may open a subscription.
                     let kept = events.as_ref().and(token.clone());
                     let message = ClientMessage::Request { id, token, call };
-                    if write_message(&mut writer, &message).await.is_err() {
+                    let frame = match frame::encode(&message) {
+                        Ok(frame) => frame,
+                        // A value with no JSON form: this call fails alone.
+                        Err(FrameError::Json(_)) => {
+                            let _ = reply.send(Err(ClientError::Unencodable));
+                            continue;
+                        }
+                        Err(_) => {
+                            let _ = reply.send(Err(ClientError::Disconnected));
+                            break false;
+                        }
+                    };
+                    let written = async {
+                        writer.write_all(&frame).await?;
+                        writer.flush().await
+                    };
+                    if written.await.is_err() {
                         let _ = reply.send(Err(ClientError::Disconnected));
                         break false;
                     }

@@ -90,6 +90,7 @@ pub struct Live {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ClientError {
     #[error("not connected to the engine")]
     Disconnected,
@@ -97,6 +98,11 @@ pub enum ClientError {
     Engine(WireError),
     #[error("the engine sent a reply of the wrong kind")]
     UnexpectedReply,
+    /// The call holds a value the wire has no form for, such as a NaN or
+    /// infinite float in SQL parameters. Nothing was sent; the connection
+    /// stays up.
+    #[error("the call holds a value the wire cannot carry")]
+    Unencodable,
 }
 
 pub use agents::{Agents, SessionStream, SessionUpdate};
