@@ -10,6 +10,13 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-09 · Skills on the wire (#60)
+
+- A new `skills` interface: an app reads the skills enabled for it and may propose one; the window lists every kept skill and alone approves, switches, pins and removes. A proposed skill is off until the person approves it. A `skill` event tells the window of each change, a skill an agent saved included. The manifest's `agents.skills` gates it all, sessions too. Contract: `docs/interfaces/skills.md`.
+- Decisions: `skills.put` takes `name`, `description` and `text`, the fields and checks of the agent's own save, so both end in the same proposal; removal is the window's alone, since a kept personal skill is the person's; file contents and folder import are not on the wire yet.
+- The test engine's store is the harness's in-memory skill store, shared with its agent host, and passes the harness's store contract.
+- Open: how the user-action tokens for `skills.put` and `skills.approve` are minted (as for `permissions.request`).
+
 ## 2026-12-09 · A message over the frame limit no longer stops the connection
 
 - The test engine's writer no longer ends on one message over `MAX_FRAME_BYTES`: a reply is answered `too_large`, a model stream ends with an error chunk, a session event is left out (for now) so the reader sees a gap and the client's stream goes on past it, and `sessions.list` pages by bytes as well as by count (#78, in part). `docs/versioning.md` states what every engine must do. Open: reading a durable event larger than one frame needs a wire addition.

@@ -20,7 +20,7 @@ On Windows the engine listens on a named pipe instead: pass `isonomic_client::pi
 
 `run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why.
 
-The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, add and remove one tool server connection, link and unlink one empty folder, and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
+The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, add and remove one tool server connection, link and unlink one empty folder, propose and remove personal skills (names starting `conformance-`; none is ever approved), and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
 
 ## The checks
 
@@ -42,7 +42,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found`. No check adds a provider |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
-| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
+| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, `skills.approve`, `enable`, `pin` and `remove`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
 | `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql` and `agents` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
 | `tokens.named_model` | Refuse a model outside the manifest's list with `capability_denied` |
 | `tokens.other_scope` | Refuse an app publishing to, or listening on, another app's events |
@@ -67,6 +67,10 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `permissions.shell_only` | Refuse `permissions.grant` and `permissions.revoke` to an app whose manifest names the kit, with `capability_denied`, and record nothing |
 | `permissions.scoped` | List a folder and a kit the shell granted one app in that app's list only; refuse an app naming another with `capability_denied`; answer a folder id under another app's name with `not_found` |
 | `permissions.request_needs_person` | Refuse `permissions.request` without a user-action token, or with one never minted, with `missing_user_action`, and leave the kit `not_asked` |
+| `skills.shell_only` | Refuse `skills.approve`, `enable`, `pin` and `remove` to an app whose manifest has `agents.skills` with `save`, with `capability_denied`, and leave the skill as it was |
+| `skills.approve_needs_person` | Keep a skill the shell puts as `proposed`; refuse `skills.approve` without a user-action token, or with one never minted, with `missing_user_action`, and `skills.enable` of it with `bad_request`; list it for no app and answer an app's `skills.get` of it with `not_found`; refuse a second `skills.remove` with `not_found` |
+| `skills.scoped` | Refuse `skills.list` and `skills.get` to an app without `agents.skills`, an app naming another app, and `skills.put` from an app without `save`, with `capability_denied`; refuse an app's `skills.put` without a user-action token, or with one never minted, with `missing_user_action`; keep nothing |
+| `skills.put_rules` | Refuse `skills.put` of a name already kept with `skill_exists`, and of a name, description or text the format refuses with `invalid_skill` |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
 `permissions.scoped` links one empty folder that it makes under the system's temporary directory and removes again; the engine under test must be able to link a folder there.
@@ -77,7 +81,7 @@ Three checks the tool kits design names are not here yet: `permissions.revoked` 
 
 ## How we know the checks bite
 
-`crates/conformance/tests/testkit.rs` also runs every check through a proxy that strips the token from each request, an engine that ignores tokens. The token, privacy, scope and permissions checks must fail there, and the wire checks must still pass.
+`crates/conformance/tests/testkit.rs` also runs every check through a proxy that strips the token from each request, an engine that ignores tokens. The token, privacy, scope, permissions and skills checks (all but `skills.put_rules`) must fail there, and the wire checks must still pass.
 
 ## Adding a check
 

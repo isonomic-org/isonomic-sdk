@@ -70,10 +70,10 @@ fn get(store: &Store, app: Option<&str>, name: &str, root: Option<Root>) -> Opti
         // An app reaches only what is enabled for it: the winner of the
         // name, or the one in the root it names.
         let stored = store.enabled_for(&AppId::from(app));
-        let named = stored.iter().filter(|s| s.at.folder == name);
-        let found = named
-            .filter(|s| root.is_none_or(|r| s.at.root == r))
-            .last()?;
+        let wanted = |s: &&harness_skills::StoredSkill| {
+            s.at.folder == name && root.is_none_or(|r| s.at.root == r)
+        };
+        let found = stored.iter().rfind(wanted)?;
         return Some(store.lock().find(name, Some(found.at.root))?.detail(whole));
     }
     Some(store.lock().find(name, root)?.detail(whole))

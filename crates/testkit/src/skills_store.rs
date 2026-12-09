@@ -141,8 +141,8 @@ impl Inner {
 
     /// The kept skill of a name: the one in `root`, or the one that wins.
     pub(crate) fn find(&mut self, name: &str, root: Option<Root>) -> Option<&mut Kept> {
-        let named = self.kept.iter_mut().filter(|k| k.name == name);
-        named.filter(|k| root.is_none_or(|r| k.root == r)).last()
+        let wanted = |k: &&mut Kept| k.name == name && root.is_none_or(|r| k.root == r);
+        self.kept.iter_mut().rfind(wanted)
     }
 
     /// The harness store again, from the record.
@@ -170,7 +170,7 @@ impl Inner {
         self.kept
             .retain(|k| (k.root, &k.name) != (kept.root, &kept.name));
         self.kept.push(kept);
-        self.kept.sort_by(|a, b| a.at().cmp(&b.at()));
+        self.kept.sort_by_key(|a| a.at());
     }
 }
 
@@ -253,8 +253,8 @@ impl Store {
     ) -> Option<SkillDetail> {
         let mut inner = self.lock();
         let Inner { memory, kept, .. } = &mut *inner;
-        let named = kept.iter_mut().filter(|k| k.name == name);
-        let found = named.filter(|k| root.is_none_or(|r| k.root == r)).last()?;
+        let wanted = |k: &&mut Kept| k.name == name && root.is_none_or(|r| k.root == r);
+        let found = kept.iter_mut().rfind(wanted)?;
         change(found, memory);
         let detail = found.detail(true);
         drop(inner);

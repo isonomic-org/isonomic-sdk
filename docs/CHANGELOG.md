@@ -2,6 +2,17 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: skills on the wire (#60)
+
+**Wire: additive, protocol version 0.** A new interface, `skills` (`docs/interfaces/skills.md`), for the skills the engine keeps and offers to agent sessions. Seven methods: `skills.list` and `skills.get` (an app for what is enabled for it; the shell for every kept skill), `skills.put` (propose a new personal skill, which is off until approved; the shell, or an app whose manifest allows it, with a user-action token), and for the shell alone `skills.approve` (with a user-action token), `skills.enable`, `skills.pin` and `skills.remove`. Two replies, `skills` and `skill`; one event, `skill`, sent to the shell on its status subscription when a kept skill changes, a skill an agent saved with `skill_save` included; two error codes, `skill_exists` and `invalid_skill`. The manifest's `agents` capability gains an optional `skills` (`{}` or `{ "save": true }`): without it an app reaches no skill call and its sessions are offered no skill. `auth::Interface` gains `Skills`, and `auth::authorize_skills(manifest)` is the check the engine's store makes. An older engine answers the new methods with `unknown_method`; an older client skips the event. Fixtures: `skills.jsonl`, and two manifests in `apps.jsonl`.
+
+New in the client: `Client::skills()` and `AppClient::skills()` (`Skills`), with `Skills::changes()`, a watch of every `skill` event folded by root and name. New in the test engine: `TestEngine::skills()` (`FakeSkills`), backed by the harness's in-memory skill store, which the test engine's agent host now offers skills from. New conformance checks: `skills.shell_only`, `skills.approve_needs_person`, `skills.scoped` and `skills.put_rules`; `tokens.shell_only` and `tokens.every_interface` cover the new methods.
+
+- **Engine:** serve `skills.*` from the skill store the agent host is given, as `docs/interfaces/skills.md`, "What the engine does", sets out: `skills.put` and `skill_save` end in the same proposal; the store answers nothing for an app whose manifest has no `agents.skills`; each change sends a `skill` event to the shell; user-action tokens are verified for an app's `skills.put` and for `skills.approve`. Run the new conformance checks.
+- **Window:** list skills with `skills().list(None)`, keep the list current from `skills().changes()`, show a proposed skill's whole text (`skills().get`) before the person approves it, and call `approve`, `enable`, `pin` and `remove` after the person acts. **Apps:** add `skills` to `AgentsAccess` to be offered skills.
+- **Breaking for Rust:** `manifest::AgentsAccess` has a new field `skills`: code that builds it with a struct literal adds `..Default::default()` (or `skills: None`). A `match` on `auth::Interface` needs its `_` arm (the enum is non-exhaustive).
+- **Open:** how the user-action tokens for `skills.put` and `skills.approve` are minted is not on the wire yet, as for `permissions.request`.
+
 ## Unreleased: reports fix, the same field order in every build (#139)
 
 **No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
@@ -60,28 +71,4 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 - **Engine:** nothing to do; a reply that takes longer than 30 seconds now reaches a client with the default options as `TimedOut`. **Window, apps:** build `Options` with `Options::new(name)` and the setters; a struct literal no longer compiles. Expect `TooLarge` and `TimedOut` where `ClientError` is matched; make a call known to take long, such as a large query, through `with_call_timeout`.
 
-## Unreleased: harness at 78b8f36
-
-**No wire change.** The harness pin moves from 5418771 to 78b8f36. The host now refuses `questions.answer` from a caller that may not decide (a View or third-party code) with `not_allowed_to_decide` and writes nothing (the test engine treats every app as first-party, so it does not produce this); in the test engine an "allow for this session" answer covers the same tool acting the same way on the same place only, and never comes back after its grant is revoked; a cancelled model stream ends even if it never yields.
-
-- **Engine:** build on harness 78b8f36, the same commit; its grants service must pass the grants contract, where the empty session id answers from the standing grants alone. **Window, apps:** an app that answers questions keeps working; a View or third-party caller gets `not_allowed_to_decide`.
-
-## Unreleased: a grant is judged under the current manifest
-
-**No wire change.** The `permissions` contract now states that a grant's kit check and what it records happen together, under the manifest that is current all the while, and that approving a new manifest and dropping what it no longer names happen together too. In the test engine a `permissions.grant` (a folder link or the `web` switch) made while the shell approves a manifest without that kit no longer leaves the app holding a folder, a switch or host grants for the dropped kit: the grant either lands first and is dropped with the kit, or comes after and answers `capability_denied`. Two approvals of one app at the same time also drop kits in the order they were approved.
-
-- **Engine:** make the kit check and the link or switch one step with respect to a manifest's replacement and narrowing (one lock, or re-check under the lock that records the grant). **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: harness at 5418771
-
-**No wire change.** The harness pin moves from 91b1c17 to 5418771. In the test engine a session's row is written before its events reach a subscriber, so a session that just started is listed and opens; and a title step's reply is cleaned before it becomes the title (a turn header, a thinking block, a `Title:` label, quotes and list marks are dropped and one line kept, the first or the one after a lead-in ending in `:`; nothing left gives the heuristic title). A session purged while its row is being written gets none of that batch's events.
-
-- **Engine:** build on harness 5418771, the same commit. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: blocked-name check and size exemptions in the shared Rust CI (CI only)
-
-**No code or wire change.** `rust-ci-shared.yml` takes a new optional input `size-exempt`: shell globs of files the size limit skips, such as generated ABIs; names are still checked (#121). The `ui` checkout now names the repository by its current name, `isonomic-ui-kit`, still into `../isonomic-ui`. It also takes two optional inputs, `blocked-names` and `blocked-names-exempt`. The job `rust / file sizes and names` gets a step, "No blocked names in files, commits or the pull request", that fails when a listed name appears in a tracked text file, a commit or the pull request's title, body or branch; the list holds only each name's length and SHA-256 (format in `docs/ci.md`). With `blocked-names` empty, the default, the step prints a notice and passes, so callers that pass neither input see no change. The comment on the rust-toolchain pin now gives that commit's real date; the pin is unchanged.
-
-- **Engine, window, apps:** nothing to do; to use the check, move the pin in `ci.yml` to this commit and pass `blocked-names`.
-
-Earlier entries: from the harness at 91b1c17 back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from the harness at 78b8f36 back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
