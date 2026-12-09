@@ -269,6 +269,32 @@ impl std::fmt::Debug for DecideApproval {
     }
 }
 
+/// A user-action token as the engine hands it out (`approvals.user_action`).
+/// On the wire it is a plain string. `Debug` never prints it.
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct UserActionToken(String);
+
+impl UserActionToken {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn into_string(self) -> String {
+        self.0
+    }
+}
+
+impl std::fmt::Debug for UserActionToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("UserActionToken(..)")
+    }
+}
+
 /// A user-action token as `Debug` shows it: whether there is one, never
 /// its value.
 pub(crate) fn hidden(token: &Option<String>) -> Option<&'static str> {

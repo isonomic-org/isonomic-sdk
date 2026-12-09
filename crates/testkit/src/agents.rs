@@ -331,7 +331,12 @@ pub(crate) async fn dispatch(
                 .memory
                 .user_action(&decider, &r.session, &r.approval)
                 .0;
-            Some(result(id, Reply::UserAction { token }))
+            Some(result(
+                id,
+                Reply::UserAction {
+                    token: isonomic_proto::agents::UserActionToken::new(token),
+                },
+            ))
         }
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {

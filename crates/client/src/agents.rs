@@ -338,7 +338,7 @@ impl Agents {
             app: app.map(AppId::from),
         });
         match self.call(call).await? {
-            Reply::UserAction { token } => Ok(token),
+            Reply::UserAction { token } => Ok(token.into_string()),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
