@@ -16,6 +16,7 @@ use isonomic_proto::{
 };
 use tokio::io::{AsyncWriteExt, ReadHalf};
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinHandle;
 
 use crate::{BoxedStream, ClientError, ConnectionStates, Connector, Live, Options, Request};
 
@@ -103,9 +104,11 @@ async fn handshake(connector: &Connector, name: &str) -> Option<(BoxedStream, We
 /// Reading a frame cannot be cancelled halfway without losing bytes, so a
 /// dedicated task reads and hands over whole frames. Frames this build
 /// cannot read are skipped, except responses, whose callers must hear back.
-fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> mpsc::Receiver<FromServer> {
+/// The task owns the read half, so the connection stays open until it is
+/// aborted through the returned handle.
+fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> (mpsc::Receiver<FromServer>, JoinHandle<()>) {
     let (messages, incoming) = mpsc::channel(64);
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         while let Ok(Some(body)) = read_frame(&mut reader).await {
             let decoded = decode_server(&body);
             if matches!(decoded, FromServer::Skip) {
@@ -116,7 +119,7 @@ fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> mpsc::Receiver<FromServer>
             }
         }
     });
-    incoming
+    (incoming, task)
 }
 
 /// Route one message. Returns a call to make when a reply opened a
@@ -235,7 +238,7 @@ async fn serve(
     if write_message(&mut writer, &subscribe).await.is_err() {
         return false;
     }
-    let mut incoming = spawn_reader(reader);
+    let (mut incoming, reader) = spawn_reader(reader);
     live.send_modify(|view| {
         view.connected = true;
         view.engine = Some(welcome.engine);
@@ -300,6 +303,9 @@ async fn serve(
             },
         }
     };
+    // The reader holds the read half; stop it so the whole stream drops
+    // with the write half and the engine sees the connection close.
+    reader.abort();
     for pending in routes.pending.into_values() {
         let _ = pending.reply.send(Err(ClientError::Disconnected));
     }

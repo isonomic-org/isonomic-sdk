@@ -19,6 +19,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - Unsubscribing from a subscription that had already ended on its own, such as a session stream after the shell purged its session, answered `unsubscribed`. It now answers `unknown_subscription`, as the interface says.
 - **Engine, window:** nothing to do. **Apps:** a test that unsubscribed from an ended stream and expected success now gets `unknown_subscription`.
 
+## Unreleased: dropping the last client closes the connection (client fix)
+
+**Client only, no wire change.** When the last `Client` handle was dropped, the client let go of the write half of the connection but its reader kept the read half, so the connection stayed open, with its subscriptions, until the engine next sent something. The reader now stops with the connection, and the engine sees it close at once.
+
+- **Engine:** nothing to do; a connection's subscriptions end when it closes, as before. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: SQL numbers stay exact or are refused (#91, needs-master)
 
 **Proto and client.** `SqlValue` no longer changes a number on the way through. A whole number from 2^63 up to 2^64 - 1 used to decode as a rounded `Float`; it now fails to decode. A NaN or infinite `Float` used to encode as `null`; it now fails to encode, and the client answers that call with the new `ClientError::Unencodable`, sends nothing and keeps the connection. A live-query update carrying an out-of-range integer is skipped, not delivered. Every other value, and every fixture line, encodes and decodes as before. The doc rule on floats now says what is written: a decimal point or an exponent (`1e+20`).

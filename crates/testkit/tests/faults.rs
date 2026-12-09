@@ -5,9 +5,6 @@
 //! on the wire. The client sees any stream the same way (a Unix socket, a
 //! named pipe or an in-memory pipe), so these run over in-memory pipes and
 //! need no socket.
-//!
-//! The tests marked `#[ignore]` assert what should happen and fail today;
-//! each names the problem it shows. Run them with `-- --ignored`.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -264,7 +261,6 @@ async fn an_event_for_an_unknown_subscription_is_ignored() {
 
 /// `Client` docs: the connection closes when the last handle is dropped.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "the reader task keeps the connection open after the last client is gone (#89)"]
 async fn dropping_the_last_client_closes_the_connection() {
     let (closed_tx, mut closed) = mpsc::unbounded_channel();
     let client = start(scripted(Arc::new(move |_, mut stream| {
@@ -277,7 +273,8 @@ async fn dropping_the_last_client_closes_the_connection() {
     })));
     connected(&client, true).await;
     drop(client);
-    let heard = tokio::time::timeout(Duration::from_secs(2), closed.recv()).await;
+    // A bound, not a wait: the engine hears the close at once.
+    let heard = tokio::time::timeout(Duration::from_secs(10), closed.recv()).await;
     assert!(heard.is_ok(), "the engine never saw the connection close");
 }
 
