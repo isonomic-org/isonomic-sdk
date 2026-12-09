@@ -7,7 +7,8 @@
 //! last user message word by word, and one local embeddings model,
 //! `embed-small`. Tests add models, script streams step by step (with
 //! [`Gate`]s to hold a stream at a chosen point), make the memory gate
-//! refuse, make a model fail, and switch remote models on or off.
+//! refuse, make a model fail or limit its input (`model_limits`), and
+//! switch remote models on or off.
 
 use std::sync::Arc;
 
@@ -20,6 +21,7 @@ use isonomic_proto::{
 use tokio::sync::{oneshot, watch};
 
 use crate::conn::{failure, result, Conn};
+use crate::model_limits as limits;
 use crate::State;
 
 /// A point a scripted stream waits at until the test opens it.
@@ -66,6 +68,8 @@ pub(crate) struct FakeModel {
     script: Option<Vec<Step>>,
     pub(crate) refusal: Option<MemoryRefusal>,
     failure: Option<WireError>,
+    /// The most characters it takes in (`limit_input`).
+    pub(crate) input_limit: Option<usize>,
     /// What `models.catalogue` shows beside it.
     pub(crate) about: Option<String>,
     pub(crate) publisher: Option<String>,
@@ -92,6 +96,7 @@ impl ModelsState {
             script: None,
             refusal: None,
             failure: None,
+            input_limit: None,
             about: None,
             publisher: None,
         });
@@ -127,6 +132,7 @@ impl Default for ModelsState {
             script: None,
             refusal: None,
             failure: None,
+            input_limit: None,
             about: None,
             publisher: None,
         };
@@ -173,6 +179,7 @@ impl FakeModels {
                 script: None,
                 refusal: None,
                 failure: None,
+                input_limit: None,
                 about: None,
                 publisher: None,
             });
@@ -463,12 +470,12 @@ pub(crate) async fn dispatch(
             }
         }
         Call::ModelsEmbed { model, input } => {
-            resolve(state, caller, model.as_deref(), "embeddings").map(|(info, _)| {
-                Reply::Embeddings {
+            resolve(state, caller, model.as_deref(), "embeddings")
+                .and_then(|(info, _)| limits::embed(state, &info.id, &input).map(|()| info))
+                .map(|info| Reply::Embeddings {
                     model: info.id,
                     vectors: input.iter().map(|text| embedding(text)).collect(),
-                }
-            })
+                })
         }
         Call::ModelsCancel { subscription } => match conn.cancel(subscription, token.as_ref()) {
             true => {
@@ -481,7 +488,9 @@ pub(crate) async fn dispatch(
             )),
         },
         Call::ModelsStream(request) => {
-            match resolve(state, caller, request.model.as_deref(), "chat") {
+            let resolved = resolve(state, caller, request.model.as_deref(), "chat")
+                .and_then(|found| limits::stream(state, &found.0.id, &request).map(|()| found));
+            match resolved {
                 Err(error) => Err(error),
                 Ok((info, script)) => {
                     let steps = script.unwrap_or_else(|| echo(&request));

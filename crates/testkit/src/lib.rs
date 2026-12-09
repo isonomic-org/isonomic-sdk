@@ -23,6 +23,7 @@ mod downloads;
 mod events;
 mod faults;
 mod identity;
+mod model_limits;
 mod models;
 mod oversize;
 mod permissions;

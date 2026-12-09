@@ -71,11 +71,16 @@ pub enum ErrorCode {
     InsufficientMemory,
     /// The model's worker is degraded or crashed.
     ModelUnavailable,
+    /// The input (or the reply so far) is over the model's context or
+    /// input limit. Not retryable as is: shorten the input or use a model
+    /// with a larger context.
+    ContextExceeded,
     /// Remote models are switched off by the user.
     RemoteDisabled,
     /// No blob with that handle for this caller.
     UnknownBlob,
-    /// Over the manifest's `max_bytes` or the engine's own limit.
+    /// Over the manifest's `max_bytes` or the engine's own limit; a reply
+    /// or model chunk that does not fit one frame.
     TooLarge,
     /// The blob is still being written.
     Incomplete,
