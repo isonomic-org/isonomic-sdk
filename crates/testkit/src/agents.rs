@@ -11,7 +11,7 @@
 //! a scripted turn finished by the time `sessions.send` answers. Timers move
 //! only with [`FakeAgents::advance`].
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use harness_host::{
@@ -19,7 +19,7 @@ use harness_host::{
     MemoryHost, Update, UserActionToken,
 };
 use harness_toolkit::files::MemoryFs;
-use isonomic_proto::agents::schema::{Event as Event_, Profile};
+use isonomic_proto::agents::schema::Event as Event_;
 use isonomic_proto::agents::{
     ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
     SessionEvent, SessionId, ToolKind,
@@ -37,26 +37,37 @@ pub(crate) struct AgentsState {
     pub(crate) memory: MemoryHost,
     /// The linked folders the host's files kit works on, in memory.
     pub(crate) files: Arc<MemoryFs>,
+    /// The skills the host offers, kept across restarts.
+    pub(crate) skills: Arc<dyn harness_skills::SkillStore>,
     /// The settings the host was started with, kept for the next restart.
-    cfg: HostConfig,
+    pub(crate) cfg: HostConfig,
     pub(crate) known: HashSet<String>,
+    /// Whether each granted app may save skills, from its manifest's
+    /// `agents.skills.save`, given again to every fresh host.
+    pub(crate) skill_save: HashMap<String, bool>,
 }
 
 impl AgentsState {
-    /// A fresh host over `files`, with the files kit registered.
-    fn over(cfg: HostConfig, files: Arc<MemoryFs>) -> Self {
+    /// A fresh host over `files` and `skills`, with the files kit and the
+    /// skill tools registered.
+    pub(crate) fn over(
+        cfg: HostConfig,
+        files: Arc<MemoryFs>,
+        skills: Arc<dyn harness_skills::SkillStore>,
+    ) -> Self {
+        let (f, s) = (Some(files.clone()), Some(skills.clone()));
         Self {
-            memory: MemoryHost::with_files(cfg.clone(), Some(files.clone())),
+            memory: MemoryHost::with_services(cfg.clone(), f, s),
             files,
+            skills,
             cfg,
             known: HashSet::new(),
+            skill_save: HashMap::new(),
         }
     }
-}
 
-impl Default for AgentsState {
-    fn default() -> Self {
-        Self::over(memory_config(), Arc::new(MemoryFs::new()))
+    pub(crate) fn with_skills(skills: Arc<dyn harness_skills::SkillStore>) -> Self {
+        Self::over(memory_config(), Arc::new(MemoryFs::new()), skills)
     }
 }
 
@@ -413,34 +424,6 @@ impl FakeAgents {
         agents.memory.reconnect(app);
     }
 
-    /// Run the host under this hardware profile (`standard` by default),
-    /// which decides, among other things, whether display tools are offered.
-    /// It starts a fresh host: call it before any session is created.
-    pub fn set_profile(&self, profile: Option<Profile>) {
-        self.restart(|cfg| cfg.profile = profile);
-    }
-
-    /// Let each app spend at most this many tokens across all its sessions
-    /// (no limit by default); a turn past it stops on the budget until the
-    /// shell purges the app. It starts a fresh host: call it before any
-    /// session is created.
-    pub fn set_app_token_limit(&self, tokens: Option<u64>) {
-        self.restart(|cfg| cfg.app_limits.tokens = tokens);
-    }
-
-    /// A fresh host with one setting changed and the others kept.
-    fn restart(&self, change: impl FnOnce(&mut HostConfig)) {
-        let mut agents = self.state.agents.lock().unwrap();
-        let mut cfg = agents.cfg.clone();
-        change(&mut cfg);
-        // The linked folders stay; the fresh host holds no grants: give it
-        // back what was granted.
-        let files = agents.files.clone();
-        *agents = AgentsState::over(cfg, files);
-        let permissions = self.state.permissions.lock().unwrap();
-        permissions.reissue(&agents.memory.grants);
-    }
-
     /// A session's events as the host stored them.
     pub fn log(&self, session: &SessionId) -> Vec<SessionEvent> {
         self.with(|memory| memory.log(session))
@@ -458,7 +441,8 @@ mod tests {
     /// nothing is purged.
     #[test]
     fn a_purge_naming_no_app_is_refused_past_auth() {
-        let mut state = AgentsState::default();
+        let skills = Arc::new(harness_skills::MemorySkills::new());
+        let mut state = AgentsState::with_skills(skills);
         let app = state.app("com.isonomic.chat");
         let memory = &state.memory;
         run(

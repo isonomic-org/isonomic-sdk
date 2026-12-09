@@ -2,6 +2,30 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive-3.md`.
 
+## Unreleased: harness at 78b8f36
+
+**No wire change.** The harness pin moves from 5418771 to 78b8f36. The host now refuses `questions.answer` from a caller that may not decide (a View or third-party code) with `not_allowed_to_decide` and writes nothing (the test engine treats every app as first-party, so it does not produce this); in the test engine an "allow for this session" answer covers the same tool acting the same way on the same place only, and never comes back after its grant is revoked; a cancelled model stream ends even if it never yields.
+
+- **Engine:** build on harness 78b8f36, the same commit; its grants service must pass the grants contract, where the empty session id answers from the standing grants alone. **Window, apps:** an app that answers questions keeps working; a View or third-party caller gets `not_allowed_to_decide`.
+
+## Unreleased: a grant is judged under the current manifest
+
+**No wire change.** The `permissions` contract now states that a grant's kit check and what it records happen together, under the manifest that is current all the while, and that approving a new manifest and dropping what it no longer names happen together too. In the test engine a `permissions.grant` (a folder link or the `web` switch) made while the shell approves a manifest without that kit no longer leaves the app holding a folder, a switch or host grants for the dropped kit: the grant either lands first and is dropped with the kit, or comes after and answers `capability_denied`. Two approvals of one app at the same time also drop kits in the order they were approved.
+
+- **Engine:** make the kit check and the link or switch one step with respect to a manifest's replacement and narrowing (one lock, or re-check under the lock that records the grant). **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: harness at 5418771
+
+**No wire change.** The harness pin moves from 91b1c17 to 5418771. In the test engine a session's row is written before its events reach a subscriber, so a session that just started is listed and opens; and a title step's reply is cleaned before it becomes the title (a turn header, a thinking block, a `Title:` label, quotes and list marks are dropped and one line kept, the first or the one after a lead-in ending in `:`; nothing left gives the heuristic title). A session purged while its row is being written gets none of that batch's events.
+
+- **Engine:** build on harness 5418771, the same commit. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: blocked-name check and size exemptions in the shared Rust CI (CI only)
+
+**No code or wire change.** `rust-ci-shared.yml` takes a new optional input `size-exempt`: shell globs of files the size limit skips, such as generated ABIs; names are still checked (#121). The `ui` checkout now names the repository by its current name, `isonomic-ui-kit`, still into `../isonomic-ui`. It also takes two optional inputs, `blocked-names` and `blocked-names-exempt`. The job `rust / file sizes and names` gets a step, "No blocked names in files, commits or the pull request", that fails when a listed name appears in a tracked text file, a commit or the pull request's title, body or branch; the list holds only each name's length and SHA-256 (format in `docs/ci.md`). With `blocked-names` empty, the default, the step prints a notice and passes, so callers that pass neither input see no change. The comment on the rust-toolchain pin now gives that commit's real date; the pin is unchanged.
+
+- **Engine, window, apps:** nothing to do; to use the check, move the pin in `ci.yml` to this commit and pass `blocked-names`.
+
 ## Unreleased: harness at 91b1c17; the shell's purge restarts an app's meter
 
 **No wire change.** The harness pin moves from d9511fb to 91b1c17. In the test engine the shell's purge now also restarts the app's usage meter and clears its record, revoking a grant clears the session approvals that rested on it, a client tool result that arrives before its call is dispatched is now taken rather than dropped, and the host's new invalid-input refusal (an empty message, a bad title) answers `bad_request`. A client tool call other than an ask now times out after the preset's `client_timeout_ms` (60000 by default) even while the app is connected, and a later `tools.result` is dropped; `tools.register_client` also refuses names kept for computer control; a model name over 200 bytes or holding a control character answers `model_unavailable`. New: `FakeAgents::set_app_token_limit` sets a per-app token limit.

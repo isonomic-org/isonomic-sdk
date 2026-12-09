@@ -8,7 +8,8 @@ use isonomic_proto::{Call, Reply, Token};
 use tokio::sync::watch;
 
 use crate::{
-    Agents, Blobs, Client, ClientError, Events, Live, Models, Permissions, Sql, Subscription,
+    Agents, Blobs, Client, ClientError, Events, Live, Models, Permissions, Skills, Sql,
+    Subscription,
 };
 
 /// A [`Client`] scoped to one app's capability token. Cheap to clone.
@@ -66,6 +67,12 @@ impl AppClient {
     /// and remembered approvals, and asking the window for more.
     pub fn permissions(&self) -> Permissions {
         Permissions::new(self.client.clone(), Some(self.token.clone()))
+    }
+
+    /// The `skills` interface: the skills enabled for this app, and
+    /// proposing one when the person acts.
+    pub fn skills(&self) -> Skills {
+        Skills::new(self.client.clone(), Some(self.token.clone()))
     }
 
     /// The `sql` interface, in this app's schemas.

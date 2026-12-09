@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use isonomic_proto::agents::PurgeSessions;
 use isonomic_proto::auth::Interface;
-use isonomic_proto::manifest::{AgentsAccess, BlobAccess, ModelAccess, SqlAccess};
+use isonomic_proto::manifest::{AgentsAccess, BlobAccess, ModelAccess, SkillsAccess, SqlAccess};
 use isonomic_proto::{Call, Capabilities, ClientMessage, ErrorCode, Json, Token};
 
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
@@ -27,6 +27,7 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/identity.jsonl"),
     include_str!("../../proto/fixtures/v0/connections.jsonl"),
     include_str!("../../proto/fixtures/v0/permissions.jsonl"),
+    include_str!("../../proto/fixtures/v0/skills.jsonl"),
 ];
 
 /// Every call in the fixtures, in order.
@@ -113,11 +114,15 @@ pub async fn unknown_token(target: Target) -> Outcome {
 /// `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`,
 /// `provider_add`, `provider_remove`), `approvals.user_action`,
 /// `sessions.purge` (whichever app it names, its own included),
-/// `permissions.grant` or `permissions.revoke`. (`system.shutdown` is
-/// checked last, on its own.)
+/// `permissions.grant`, `permissions.revoke`, or `skills.approve`,
+/// `enable`, `pin`, `remove` or `user_action`. (`system.shutdown` is checked last, on
+/// its own.)
 pub async fn shell_only(target: Target) -> Outcome {
     let mut capabilities = everything();
-    capabilities.agents = Some(AgentsAccess::default());
+    capabilities.agents = Some(AgentsAccess {
+        skills: Some(SkillsAccess { save: true }),
+        ..Default::default()
+    });
     let app = target
         .app(manifest("shell-only", capabilities, &[]))
         .await?;
@@ -158,6 +163,7 @@ pub async fn every_interface(target: Target) -> Outcome {
                 | Interface::Sql
                 | Interface::Agents
                 | Interface::Permissions
+                | Interface::Skills
         );
         if !needs_one || matches!(call, Call::SystemShutdown) {
             continue;

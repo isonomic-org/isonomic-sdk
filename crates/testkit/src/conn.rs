@@ -245,6 +245,12 @@ async fn dispatch(
                 Err(error) => failure(id, error),
             })
         }
+        Interface::Skills => {
+            return Some(match crate::skills::answer(state, app, call) {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            })
+        }
         _ => {}
     }
     Some(match call {
@@ -252,6 +258,7 @@ async fn dispatch(
             let subscription = conn.open_subscription();
             let mut changes = state.changes.subscribe();
             let mut connection_changes = state.connection_changes.subscribe();
+            let mut skill_changes = state.skills.changes.subscribe();
             let snapshot = state.system.lock().unwrap().clone();
             let _ = conn
                 .out
@@ -264,7 +271,7 @@ async fn dispatch(
                 ))
                 .await;
             let events = conn.out.clone();
-            // Service changes, and connection changes for the shell.
+            // Service changes, and connection and skill changes for the shell.
             let task = tokio::spawn(async move {
                 loop {
                     let event = tokio::select! {
@@ -277,6 +284,11 @@ async fn dispatch(
                         },
                         change = connection_changes.recv() => match change {
                             Ok(change) => Event::Connection(change),
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => return,
+                        },
+                        change = skill_changes.recv() => match change {
+                            Ok(change) => Event::Skill(change),
                             Err(broadcast::error::RecvError::Lagged(_)) => continue,
                             Err(_) => return,
                         },

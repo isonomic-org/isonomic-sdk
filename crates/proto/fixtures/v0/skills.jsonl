@@ -1,0 +1,68 @@
+{"type":"request","id":300,"token":"tok-chat-1","method":"skills.list","params":{}}
+{"type":"response","id":300,"result":{"skills":[{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},{"name":"cite-sources","root":"app","state":"on","description":"Cite every source a reply rests on.","hash":"41d0b7e2c6a98f15","owner":"com.isonomic.chat"},{"name":"tidy-notes","root":"personal","state":"on","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446","pinned":true,"last_used":1700000300000}]}}
+{"type":"request","id":301,"method":"skills.list","params":{}}
+{"type":"response","id":301,"result":{"skills":[{"name":"old-style","root":"bundled","state":"off","description":"Write in the old house style.","hash":"07b3e9f1d2c4a856"},{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},{"name":"cite-sources","root":"app","state":"on","description":"Cite every source a reply rests on.","hash":"41d0b7e2c6a98f15","owner":"com.isonomic.chat"},{"name":"tidy-notes","root":"personal","state":"on","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446","pinned":true,"last_used":1700000300000},{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"}]}}
+{"type":"request","id":302,"method":"skills.list","params":{"app":"com.isonomic.notes"}}
+{"type":"response","id":302,"result":{"skills":[{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},{"name":"tidy-notes","root":"personal","state":"on","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446","pinned":true,"last_used":1700000300000}]}}
+{"type":"request","id":303,"token":"tok-notes-1","method":"skills.list","params":{"app":"com.isonomic.chat"}}
+{"type":"response","id":303,"error":{"code":"capability_denied","message":"app com.isonomic.notes may not reach the skills of com.isonomic.chat"}}
+{"type":"request","id":304,"token":"tok-hello-1","method":"skills.list","params":{}}
+{"type":"response","id":304,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not use skills"}}
+{"type":"request","id":305,"token":"tok-chat-1","method":"skills.get","params":{"name":"plan-a-trip"}}
+{"type":"response","id":305,"result":{"skill":{"skill":{"name":"plan-a-trip","root":"bundled","state":"on","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},"document":"---\nname: plan-a-trip\ndescription: Plan a trip day by day. Use when the person asks for an itinerary.\nmetadata:\n  version: \"2\"\n---\nAsk for the dates first.\n","files":["assets/template.md","references/cities.md"]}}}
+{"type":"request","id":306,"method":"skills.get","params":{"name":"weekly-summary","root":"personal"}}
+{"type":"response","id":306,"result":{"skill":{"skill":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"},"document":"---\nname: weekly-summary\ndescription: 'Write the weekly summary from the week''s notes.'\n---\nStart with what changed, then what is next.\n"}}}
+{"type":"request","id":307,"token":"tok-chat-1","method":"skills.get","params":{"name":"weekly-summary"}}
+{"type":"response","id":307,"error":{"code":"not_found","message":"no such skill"}}
+{"type":"request","id":308,"method":"skills.put","params":{"name":"tidy-notes","description":"Tidy meeting notes into decisions and actions.","text":"1. List the decisions.\n2. List the actions, each with an owner."}}
+{"type":"response","id":308,"result":{"skill":{"skill":{"name":"tidy-notes","root":"personal","state":"proposed","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446"},"document":"---\nname: tidy-notes\ndescription: 'Tidy meeting notes into decisions and actions.'\n---\n1. List the decisions.\n2. List the actions, each with an owner.\n"}}}
+{"type":"request","id":309,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next.","user_action":"ua-101"}}
+{"type":"response","id":309,"result":{"skill":{"skill":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68"},"document":"---\nname: weekly-summary\ndescription: 'Write the weekly summary from the week''s notes.'\n---\nStart with what changed, then what is next.\n"}}}
+{"type":"request","id":310,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next."}}
+{"type":"response","id":310,"error":{"code":"missing_user_action","message":"Proposing a skill needs a user action."}}
+{"type":"request","id":311,"token":"tok-notes-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next.","user_action":"ua-102"}}
+{"type":"response","id":311,"error":{"code":"capability_denied","message":"app com.isonomic.notes may not save skills"}}
+{"type":"request","id":312,"method":"skills.put","params":{"name":"plan-a-trip","description":"Plan a trip.","text":"Ask for the dates first."}}
+{"type":"response","id":312,"error":{"code":"skill_exists","message":"A skill named plan-a-trip already exists."}}
+{"type":"request","id":313,"method":"skills.put","params":{"name":"Tidy-Notes","description":"Tidy meeting notes into decisions and actions.","text":"1. List the decisions.\n2. List the actions, each with an owner."}}
+{"type":"response","id":313,"error":{"code":"invalid_skill","message":"the name must be lowercase. Use a to z, digits and hyphens."}}
+{"type":"request","id":314,"method":"skills.approve","params":{"name":"tidy-notes","user_action":"ua-103"}}
+{"type":"response","id":314,"result":{"skill":{"skill":{"name":"tidy-notes","root":"personal","state":"on","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446"},"document":"---\nname: tidy-notes\ndescription: 'Tidy meeting notes into decisions and actions.'\n---\n1. List the decisions.\n2. List the actions, each with an owner.\n"}}}
+{"type":"request","id":315,"method":"skills.approve","params":{"name":"tidy-notes"}}
+{"type":"response","id":315,"error":{"code":"missing_user_action","message":"Approving a skill needs a user action."}}
+{"type":"request","id":316,"token":"tok-chat-1","method":"skills.approve","params":{"name":"weekly-summary","user_action":"ua-104"}}
+{"type":"response","id":316,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call skills.approve"}}
+{"type":"request","id":317,"method":"skills.approve","params":{"name":"weekly-summary","user_action":"ua-105"}}
+{"type":"response","id":317,"error":{"code":"skill_exists","message":"A skill named weekly-summary already exists."}}
+{"type":"request","id":318,"method":"skills.approve","params":{"name":"plan-a-trip","user_action":"ua-106"}}
+{"type":"response","id":318,"error":{"code":"not_found","message":"no such personal skill"}}
+{"type":"request","id":319,"method":"skills.enable","params":{"name":"plan-a-trip","root":"bundled","on":false}}
+{"type":"response","id":319,"result":{"skill":{"skill":{"name":"plan-a-trip","root":"bundled","state":"off","description":"Plan a trip day by day. Use when the person asks for an itinerary.","hash":"9ae1c05d7714f2b3"},"document":"---\nname: plan-a-trip\ndescription: Plan a trip day by day. Use when the person asks for an itinerary.\nmetadata:\n  version: \"2\"\n---\nAsk for the dates first.\n","files":["assets/template.md","references/cities.md"]}}}
+{"type":"request","id":320,"token":"tok-chat-1","method":"skills.enable","params":{"name":"plan-a-trip","on":true}}
+{"type":"response","id":320,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call skills.enable"}}
+{"type":"request","id":321,"method":"skills.enable","params":{"name":"weekly-summary","on":true}}
+{"type":"response","id":321,"error":{"code":"bad_request","message":"a proposed skill is approved, not switched on"}}
+{"type":"request","id":322,"method":"skills.pin","params":{"name":"tidy-notes","pinned":true}}
+{"type":"response","id":322,"result":{"skill":{"skill":{"name":"tidy-notes","root":"personal","state":"on","description":"Tidy meeting notes into decisions and actions.","hash":"5f1d7a3c9be20446","pinned":true},"document":"---\nname: tidy-notes\ndescription: 'Tidy meeting notes into decisions and actions.'\n---\n1. List the decisions.\n2. List the actions, each with an owner.\n"}}}
+{"type":"request","id":323,"token":"tok-chat-1","method":"skills.pin","params":{"name":"tidy-notes","pinned":true}}
+{"type":"response","id":323,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call skills.pin"}}
+{"type":"request","id":324,"method":"skills.remove","params":{"name":"weekly-summary"}}
+{"type":"response","id":324,"result":{"done":{}}}
+{"type":"request","id":325,"token":"tok-chat-1","method":"skills.remove","params":{"name":"tidy-notes"}}
+{"type":"response","id":325,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call skills.remove"}}
+{"type":"request","id":326,"method":"skills.remove","params":{"name":"plan-a-trip"}}
+{"type":"response","id":326,"error":{"code":"not_found","message":"no such personal skill"}}
+{"type":"request","id":329,"method":"skills.user_action","params":{"skill":"weekly-summary","action":"put","app":"com.isonomic.chat"}}
+{"type":"response","id":329,"result":{"user_action":{"token":"ua-101"}}}
+{"type":"request","id":330,"method":"skills.user_action","params":{"skill":"tidy-notes","action":"approve"}}
+{"type":"response","id":330,"result":{"user_action":{"token":"ua-103"}}}
+{"type":"request","id":331,"token":"tok-chat-1","method":"skills.user_action","params":{"skill":"tidy-notes","action":"approve"}}
+{"type":"response","id":331,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call skills.user_action"}}
+{"type":"request","id":332,"method":"skills.user_action","params":{"skill":"plan-a-trip","action":"approve"}}
+{"type":"response","id":332,"error":{"code":"not_found","message":"no such proposed skill"}}
+{"type":"request","id":333,"method":"skills.user_action","params":{"skill":"weekly-summary","action":"put","app":"com.isonomic.notes"}}
+{"type":"response","id":333,"error":{"code":"not_found","message":"no such app that may propose a skill"}}
+{"type":"request","id":334,"method":"skills.user_action","params":{"skill":"plan-a-trip","action":"put","app":"com.isonomic.chat"}}
+{"type":"response","id":334,"error":{"code":"skill_exists","message":"A skill named plan-a-trip already exists."}}
+{"type":"event","subscription":7,"event":"skill","data":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"}}
+{"type":"event","subscription":7,"event":"skill","data":{"name":"weekly-summary","root":"personal","state":"removed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"}}

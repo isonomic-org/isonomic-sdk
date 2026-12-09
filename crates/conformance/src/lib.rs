@@ -34,6 +34,7 @@ mod connections;
 mod interfaces;
 mod permissions;
 mod recovery;
+mod skills;
 mod tokens;
 mod wire;
 
@@ -122,6 +123,11 @@ pub const CHECKS: &[Check] = &[
         "permissions.request_needs_person",
         permissions::request_needs_person
     ),
+    check!("skills.shell_only", skills::shell_only),
+    check!("skills.approve_needs_person", skills::approve_needs_person),
+    check!("skills.scoped", skills::scoped),
+    check!("skills.put_rules", skills::put_rules),
+    check!("skills.round_trip", skills::round_trip),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 
