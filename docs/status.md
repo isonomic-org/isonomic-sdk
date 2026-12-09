@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-09 · A message over the frame limit no longer stops the connection
+
+- The test engine's writer no longer ends on one message over `MAX_FRAME_BYTES`: a reply is answered `too_large`, a model stream ends with an error chunk, a session event is left out (for now) so the reader sees a gap and the client's stream goes on past it, and `sessions.list` pages by bytes as well as by count (#78, in part). `docs/versioning.md` states what every engine must do. Open: reading a durable event larger than one frame needs a wire addition.
+
 ## 2026-12-09 · Harness at 78b8f36
 
 - The harness pin moves from 5418771 to 78b8f36: only a caller that may decide answers a question, a session answer covers the same tool only, and a cancelled model stream always ends. No SDK code changed; docs follow.
