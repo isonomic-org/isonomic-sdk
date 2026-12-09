@@ -146,6 +146,8 @@ Never block the foreground thread, and never poll: await the client, and call `c
 
 Errors are typed. `ClientError::Engine(error)` carries a stable `error.code` (`capability_denied`, `insufficient_memory`, ...) and a readable `error.message`; `ClientError::Disconnected` means the engine is restarting, and the client reconnects by itself. `cx.client().live()` tells a view when it is back.
 
+A call fails alone, and every other call and stream goes on, when it cannot be sent or is not answered. `ClientError::TooLarge { bytes, limit }`: the call encodes to more than one frame may hold (`isonomic_proto::MAX_FRAME_BYTES`, 1 MiB), so nothing was sent; store large content in `blobs` and pass its id. `ClientError::TimedOut`: no reply came within the call timeout, 30 seconds unless `Options::call_timeout` says otherwise (`None` for no limit). The call may still take effect in the engine; a late reply is dropped, and a subscription it opens is closed again. For one call known to take long, make it through `client.with_call_timeout(...)` (on a `Client` or an `AppClient`). Only the reply is timed: a stream stays open however long it runs.
+
 ### Asking the window
 
 Some things only the window may do. An app asks with `cx.request(WindowRequest::InstallModel { model })`: the window runs its download step with the person, and the model's state in `models.info` shows the outcome. `request` returns `true` when the window took it on. The window supplies the handler (`AppContext::with_window(impl WindowRequests)`); in tests, `TestHost::requests()` lists every request made.

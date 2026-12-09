@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: calls time out, and an oversized call fails alone (client fix)
+
+**Client only, no wire change.** A call over the frame limit (`MAX_FRAME_BYTES`, 1 MiB once encoded) used to close the connection: every stream ended, every call in flight failed `Disconnected`, and the client reconnected. It now fails alone with the new `ClientError::TooLarge { bytes, limit }`; nothing is written and the connection stays up (#83). A call whose reply never came used to wait for as long as the connection lasted. It now fails with the new `ClientError::TimedOut` after `Options::call_timeout`, a new field that `Options::new` sets to 30 seconds (`DEFAULT_CALL_TIMEOUT`); `None` waits as before. `Client::with_call_timeout` and `AppClient::with_call_timeout` give a handle its own timeout. A reply that arrives after the timeout is dropped; one that opens a subscription is closed again, as for a caller that gave up. Only the reply is timed: subscriptions never time out (#79).
+
+- **Engine:** nothing to do; a reply that takes longer than 30 seconds now reaches a client with the default options as `TimedOut`. **Window, apps:** code that builds `Options` with a struct literal adds `call_timeout`; expect `TooLarge` and `TimedOut` where `ClientError` is matched; make a call known to take long through `with_call_timeout`.
+
 ## Unreleased: a grant is judged under the current manifest
 
 **No wire change.** The `permissions` contract now states that a grant's kit check and what it records happen together, under the manifest that is current all the while, and that approving a new manifest and dropping what it no longer names happen together too. In the test engine a `permissions.grant` (a folder link or the `web` switch) made while the shell approves a manifest without that kit no longer leaves the app holding a folder, a switch or host grants for the dropped kit: the grant either lands first and is dropped with the kit, or comes after and answers `capability_denied`. Two approvals of one app at the same time also drop kits in the order they were approved.
