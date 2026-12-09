@@ -10,9 +10,9 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
-## 2026-12-09 · Harness at 3224c5e; the shell's purge restarts an app's meter
+## 2026-12-09 · Harness at 91b1c17; the shell's purge restarts an app's meter
 
-- The harness pin moves from d9511fb to 3224c5e. Its host refuses an app's own purge, and the shell's purge clears the app's usage meter and record with its sessions. Revoking a grant clears the session approvals that rested on it; a saved skill's name is unique across apps; a command holding hidden or display-changing characters is refused. The host's new `InvalidInput` error (an empty message, a bad title) is `bad_request` on the wire.
+- The harness pin moves from d9511fb to 91b1c17. Its host refuses an app's own purge, and the shell's purge clears the app's usage meter and record with its sessions. Revoking a grant clears the session approvals that rested on it; a saved skill's name is unique across apps; a command holding hidden or display-changing characters is refused. The host's new `InvalidInput` error (an empty message, a bad title) is `bad_request` on the wire.
 - `FakeAgents::set_app_token_limit` sets a per-app token limit in the test engine; `agents_budget.rs` shows the meter stopping an app's turns, the app's own purge giving nothing back and the shell's purge restarting it. This closes the open item of 2026-12-06.
 
 ## 2026-12-09 · Isonomic UI at 07898bc
