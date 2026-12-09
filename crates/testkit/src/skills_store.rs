@@ -216,12 +216,13 @@ impl Store {
         };
     }
 
-    /// Put a skill as an install would. A bundled or app skill is on; a
-    /// personal one is proposed. Putting it again replaces it.
+    /// Put a skill as an install would, and tell the window. A bundled or
+    /// app skill is on; a personal one is proposed. Putting it again
+    /// replaces it.
     pub(crate) fn put(&self, root: Root, owner: Option<&str>, name: &str, document: &str) {
         let mut inner = self.lock();
         inner.memory.put(root, owner, name, document);
-        inner.keep(Kept {
+        let kept = Kept {
             root,
             name: name.to_string(),
             owner: owner.map(str::to_string),
@@ -232,7 +233,11 @@ impl Store {
             pinned: false,
             last_used: None,
             proposed_by: None,
-        });
+        };
+        let skill = kept.wire(true);
+        inner.keep(kept);
+        drop(inner);
+        self.tell(skill);
     }
 
     pub(crate) fn put_file(&self, root: Root, name: &str, path: &str, text: &str) {

@@ -226,6 +226,10 @@ async fn a_put_skill_is_off_until_the_person_approves_it() {
     // Switched off it is gone for apps again; pinned it says so.
     shell.enable("tidy-notes", None, false).await.unwrap();
     assert_eq!(chat.skills().list(None).await.unwrap().len(), 2);
+    // Approving it again changes nothing: it stays off.
+    let token = engine.skills().user_action(None);
+    let again = shell.approve("tidy-notes", Some(&token)).await.unwrap();
+    assert_eq!(again.skill.state, SkillState::Off);
     shell
         .enable("tidy-notes", Some(SkillRoot::Personal), true)
         .await

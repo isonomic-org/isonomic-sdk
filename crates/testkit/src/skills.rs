@@ -118,13 +118,19 @@ fn put(store: &Store, app: Option<&str>, put: PutSkill) -> Result<SkillDetail, W
 
 fn approve(store: &Store, name: &str) -> Result<SkillDetail, WireError> {
     {
-        let inner = store.lock();
-        let named = || inner.kept.iter().filter(|k| k.name == name);
-        if !named().any(|k| k.root == Root::Personal) {
-            return Err(no_personal());
+        let mut inner = store.lock();
+        let found = inner.find(name, Some(Root::Personal));
+        let found = found.ok_or_else(no_personal)?;
+        // Approved already, it stays as the person left it, on or off.
+        if !found.proposed() {
+            return Ok(found.detail(true));
         }
         // Approved, it would win over a skill that took its name since.
-        if named().any(|k| k.root != Root::Personal) {
+        if inner
+            .kept
+            .iter()
+            .any(|k| k.name == name && k.root != Root::Personal)
+        {
             let message = format!("A skill named {name} already exists.");
             return Err(error(ErrorCode::SkillExists, message));
         }

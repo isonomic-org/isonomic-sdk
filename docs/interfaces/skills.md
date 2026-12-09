@@ -44,7 +44,7 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 
 ## Events
 
-`skill`: a kept skill changed, as it now stands: proposed (by `skills.put`, or by a session whose agent saved one), approved, switched, pinned or removed (`state: removed`, the skill's last word). Sent to the shell on its status subscription (`system.subscribe`), like `connection`. A load (`last_used`) sends none.
+`skill`: a kept skill changed, as it now stands: installed, proposed (by `skills.put`, or by a session whose agent saved one), approved, switched, pinned or removed (`state: removed`, the skill's last word). Sent to the shell on its status subscription (`system.subscribe`), like `connection`. A load (`last_used`) sends none.
 
 ```json
 {"type":"event","subscription":7,"event":"skill","data":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"}}
@@ -59,7 +59,7 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 - **A put only proposes.** `skills.put` keeps a new personal skill that is off and not approved. It never replaces, edits, enables or removes a skill. A name any kept skill has is `skill_exists`: any root, any state, and any app's own skills, since an approved personal skill would win over them in every app. The answer says only that the name is taken.
 - **A put is held to what a person can read.** The engine writes the `SKILL.md` itself: a header of `name` and `description`, then `text`. So what is kept reads back as what was sent, and names no tools. `description` is 1 to 1,024 characters, put on one line; `text` is not empty and at most 16 KiB (`skills::MAX_TEXT_BYTES`); neither may hold a character that does not show (a control character other than a line break or a tab, a zero-width character, a direction mark and the like). Spaces at the ends are dropped. Anything else is `invalid_skill`, and the message says which.
 - **An app's put needs the person.** Under an app's token `skills.put` without a verified user-action token is `missing_user_action` and nothing is kept, so nothing a model writes proposes a skill this way. The shell's own put needs none.
-- **Approving needs the person.** `skills.approve` without a verified user-action token is `missing_user_action`. It is a separate act from whatever let the skill be proposed. A proposal whose name a bundled or app skill has taken since is `skill_exists`. `skills.enable` never approves: on a proposed skill it is `bad_request`.
+- **Approving needs the person.** `skills.approve` without a verified user-action token is `missing_user_action`. It is a separate act from whatever let the skill be proposed. A proposal whose name a bundled or app skill has taken since is `skill_exists`. Approving a skill that is approved already changes nothing. `skills.enable` never approves: on a proposed skill it is `bad_request`.
 - **Removing is for personal skills**, in any state; any other name is `not_found`. A person's no to a proposal is `skills.remove`.
 - **An agent's save is the same proposal.** A session whose preset has `[skills] save = true` is offered the `skill_save` tool. Each call asks the person, showing the name, the description and the whole text; allowed, the skill is kept exactly as by `skills.put`: `proposed`, with `proposed_by` the session's app, and a `skill` event for the window. No session event kind is added: the save is the session's tool call, its approval and its result, whose `meta` records `skill`, `state: proposed` and `hash`.
 
@@ -105,7 +105,7 @@ An engine from before this interface answers every method with `unknown_method`,
 `TestEngine::skills()`:
 
 - The store is the harness's own in-memory skill store, shared with the test engine's agent host, and passes the harness's store contract. So a session with `[skills]` in its preset is offered what the window's list shows as enabled, and a scripted `skill_save` lands in the list as `proposed`.
-- `add(root, owner, name, document)` keeps a skill as an install would: bundled and app skills on, a personal one proposed. `add_file` puts a file beside it. Nothing is checked on the way in.
+- `add(root, owner, name, document)` keeps a skill as an install would: bundled and app skills on, a personal one proposed. `add_file` puts a file beside it. Nothing is checked on the way in; `add` sends the `skill` event.
 - `user_action(app)` mints the person's token for that app's next `skills.put`; `user_action(None)` for the shell's next `skills.approve`. `kept()` is every kept skill.
 - `engine.grant(manifest)` decides whether the store answers for the app: without `agents.skills` its sessions are offered no skill, and a save by one of them is refused as it is written.
 - `hash` is not cryptographic, and `skills.put` records no time.
