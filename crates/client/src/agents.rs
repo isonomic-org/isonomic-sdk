@@ -355,8 +355,10 @@ impl Agents {
     }
 }
 
-/// One thing a session stream delivers.
+/// One thing a session stream delivers. Later builds may add kinds, so a
+/// `match` on it needs a `_` arm.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum SessionUpdate {
     /// A durable event, in sequence order. Events this build does not know
     /// arrive as `schema::Event::Unknown`; render them generically.
