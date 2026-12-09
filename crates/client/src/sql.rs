@@ -152,6 +152,10 @@ impl std::fmt::Debug for LiveQuery {
 
 impl Drop for LiveQuery {
     fn drop(&mut self) {
+        // The engine ended it; there is nothing to unsubscribe from.
+        if self.events.ended().is_some() {
+            return;
+        }
         let call = Call::SqlUnsubscribe {
             subscription: self.events.id(),
         };

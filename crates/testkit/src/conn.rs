@@ -83,6 +83,7 @@ impl Conn {
                 kind,
                 id: subscription,
                 out: self.out.clone(),
+                runtime: tokio::runtime::Handle::current(),
             };
             subs.insert(subscription, sub);
         }

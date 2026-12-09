@@ -48,7 +48,7 @@ Approval, question and call ids are minted per session, so two sessions can each
 
 ## Events
 
-A stream's last event is `session_ended { session, reason }`: `SessionStream::next` returns `SessionUpdate::Ended(reason)`, then `None`. Whether to subscribe again depends on the reason (`docs/interfaces/subscriptions.md`): never after `purged`, since the session is gone. A `None` with no `Ended` before it means the connection dropped, so subscribe again from `last_seq()`. If a sequence number is ever skipped (a malformed event the client could not read, or one too large for a frame), `next` returns `SessionUpdate::Gap { after, next }`, then the event at `next`, and goes on; `last_seq()` moves past the gap. A gap may be permanent. To try the missing events again, open a second stream from `after`: it re-reads what is still there and meets the same gap for the rest.
+A stream's last event is `session_ended { session, reason }`: `SessionStream::next` returns `SessionUpdate::Ended(reason)`, then `None`. The reasons, and when to subscribe again (never after `purged`), are in `docs/interfaces/subscriptions.md`. A `None` with no `Ended` before it means the connection dropped, so subscribe again from `last_seq()`. If a sequence number is ever skipped (a malformed event the client could not read, or one too large for a frame), `next` returns `SessionUpdate::Gap { after, next }`, then the event at `next`, and goes on; `last_seq()` moves past the gap. A gap may be permanent. To try the missing events again, open a second stream from `after`: it re-reads what is still there and meets the same gap for the rest.
 
 
 A subscription first replays the durable events after `from_seq`, then sends new ones as they are written, with no gap or duplicate at the seam. Each `session_event` is one `SessionEvent` (`session`, `seq`, `at`, `turn?`, `step?`, then `type` and its fields). To resume after a reconnect, subscribe from the last `seq` seen (`SessionStream::last_seq`).
@@ -124,8 +124,6 @@ The testkit serves every agents call with harness-host's `MemoryHost` (at the co
 - `user_action(app, session, approval)` mints the token the window would when the person acts; pass it to `decide`.
 - `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back. A dropped connection does the same: after `TestEngine::go_offline()` every app that had called on it is gone for the host (an open client tool call leaves its session `awaiting_client`) before the client sees the connection end, and it is back with its first call on a new connection.
 - `log(session)` reads the events the host stored.
-
-A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
 
 The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. `proto::auth` refuses an app's `sessions.purge`, and another app's name on `approvals.list`, before the host sees the call. The shell's purge acts for the app it names: `engine.client().agents().purge(Some(app))`. The shell's purge deletes the sessions and what they own, clears the app's record and restarts its usage meter. `engine.agents().set_app_token_limit(Some(n))` gives each app a token limit to try that with (`crates/testkit/tests/agents_budget.rs`).
 

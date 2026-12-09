@@ -68,7 +68,9 @@ pub struct Live {
     pub connected: bool,
     /// Engine version from the last `welcome`.
     pub engine: Option<String>,
-    /// `None` while disconnected or before the first snapshot arrives.
+    /// `None` while disconnected, before the first snapshot arrives, and
+    /// after the engine ended the status subscription (until the next
+    /// connection subscribes again).
     pub system: Option<SystemStatus>,
     /// The agent session event schema the engine writes, from `welcome`.
     /// A newer revision still renders: unknown events decode as unknown.

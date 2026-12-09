@@ -453,6 +453,12 @@ pub enum EndReason {
     /// The token the stream was opened under was revoked. The session is
     /// still there for a caller that may read it.
     Revoked,
+    /// The caller may no longer read the session (an approved manifest
+    /// took the access away). The session is still there.
+    AccessLost,
+    /// The engine is shutting down. Subscribe again from `last_seq()`
+    /// after reconnecting.
+    EngineShutdown,
     #[serde(other)]
     Unrecognized,
 }

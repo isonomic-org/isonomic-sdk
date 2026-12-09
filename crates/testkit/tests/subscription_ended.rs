@@ -7,8 +7,9 @@
 
 use std::time::Duration;
 
-use isonomic_client::{ClientError, LiveQuery};
-use isonomic_proto::manifest::{Schema, SqlAccess};
+use isonomic_client::{ClientError, LiveQuery, SessionUpdate};
+use isonomic_proto::agents::EndReason;
+use isonomic_proto::manifest::{AgentsAccess, Schema, SqlAccess};
 use isonomic_proto::sql::Column;
 use isonomic_proto::{Capabilities, Manifest, Rows, SqlValue, SubscriptionEndReason};
 use isonomic_testkit::{DownloadStep, Gate, TestEngine};
@@ -126,4 +127,58 @@ async fn ending_every_subscription_ends_queries_events_and_downloads() {
         ClientError::Ended(SubscriptionEndReason::EngineShutdown)
     ));
     assert!(within(download.next()).await.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_manifest_without_sql_ends_queries_on_its_own_schemas_too() {
+    let engine = TestEngine::new();
+    let sql = engine.app_client(&app(&[])).sql();
+    let mut own = sql.live(QUERY, vec![]).await.unwrap();
+    let mut without = app(&[]);
+    without.capabilities.sql = None;
+    engine.grant(&without);
+    assert_eq!(
+        ended(&mut own).await,
+        Some(SubscriptionEndReason::AccessLost)
+    );
+    // An ended query is not unsubscribed when dropped.
+    drop(own);
+    let refused = sql.query(QUERY, vec![]).await;
+    assert!(matches!(refused, Err(ClientError::Engine(_))));
+    let unsubscribes = engine
+        .calls()
+        .iter()
+        .filter(|c| c.method == "sql.unsubscribe")
+        .count();
+    assert_eq!(unsubscribes, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_stream_ends_with_its_own_reason_or_as_a_dropped_connection() {
+    let engine = TestEngine::new();
+    let manifest = Manifest {
+        capabilities: Capabilities {
+            agents: Some(AgentsAccess::default()),
+            ..Default::default()
+        },
+        ..app(&[])
+    };
+    let chat = engine.app_client(&manifest);
+    let session = chat.agents().create("chat").await.unwrap();
+    let from = engine.agents().log(&session).last().map(|e| e.seq).unwrap();
+
+    let mut stream = chat.agents().subscribe(&session, from).await.unwrap();
+    engine.end_subscriptions(SubscriptionEndReason::EngineShutdown);
+    assert_eq!(
+        within(stream.next()).await,
+        Some(SessionUpdate::Ended(EndReason::EngineShutdown))
+    );
+    assert!(within(stream.next()).await.is_none());
+
+    // A reason sessions do not have ends it with no `Ended`, so the caller
+    // subscribes again from `last_seq()`.
+    let mut stream = chat.agents().subscribe(&session, from).await.unwrap();
+    engine.end_subscriptions(SubscriptionEndReason::Other);
+    assert!(within(stream.next()).await.is_none());
+    assert!(chat.agents().subscribe(&session, from).await.is_ok());
 }

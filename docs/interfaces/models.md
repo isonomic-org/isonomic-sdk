@@ -56,7 +56,7 @@ A `model_chunk` may carry any of: `text`, `reasoning`, `tool_calls` (deltas: the
 {"type":"event","subscription":11,"event":"model_chunk","data":{"stop":"error","error":{"code":"model_unavailable","message":"the model worker crashed"}}}
 ```
 
-Only the app that opened a stream can cancel it. Dropping a `ModelStream` in the client cancels it.
+Only the app that opened a stream can cancel it. Dropping a `ModelStream` in the client cancels it. A `ModelStream` ends in one of three ways: its last chunk (`stop` set; when the engine stops a stream for a revoked token or a shutdown, that is `stop: cancelled`, by design), `Err(ClientError::Disconnected)` when the connection drops, or `Err(ClientError::Ended(reason))` for a `subscription_ended` (`docs/interfaces/subscriptions.md`).
 
 ## Installing a model
 

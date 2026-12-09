@@ -203,8 +203,15 @@ pub enum Event {
 
 /// Why the engine ended a subscription.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SubscriptionEnded {
     pub reason: SubscriptionEndReason,
+}
+
+impl SubscriptionEnded {
+    pub fn new(reason: SubscriptionEndReason) -> Self {
+        Self { reason }
+    }
 }
 
 /// Why a subscription ended. A reason this build does not know decodes as

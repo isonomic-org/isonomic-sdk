@@ -366,8 +366,9 @@ pub enum SessionUpdate {
     Delta(LiveDelta),
     /// The stream is over: nothing more will come, and `next` then
     /// returns `None`. `Purged`: the session is gone; do not subscribe
-    /// again. `Revoked`: the token was revoked; subscribe again only under
-    /// a new one. A `None` with no
+    /// again. `Revoked`: subscribe again only under a new token.
+    /// `AccessLost`: only once the manifest allows it again.
+    /// `EngineShutdown`: from `last_seq()` after reconnecting. A `None` with no
     /// `Ended` before it means the connection dropped: subscribe again from
     /// `last_seq()`.
     Ended(EndReason),
@@ -403,9 +404,10 @@ impl SessionStream {
         self.last_seq
     }
 
-    /// The next update. After a purge or a revoked token, `Ended` (with
-    /// `Purged` or `Revoked`) and then `None`; a `None` without `Ended`
-    /// means the connection dropped.
+    /// The next update. When the engine ends the stream, `Ended` with the
+    /// reason and then `None`; a `None` without `Ended` means the
+    /// connection dropped (or the engine ended it for a reason sessions do
+    /// not have): subscribe again from `last_seq()`.
     pub async fn next(&mut self) -> Option<SessionUpdate> {
         if self.ended {
             return None;
@@ -437,12 +439,17 @@ impl SessionStream {
                     return Some(SessionUpdate::Ended(end.reason));
                 }
                 // An engine ends a session stream with `session_ended`; a
-                // general end is read the same way.
+                // general end with a reason sessions have reads the same
+                // way. Any other ends it as a dropped connection does: no
+                // `Ended`, so the caller subscribes again from `last_seq()`.
                 Event::SubscriptionEnded(end) => {
+                    use isonomic_proto::SubscriptionEndReason as Why;
                     self.ended = true;
                     let reason = match end.reason {
-                        isonomic_proto::SubscriptionEndReason::Revoked => EndReason::Revoked,
-                        _ => EndReason::Unrecognized,
+                        Why::Revoked => EndReason::Revoked,
+                        Why::AccessLost => EndReason::AccessLost,
+                        Why::EngineShutdown => EndReason::EngineShutdown,
+                        _ => return None,
                     };
                     return Some(SessionUpdate::Ended(reason));
                 }

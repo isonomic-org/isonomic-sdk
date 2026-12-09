@@ -19,7 +19,8 @@ use crate::State;
 pub(crate) enum Kind {
     /// Ends with `subscription_ended`.
     Plain,
-    /// A session stream: a revoke ends it with `session_ended`.
+    /// A session stream: it ends with `session_ended` for a reason
+    /// sessions have.
     Session(SessionId),
     /// A live query on this schema: it ends `access_lost` when an approved
     /// manifest no longer lets its app read the schema.
@@ -35,6 +36,8 @@ pub(crate) struct Sub {
     pub(crate) kind: Kind,
     pub(crate) id: u64,
     pub(crate) out: mpsc::Sender<ServerMessage>,
+    /// Where to wait for room in a full outbox, so the end is never lost.
+    pub(crate) runtime: tokio::runtime::Handle,
 }
 
 impl Sub {
@@ -52,26 +55,27 @@ impl Sub {
             }
         }
         self.task.abort();
-        let event = match (self.kind, reason) {
-            (Kind::Session(session), SubscriptionEndReason::Revoked) => {
-                Event::SessionEnded(SessionEnded {
-                    session,
-                    reason: EndReason::Revoked,
-                })
+        let session_reason = match reason {
+            SubscriptionEndReason::Revoked => Some(EndReason::Revoked),
+            SubscriptionEndReason::AccessLost => Some(EndReason::AccessLost),
+            SubscriptionEndReason::EngineShutdown => Some(EndReason::EngineShutdown),
+            _ => None,
+        };
+        let event = match (self.kind, session_reason) {
+            (Kind::Session(session), Some(reason)) => {
+                Event::SessionEnded(SessionEnded { session, reason })
             }
-            _ => Event::SubscriptionEnded(SubscriptionEnded { reason }),
+            _ => Event::SubscriptionEnded(SubscriptionEnded::new(reason)),
         };
         let message = ServerMessage::Event {
             subscription: self.id,
             event,
         };
-        // Called without a runtime only when the outbox is full; then wait
-        // for room on one, as any other event does.
+        // The end is the last event, so it may wait for room behind the
+        // events already queued; nothing comes after it.
         if let Err(mpsc::error::TrySendError::Full(message)) = self.out.try_send(message) {
-            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-                let out = self.out;
-                runtime.spawn(async move { out.send(message).await });
-            }
+            let out = self.out;
+            self.runtime.spawn(async move { out.send(message).await });
         }
     }
 }
@@ -102,7 +106,8 @@ pub(crate) fn end_revoked(state: &State) {
 }
 
 /// End every live query of `manifest`'s app on a schema the manifest no
-/// longer lets it read, with `access_lost`.
+/// longer lets it read (a listed schema dropped, an own schema no longer
+/// declared, or the `sql` capability gone), with `access_lost`.
 pub(crate) fn end_unreadable(state: &State, manifest: &isonomic_proto::Manifest) {
     let live = live_streams(state);
     let mine: HashSet<Token> = state
@@ -113,8 +118,11 @@ pub(crate) fn end_unreadable(state: &State, manifest: &isonomic_proto::Manifest)
         .filter(|(_, grant)| grant.manifest.id == manifest.id)
         .map(|(token, _)| token.clone())
         .collect();
+    // The `sql` capability first: without it no schema is readable, its
+    // own included, as every `sql` call is refused.
     let readable = |schema: &str| {
-        isonomic_proto::auth::authorize_schema(Some(manifest), Some(schema), false).is_ok()
+        manifest.capabilities.sql.is_some()
+            && isonomic_proto::auth::authorize_schema(Some(manifest), Some(schema), false).is_ok()
     };
     for subs in live {
         end_where(&subs, SubscriptionEndReason::AccessLost, |sub| {
