@@ -241,14 +241,14 @@ pub enum DecisionInput {
 
 /// `approvals.decide`. Needs a user-action token from the window.
 /// `Debug` never prints the token.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecideApproval {
     /// Ids are minted per session, so the session names the target too.
     pub session: SessionId,
     pub approval: ApprovalId,
     pub decision: DecisionInput,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
+    pub user_action: Option<UserActionToken>,
     /// How long to remember an allow: `session` or `always`. The engine
     /// holds it to what the request's `remember` offers, and keeps it only
     /// for an allow that carried a verified user-action token. Absent means
@@ -257,20 +257,10 @@ pub struct DecideApproval {
     pub remember: Option<kits::Remember>,
 }
 
-impl std::fmt::Debug for DecideApproval {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DecideApproval")
-            .field("session", &self.session)
-            .field("approval", &self.approval)
-            .field("decision", &self.decision)
-            .field("user_action", &hidden(&self.user_action))
-            .field("remember", &self.remember)
-            .finish()
-    }
-}
-
-/// A user-action token as the engine hands it out (`approvals.user_action`).
-/// On the wire it is a plain string. `Debug` never prints it.
+/// A user-action token: the engine mints it when the person acts
+/// (`approvals.user_action`) and the app sends it back (`approvals.decide`,
+/// `permissions.request`). On the wire it is a plain string. `Debug` never
+/// prints it.
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct UserActionToken(String);
@@ -293,12 +283,6 @@ impl std::fmt::Debug for UserActionToken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("UserActionToken(..)")
     }
-}
-
-/// A user-action token as `Debug` shows it: whether there is one, never
-/// its value.
-pub(crate) fn hidden(token: &Option<String>) -> Option<&'static str> {
-    token.as_ref().map(|_| "..")
 }
 
 /// `questions.answer`.

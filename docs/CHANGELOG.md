@@ -4,10 +4,20 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: user-action tokens no longer appear in `Debug` output
 
-**No wire change**: `user_action { token }` is still a plain string, and every fixture line reads and writes as before. **Breaking for Rust:** the token in `Reply::UserAction` is now `agents::UserActionToken`; use `.as_str()` (or `.into_string()`). Its `Debug` prints `UserActionToken(..)`, so a logged reply or response frame no longer shows the token. `Agents::user_action` in the client still returns a `String`.
+**No wire change**: a user-action token is still a plain string, and every fixture line reads and writes as before. In Rust every user-action token is now one type, `agents::UserActionToken`, whose `Debug` prints `UserActionToken(..)`, so a logged reply, request or frame never shows one.
 
-- **Engine (isonomic-capsule):** build the reply with `UserActionToken::new(token)`.
-- **Window (isonomic-desktop):** nothing, unless it matches on `Reply::UserAction` directly; then read the token with `.as_str()`.
+**Breaking for Rust:** build a token with `UserActionToken::new`, read it with `.as_str()` (or `.into_string()`).
+
+- `Reply::UserAction { token }` holds a `UserActionToken`.
+- `DecideApproval.user_action` and `RequestPermission.user_action` are `Option<UserActionToken>`.
+- Client: `Agents::user_action` returns a `UserActionToken`; `Agents::decide` and `Permissions::request` take `Option<&UserActionToken>`.
+- App crate: `AppContext::user_action` (`UserActionFuture`) yields a `UserActionToken`.
+- Testkit: `FakeAgents::user_action` and `FakePermissions::user_action` return a `UserActionToken`.
+
+What to do:
+
+- **Engine (isonomic-capsule):** build `Reply::UserAction` with `UserActionToken::new(..)`; read incoming tokens with `.as_str()`.
+- **Window (isonomic-desktop) and apps:** pass the token from `user_action` straight to `decide` / `request` as `Some(&token)`; drop any `.as_str()` or `String` conversion in between.
 
 ## Unreleased: client fix, an unread stream holds a bounded amount (#81)
 
