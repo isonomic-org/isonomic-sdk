@@ -107,7 +107,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
 | `not_at_turn_boundary` | A fork point inside a turn |
 | `continue_refused` | Nothing to continue, or the model cannot continue it |
-| `not_allowed_to_decide` / `missing_user_action` / `already_decided` | `approvals.decide` refused |
+| `not_allowed_to_decide` / `missing_user_action` / `already_decided` | `approvals.decide` refused; `not_allowed_to_decide` also for `questions.answer` from a caller that may not decide (a View or third-party code), and nothing is written |
 | `session_failed` | The session failed and takes no more input |
 | `invalid_tools` | Specs that are not client tools, names already taken, or names kept for computer control |
 | `bad_request` | `sessions.send` with nothing in it (blank text, no attachment or mention); a title on `sessions.create` or `sessions.rename` over 200 bytes or holding a control character |

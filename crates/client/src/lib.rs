@@ -13,7 +13,10 @@
 //!   nothing polls.
 //! - request methods (`status`, `logs`, `profile`, `shutdown`), which fail
 //!   fast with `Disconnected` while the engine is unreachable (after at
-//!   most five seconds for an engine that connects and never answers).
+//!   most five seconds for an engine that connects and never answers), and
+//!   with `TimedOut` when a connected engine does not answer within
+//!   `Options::call_timeout` (30 seconds unless set; see `waits_long` for
+//!   the calls it does not time).
 //! - `Client::scoped(token)`: an [`AppClient`] that names one app's
 //!   capability token on every call. This is the only client an app sees.
 //! - subscriptions: a call whose reply opens a subscription hands back a
@@ -30,6 +33,7 @@ mod blobs;
 mod connections;
 mod events;
 mod models;
+mod options;
 mod permissions;
 mod scoped;
 mod sql;
@@ -56,25 +60,6 @@ pub type Connecting = Pin<Box<dyn Future<Output = io::Result<BoxedStream>> + Sen
 
 /// How to open a connection. Called again for every reconnect.
 pub type Connector = Arc<dyn Fn() -> Connecting + Send + Sync>;
-
-#[derive(Debug, Clone)]
-pub struct Options {
-    /// Sent in `hello`, for the engine's logs.
-    pub name: String,
-    /// First wait before reconnecting; doubles up to `reconnect_max`.
-    pub reconnect_min: Duration,
-    pub reconnect_max: Duration,
-}
-
-impl Options {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            reconnect_min: Duration::from_millis(100),
-            reconnect_max: Duration::from_secs(2),
-        }
-    }
-}
 
 /// What a view needs to draw: are we connected, and what is running.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -103,6 +88,16 @@ pub enum ClientError {
     /// stays up.
     #[error("the call holds a value the wire cannot carry")]
     Unencodable,
+    /// The call is larger than one frame may be (`bytes` over `limit`,
+    /// which is `isonomic_proto::MAX_FRAME_BYTES`). Nothing was sent; the
+    /// connection and every other call and subscription stay up.
+    #[error("the call is {bytes} bytes, over the {limit}-byte frame limit")]
+    TooLarge { bytes: usize, limit: usize },
+    /// No reply came within the call timeout. The call may still take
+    /// effect in the engine; its late reply is dropped, and a subscription
+    /// it opens is closed again. The connection stays up.
+    #[error("the engine did not answer in time")]
+    TimedOut,
 }
 
 pub use agents::{Agents, SessionStream, SessionUpdate};
@@ -110,6 +105,7 @@ pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
 pub use models::{DownloadStream, ModelStream, Models};
+pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
 pub use permissions::Permissions;
 pub use scoped::AppClient;
 pub use sql::{LiveQuery, Sql};
@@ -129,6 +125,8 @@ pub(crate) struct Request {
     /// other. Calls that name a subscription set it: ids are numbered per
     /// connection, so on a later one the same id is a different stream.
     pub(crate) connection: Option<u64>,
+    /// How long to wait for the reply once sent; `None` for no limit.
+    pub(crate) timeout: Option<Duration>,
 }
 
 /// The events of one subscription, in order. Ends (`None`) when the
@@ -166,6 +164,8 @@ pub struct Client {
     connections_live: watch::Receiver<ConnectionStates>,
     /// The same watch's sender, so `connections().remove` can drop an id.
     connections_tx: std::sync::Arc<watch::Sender<ConnectionStates>>,
+    /// How long this handle's calls wait for a reply.
+    timeout: options::CallTimeout,
 }
 
 impl Client {
@@ -176,6 +176,7 @@ impl Client {
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
         let connections_tx = std::sync::Arc::new(connections_tx);
+        let timeout = options::CallTimeout::Default(options.call_timeout);
         let watches = actor::Watches {
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
@@ -186,6 +187,19 @@ impl Client {
             live,
             connections_live,
             connections_tx,
+            timeout,
+        }
+    }
+
+    /// The same connection, with every call made through the returned
+    /// handle (and the interfaces and app clients taken from it) waiting
+    /// `timeout` for a reply instead of `Options::call_timeout`, the long
+    /// calls of [`waits_long`] included; `None` for no limit. For a call
+    /// known to take long, such as a large query.
+    pub fn with_call_timeout(&self, timeout: Option<Duration>) -> Self {
+        Self {
+            timeout: options::CallTimeout::Every(timeout),
+            ..self.clone()
         }
     }
 
@@ -290,6 +304,7 @@ impl Client {
         let (reply, answer) = oneshot::channel();
         let request = Request {
             token,
+            timeout: self.timeout.of(&call),
             call,
             reply,
             events,
@@ -327,6 +342,7 @@ impl Client {
         let (reply, _) = oneshot::channel();
         let _ = self.requests.try_send(Request {
             token,
+            timeout: self.timeout.of(&call),
             call,
             reply,
             events: None,
