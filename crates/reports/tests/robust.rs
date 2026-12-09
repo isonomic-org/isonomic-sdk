@@ -6,7 +6,8 @@
 
 use std::time::{Duration, Instant};
 
-use isonomic_reports::scrub::{line, message};
+use isonomic_reports::scrub::{line, message, value};
+use serde_json::{json, Value};
 
 const HOME: Option<&str> = Some("/Users/omar");
 
@@ -152,5 +153,41 @@ fn time_grows_in_step_with_length() {
         let ratio = t4.as_secs_f64() / t1.as_secs_f64().max(1e-4);
         assert!(ratio < 10.0, "{piece:?}: {t1:?} then {t4:?}");
         assert!(t4 < Duration::from_secs(5), "{piece:?}: {t4:?}");
+    }
+}
+
+/// A random JSON value built from the same pieces, names included.
+fn random_value(rng: &mut Rng, depth: usize) -> Value {
+    let text = |rng: &mut Rng| -> String {
+        let len = 1 + rng.next() % 5;
+        (0..len)
+            .map(|_| PIECES[rng.next() % PIECES.len()])
+            .collect()
+    };
+    match (depth, rng.next() % 5) {
+        (0, _) | (_, 0) => Value::String(text(rng)),
+        (_, 1) => json!(rng.next() % 1000),
+        (_, 2) => Value::Array(
+            (0..rng.next() % 4)
+                .map(|_| random_value(rng, depth - 1))
+                .collect(),
+        ),
+        _ => Value::Object(
+            (0..rng.next() % 4)
+                .map(|_| (text(rng), random_value(rng, depth - 1)))
+                .collect(),
+        ),
+    }
+}
+
+#[test]
+fn any_value_scrubs_the_same_again() {
+    let mut rng = Rng(11);
+    for _ in 0..1_000 {
+        let mut once = random_value(&mut rng, 3);
+        value(&mut once, HOME);
+        let mut twice = once.clone();
+        value(&mut twice, HOME);
+        assert_eq!(twice, once);
     }
 }

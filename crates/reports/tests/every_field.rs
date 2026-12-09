@@ -258,10 +258,10 @@ fn a_pem_block_over_several_log_lines_goes_whole() {
     let mut report = Report::new(Kind::Panic, Component::Window, "x");
     report.log_tail = [
         "before",
-        "-----BEGIN OPENSSH PRIVATE KEY-----",
+        "-----BEGIN EC PRIVATE KEY-----",
         "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU",
         "AAAA",
-        "-----END OPENSSH PRIVATE KEY-----",
+        "-----END EC PRIVATE KEY-----",
         "after",
     ]
     .map(String::from)
@@ -297,12 +297,12 @@ fn numbers_under_a_secrets_name_become_the_marker() {
 #[test]
 fn a_model_servers_model_stays_readable() {
     let worker = Component::ModelServer {
-        model: "Qwen2.5-7B-Instruct-Q4_K_M.gguf".into(),
+        model: "Model2.5-7B-Instruct-Q4_K_M.gguf".into(),
         runtime: "model-server".into(),
         version: "b12387".into(),
         restarts: 1,
         last_exit: None,
     };
     let doc = write(&Report::new(Kind::ModelServerFailed, worker, "stopped"));
-    assert_eq!(doc["model"]["id"], "Qwen2.5-7B-Instruct-Q4_K_M.gguf");
+    assert_eq!(doc["model"]["id"], "Model2.5-7B-Instruct-Q4_K_M.gguf");
 }

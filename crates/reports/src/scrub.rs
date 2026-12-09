@@ -104,7 +104,7 @@ fn removed() -> Value {
 fn array(items: &mut [Value], home: Option<&str>) {
     if let [Value::String(name), value @ Value::String(_)] = items {
         let a_name = name.len() <= 64 && !name.contains(char::is_whitespace);
-        if a_name && secrets::secret_key(name) {
+        if a_name && names_secret(name, home) {
             *value = removed();
         }
     }
@@ -130,7 +130,7 @@ pub fn object(map: &mut Map<String, Value>, home: Option<&str>, keep: &[&str]) {
     let named = ["name", "key", "header", "field"].iter().any(|n| {
         map.get(*n)
             .and_then(Value::as_str)
-            .is_some_and(secrets::secret_key)
+            .is_some_and(|name| names_secret(name, home))
     });
     for (name, mut item) in std::mem::take(map) {
         if keep.contains(&name.as_str()) {
@@ -142,14 +142,17 @@ pub fn object(map: &mut Map<String, Value>, home: Option<&str>, keep: &[&str]) {
             Value::String(text) => secrets::digits(text),
             _ => false,
         };
+        let base = line(&name, home);
         let paired = named && (name == "value" || name == "values");
-        let secret = secrets::secret_key(&name) && !(secrets::token_count(&name) && count(&item));
+        let secret = [&name, &base].iter().any(|n| {
+            let n = secrets::without_markers(n);
+            secrets::secret_key(&n) && !(secrets::token_count(&n) && count(&item))
+        });
         if (paired || secret) && !item.is_null() {
             item = removed();
         } else {
             self::value(&mut item, home);
         }
-        let base = line(&name, home);
         let mut scrubbed = base.clone();
         for n in 2.. {
             if !map.contains_key(&scrubbed) {
@@ -159,6 +162,14 @@ pub fn object(map: &mut Map<String, Value>, home: Option<&str>, keep: &[&str]) {
         }
         map.insert(scrubbed, item);
     }
+}
+
+/// Whether `name` names a secret, before or after it is scrubbed. A marker
+/// never does.
+fn names_secret(name: &str, home: Option<&str>) -> bool {
+    [name.to_string(), line(name, home)]
+        .iter()
+        .any(|n| secrets::secret_key(&secrets::without_markers(n)))
 }
 
 /// Scrub a report's message: [`line`], then cut to [`MESSAGE_LIMIT`].

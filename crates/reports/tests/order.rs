@@ -127,3 +127,25 @@ fn names_that_scrub_alike_are_all_kept() {
     assert_eq!(values, [1, 2, 3]);
     assert!(user.contains_key("[key removed]") && user.contains_key("[key removed] 2"));
 }
+
+#[test]
+fn object_names_are_judged_as_written_and_scrub_the_same_again() {
+    let doc = write(&with_extra(json!({
+        "a@b.co": 1,
+        "x session=1": 2,
+        "[email removed]": 3,
+        "headers": [["a@b.co", "kept"]],
+        "pair": { "name": "a@b.co", "value": "kept" },
+    })));
+    // Which of the two comes first depends on the map's order.
+    let mut both = [&doc["[email removed]"], &doc["[email removed] 2"]].map(|v| v.as_i64());
+    both.sort_unstable();
+    assert_eq!(both, [Some(1), Some(3)], "{doc}");
+    assert_eq!(doc["x session=[key removed]"], 2, "{doc}");
+    assert_eq!(doc["headers"][0][1], "kept");
+    assert_eq!(doc["pair"]["value"], "kept");
+    // Again, keeping the report's own id and format as `to_json` does.
+    let mut again = doc.as_object().unwrap().clone();
+    isonomic_reports::scrub::object(&mut again, Some("/Users/omar"), &["format", "id"]);
+    assert_eq!(Value::Object(again), doc);
+}

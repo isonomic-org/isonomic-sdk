@@ -120,7 +120,7 @@ fn token_shapes() {
         "Library",
         "main",
         "5-7B-Instruct-Q4_K_M",
-        "DeepSeek-R1-Distill-Qwen-14B-Q4_K_M",
+        "SampleNet-R1-Distill-Small-14B-Q4_K_M",
     ];
     for part in plain {
         assert!(!token_shaped(part), "{part}");
@@ -140,16 +140,16 @@ fn ordinary_lines_stay_as_they_are() {
         "key: Enter pressed, recovery: retrying, seed: 42 sampled",
         "sort_key=name session_count=3",
         "café — 日本語 ünïcödé /Users … done",
-        "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
-        "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
-        "DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf",
-        "Mistral-7B-Instruct-v0.3.Q5_K_S.gguf",
-        "Phi-3.5-mini-instruct-Q6_K_L.gguf",
-        "gemma-2-9b-it-Q8_0.gguf",
-        "llama-3.2-3b-instruct-q8_0.gguf",
-        "nomic-embed-text-v1.5.f16.gguf",
-        "Qwen2.5-Coder-32B-Instruct-GGUF/qwen2.5-coder-32b-instruct-q4_k_m.gguf",
-        "Mixtral-8x7B-Instruct-v0.1.Q4_K_M.gguf",
+        "Model2.5-7B-Instruct-Q4_K_M.gguf",
+        "Example-Chat-3.1-8B-Instruct-Q4_K_M.gguf",
+        "SampleNet-R1-Distill-Small-14B-Q4_K_M.gguf",
+        "Plain-7B-Instruct-v0.3.Q5_K_S.gguf",
+        "Tiny-3.5-mini-instruct-Q6_K_L.gguf",
+        "small-2-9b-it-Q8_0.gguf",
+        "chat-3.2-3b-instruct-q8_0.gguf",
+        "embed-text-v1.5.f16.gguf",
+        "Model2.5-Coder-32B-Instruct-GGUF/model2.5-coder-32b-instruct-q4_k_m.gguf",
+        "Mixed-8x7B-Instruct-v0.1.Q4_K_M.gguf",
         "max_tokens=8192 prompt_tokens=12 completion_tokens=40",
         "n_tokens = 512, tokens: 512, total_tokens: 64",
         "password hunter2 is prose",
@@ -230,7 +230,7 @@ fn each_shape_is_removed() {
 
 fn more() -> Vec<(&'static str, &'static str)> {
     vec![
-        ("dsn=postgres://u:p@h/db ok", "dsn=[key removed] ok"),
+        ("dsn=db://u:p@h/db ok", "dsn=[key removed] ok"),
         (
             "pin=1234 sid=abc session=xyz key=k1",
             "pin=[key removed] sid=[key removed] session=[key removed] key=[key removed]",
@@ -242,6 +242,10 @@ fn more() -> Vec<(&'static str, &'static str)> {
         (
             "mysql -u root -phunter2 db",
             "mysql -u root -p[key removed] db",
+        ),
+        (
+            "mysql -psecret -h host; mysql -psecret db; mysql -pAdminSecret",
+            "mysql -p[key removed] -h host; mysql -p[key removed] db; mysql -p[key removed]",
         ),
         (
             "token=abc max_tokens=abc",

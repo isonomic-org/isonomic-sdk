@@ -235,6 +235,13 @@ fn wild_contains(hay: &str, needle: &str) -> bool {
         .any(|w| wild_eq(&w.iter().collect::<String>(), needle))
 }
 
+/// `text` with every marker taken out, so a marker never names a secret.
+pub fn without_markers(text: &str) -> String {
+    MARKERS
+        .iter()
+        .fold(text.to_string(), |t, m| t.replace(m, " "))
+}
+
 pub(crate) fn marker_len(s: &str) -> Option<usize> {
     MARKERS.iter().find(|m| s.starts_with(**m)).map(|m| m.len())
 }
@@ -268,10 +275,11 @@ pub fn pairs(text: &str) -> String {
         }
         let name = &text[start..i];
         let glued = text.as_bytes().get(i) == Some(&b'=');
-        let found = if secret_name(name, false) || (glued && secret_name(name, true)) {
-            value_of(text, i, name)
-        } else if mysql && name.len() > 2 && name.starts_with("-p") && !name.starts_with("--") {
+        let found = if mysql && name.len() > 2 && name.starts_with("-p") && !name.starts_with("--")
+        {
             Some((start + 2, value_end(text, start + 2, false)))
+        } else if secret_name(name, false) || (glued && secret_name(name, true)) {
+            value_of(text, i, name)
         } else {
             None
         };
@@ -366,7 +374,7 @@ pub fn key_char(c: char) -> bool {
 /// `-`, `_`, `+`, `=`) of 20 or more characters mixing capitals, small
 /// letters and digits, or 24 or more such characters with such a piece of
 /// 10.
-/// Model and file names (`Qwen2.5-7B-Instruct-Q4_K_M`) are none of these.
+/// Model and file names (`Model2.5-7B-Instruct-Q4_K_M`) are none of these.
 pub fn token_shaped(part: &str) -> bool {
     let lower = part.to_ascii_lowercase();
     let prefixed = ["tok-", "tok_", "ua-", "ua_"]

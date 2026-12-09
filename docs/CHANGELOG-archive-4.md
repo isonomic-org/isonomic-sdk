@@ -23,8 +23,6 @@ Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Ol
 
 No SDK code, test or example needed a change. hello-app and every test pass on it.
 
-Earlier entries: from a short blob read back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
-
 ## Unreleased: a short or misplaced blob read is refused (client fix)
 
 **Client only, no wire change.** `Blobs::get` returned whatever it had read when a chunk came back empty, even short of the blob's `size`, and did not check that a reply was for the offset it asked, so an engine that ignored `offset` gave repeated bytes as success. It now fails with `UnexpectedReply` when a reply's `offset` differs from the one asked, its bytes would run past `size`, or the read ends short. The offset and overrun checks match reading an artifact.
