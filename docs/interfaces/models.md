@@ -142,8 +142,8 @@ The client: `client.models().providers()`, `add_provider(AddProvider)` and `remo
 | `provider_refused` | `models.provider_add` the engine refused; the message is plain words to show |
 
 ```json
-{"type":"response","id":218,"error":{"code":"too_large","message":"9120 tokens is over the context of 8192 for model chat-small"}}
-{"type":"event","subscription":34,"event":"model_chunk","data":{"stop":"error","error":{"code":"too_large","message":"the reply is over the context of 8192 for model chat-small"}}}
+{"type":"response","id":240,"error":{"code":"too_large","message":"9120 tokens is over the context of 8192 for model chat-small"}}
+{"type":"event","subscription":40,"event":"model_chunk","data":{"stop":"error","error":{"code":"too_large","message":"the reply is over the context of 8192 for model chat-small"}}}
 {"type":"response","id":27,"error":{"code":"insufficient_memory","message":"not enough free memory to load the model without thrashing; try a smaller model or a remote one","memory":{"required_bytes":21474836480,"available_bytes":6442450944,"reason":"not enough free memory to load the model without thrashing; try a smaller model or a remote one"}}}
 ```
 

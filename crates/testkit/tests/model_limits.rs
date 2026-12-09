@@ -114,7 +114,7 @@ async fn a_stream_can_end_too_large_part_way() {
 /// decodes the model case as `TooLarge`, not `unrecognized`.
 #[test]
 fn the_model_case_decodes_as_the_existing_code() {
-    let reply = r#"{"type":"response","id":218,"error":{"code":"too_large","message":"9120 tokens is over the context of 8192 for model chat-small"}}"#;
+    let reply = r#"{"type":"response","id":240,"error":{"code":"too_large","message":"9120 tokens is over the context of 8192 for model chat-small"}}"#;
     let ServerMessage::Response {
         outcome: Outcome::Error(error),
         ..
@@ -123,7 +123,7 @@ fn the_model_case_decodes_as_the_existing_code() {
         panic!("not an error response");
     };
     assert_eq!(error.code, ErrorCode::TooLarge);
-    let chunk = r#"{"type":"event","subscription":34,"event":"model_chunk","data":{"stop":"error","error":{"code":"too_large","message":"the reply is over the context of 8192 for model chat-small"}}}"#;
+    let chunk = r#"{"type":"event","subscription":40,"event":"model_chunk","data":{"stop":"error","error":{"code":"too_large","message":"the reply is over the context of 8192 for model chat-small"}}}"#;
     let ServerMessage::Event { event, .. } = serde_json::from_str(chunk).unwrap() else {
         panic!("not an event");
     };
