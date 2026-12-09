@@ -2,14 +2,49 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: client fix, every dropped stream is closed (#80)
 
+**No wire change.** Dropping a `SessionStream`, `EventStream`, `LiveQuery` or unfinished `ModelStream` queued its close on the client's 64-place request queue and lost it when the queue was full, so of 300 streams dropped at once only about a hundred were closed on the engine; the rest went on sending events nobody read. A drop's close now goes on a queue of its own that never fills and never blocks the drop, and it is sent before any call made after the drop, so 2,000 streams dropped together send 2,000 unsubscribes. Closes go out even when the dropped streams held the last client handle. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
 
+- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.
 
+## Unreleased: a message over the frame limit no longer stops the connection
 
+**No wire change.** In the test engine, one message over the frame limit (`MAX_FRAME_BYTES`, 1 MiB) used to stop the connection's writer for good: nothing more arrived, and no later call was answered. Now nothing over the limit is written and the frames after it still go (#78, in part). A reply that does not fit is answered with `too_large` and the request's id. A model chunk that does not fit ends its stream with a `stop: error` chunk whose error is `too_large`. A durable session event that does not fit (a 1.1 MB `assistant` reply) is left out, for now: the reader sees `SessionUpdate::Gap` at its seq and the stream goes on to the turn's end; every call after it is answered. Any other event that does not fit is dropped (deltas are lossy; a `rows_changed` is replaced by the next; the rest go stale until one fits). `sessions.list` ends a page before it would pass one frame, and `next` goes on from there, so no `limit` makes it `too_large`. `TestEngine::unsent()` (new, with `isonomic_testkit::Unsent`) lists each message left out or answered in its place. `docs/versioning.md` gains "Messages over the frame limit", what every engine must do; leaving out events is marked there as interim.
 
+**Client behaviour change.** `SessionStream::next` used to stop at a gap: after `Gap { after, next }`, every later event came out as another gap, and subscribing again from `last_seq()` met the same gap for ever. Now the event at `next` follows the `Gap`, the stream goes on, and `last_seq()` moves past the gap. To try the missing events again, open a second stream from `after`.
 
+- **Engine:** do the same in the connection writer: never end it on one message; answer a reply that does not fit with `too_large`; end a model stream with an error chunk; leave out a session event so the next shows a gap; page `sessions.list` by bytes as well as by count; log each. **Window, apps:** expect `too_large` from any call whose answer could be large. Show a session `Gap` as an event too large to show, and carry on reading; a code that resubscribed from `last_seq()` on a gap no longer re-reads the missing events (use `after`).
 
+## Unreleased: test engine fix, slow calls, dropped apps and revoked streams
 
+**No wire change.** Three places where the test engine behaved unlike an engine. A call on an interface slowed with `TestEngine::slow` is answered from a task of its own, so it holds only the calls behind it on the same interface; calls on one interface stay in order, and with nothing slowed every call on a connection is answered in the order sent. `go_offline` tells the agent host that each app on a dropped connection went, so an open client tool call leaves its session `awaiting_client`; the app is back with its first call on a new connection. `revoke_all` stops every stream its tokens opened: a model stream with a last chunk `stop: cancelled`, any other by sending no more events (the client sees no end for those today). `docs/interfaces/apps.md` and `docs/conformance.md` now say an engine stops a revoked token's streams, and that an app should treat a revoke as the end of what it opened.
+
+- **Engine:** stop a token's streams when it is revoked, as above, and tell the session host an app went when its last connection drops. **Window, apps:** a test that slows one interface no longer waits on it for calls to others.
+
+## Unreleased: reports scrub every field, secrets by name and shape
+
+**No wire change.** `Report::to_json` now scrubs the whole document, `extra` and its nested values included, along with the component, tab, product and system fields; only `format`, `id`, numbers and commit pins stay as given. `extra` can no longer replace `format`, and supplies `id` only when the report has none. Whatever sits under a secret's name (`password`, `apiKey`, `X-Api-Key`, `Authorization`, `Set-Cookie`, `access_token`, `PIN`, `card_number`, `database_url`, …: any case, matched by word, look-alike letters included; `key`, `session`, `seed` and the like only as the whole name) becomes `[key removed]`, and a number or list there becomes that string. Every string also loses: PEM blocks (across lines of a list too), URL credentials and query values, the value after a secret's name in text, the rest of an `Authorization` or `Cookie` line, bearer keys, JWTs, app tokens (`tok-…`), user actions (`ua-…`), access key ids, long hex and mixed-case keys, emails (`[email removed]`), other home folders (`/home`, `/var/home`, `/root`, `C:\Users`), and the person's user name (`[name removed]`). Model names and token counts (`max_tokens`, `prompt_tokens`, …) stay readable; header lists (`["Cookie", "…"]`) and name-value objects lose secret values; `--password …`, `pin=…` and `mysql -p…` lose theirs; a home folder under a longer path (`/mnt/c/Users/<name>`, `\\?\C:\Users\<name>`) loses the user name. Field order is unchanged, and two names that scrub alike are both kept; a name is judged as written and once scrubbed, never by a marker. The rules repeat until nothing changes, so scrubbing is idempotent; text in any script is handled and time grows linearly. New public items: `secrets::{secret_key, token_count, digits, pairs, key_char, token_shaped, SECRET_WORDS, SECRET_PARTS, WHOLE_NAMES}`, `scrub::{value, object, PASSES, EMAIL_REMOVED, NAME_REMOVED}`, and the feature `preserve-order`. The rules are in `docs/reports.md`.
+
+- **Window, engine:** nothing to do beyond moving `SDK_REF`; a report written before shows fewer values after. Code that put a value into `extra` expecting it written as given gets it scrubbed, and a number under a secret's name comes out as the string `[key removed]`.
+
+## Unreleased: a named model no longer skips the preset's title model check
+
+**No wire change; a call the rules already refused is now refused.** `sessions.create { model }` on a preset the app stored itself now also checks that preset's `title_model` against the manifest (a remote one only with `remote`; it must run too), as `sessions.create` without `model` always did. A named model replaces the preset's `[model] id`, which then never runs and is not checked, but the title step still runs on `title_model`; before, naming a model skipped that check, and the title step could run on a title model the manifest does not allow. A `title_model` is checked even on a hardware profile where the title step would not use it, since the profile can change. New: `proto::auth::session_models` lists every model a session may run on (the named model, or else the preset's `[model] id`, then its `title_model`), for the engine to check each with `authorize_model`. One new fixture pair, id 218 in `agents-2.jsonl`.
+
+- **Engine:** before creating the session, check every model `session_models` lists with `authorize_model` (and that each runs), and refuse with `capability_denied`. Read the models from the same preset version the session is created on, so a `presets.put` in between cannot bring in an unchecked `title_model`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
+
+## Unreleased: calls time out, and an oversized call fails alone (client fix)
+
+**Client only, no wire change.** A call over the frame limit (`MAX_FRAME_BYTES`, 1 MiB once encoded) used to close the connection: every stream ended, every call in flight failed `Disconnected`, and the client reconnected. It now fails alone with the new `ClientError::TooLarge { bytes, limit }`; nothing is written and the connection stays up (#83). A call whose reply never came used to wait for as long as the connection lasted. It now fails with the new `ClientError::TimedOut` after `Options::call_timeout`, 30 seconds by default (`DEFAULT_CALL_TIMEOUT`); `None` waits as before. Calls that may rightly take longer wait with no limit by default (`waits_long`): `models.stream`, `models.embed`, `models.download`, `models.provider_add`, `connections.add`, `identity.kit_export` and `identity.kit_restore`. `Client::with_call_timeout` and `AppClient::with_call_timeout` give a handle a timeout for every call through it, those included. A reply that arrives after the timeout is dropped; one that opens a subscription is closed again, as for a caller that gave up, if it comes within ten timeouts; after that the call is forgotten. Only the reply is timed: subscriptions never time out (#79). `Options` is now `#[non_exhaustive]`, with setters `with_reconnect_min`, `with_reconnect_max` and `with_call_timeout`.
+
+- **Engine:** nothing to do; a reply that takes longer than 30 seconds now reaches a client with the default options as `TimedOut`. **Window, apps:** build `Options` with `Options::new(name)` and the setters; a struct literal no longer compiles. Expect `TooLarge` and `TimedOut` where `ClientError` is matched; make a call known to take long, such as a large query, through `with_call_timeout`.
+
+## Unreleased: harness at 78b8f36
+
+**No wire change.** The harness pin moves from 5418771 to 78b8f36. The host now refuses `questions.answer` from a caller that may not decide (a View or third-party code) with `not_allowed_to_decide` and writes nothing (the test engine treats every app as first-party, so it does not produce this); in the test engine an "allow for this session" answer covers the same tool acting the same way on the same place only, and never comes back after its grant is revoked; a cancelled model stream ends even if it never yields.
+
+- **Engine:** build on harness 78b8f36, the same commit; its grants service must pass the grants contract, where the empty session id answers from the standing grants alone. **Window, apps:** an app that answers questions keeps working; a View or third-party caller gets `not_allowed_to_decide`.
 
 ## Unreleased: the test engine's user-action tokens match the contract
 
@@ -73,71 +108,4 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 - **Engine:** nothing to do; a connection's subscriptions end when it closes, as before. **Window, apps:** nothing to do beyond moving `SDK_REF`.
 
-## Unreleased: SQL numbers stay exact or are refused (#91, needs-master)
-
-**Proto and client.** `SqlValue` no longer changes a number on the way through. A whole number from 2^63 up to 2^64 - 1 used to decode as a rounded `Float`; it now fails to decode. A NaN or infinite `Float` used to encode as `null`; it now fails to encode, and the client answers that call with the new `ClientError::Unencodable`, sends nothing and keeps the connection. A live-query update carrying an out-of-range integer is skipped, not delivered. Every other value, and every fixture line, encodes and decodes as before. The doc rule on floats now says what is written: a decimal point or an exponent (`1e+20`).
-
-`ClientError` is now `#[non_exhaustive]`, so later variants do not break callers; a `match` on it needs a `_` arm.
-
-- **Engine (and any app that writes SQL values itself, chat included):** send a SQL number outside the signed 64-bit range (a large `numeric` or an unsigned value) as text, and never NaN or infinity. **Window, apps:** add a `_` arm where `ClientError` is matched, and expect `ClientError::Unencodable` from a call whose params hold NaN or infinity.
-
-## Unreleased: Isonomic UI at 07898bc (press states, text lines, invalid fields)
-
-**Wire:** no change.
-
-**For Chat and the window:** move `../isonomic-ui` to `07898bc54e36dcbf703e6081809970738764e209`, the commit in `UI_REF`. Isonomic UI is now GPL-3.0-or-later, like this repository. New for apps, through `isonomic_app::ui` and `isonomic_app::extra`:
-- Hover and press states and the pointing-hand cursor on every pressable control. Your own pressables get them with `base::PressableExt` (with `pressable_cursor` and `grab_cursor`) and `component::PressTintExt` (with `press_fills`).
-- Underlines (solid, dotted, wavy) and strikes over byte ranges of a text leaf, each in its own colour: `base::text::editor_host::collect_leaf_geometry_with_lines` with `TextLine` and `TextLineKind`. `collect_leaf_geometry` is unchanged and draws none.
-- `.invalid(bool)` on number input, select and date picker, as on input and textarea.
-- Spell checking in inputs, textareas and the editor; suggestions under a text field; whole-line decorations and a gutter style in the code editor; selection across blank lines.
-- Many new components in `extra` (agent diagrams, run cards, charts, chat thread and conversation list, gallery screens).
-
-No SDK code, test or example needed a change. hello-app and every test pass on it.
-
-## Unreleased: a short or misplaced blob read is refused (client fix)
-
-**Client only, no wire change.** `Blobs::get` returned whatever it had read when a chunk came back empty, even short of the blob's `size`, and did not check that a reply was for the offset it asked, so an engine that ignored `offset` gave repeated bytes as success. It now fails with `UnexpectedReply` when a reply's `offset` differs from the one asked, its bytes would run past `size`, or the read ends short. The offset and overrun checks match reading an artifact.
-
-- **Engine:** answer `blobs.get` from the `offset` asked, with bytes until `size`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: schema names are checked, and a schema has one owner (behaviour change for manifests)
-
-**No wire change.** `Manifest::validate` now also refuses, with `invalid_manifest`: a schema name that does not start with a lowercase letter or is over 63 bytes; a name the engine keeps for itself (`public`, `information_schema`, `isonomic`, and anything starting `pg_` or `isonomic_`); the same schema declared twice; and any of these in `capabilities.sql.schemas`. The new `Manifest::check_owners(granted)` refuses a manifest that declares a schema another app already owns; granting the same app again is unaffected. `proto::auth::authorize_schema` answers `bad_request` when the shell names a malformed schema. The test engine applies all of this in `apps.grant`.
-
-- **Engine:** call `check_owners` with every granted manifest before `apps.grant` issues a token, and keep the first owner of each schema. **Window, apps:** check that your manifests' schema names still pass `validate`.
-
-## Unreleased: a welcome for another version is refused (client fix)
-
-**Client only, no wire change.** The client offers version 0 in `hello` but accepted a `welcome` naming any version. It now treats a `welcome` for a version it did not offer as a failed attempt: it does not report connected, and retries with its usual backoff.
-
-- **Engine:** answer `welcome` only with a version from `hello`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: the Unix connector checks who serves the socket (client)
-
-**Client only, no wire change.** `unix_connector` now checks, before sending anything, that the process serving the engine socket runs as the same user, and refuses the connection with `PermissionDenied` otherwise, as `pipe_connector` already does on Windows. The socket can live in a shared temporary directory when the engine's root is deep.
-
-- **Engine:** run as the person's own user. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: the handshake has a time limit (client fix)
-
-**Client only, no wire change.** An engine that accepted the connection and never answered `hello` (starting, hung, or not an engine) held every call for ever. Connecting and the handshake now get five seconds; after that the attempt counts as failed, waiting calls fail with `Disconnected`, and the client retries with its usual backoff.
-
-- **Engine:** answer `hello` within five seconds of accepting. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: only status events reach the live view (client fix)
-
-**Client only, no wire change.** An event for a subscription the client did not know (a stream already dropped, a cancelled subscribe, one it never opened) was taken for a status event: `service_status` changed `Live.system`, and `connection` was written into `connections().changes()`, which could bring back a connection that `remove` had just taken out. The client now keeps the status subscription's id from its `subscribed` reply and drops events for any other unknown id.
-
-- **Engine:** send status events under the subscription id named in the `subscribed` reply, as the interface already says. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: a subscribe given up on is closed on the engine (client fix)
-
-**Client only, no wire change.** When the caller of a subscribing call gave up after the request was sent (a `timeout`, a `select!`, a view closed while it loads), the engine still opened the subscription and nothing ever closed it, so a live query kept running for the life of the connection. The client now closes it as soon as the reply arrives: `events.unsubscribe`, `sql.unsubscribe`, `sessions.unsubscribe`, `system.unsubscribe` or `models.cancel`, under the same token. Downloads are left running, as before: the engine owns them.
-
-- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`. An engine may see an unsubscribe right after the subscribe it answered.
-
-## Unreleased: a stream from before a reconnect no longer ends a newer one (client fix)
-
-**Client only, no wire change.** Subscription ids are numbered per connection, so after a reconnect a new stream can get the id an old one had. Dropping the old `EventStream`, `LiveQuery`, `SessionStream` or `ModelStream`, or calling `ModelStream::cancel` on it, sent its unsubscribe or cancel on the new connection and ended the new stream, which on the window's shared connection could be another app's. Each subscription now remembers the connection it was opened on, and its unsubscribe or cancel is sent only there; once that connection is gone the call is dropped (`cancel` answers `Disconnected`). This also covers an unsubscribe queued while the client was reconnecting.
-
-- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.
+Earlier entries: from SQL numbers staying exact back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.

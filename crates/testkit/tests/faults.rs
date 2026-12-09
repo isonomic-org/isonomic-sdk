@@ -33,9 +33,9 @@ fn scripted(script: Script) -> Connector {
 }
 
 fn start(connector: Connector) -> Client {
-    let mut options = Options::new("faults");
-    options.reconnect_min = Duration::from_millis(5);
-    options.reconnect_max = Duration::from_millis(20);
+    let options = Options::new("faults")
+        .with_reconnect_min(Duration::from_millis(5))
+        .with_reconnect_max(Duration::from_millis(20));
     Client::start(&tokio::runtime::Handle::current(), connector, options)
 }
 

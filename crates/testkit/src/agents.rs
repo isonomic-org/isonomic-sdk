@@ -21,15 +21,19 @@ use harness_host::{
 use harness_toolkit::files::MemoryFs;
 use isonomic_proto::agents::schema::{Event as Event_, Profile};
 use isonomic_proto::agents::{
-    ApprovalId, CallId, EndReason, ForkReason, PresetId, SessionEnded, SessionEvent, SessionId,
-    ToolKind,
+    ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
+    SessionEvent, SessionId, ToolKind,
 };
-use isonomic_proto::auth::{authorize_model, Caller};
+use isonomic_proto::auth::{authorize_model, session_models, Caller};
 use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireError};
 
 use crate::agents_map as map;
 use crate::conn::{failure, result, Conn};
+<<<<<<< HEAD
 use crate::user_actions::{self, UserActions};
+=======
+use crate::oversize;
+>>>>>>> origin/main
 use crate::State;
 
 /// The host, and which apps it has been told about.
@@ -39,9 +43,13 @@ pub(crate) struct AgentsState {
     pub(crate) files: Arc<MemoryFs>,
     /// The settings the host was started with, kept for the next restart.
     cfg: HostConfig,
+<<<<<<< HEAD
     known: HashSet<String>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
+=======
+    pub(crate) known: HashSet<String>,
+>>>>>>> origin/main
 }
 
 impl AgentsState {
@@ -104,10 +112,18 @@ pub(crate) fn answer(
             run(memory, host.create_session(caller, &preset, options))
                 .map(|session| Reply::SessionCreated { session })
         }
+        // A page holds as many sessions as fit in one frame.
         Call::SessionsList(f) => {
-            run(memory, host.list_sessions(caller, map::filter(f))).map(|page| Reply::Sessions {
-                items: page.items.into_iter().map(map::summary).collect(),
-                next: page.next,
+            let count = |reply: &Reply| match reply {
+                Reply::Sessions { items, .. } => items.len(),
+                _ => 0,
+            };
+            oversize::paged(f.limit, count, |limit| {
+                let f = map::filter(ListSessions { limit, ..f.clone() });
+                run(memory, host.list_sessions(caller, f)).map(|page| Reply::Sessions {
+                    items: page.items.into_iter().map(map::summary).collect(),
+                    next: page.next,
+                })
             })
         }
         Call::SessionsOpen(r) => run(memory, host.open_session(caller, &r.session))
@@ -209,25 +225,50 @@ fn display_call(memory: &MemoryHost, session: &SessionId, call: &CallId) -> bool
     })
 }
 
-/// Every model an app's own preset names: its reply model and its title
+/// The models an app's own preset names: its reply model and its title
 /// model. None for a built-in preset, or one the host does not find (it
 /// answers that itself).
-fn own_preset_models(state: &State, caller: Caller<'_>, preset: &PresetId) -> Vec<String> {
+fn own_preset_models(
+    state: &State,
+    caller: Caller<'_>,
+    preset: &PresetId,
+) -> Option<(String, Option<String>)> {
+    if !matches!(caller, Caller::App { .. }) {
+        return None;
+    }
     let mut agents = state.agents.lock().unwrap();
     let host_caller = agents.caller(caller);
     let memory = &agents.memory;
-    let Ok(stored) = run(memory, memory.host.get_preset(&host_caller, preset)) else {
-        return vec![];
-    };
-    match (&stored.owner, &stored.preset) {
-        (Some(_), Some(parsed)) => {
-            let model = &parsed.model;
-            std::iter::once(model.id.clone())
-                .chain(model.title_model.clone())
-                .collect()
-        }
-        _ => vec![],
+    let stored = run(memory, memory.host.get_preset(&host_caller, preset)).ok()?;
+    match (&stored.owner, stored.preset) {
+        (Some(_), Some(parsed)) => Some((parsed.model.id, parsed.model.title_model)),
+        _ => None,
     }
+}
+
+/// Check every model a `sessions.create` lets the session run on: the one
+/// it names, and those of the app's own preset, title model included.
+/// Built-in presets are the engine's choice and are not checked. Every
+/// name against the manifest first, then whether each runs.
+fn create_models(
+    state: &State,
+    caller: Caller<'_>,
+    create: &mut CreateSession,
+) -> Result<(), WireError> {
+    if let Some(named) = create.model.take() {
+        create.model = Some(isonomic_proto::agents::model_name(&named)?.to_string());
+    }
+    let own = own_preset_models(state, caller, &create.preset);
+    let own = own
+        .as_ref()
+        .map(|(id, title)| (id.as_str(), title.as_deref()));
+    let models = session_models(create.model.as_deref(), own);
+    models
+        .iter()
+        .try_for_each(|m| authorize_model(caller, m, false))?;
+    models
+        .iter()
+        .try_for_each(|m| crate::models::session_model(state, caller, m))
 }
 
 /// Answer one agents call, or `None` when a subscription answered itself.
@@ -240,35 +281,10 @@ pub(crate) async fn dispatch(
     call: Call,
 ) -> Option<ServerMessage> {
     let call = match call {
-        Call::SessionsCreate(mut create) if create.model.is_some() => {
-            let named = create.model.take().unwrap_or_default();
-            let checked = isonomic_proto::agents::model_name(&named)
-                .and_then(|name| crate::models::session_model(state, caller, name).map(|()| name));
-            match checked {
-                Ok(name) => create.model = Some(name.to_string()),
-                Err(error) => return Some(failure(id, error)),
-            }
-            Call::SessionsCreate(create)
-        }
-        // A preset of the app's own names its model too, and the same rule
-        // holds: an app cannot reach a model through a preset it stored.
-        // Built-in presets are the engine's choice and are not checked.
-        Call::SessionsCreate(create) if matches!(caller, Caller::App { .. }) => {
-            let models = own_preset_models(state, caller, &create.preset);
-            // Every name against the manifest first, then whether each runs.
-            let named = models
-                .iter()
-                .try_for_each(|m| authorize_model(caller, m, false));
-            let runs = || {
-                models
-                    .iter()
-                    .try_for_each(|m| crate::models::session_model(state, caller, m))
-            };
-            if let Err(error) = named.and_then(|()| runs()) {
-                return Some(failure(id, error));
-            }
-            Call::SessionsCreate(create)
-        }
+        Call::SessionsCreate(mut create) => match create_models(state, caller, &mut create) {
+            Ok(()) => Call::SessionsCreate(create),
+            Err(error) => return Some(failure(id, error)),
+        },
         call => call,
     };
     match call {
