@@ -57,7 +57,7 @@ jobs:
       # linux-gui-libs: true      # system libraries the UI framework needs
       # apt-packages: "protobuf-compiler"
       # sdk: true                 # ../isonomic-sdk at SDK_REF
-      # ui: true                  # ../isonomic-ui at UI_REF, or the SDK checkout's UI_REF
+      # ui: true                  # isonomic-ui-kit in ../isonomic-ui at UI_REF, or the SDK's
       # harness: true             # cargo fetches isonomic-harness over SSH (needs HARNESS_DEPLOY_KEY)
       # inference: true           # ../isonomic-inference at INFERENCE_REF
       # chat: true                # ../isonomic-chat at CHAT_REF

@@ -42,7 +42,7 @@ on:
         default: false
       ui:
         description: >-
-          Check out isonomic-ui next to this repository, at the commit in
+          Check out isonomic-ui-kit into ../isonomic-ui, at the commit in
           UI_REF, or in the SDK checkout's UI_REF when this repository has
           none.
         type: boolean
@@ -207,8 +207,8 @@ jobs:
           if [ "$UI" = true ]; then
             # A repository that gets Isonomic UI through the SDK keeps no
             # UI_REF of its own: the SDK's pin is the one pin.
-            if [ -f UI_REF ]; then pin ui isonomic-ui UI_REF
-            else pin ui isonomic-ui ../isonomic-sdk/UI_REF; fi
+            if [ -f UI_REF ]; then pin ui isonomic-ui-kit UI_REF
+            else pin ui isonomic-ui-kit ../isonomic-sdk/UI_REF; fi
           fi
           if [ "$INFERENCE" = true ]; then pin inference isonomic-inference INFERENCE_REF; fi
           if [ "$CHAT" = true ]; then pin chat isonomic-chat CHAT_REF; fi
@@ -217,7 +217,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: inputs.ui
         with:
-          repository: isonomic-org/isonomic-ui
+          repository: isonomic-org/isonomic-ui-kit
           ref: ${{ steps.pins.outputs.ui }}
           path: isonomic-ui
           ssh-key: ${{ secrets.UI_DEPLOY_KEY }}
