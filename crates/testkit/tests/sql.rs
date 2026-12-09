@@ -103,6 +103,24 @@ async fn queries_return_typed_rows_and_writes_are_recorded() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_nan_parameter_fails_that_call_only() {
+    let engine = TestEngine::new();
+    let sql = engine.app_client(&chat()).sql();
+    let insert = "insert into readings (value) values ($1)";
+    for value in [f64::NAN, f64::INFINITY] {
+        let refused = sql.execute(insert, vec![value.into()]).await;
+        assert!(
+            matches!(refused, Err(ClientError::Unencodable)),
+            "{refused:?}"
+        );
+    }
+    // Nothing reached the engine, and the connection still works.
+    assert!(engine.sql().statements().is_empty());
+    engine.sql().affect("chat", insert, 1);
+    assert_eq!(sql.execute(insert, vec![0.5.into()]).await.unwrap(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_batch_is_all_or_nothing() {
     let engine = TestEngine::new();
     let sql = engine.app_client(&chat()).sql();
