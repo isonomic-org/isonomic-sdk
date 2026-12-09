@@ -72,6 +72,7 @@ jobs:
       # blocked-names-exempt: |   # files or folders the blocked-name check skips
       #   THIRD_PARTY_NOTICES.md
       # licences: true            # default
+      # timeout-minutes: 20       # default: 45; limit for each fmt, clippy and test job
 ```
 
 When any sibling is checked out, the calling repository is checked out in a directory of its own name next to them, and every command runs there; otherwise it runs at the top of the workspace. Inside the shared workflow every checkout without a repository, and `github.event.repository.name`, refer to the calling repository.
