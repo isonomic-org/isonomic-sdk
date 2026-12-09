@@ -1,0 +1,9 @@
+# Copyright 2026 Anud Inc.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# actionlint does not know the job context's workflow_repository and
+# workflow_sha yet; GitHub sets them in every job, reusable workflows included.
+paths:
+  .github/workflows/rust-ci-shared.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined'
