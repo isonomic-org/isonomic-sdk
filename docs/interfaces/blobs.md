@@ -15,7 +15,7 @@ Needs the `blobs` capability. `max_bytes` in the manifest caps each blob; the en
 | `blobs.info` | `{ handle }` | `blob BlobInfo` |
 | `blobs.delete` | `{ handle }` | `deleted {}` |
 
-`data` is base64. One call carries at most `CHUNK_BYTES` (512 KiB) of raw bytes, which keeps every frame under the 1 MiB limit. A smaller blob is one `blobs.put`. A larger one is a `blobs.create` with its total size, then `blobs.write`s in order: each `offset` must equal the bytes written so far. The blob can be read once `written` equals `size`. `blobs.get` returns at most `CHUNK_BYTES` from `offset`, fewer if `length` asks for fewer. The client does the chunking: `Blobs::put` and `Blobs::get` take and return whole byte vectors.
+`data` is base64. One call carries at most `CHUNK_BYTES` (512 KiB) of raw bytes, which keeps every frame under the 1 MiB limit. A smaller blob is one `blobs.put`. A larger one is a `blobs.create` with its total size, then `blobs.write`s in order: each `offset` must equal the bytes written so far. The blob can be read once `written` equals `size`. `blobs.get` returns at most `CHUNK_BYTES` from `offset`, fewer if `length` asks for fewer. The client does the chunking: `Blobs::put` and `Blobs::get` take and return whole byte vectors. `Blobs::get` fails with `UnexpectedReply` when a reply's `offset` is not the one asked for, when its bytes would run past `size`, or when it ends with fewer than `size` bytes.
 
 ```json
 {"type":"request","id":40,"token":"tok-hello-1","method":"blobs.put","params":{"content_type":"text/plain","data":"aGVsbG8="}}
