@@ -14,8 +14,6 @@ Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Ol
 
 - **Engine, window:** code that reads `agents.jsonl` by name reads `agents-2.jsonl` too. **Other repositories:** the shared size check covers `*.jsonl` from this commit on, once they move their pin.
 
-Earlier entries: from the test engine linking Windows folders back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
-
 ## Unreleased: the test engine links Windows folders and refuses ended subscriptions (test engine fix)
 
 **Test engine only, no wire change.**

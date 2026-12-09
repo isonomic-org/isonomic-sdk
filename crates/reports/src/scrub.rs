@@ -126,7 +126,8 @@ fn array(items: &mut [Value], home: Option<&str>) {
 }
 
 /// Scrub an object as [`value`] does, leaving the fields named in `keep`
-/// as they are. Fields stay in their order; two names that scrub to the
+/// as they are. Fields keep the map's order (insertion order only when
+/// serde_json's `preserve_order` is on); two names that scrub to the
 /// same one are both kept, the later one numbered (`[key removed] 2`).
 pub fn object(map: &mut Map<String, Value>, home: Option<&str>, keep: &[&str]) {
     let fields = std::mem::take(map).into_iter().collect();

@@ -4,7 +4,7 @@
 
 ## Format 1
 
-One JSON document per report, written by `Report::document(&build, &system, home, unix_secs)`, in the order below in every build (`id` comes after `tab`; see Field order):
+One JSON document per report, written by `Report::document(&build, &system, home, unix_secs)`, in the order below in every build (the report's own `id` comes after `tab`; an `id` that only `extra` gives is written with `extra`; see Field order):
 
 | Field | What |
 | --- | --- |
