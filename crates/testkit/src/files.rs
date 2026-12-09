@@ -375,6 +375,18 @@ impl FakeFiles {
         trash.iter().filter_map(inside).collect()
     }
 
+    /// The undos told to overwrite that went over something, oldest
+    /// first: each change's `id` with the paths inside its folder that it
+    /// moved to the Trash.
+    pub fn overwritten(&self) -> Vec<(String, Vec<String>)> {
+        let undos = self.state.agents.lock().unwrap().files.overwritten();
+        let id = |by: &ChangeId| format!("{}:{}", by.session, by.call);
+        undos
+            .iter()
+            .map(|(by, moved)| (id(by), moved.clone()))
+            .collect()
+    }
+
     /// Keep nothing for the undo of changes in `folder` from now on, as an
     /// engine does where it cannot: such a change asks as one that cannot
     /// be undone and lists with `reversible: false`.

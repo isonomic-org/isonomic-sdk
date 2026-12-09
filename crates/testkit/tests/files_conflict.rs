@@ -319,6 +319,12 @@ async fn one_turn(first: (&str, &str), second: (&str, &str), mine: &str, place: 
     let trashed = engine.files().trashed(&folder);
     let holds = |t: &String| mine == t || mine.starts_with(&format!("{t}/"));
     assert!(trashed.iter().any(holds), "{trashed:?}");
+    let overwritten = engine.files().overwritten();
+    let [(id, moved)] = overwritten.as_slice() else {
+        panic!("one overwrite: {overwritten:?}")
+    };
+    assert_eq!(*id, earlier.id);
+    assert!(moved.iter().any(holds), "{moved:?}");
 }
 
 /// An overwrite is all or nothing: where a folder above one end of a move
@@ -350,6 +356,7 @@ async fn an_overwrite_refused_at_one_end_of_a_move_changes_neither() {
         Some("mine")
     );
     assert!(engine.files().trashed(&folder).is_empty());
+    assert!(engine.files().overwritten().is_empty());
     assert!(listed(&engine).await[0].can_undo());
 }
 

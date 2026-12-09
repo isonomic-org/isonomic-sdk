@@ -199,6 +199,8 @@ async fn a_file_put_between_undos_stops_the_first_trash_of_a_folder_trashed_twic
     assert_eq!(read("icons/home.svg").as_deref(), Some("<svg/>"));
     let trashed = engine.files().trashed(&folder);
     assert_eq!(trashed, TRASHED_MINE, "{trashed:?}");
+    let moved = vec!["icons".to_string()];
+    assert_eq!(engine.files().overwritten(), [(first.id.clone(), moved)]);
 }
 
 /// The Trash after the overwrite: the file trashed while getting ready,
