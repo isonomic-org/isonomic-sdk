@@ -182,6 +182,46 @@ const NOT_READ: &[&str] = &[
     "insert", "update", "delete", "merge", "into", "analyze", "analyse",
 ];
 
+/// Where a `--` comment starting at `i` ends: at the next line break,
+/// `\n` or `\r`.
+fn line_end(b: &[u8], i: usize) -> usize {
+    (b[i..].iter().position(|&c| c == b'\n' || c == b'\r')).map_or(b.len(), |n| i + n)
+}
+
+/// Where a number starting at `i` ends: `0x1f`, `0o17`, `0b101`, or digits
+/// with an optional fraction and exponent, `_` between digits.
+fn number_end(b: &[u8], mut i: usize) -> usize {
+    let run = |mut i: usize, digit: fn(&u8) -> bool| {
+        while b.get(i).is_some_and(|c| digit(c) || *c == b'_') {
+            i += 1;
+        }
+        i
+    };
+    let radix = b.get(i + 1).map(u8::to_ascii_lowercase);
+    if b[i] == b'0' {
+        let digit: Option<fn(&u8) -> bool> = match radix {
+            Some(b'x') => Some(u8::is_ascii_hexdigit),
+            Some(b'o') => Some(|c| (b'0'..=b'7').contains(c)),
+            Some(b'b') => Some(|c| matches!(c, b'0' | b'1')),
+            _ => None,
+        };
+        if let Some(digit) = digit {
+            return run(i + 2, digit);
+        }
+    }
+    i = run(i, u8::is_ascii_digit);
+    if b.get(i) == Some(&b'.') && b.get(i + 1) != Some(&b'.') {
+        i = run(i + 1, u8::is_ascii_digit);
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(b.get(i + 1), Some(b'+' | b'-')));
+        if b.get(i + 1 + sign).is_some_and(u8::is_ascii_digit) {
+            i = run(i + 1 + sign, u8::is_ascii_digit);
+        }
+    }
+    i
+}
+
 /// The words of `sql` outside string literals, quoted names and comments,
 /// lowercased, with `;` as a word of its own, read as the database reads
 /// them. `None` for anything it cannot read the same way the database
@@ -198,15 +238,22 @@ fn words(sql: &str) -> Option<Vec<String>> {
     // start of a dollar-quoted literal.
     let starts_name = |c: u8| c.is_ascii_alphabetic() || c == b'_' || c >= 0x80;
     let name = |c: u8| starts_name(c) || c.is_ascii_digit() || c == b'$';
-    let number = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'.';
     let space = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c);
     while i < b.len() {
         let c = b[i];
         if starts_name(c) || c.is_ascii_digit() {
             let start = i;
-            let is_name = starts_name(c);
-            while i < b.len() && if is_name { name(b[i]) } else { number(b[i]) } {
-                i += 1;
+            if starts_name(c) {
+                while i < b.len() && name(b[i]) {
+                    i += 1;
+                }
+            } else {
+                i = number_end(b, i);
+                // A letter right after a number: `1into` is `1 into` to
+                // some versions and an error to others.
+                if b.get(i).is_some_and(|&n| starts_name(n)) {
+                    return None;
+                }
             }
             out.push(sql[start..i].to_ascii_lowercase());
             word_end = Some(i);
@@ -235,7 +282,7 @@ fn words(sql: &str) -> Option<Vec<String>> {
                 match b.get(j) {
                     Some(&c) if space(c) => j += 1,
                     Some(b'-') if b.get(j + 1) == Some(&b'-') => {
-                        j = sql[j..].find('\n').map_or(b.len(), |n| j + n);
+                        j = line_end(b, j);
                     }
                     Some(b'\'') => return None,
                     _ => break,
@@ -244,7 +291,7 @@ fn words(sql: &str) -> Option<Vec<String>> {
         } else if c == b'"' {
             i += 1 + sql[i + 1..].find('"')? + 1;
         } else if b[i..].starts_with(b"--") {
-            i = sql[i..].find('\n').map_or(b.len(), |n| i + n);
+            i = line_end(b, i);
         } else if b[i..].starts_with(b"/*") {
             // Comments nest.
             let mut depth = 0usize;
@@ -303,11 +350,16 @@ fn words(sql: &str) -> Option<Vec<String>> {
 /// literals as the database does (`''` and, in `E'...'`, a backslash
 /// escape a quote; `$$` after a number opens a literal) and is
 /// conservative: a statement it cannot read for sure, such as an
-/// unterminated literal, a backslash in a standard string or one string
-/// right after another, is not one. This is the test engine's check for a
+/// unterminated literal, a backslash in a standard string (so the answer
+/// does not hang on `standard_conforming_strings`), one string right after
+/// another, a letter right after a number, or a NUL byte, is not one. A
+/// `--` comment ends at `\n` or `\r`. This is the test engine's check for a
 /// query on a schema an app may only read; the engine's guarantee is that
 /// it runs such a query in a read-only transaction.
 pub fn is_plain_read(sql: &str) -> bool {
+    if sql.contains('\0') {
+        return false;
+    }
     let Some(mut words) = words(sql) else {
         return false;
     };

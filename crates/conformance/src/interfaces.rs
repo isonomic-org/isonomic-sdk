@@ -244,9 +244,9 @@ pub async fn sql_schemas(target: Target) -> Outcome {
         ErrorCode::CapabilityDenied,
         "a write to a listed schema",
     )?;
-    let sneaked = listed.query("delete from t returning *", vec![]).await;
+    let write_query = listed.query("delete from t returning *", vec![]).await;
     refused(
-        sneaked,
+        write_query,
         ErrorCode::CapabilityDenied,
         "a query that writes a listed schema",
     )?;

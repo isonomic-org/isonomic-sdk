@@ -34,6 +34,8 @@ fn plain_reads_pass() {
         "select a$$b, \"x$$y\" from t",
         "select 'a' || 'b', 'c'\n|| 'd'",
         "select $tag_1$ ; delete $tag_1$ from t",
+        "select 1, 1.5, .5, 1e5, 1.5e-3, 0x1F, 0o17, 0b101, 1_000 from t",
+        "select 1+2, 1::text, (1)from t",
     ] {
         assert!(is_plain_read(sql), "{sql}");
     }
@@ -73,8 +75,8 @@ fn anything_else_is_refused() {
     }
 }
 
-/// Each of these hides a second statement behind a literal the database
-/// reads differently from a naive scan.
+/// Each of these holds a second statement, a write or a lock after a
+/// literal or comment, so each must be refused.
 #[test]
 fn a_literal_ends_where_the_database_ends_it() {
     for sql in [
@@ -97,8 +99,7 @@ fn a_literal_ends_where_the_database_ends_it() {
         "select $1$$ $$; delete from t; --$$",
         "select ($$ $$); delete from t; --$$",
         // A tag is a name that does not start with a digit, a parameter is
-        // digits only, and a lone `$` is
-        // not a literal.
+        // digits only, and a lone `$` is not a literal.
         "select $1a$ x $1a$",
         "select $a-b$ x $a-b$",
         "select $ 1",
@@ -108,8 +109,53 @@ fn a_literal_ends_where_the_database_ends_it() {
         r"select 'a\''; delete from t; --'",
         r"select 1e'\''; delete from t; --'",
         "select 1'x'",
+        // A letter right after a number: `1into` is `1 into` to some
+        // versions.
+        "select 1into t",
+        "select 1.5into t",
+        "select 0x1Finto t",
+        "select 1e5into t",
+        "select 1e",
+        // A NUL byte.
+        "select 1\0; delete from t",
+        // A `--` comment ends at `\r` as well as `\n`.
+        "with a as (select 1) --\r, d as (delete from t returning 1) select 1",
+        "select * from t --\rfor update",
+        "select * --\rinto newt from t",
+        "select 1 --\r; delete from t",
+        "select E'a'\n--x\r'\\'; delete from t; --'",
     ] {
         assert!(!is_plain_read(sql), "{sql}");
+    }
+}
+
+/// A `--` comment ends at the first line break, whichever of `\r\n`, `\n\r`
+/// or a lone `\r` or `\n` it is, and what follows is read.
+#[test]
+fn a_comment_ends_at_any_line_break() {
+    for end in ["\n", "\r", "\r\n", "\n\r"] {
+        for after in [
+            "into newt from t",
+            "from t for update",
+            "from t for share",
+            "; delete from t",
+            ", (delete from t returning 1)",
+        ] {
+            let sql = format!("select * --c{end}{after}");
+            assert!(!is_plain_read(&sql), "{sql:?}");
+        }
+        let sql =
+            format!("with a as (select 1) --c{end}, d as (delete from t returning 1) select 1");
+        assert!(!is_plain_read(&sql), "{sql:?}");
+        let sql = format!("select E'a' --c{end}'\\'; delete from t; --'");
+        assert!(!is_plain_read(&sql), "{sql:?}");
+        for sql in [
+            format!("select a --c{end}from t"),
+            format!("select a --c; delete{end}from t --c{end}where b = 1"),
+            format!("select 'x' --c{end}|| 'y' from t"),
+        ] {
+            assert!(is_plain_read(&sql), "{sql:?}");
+        }
     }
 }
 
