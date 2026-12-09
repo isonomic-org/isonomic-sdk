@@ -375,9 +375,10 @@ impl FakeFiles {
         trash.iter().filter_map(inside).collect()
     }
 
-    /// The undos told to overwrite that went over something, oldest
+    /// The undos told to overwrite that went past the check, oldest
     /// first: each change's `id` with the paths inside its folder that it
-    /// moved to the Trash.
+    /// moved to the Trash (none, where what the change left was only
+    /// removed).
     pub fn overwritten(&self) -> Vec<(String, Vec<String>)> {
         let undos = self.state.agents.lock().unwrap().files.overwritten();
         let id = |by: &ChangeId| format!("{}:{}", by.session, by.call);
