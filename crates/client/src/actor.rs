@@ -5,19 +5,21 @@
 //! replies and events, fold status into the live view, and reconnect with
 //! backoff.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use isonomic_proto::agents::SchemaVersion;
 use isonomic_proto::frame::{self, FrameError};
 use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::lenient::{decode_server, FromServer};
 use isonomic_proto::{
-    Call, ClientMessage, Event, Outcome, Reply, ServerMessage, Token, PROTOCOL_VERSION,
+    Call, ClientMessage, Event, Outcome, Reply, ServerMessage, Token, MAX_FRAME_BYTES,
+    PROTOCOL_VERSION,
 };
 use tokio::io::{AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use crate::{BoxedStream, ClientError, ConnectionStates, Connector, Live, Options, Request};
 
@@ -40,11 +42,23 @@ pub(crate) struct Inbox {
 const SUBSCRIBE_ID: u64 = 0;
 
 struct Pending {
-    reply: oneshot::Sender<Result<(Reply, u64), ClientError>>,
+    /// `None` once the call has timed out: only a reply that opens a
+    /// subscription is still awaited, to close it again.
+    reply: Option<oneshot::Sender<Result<(Reply, u64), ClientError>>>,
     events: Option<mpsc::UnboundedSender<Event>>,
     /// The request's token, to close what it opens if its caller is gone.
     token: Option<Token>,
+    /// When the call times out while its caller waits; after that, when
+    /// its route is dropped if no reply has come.
+    deadline: Option<Instant>,
+    /// The call's timeout, to set the second deadline from.
+    timeout: std::time::Duration,
 }
+
+/// A call that timed out stays routed for this many timeouts in all, in
+/// case a late reply opens a subscription to close; then it is forgotten,
+/// so an engine that never answers cannot grow the routes without limit.
+const LINGER: u32 = 10;
 
 /// A call the actor makes on its own, with the token it is made under.
 type Own = (Option<Token>, Call);
@@ -68,10 +82,58 @@ fn closing(reply: &Reply) -> Option<Call> {
 #[derive(Default)]
 struct Routes {
     pending: HashMap<u64, Pending>,
+    /// The deadlines of pending calls, soonest first, with their ids.
+    deadlines: BTreeSet<(Instant, u64)>,
     subscriptions: HashMap<u64, mpsc::UnboundedSender<Event>>,
     /// The status subscription's id, from its `subscribed` reply. Only its
     /// events reach the live view and the connection states.
     status: Option<u64>,
+}
+
+impl Routes {
+    fn remove(&mut self, id: u64) -> Option<Pending> {
+        let pending = self.pending.remove(&id)?;
+        if let Some(deadline) = pending.deadline {
+            self.deadlines.remove(&(deadline, id));
+        }
+        Some(pending)
+    }
+
+    /// Fail every call whose deadline has passed with `TimedOut`. A call
+    /// whose reply may open a subscription stays routed without a caller
+    /// until `LINGER` timeouts have passed, so a late reply closes what it
+    /// opens; any other is forgotten at once. A late reply to a forgotten
+    /// call is dropped.
+    fn expire(&mut self, now: Instant) {
+        while let Some(&(deadline, id)) = self.deadlines.first() {
+            if deadline > now {
+                break;
+            }
+            self.deadlines.pop_first();
+            let Some(mut pending) = self.pending.remove(&id) else {
+                continue;
+            };
+            let Some(reply) = pending.reply.take() else {
+                // Its second deadline: no reply came at all.
+                continue;
+            };
+            let _ = reply.send(Err(ClientError::TimedOut));
+            if pending.events.is_some() {
+                let forget = deadline + pending.timeout * (LINGER - 1);
+                pending.deadline = Some(forget);
+                self.deadlines.insert((forget, id));
+                self.pending.insert(id, pending);
+            }
+        }
+    }
+}
+
+/// Wait until `deadline`, or for ever without one.
+async fn until(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
 }
 
 /// How long connecting and the version handshake may take. Calls made
@@ -143,8 +205,8 @@ fn route(
     let message = match incoming {
         FromServer::Message(message) => message,
         FromServer::UnreadableResponse { id } => {
-            if let Some(pending) = routes.pending.remove(&id) {
-                let _ = pending.reply.send(Err(ClientError::UnexpectedReply));
+            if let Some(reply) = routes.remove(id).and_then(|pending| pending.reply) {
+                let _ = reply.send(Err(ClientError::UnexpectedReply));
             }
             return None;
         }
@@ -166,7 +228,7 @@ fn route(
             None
         }
         ServerMessage::Response { id, outcome } => {
-            let pending = routes.pending.remove(&id)?;
+            let pending = routes.remove(id)?;
             let result = match outcome {
                 Outcome::Result(reply) => {
                     // Register before delivering, so no event can slip past.
@@ -179,9 +241,14 @@ fn route(
                 }
                 Outcome::Error(error) => Err(ClientError::Engine(error)),
             };
-            // The caller gave up (a timeout, a `select!`): close what the
-            // reply opened, since no stream exists to close it on drop.
-            if let Err(Ok((reply, _))) = pending.reply.send(result) {
+            // The caller gave up (its own timeout, a `select!`) or the call
+            // timed out: close what the reply opened, since no stream
+            // exists to close it on drop.
+            let unheard = match pending.reply {
+                Some(caller) => caller.send(result).err(),
+                None => Some(result),
+            };
+            if let Some(Ok((reply, _))) = unheard {
                 let subscription = reply.opened_subscription()?;
                 routes.subscriptions.remove(&subscription);
                 return closing(&reply).map(|call| (pending.token, call));
@@ -259,6 +326,7 @@ async fn serve(
     let mut burst = 0;
     let mut lost = false;
     let finished = loop {
+        let next_deadline = routes.deadlines.first().map(|&(deadline, _)| deadline);
         tokio::select! {
             // Closes first, so a drop's close cannot be passed by a call
             // made after it, nor by the last handle going.
@@ -293,6 +361,7 @@ async fn serve(
                     }
                 }
             }
+            () = until(next_deadline) => routes.expire(Instant::now()),
             message = incoming.recv() => match message {
                 Some(message) => {
                     burst = 0;
@@ -326,8 +395,12 @@ async fn serve(
     // The reader holds the read half; stop it so the whole stream drops
     // with the write half and the engine sees the connection close.
     reader.abort();
-    for pending in routes.pending.into_values() {
-        let _ = pending.reply.send(Err(ClientError::Disconnected));
+    for reply in routes
+        .pending
+        .into_values()
+        .filter_map(|pending| pending.reply)
+    {
+        let _ = reply.send(Err(ClientError::Disconnected));
     }
     finished
 }
@@ -379,6 +452,7 @@ async fn write(
         reply,
         events,
         connection: only,
+        timeout,
     } = request;
     if only.is_some_and(|only| only != connection) {
         // About a subscription of an earlier connection,
@@ -398,7 +472,14 @@ async fn write(
             let _ = reply.send(Err(ClientError::Unencodable));
             return true;
         }
-        Err(_) => {
+        // Over the frame limit: nothing is written, so the connection is
+        // unharmed and this call fails alone.
+        Err(FrameError::TooLarge(bytes)) => {
+            let limit = MAX_FRAME_BYTES;
+            let _ = reply.send(Err(ClientError::TooLarge { bytes, limit }));
+            return true;
+        }
+        Err(FrameError::Io(_)) => {
             let _ = reply.send(Err(ClientError::Disconnected));
             return false;
         }
@@ -411,14 +492,18 @@ async fn write(
         let _ = reply.send(Err(ClientError::Disconnected));
         return false;
     }
-    routes.pending.insert(
-        id,
-        Pending {
-            reply,
-            events,
-            token: kept,
-        },
-    );
+    let deadline = timeout.map(|timeout| Instant::now() + timeout);
+    if let Some(deadline) = deadline {
+        routes.deadlines.insert((deadline, id));
+    }
+    let pending = Pending {
+        reply: Some(reply),
+        events,
+        token: kept,
+        deadline,
+        timeout: timeout.unwrap_or_default(),
+    };
+    routes.pending.insert(id, pending);
     true
 }
 
