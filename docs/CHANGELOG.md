@@ -4,9 +4,9 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: models that always reason, on a machine where reasoning is off (docs)
 
-**No code or wire change.** `docs/interfaces/models.md` now lists the `unsupported` refusal an engine gives for a model that always reasons on a machine where reasoning is always off: `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse it, and `models.catalogue` lists it with `fits: false` and a `fit_reason`.
+**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
 
-- **Window:** show such a model as Not recommended with its `fit_reason`, and the `unsupported` message as given. **Engine:** as documented.
+- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
 
 ## Unreleased: client fix, an unread stream holds a bounded amount (#81)
 
