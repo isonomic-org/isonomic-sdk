@@ -19,9 +19,9 @@ use isonomic_proto::{Call, Capabilities, ErrorCode};
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
 
 /// The built-in preset every host ships.
-const PRESET: &str = "chat";
+pub(crate) const PRESET: &str = "chat";
 
-async fn agents(target: &Target, name: &str) -> Result<Agents, String> {
+pub(crate) async fn agents(target: &Target, name: &str) -> Result<Agents, String> {
     let capabilities = Capabilities {
         agents: Some(AgentsAccess::default()),
         ..Default::default()
@@ -52,12 +52,12 @@ async fn event(stream: &mut SessionStream) -> Result<SessionEvent, String> {
 }
 
 /// The id `manifest` gives the app called `name`.
-fn app_id(name: &str) -> String {
+pub(crate) fn app_id(name: &str) -> String {
     format!("com.isonomic.conformance.{name}")
 }
 
 /// Purge is the shell's alone, so the shell cleans up after each check.
-async fn purge(target: &Target, name: &str) -> Outcome {
+pub(crate) async fn purge(target: &Target, name: &str) -> Outcome {
     let purged = target.shell.agents().purge(Some(&app_id(name))).await;
     ok(purged, "the shell's purge").map(|_| ())
 }
@@ -260,7 +260,7 @@ pub async fn unknown_subscription(target: Target) -> Outcome {
 }
 
 /// A preset an app may store, running on `model`.
-fn preset_on(id: &str, model: &str) -> String {
+pub(crate) fn preset_on(id: &str, model: &str) -> String {
     format!(
         "id = \"{id}\"\nversion = 1\nname = \"Conformance\"\nclass = \"interactive\"\n\n\
          [persona]\nprompt = \"Be brief.\"\n\n\
