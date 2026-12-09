@@ -81,9 +81,21 @@ fn a_typed_ask_is_answered_typed_or_in_text() {
 /// Every ask answer in the fixtures is one the specs accept.
 #[test]
 fn the_fixture_answers_are_valid() {
-    let fixtures = include_str!("../fixtures/v0/agents.jsonl");
+    // Every agents fixture file: `agents.jsonl`, `agents-2.jsonl` and on.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/v0");
+    let fixtures: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let name = path.file_name().unwrap().to_string_lossy();
+            name == "agents.jsonl" || name.starts_with("agents-") && name.ends_with(".jsonl")
+        })
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect();
+    assert!(fixtures.len() >= 2, "the agents fixture files");
     let mut seen = 0;
-    for line in fixtures.lines().filter(|l| l.contains("answered")) {
+    let lines = fixtures.iter().flat_map(|f| f.lines());
+    for line in lines.filter(|l| l.contains("answered")) {
         let Ok(ClientMessage::Request { call, .. }) = serde_json::from_str(line) else {
             continue;
         };

@@ -437,7 +437,7 @@ jobs:
             for g in $EXEMPT; do [[ "$f" == $g ]] && continue 2; done
             n=$(wc -c < "$f")
             if [ "$n" -gt "$LIMIT" ]; then big+="$n $f"$'\n'; fi
-          done < <(git ls-files -z -- '*.rs' '*.md' '*.toml' '*.yml' '*.yaml' '*.json')
+          done < <(git ls-files -z -- '*.rs' '*.md' '*.toml' '*.yml' '*.yaml' '*.json' '*.jsonl')
           if [ -n "$big" ]; then
             echo "::error::files over $LIMIT bytes:"
             printf '%s' "$big"
