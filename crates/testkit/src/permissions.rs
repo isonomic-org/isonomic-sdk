@@ -15,7 +15,7 @@
 //! Not modelled: a grant for one session or with an end time answers
 //! `unsupported`, and no remembered approval is listed.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -28,9 +28,9 @@ use isonomic_proto::permissions::{
     Asked, FolderAccess, GrantPermission, Grantable, KitState, KitSwitch, LinkFolder, LinkedFolder,
     Permissions, Revocable, FILES_KIT,
 };
-use isonomic_proto::{Call, ErrorCode, Manifest, Reply, WireError};
+use isonomic_proto::{Call, ErrorCode, Manifest, Reply, Token, WireError};
 
-use crate::State;
+use crate::{Grant, State};
 
 /// The kit whose switch stands for two grants: fetch, and act asking first.
 const WEB_KIT: &str = "web";
@@ -315,7 +315,9 @@ impl PermissionsState {
 }
 
 /// The shell approved `manifest`, perhaps naming fewer kits than the one
-/// before it: the app keeps nothing for a kit it no longer names.
+/// before it: the app keeps nothing for a kit it no longer names. Called
+/// with `grants` held, from the manifest's replacement on, so no grant is
+/// made between the two.
 pub(crate) fn narrow(state: &State, manifest: &Manifest) {
     let agents = state.agents.lock().unwrap();
     let mut permissions = state.permissions.lock().unwrap();
@@ -323,9 +325,10 @@ pub(crate) fn narrow(state: &State, manifest: &Manifest) {
     permissions.narrow(manifest, held);
 }
 
-/// The newest manifest the shell approved for `app`.
-fn manifest_of(state: &State, app: &str) -> Result<Manifest, WireError> {
-    let grants = state.grants.lock().unwrap();
+/// The newest manifest the shell approved for `app`. Keep `grants` locked
+/// until what the manifest allowed is done: the shell replaces a manifest,
+/// and drops what it no longer names, only under that lock.
+fn manifest_of(grants: &HashMap<Token, Grant>, app: &str) -> Result<Manifest, WireError> {
     let found = grants.values().find(|g| g.manifest.id == app);
     found
         .map(|g| g.manifest.clone())
@@ -333,8 +336,13 @@ fn manifest_of(state: &State, app: &str) -> Result<Manifest, WireError> {
 }
 
 fn grant(state: &State, request: GrantPermission) -> Result<Reply, WireError> {
-    let manifest = manifest_of(state, request.app.as_str())?;
+    // The kit is checked, and the folder linked or the switch turned on,
+    // under the manifest that is current all the while.
+    let approved = state.grants.lock().unwrap();
+    let manifest = manifest_of(&approved, request.app.as_str())?;
     authorize_kit(&manifest, request.grant.kit())?;
+    #[cfg(test)]
+    at_once::checked();
     if request.session.is_some() || request.expires_at.is_some() {
         let message = "the test engine grants neither for one session nor until a time";
         return Err(error(ErrorCode::Unsupported, message));
@@ -364,14 +372,17 @@ pub(crate) fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Rep
         Call::PermissionsGrant(request) => grant(state, request),
         Call::PermissionsList(request) => {
             let named = request.app.as_ref().map(AppId::as_str).or(app);
-            let manifest = manifest_of(state, named.unwrap_or_default())?;
+            let approved = state.grants.lock().unwrap();
+            let manifest = manifest_of(&approved, named.unwrap_or_default())?;
             let permissions = state.permissions.lock().unwrap();
             Ok(Reply::Permissions(Box::new(permissions.list(&manifest))))
         }
         Call::PermissionsRevoke(request) => {
             // Another app's permissions, and an app the engine never
             // approved, answer as if they did not exist.
-            let manifest = manifest_of(state, request.app.as_str()).map_err(|_| not_found())?;
+            let approved = state.grants.lock().unwrap();
+            let manifest = manifest_of(&approved, request.app.as_str());
+            let manifest = manifest.map_err(|_| not_found())?;
             let agents = state.agents.lock().unwrap();
             let mut permissions = state.permissions.lock().unwrap();
             let held = (&*agents.memory.grants, &*agents.files);
@@ -428,28 +439,5 @@ impl FakePermissions {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{linkable, plain, scratch_root, Part};
-
-    #[test]
-    fn a_leading_prefix_is_plain() {
-        use Part::*;
-        assert!(plain([Root, Normal, Normal]));
-        assert!(plain([Prefix, Root, Normal, Normal]));
-        assert!(!plain([Prefix, Prefix, Root, Normal]));
-        assert!(!plain([Root, Prefix, Normal]));
-        assert!(!plain([Prefix, Root, Relative, Normal]));
-        assert!(!plain([Root, Normal, Relative]));
-    }
-
-    #[test]
-    fn a_folder_inside_the_scratch_root_links() {
-        let root = scratch_root();
-        let inside = root.join("project");
-        assert!(linkable(inside.to_str().unwrap()));
-        assert!(!linkable(root.to_str().unwrap()));
-        let escape = root.join("..").join("elsewhere");
-        assert!(!linkable(escape.to_str().unwrap()));
-        assert!(!linkable("project"));
-    }
-}
+#[path = "permissions_at_once.rs"]
+mod at_once;
