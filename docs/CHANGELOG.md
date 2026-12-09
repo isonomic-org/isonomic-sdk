@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: only the window's connection speaks for the shell
+
+**Contract change, no shape change.** A call without a token is the shell's only on the window's own connection; the engine tells that connection apart from every other by how it was opened, and on any other connection refuses a call without a token with `capability_denied` (`docs/interfaces/apps.md`, "Who is the shell"; new fixture pair id 218 in `apps.jsonl`). In the testkit, `TestEngine::app_connector()` opens an app's connection, and `app_client(manifest)` now runs on one of those instead of a window connection, so an app's code under test can no longer reach `apps.grant`, `system.*`, `sessions.purge`, `permissions.grant` or `approvals.user_action` by leaving its token off. On an app's own connection `live().system` stays `None`, since that status is the shell's; an app linked into the window (`client().scoped(token)`) still sees the window's.
+
+- **Engine:** take a call without a token as the shell's only on the window's connection, and answer `capability_denied` to one on any other. **Window:** nothing to do; it keeps its connection and passes its apps scoped clients on it. **Apps:** a test that waited on `live().system` from `app_client` uses `engine.client().scoped(engine.grant(&manifest))`.
+
 ## Unreleased: harness at 5418771
 
 **No wire change.** The harness pin moves from 91b1c17 to 5418771. In the test engine a session's row is written before its events reach a subscriber, so a session that just started is listed and opens; and a title step's reply is cleaned before it becomes the title (a turn header, a thinking block, a `Title:` label, quotes and list marks are dropped and one line kept, the first or the one after a lead-in ending in `:`; nothing left gives the heuristic title). A session purged while its row is being written gets none of that batch's events.
