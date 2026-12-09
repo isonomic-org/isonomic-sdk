@@ -61,11 +61,25 @@ async fn stocked() -> TestEngine {
     for name in ["plan-a-trip", "old-style"] {
         skills.add(SkillRoot::Bundled, None, name, &document(name));
     }
-    for path in ["references/cities.md", "assets/template.md", "scripts/run.sh"] {
+    for path in [
+        "references/cities.md",
+        "assets/template.md",
+        "scripts/run.sh",
+    ] {
         skills.add_file(SkillRoot::Bundled, "plan-a-trip", path, "x");
     }
-    skills.add(SkillRoot::App, Some(CHAT), "cite-sources", &document("cite-sources"));
-    skills.add(SkillRoot::App, Some(NOTES), "notes-only", &document("notes-only"));
+    skills.add(
+        SkillRoot::App,
+        Some(CHAT),
+        "cite-sources",
+        &document("cite-sources"),
+    );
+    skills.add(
+        SkillRoot::App,
+        Some(NOTES),
+        "notes-only",
+        &document("notes-only"),
+    );
     let shell = engine.client().skills();
     let off = shell.enable("old-style", None, false).await.unwrap();
     assert_eq!(off.skill.state, SkillState::Off);
@@ -75,7 +89,10 @@ async fn stocked() -> TestEngine {
 #[tokio::test]
 async fn an_app_sees_what_is_enabled_for_it_and_the_window_everything() {
     let engine = stocked().await;
-    let (chat, notes) = (app(&engine, CHAT, Some(false)), app(&engine, NOTES, Some(false)));
+    let (chat, notes) = (
+        app(&engine, CHAT, Some(false)),
+        app(&engine, NOTES, Some(false)),
+    );
     let (on, bundled, own) = (SkillState::On, SkillRoot::Bundled, SkillRoot::App);
     let listed = chat.skills().list(None).await.unwrap();
     let mine = [("plan-a-trip", bundled, on), ("cite-sources", own, on)];
@@ -83,7 +100,10 @@ async fn an_app_sees_what_is_enabled_for_it_and_the_window_everything() {
     assert_eq!(listed[1].owner, Some(CHAT.into()));
     assert_eq!(listed[0].description, "What plan-a-trip does.");
     let theirs = notes.skills().list(None).await.unwrap();
-    assert_eq!(names(&theirs), [("plan-a-trip", bundled, on), ("notes-only", own, on)]);
+    assert_eq!(
+        names(&theirs),
+        [("plan-a-trip", bundled, on), ("notes-only", own, on)]
+    );
     // The same skill has the same hash for everyone who sees it.
     assert_eq!(listed[0].hash, theirs[0].hash);
 
@@ -97,7 +117,10 @@ async fn an_app_sees_what_is_enabled_for_it_and_the_window_everything() {
 
     // Another app's skill, and a skill that is off, do not exist.
     for missing in ["notes-only", "old-style", "nothing"] {
-        assert_eq!(code(chat.skills().get(missing, None).await), ErrorCode::NotFound);
+        assert_eq!(
+            code(chat.skills().get(missing, None).await),
+            ErrorCode::NotFound
+        );
     }
     let own_skills = chat.skills();
     let wrong_root = own_skills.get("plan-a-trip", Some(SkillRoot::Personal));
@@ -145,13 +168,17 @@ async fn a_put_skill_is_off_until_the_person_approves_it() {
     assert_eq!(kept.skill.state, SkillState::Proposed);
     assert_eq!(kept.skill.root, SkillRoot::Personal);
     assert_eq!(kept.skill.description, "Tidy meeting notes.");
-    let stored = format!("---\nname: tidy-notes\ndescription: 'Tidy meeting notes.'\n---\n{text}\n");
+    let stored =
+        format!("---\nname: tidy-notes\ndescription: 'Tidy meeting notes.'\n---\n{text}\n");
     assert_eq!(kept.document, stored);
     assert_eq!(kept.skill.proposed_by, None);
 
     // Proposed, it exists for no app.
     assert_eq!(chat.skills().list(None).await.unwrap().len(), 2);
-    assert_eq!(code(chat.skills().get("tidy-notes", None).await), ErrorCode::NotFound);
+    assert_eq!(
+        code(chat.skills().get("tidy-notes", None).await),
+        ErrorCode::NotFound
+    );
     let read = shell.get("tidy-notes", None).await.unwrap();
     assert_eq!(read, kept);
 
@@ -160,26 +187,49 @@ async fn a_put_skill_is_off_until_the_person_approves_it() {
     assert_eq!(code(on), ErrorCode::BadRequest);
     let missing = ErrorCode::MissingUserAction;
     assert_eq!(code(shell.approve("tidy-notes", None).await), missing);
-    assert_eq!(code(shell.approve("tidy-notes", Some("forged")).await), missing);
+    assert_eq!(
+        code(shell.approve("tidy-notes", Some("forged")).await),
+        missing
+    );
     let for_app = engine.skills().user_action(Some(CHAT));
-    assert_eq!(code(shell.approve("tidy-notes", Some(&for_app)).await), missing);
-    let state = |all: Vec<skills::Skill>| all.iter().find(|s| s.name == "tidy-notes").map(|s| s.state);
-    assert_eq!(state(shell.list(None).await.unwrap()), Some(SkillState::Proposed));
+    assert_eq!(
+        code(shell.approve("tidy-notes", Some(&for_app)).await),
+        missing
+    );
+    let state =
+        |all: Vec<skills::Skill>| all.iter().find(|s| s.name == "tidy-notes").map(|s| s.state);
+    assert_eq!(
+        state(shell.list(None).await.unwrap()),
+        Some(SkillState::Proposed)
+    );
 
     let token = engine.skills().user_action(None);
     let approved = shell.approve("tidy-notes", Some(&token)).await.unwrap();
     assert_eq!(approved.skill.state, SkillState::On);
     assert_eq!(approved.skill.hash, kept.skill.hash);
     // The token is spent.
-    assert_eq!(code(shell.approve("tidy-notes", Some(&token)).await), missing);
+    assert_eq!(
+        code(shell.approve("tidy-notes", Some(&token)).await),
+        missing
+    );
     let listed = chat.skills().list(None).await.unwrap();
     assert_eq!(listed.last().map(|s| s.name.as_str()), Some("tidy-notes"));
-    assert_eq!(chat.skills().get("tidy-notes", None).await.unwrap().document, stored);
+    assert_eq!(
+        chat.skills()
+            .get("tidy-notes", None)
+            .await
+            .unwrap()
+            .document,
+        stored
+    );
 
     // Switched off it is gone for apps again; pinned it says so.
     shell.enable("tidy-notes", None, false).await.unwrap();
     assert_eq!(chat.skills().list(None).await.unwrap().len(), 2);
-    shell.enable("tidy-notes", Some(SkillRoot::Personal), true).await.unwrap();
+    shell
+        .enable("tidy-notes", Some(SkillRoot::Personal), true)
+        .await
+        .unwrap();
     let pinned = shell.pin("tidy-notes", None, true).await.unwrap();
     assert!(pinned.skill.pinned);
     assert!(chat.skills().list(None).await.unwrap()[2].pinned);
@@ -191,7 +241,10 @@ async fn a_put_skill_is_off_until_the_person_approves_it() {
     assert_eq!(chat.skills().list(None).await.unwrap().len(), 2);
     assert_eq!(shell.list(None).await.unwrap().len(), 4);
     // The name is free again.
-    shell.put("tidy-notes", "Again.", "Steps.", None).await.unwrap();
+    shell
+        .put("tidy-notes", "Again.", "Steps.", None)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -199,7 +252,10 @@ async fn only_the_window_changes_a_kept_skill() {
     let engine = stocked().await;
     let chat = app(&engine, CHAT, Some(true));
     let shell = engine.client().skills();
-    shell.put("tidy-notes", "Tidy.", "Steps.", None).await.unwrap();
+    shell
+        .put("tidy-notes", "Tidy.", "Steps.", None)
+        .await
+        .unwrap();
     let before = shell.list(None).await.unwrap();
     let own = chat.skills();
     let denied = ErrorCode::CapabilityDenied;
@@ -216,12 +272,19 @@ async fn only_the_window_changes_a_kept_skill() {
 #[tokio::test]
 async fn an_app_proposes_only_with_the_person_and_its_manifest() {
     let engine = stocked().await;
-    let (chat, notes) = (app(&engine, CHAT, Some(true)), app(&engine, NOTES, Some(false)));
+    let (chat, notes) = (
+        app(&engine, CHAT, Some(true)),
+        app(&engine, NOTES, Some(false)),
+    );
     let shell = engine.client().skills();
     let put = |app: &AppClient, name: &str, token: Option<String>| {
         let skills = app.skills();
         let name = name.to_string();
-        async move { skills.put(&name, "What it does.", "Steps.", token.as_deref()).await }
+        async move {
+            skills
+                .put(&name, "What it does.", "Steps.", token.as_deref())
+                .await
+        }
     };
     // The manifest must allow it, and the person must have acted, in
     // this app.
@@ -250,7 +313,10 @@ async fn an_app_proposes_only_with_the_person_and_its_manifest() {
         let again = put(&chat, taken, mint()).await;
         assert_eq!(code(again), ErrorCode::SkillExists, "{taken}");
     }
-    assert_eq!(code(shell.put("notes-only", "What.", "Steps.", None).await), ErrorCode::SkillExists);
+    assert_eq!(
+        code(shell.put("notes-only", "What.", "Steps.", None).await),
+        ErrorCode::SkillExists
+    );
     assert_eq!(notes.skills().list(None).await.unwrap().len(), 2);
 }
 
@@ -278,7 +344,11 @@ async fn a_put_is_held_to_the_format() {
         ("tidy", "What.", "Steps.\u{202e}"),
     ] {
         let refused = shell.put(name, description, text, None).await;
-        assert_eq!(code(refused), ErrorCode::InvalidSkill, "{name:?} {description:?}");
+        assert_eq!(
+            code(refused),
+            ErrorCode::InvalidSkill,
+            "{name:?} {description:?}"
+        );
     }
     assert!(shell.list(None).await.unwrap().is_empty());
     let Err(ClientError::Engine(error)) = shell.put("Tidy-Notes", "What.", "Steps.", None).await
@@ -299,7 +369,9 @@ async fn a_proposal_whose_name_was_taken_since_is_not_approved() {
     let engine = TestEngine::new();
     let shell = engine.client().skills();
     shell.put("weekly", "What.", "Steps.", None).await.unwrap();
-    engine.skills().add(SkillRoot::Bundled, None, "weekly", &document("weekly"));
+    engine
+        .skills()
+        .add(SkillRoot::Bundled, None, "weekly", &document("weekly"));
     let token = engine.skills().user_action(None);
     let refused = shell.approve("weekly", Some(&token)).await;
     assert_eq!(code(refused), ErrorCode::SkillExists);
@@ -311,7 +383,10 @@ async fn a_proposal_whose_name_was_taken_since_is_not_approved() {
     assert_eq!(kept.skill.state, SkillState::Proposed);
     shell.remove("weekly").await.unwrap();
     let left = shell.get("weekly", None).await.unwrap();
-    assert_eq!((left.skill.root, left.skill.state), (SkillRoot::Bundled, SkillState::On));
+    assert_eq!(
+        (left.skill.root, left.skill.state),
+        (SkillRoot::Bundled, SkillState::On)
+    );
 }
 
 /// The window's client hears every change, folded by root and name.

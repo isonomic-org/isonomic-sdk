@@ -45,8 +45,8 @@ pub use isonomic_proto::auth::Interface;
 pub use models::{FakeModels, Gate, Step};
 pub use oversize::Unsent;
 pub use permissions::FakePermissions;
-pub use skills::FakeSkills;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
+pub use skills::FakeSkills;
 pub use sql::{FakeSql, SqlCall};
 
 use std::collections::HashMap;

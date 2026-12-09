@@ -71,14 +71,21 @@ fn get(store: &Store, app: Option<&str>, name: &str, root: Option<Root>) -> Opti
         // name, or the one in the root it names.
         let stored = store.enabled_for(&AppId::from(app));
         let named = stored.iter().filter(|s| s.at.folder == name);
-        let found = named.filter(|s| root.is_none_or(|r| s.at.root == r)).last()?;
+        let found = named
+            .filter(|s| root.is_none_or(|r| s.at.root == r))
+            .last()?;
         return Some(store.lock().find(name, Some(found.at.root))?.detail(whole));
     }
     Some(store.lock().find(name, root)?.detail(whole))
 }
 
 /// Spend the person's token for `app` (the shell when `None`).
-fn spend(store: &Store, app: Option<&str>, token: Option<String>, what: &str) -> Result<(), WireError> {
+fn spend(
+    store: &Store,
+    app: Option<&str>,
+    token: Option<String>,
+    what: &str,
+) -> Result<(), WireError> {
     let key = (app.map(str::to_string), token.unwrap_or_default());
     match store.lock().actions.remove(&key) {
         true => Ok(()),
@@ -201,7 +208,9 @@ impl FakeSkills {
         let mut inner = self.state.skills.lock();
         inner.next_action += 1;
         let token = format!("ua:skills:{}:{}", app.unwrap_or("shell"), inner.next_action);
-        inner.actions.insert((app.map(str::to_string), token.clone()));
+        inner
+            .actions
+            .insert((app.map(str::to_string), token.clone()));
         token
     }
 

@@ -56,7 +56,11 @@ impl Skills {
     /// One skill with its `SKILL.md` and the names of its files. With no
     /// `root`, the skill of that name that wins. An app reaches only what
     /// is enabled for it; anything else is `not_found`.
-    pub async fn get(&self, name: &str, root: Option<SkillRoot>) -> Result<SkillDetail, ClientError> {
+    pub async fn get(
+        &self,
+        name: &str,
+        root: Option<SkillRoot>,
+    ) -> Result<SkillDetail, ClientError> {
         let name = name.to_string();
         self.detail(Call::SkillsGet(GetSkill { name, root })).await
     }
@@ -84,7 +88,11 @@ impl Skills {
 
     /// Shell only: the person read a proposed skill and approved it. It
     /// is on from then. Needs the person's `user_action` token.
-    pub async fn approve(&self, name: &str, user_action: Option<&str>) -> Result<SkillDetail, ClientError> {
+    pub async fn approve(
+        &self,
+        name: &str,
+        user_action: Option<&str>,
+    ) -> Result<SkillDetail, ClientError> {
         self.detail(Call::SkillsApprove(ApproveSkill {
             name: name.to_string(),
             user_action: user_action.map(str::to_string),

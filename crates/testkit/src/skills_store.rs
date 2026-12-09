@@ -167,7 +167,8 @@ impl Inner {
     }
 
     fn keep(&mut self, kept: Kept) {
-        self.kept.retain(|k| (k.root, &k.name) != (kept.root, &kept.name));
+        self.kept
+            .retain(|k| (k.root, &k.name) != (kept.root, &kept.name));
         self.kept.push(kept);
         self.kept.sort_by(|a, b| a.at().cmp(&b.at()));
     }
@@ -338,11 +339,7 @@ impl Store {
         }
     }
 
-    fn open<T>(
-        &self,
-        app: &AppId,
-        f: impl FnOnce(&mut Inner) -> StoreResult<T>,
-    ) -> StoreResult<T> {
+    fn open<T>(&self, app: &AppId, f: impl FnOnce(&mut Inner) -> StoreResult<T>) -> StoreResult<T> {
         let mut inner = self.lock();
         match inner.allows(app) {
             true => f(&mut inner),

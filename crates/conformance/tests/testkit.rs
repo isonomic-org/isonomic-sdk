@@ -108,6 +108,9 @@ async fn an_engine_that_ignores_tokens_fails() {
         "permissions.shell_only",
         "permissions.scoped",
         "permissions.request_needs_person",
+        "skills.shell_only",
+        "skills.approve_needs_person",
+        "skills.scoped",
         "tokens.shutdown_refused",
     ] {
         assert!(failed.contains(name), "{name} passed:\n{report}");
