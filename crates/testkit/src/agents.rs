@@ -36,6 +36,8 @@ pub(crate) struct AgentsState {
     pub(crate) memory: MemoryHost,
     /// The linked folders the host's files kit works on, in memory.
     pub(crate) files: Arc<MemoryFs>,
+    /// The settings the host was started with, kept for the next restart.
+    cfg: HostConfig,
     known: HashSet<String>,
 }
 
@@ -43,8 +45,9 @@ impl AgentsState {
     /// A fresh host over `files`, with the files kit registered.
     fn over(cfg: HostConfig, files: Arc<MemoryFs>) -> Self {
         Self {
-            memory: MemoryHost::with_files(cfg, Some(files.clone())),
+            memory: MemoryHost::with_files(cfg.clone(), Some(files.clone())),
             files,
+            cfg,
             known: HashSet::new(),
         }
     }
@@ -405,11 +408,22 @@ impl FakeAgents {
     /// which decides, among other things, whether display tools are offered.
     /// It starts a fresh host: call it before any session is created.
     pub fn set_profile(&self, profile: Option<Profile>) {
+        self.restart(|cfg| cfg.profile = profile);
+    }
+
+    /// Let each app spend at most this many tokens across all its sessions
+    /// (no limit by default); a turn past it stops on the budget until the
+    /// shell purges the app. It starts a fresh host: call it before any
+    /// session is created.
+    pub fn set_app_token_limit(&self, tokens: Option<u64>) {
+        self.restart(|cfg| cfg.app_limits.tokens = tokens);
+    }
+
+    /// A fresh host with one setting changed and the others kept.
+    fn restart(&self, change: impl FnOnce(&mut HostConfig)) {
         let mut agents = self.state.agents.lock().unwrap();
-        let cfg = HostConfig {
-            profile,
-            ..memory_config()
-        };
+        let mut cfg = agents.cfg.clone();
+        change(&mut cfg);
         // The linked folders stay; the fresh host holds no grants: give it
         // back what was granted.
         let files = agents.files.clone();

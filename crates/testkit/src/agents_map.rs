@@ -38,6 +38,7 @@ pub(crate) fn error(e: host::HostError) -> WireError {
         E::AlreadyDecided => (ErrorCode::AlreadyDecided, "already decided".into()),
         E::SessionFailed => (ErrorCode::SessionFailed, "the session failed".into()),
         E::InvalidTools(why) => (ErrorCode::InvalidTools, why),
+        E::InvalidInput(why) => (ErrorCode::BadRequest, why),
         E::Store(e) => (ErrorCode::Internal, format!("store: {e:?}")),
         E::Model(e) => (ErrorCode::ModelUnavailable, e.message),
     };
