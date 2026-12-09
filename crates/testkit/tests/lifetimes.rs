@@ -204,6 +204,9 @@ async fn revoking_a_token_ends_the_streams_it_opened() {
         "Hel"
     );
     let mut events = old.events().subscribe(&["a"]).await.unwrap();
+    let session = old.agents().create("chat").await.unwrap();
+    let from = engine.agents().log(&session).last().map(|e| e.seq).unwrap();
+    let mut session_stream = old.agents().subscribe(&session, from).await.unwrap();
 
     engine.revoke_all();
     // A generation sends its end.
@@ -223,6 +226,18 @@ async fn revoking_a_token_ends_the_streams_it_opened() {
             .await
             .map_or(true, |event| event.is_none()),
         "a revoked token's stream goes on delivering"
+    );
+    // Purging the session would end its stream with `session_ended`; the
+    // revoked token's stream gets nothing.
+    let shell = engine.client().agents();
+    within(shell.purge(Some("com.isonomic.chat")))
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), session_stream.next())
+            .await
+            .is_err(),
+        "a revoked token's session stream goes on delivering"
     );
     // And the old token's calls are refused.
     assert_eq!(code(old.models().list().await), ErrorCode::UnknownToken);

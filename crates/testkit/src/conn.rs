@@ -321,7 +321,9 @@ struct Lanes {
 impl Lanes {
     /// Answer an admitted request: here, in order, or from a task of its
     /// own when its interface is slowed or a slowed call on it is still
-    /// waiting.
+    /// waiting. A call admitted before its token was revoked and still
+    /// waiting in a slowed lane is answered under the grant it was admitted
+    /// with; a stream it opens is ended as it is tracked.
     async fn answer(
         &mut self,
         state: &Arc<State>,
@@ -377,11 +379,11 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
         apps: Arc::default(),
         state: Arc::clone(&state),
     };
-    state
-        .streams
-        .lock()
-        .unwrap()
-        .push(Arc::downgrade(&conn.subs));
+    {
+        let mut streams = state.streams.lock().unwrap();
+        streams.retain(|subs| subs.strong_count() > 0);
+        streams.push(Arc::downgrade(&conn.subs));
+    }
     let mut lanes = Lanes::default();
     let mut greeted = false;
     loop {
@@ -432,6 +434,9 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
         }
     }
     lanes.jobs.abort_all();
+    // Wait for them, so no stream a delayed call opened outlives the
+    // connection.
+    while lanes.jobs.join_next().await.is_some() {}
     for (_, sub) in conn.subs.lock().unwrap().drain() {
         sub.task.abort();
     }
