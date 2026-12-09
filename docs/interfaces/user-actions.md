@@ -24,17 +24,19 @@ Both kinds follow the same rules.
 
 - **One target, one decider.** A token is for one pending approval, or one open question, of one session, and for one decider: the app named or the shell. It is good for nothing else and carries no other power. A token for an approval never answers a question, nor the other way round.
 - **Minted only for something the decider may act on.** For an approval that is not pending, a question that is not open, or one the named decider cannot see or may not answer, nothing is minted and the call answers `not_found` (the id 231 pair of `agents-2.jsonl` for an approval, id 253 for a question).
-- **Spent by its first use.** The first decision or answer the token is good for spends it.
+- **Spent by its first use.** The first decision the token is good for spends it. For an answer, the first answer the engine takes spends it: an answer refused before the token check spends none.
 - **Void once its target ends**, however it ended: an approval decided by anyone, cancelled with its turn, timed out or purged; a question answered by anyone, cancelled with its turn or purged. An engine may also expire a token sooner; the testkit never does.
 - **Opaque.** A token cannot be worked out from the ids it is for, nor from another token. `Debug` on `DecideApproval`, `AnswerQuestion` and `RequestPermission` never prints it.
 
 ## Refusals
 
 - `approvals.decide` without a good token answers `missing_user_action`, and nothing is decided.
-- `questions.answer` checks, in order: the question is open in that session (`not_found`), the caller may answer it (`not_allowed_to_decide`: Views and third-party code never do), then the token (`missing_user_action`, id 254 in `agents-2.jsonl`). A call refused before the token check spends no token, and nothing is written.
+- `questions.answer` checks, in order: the question is open in that session (`not_found`), the caller may answer it (`not_allowed_to_decide`: Views and third-party code never do), the answer is within the engine's message limit (`bad_request`), then the token (`missing_user_action`, id 254 in `agents-2.jsonl`). A call refused before the token check spends no token, and nothing is written.
 
 An engine on the harness revision that checks answers refuses an answer with no token at all. Older engines took answers without a token; an app that sends one to such an engine loses nothing, since the field is optional on the wire.
 
 ## Testing
 
-`TestEngine::agents()` mints as the window would: `user_action(app, session, approval)` and `answer_action(app, session, question)`. For a target that is not open, or a decider that may not act on it, they return a token that is good for nothing. The testkit follows every rule above for both kinds. One difference remains until the workspace's harness pin moves to the revision whose host checks answers: there, a `questions.answer` with no `user_action` at all is still taken, while one with a token that is not good is refused with `missing_user_action`. Once the pin moves, an answer with no token is refused too (`crates/testkit/tests/answer_actions.rs`).
+`TestEngine::agents()` mints as the window would: `user_action(app, session, approval)` and `answer_action(app, session, question)`. For a target that is not open, or a decider that may not act on it, they return a token that is good for nothing. The testkit follows every rule above for approvals.
+
+For questions it does not yet, because the harness revision the workspace pins takes no token on an answer and has no message limit for one. Until the pin moves, the testkit checks an answer's token itself: one that is not good is refused with `missing_user_action`, after the open-question check, and a good one is spent only when the host takes the answer; an answer with no `user_action` at all is still taken, and an answer of any size is taken. Moving the pin to the revision whose host checks answers is a change of its own, not automatic: the testkit must then keep the host's own token for each one it mints (`MemoryHost::answer_action`), as it does for approvals, and pass it to the host's `answer_question`; an answer with no token is then refused. `crates/testkit/tests/answer_actions.rs` holds the tests that change with it.

@@ -206,3 +206,25 @@ async fn an_answer_without_a_token_is_taken_until_the_host_requires_one() {
         .unwrap();
     assert!(!is_open(&chat, &session, &question).await);
 }
+
+/// An answer the host refuses spends no token. The pinned harness takes an
+/// answer of any size; the revision that checks answers refuses one over
+/// its message limit with `bad_request`, before the token. Run this once
+/// the pin moves there.
+#[tokio::test]
+#[ignore = "needs the harness revision that limits an answer's size"]
+async fn an_answer_the_host_refuses_keeps_its_token() {
+    let engine = TestEngine::new();
+    let chat = agents(&engine, CHAT);
+    let (session, question) = asking(&engine, &chat).await;
+    let token = engine
+        .agents()
+        .answer_action(Some(CHAT), &session, &question);
+    let mut long = answer(&session, &question, Some(&token));
+    long.text = Some("x".repeat(900_000));
+    assert_eq!(code(chat.answer(long).await), ErrorCode::BadRequest);
+    assert!(is_open(&chat, &session, &question).await);
+    chat.answer(answer(&session, &question, Some(&token)))
+        .await
+        .unwrap();
+}

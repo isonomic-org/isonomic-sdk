@@ -42,6 +42,12 @@ struct ToAnswer {
     decider: Option<String>,
     session: SessionId,
     question: QuestionId,
+    // TODO(harness pin): the harness pinned now takes no token on
+    // `answer_question`. When the pin moves to the revision that does, keep
+    // the host's own token here (`memory.answer_action(caller, session,
+    // question)` at mint time, as `Minted::host` does for approvals), pass
+    // it to `answer_question` for a good token and `VOID` for any other,
+    // and refuse an answer with no token.
 }
 
 /// What the host is given in place of a token that is not good for the
@@ -191,12 +197,13 @@ impl UserActions {
 
     /// Check the token an answer carries, after what the host checks first
     /// (an open question the caller may answer; otherwise the host answers
-    /// `not_found`, and nothing is spent). A token good for this decider
-    /// and this question is spent; any other token is refused with
-    /// `missing_user_action`. An answer with no token goes on to the host:
-    /// the harness this testkit is pinned to does not require one yet, and
-    /// refuses it with `missing_user_action` from the revision that does.
-    pub(crate) fn redeem_answer(
+    /// `not_found`). A token that is not good for this decider and this
+    /// question is refused with `missing_user_action`. A good one is not
+    /// spent here: [`Self::answered`] voids it, with its siblings, once the
+    /// host took the answer, so an answer the host refuses spends none. An
+    /// answer with no token goes on to the host: the harness this testkit
+    /// is pinned to does not require one yet (see [`ToAnswer`]).
+    pub(crate) fn check_answer(
         &mut self,
         memory: &MemoryHost,
         caller: &HostCaller,
@@ -215,16 +222,15 @@ impl UserActions {
                 && a.session == answer.session
                 && a.question == answer.question
         });
-        match good.then(|| self.answers.remove(&token)).flatten() {
-            Some(_) => Ok(()),
-            None => {
-                let message = "Answering a question needs a user action.";
-                Err(WireError::new(ErrorCode::MissingUserAction, message))
-            }
+        if good {
+            return Ok(());
         }
+        let message = "Answering a question needs a user action.";
+        Err(WireError::new(ErrorCode::MissingUserAction, message))
     }
 
-    /// A question was answered: every token for it is void.
+    /// A question was answered (the host took the answer): every token for
+    /// it, the one that answered included, is void.
     pub(crate) fn answered(&mut self, session: &SessionId, question: &QuestionId) {
         self.answers
             .retain(|_, a| !(&a.session == session && &a.question == question));
@@ -322,7 +328,7 @@ pub(crate) fn answer(
         Call::ApprovalsDecide(decide) => decide,
         Call::QuestionsAnswer(mut answer) => {
             let actions = &mut agents.actions;
-            actions.redeem_answer(&agents.memory, &host, decider, &mut answer)?;
+            actions.check_answer(&agents.memory, &host, decider, &mut answer)?;
             let (session, question) = (answer.session.clone(), answer.question.clone());
             let call = Call::QuestionsAnswer(answer);
             let reply = agents::answer(&agents.memory, &host, call)?;
@@ -395,5 +401,52 @@ mod tests {
         let again = agents.mint(Some(CHAT), &session, &approval);
         assert_eq!(again.unwrap_err().code, ErrorCode::NotFound);
         assert!(agents.actions.minted.is_empty(), "nothing left to spend");
+    }
+
+    #[test]
+    fn a_checked_token_is_spent_only_by_an_answer_the_host_takes() {
+        let mut agents = AgentsState::default();
+        let app = agents.app(CHAT);
+        let created = agents::answer(
+            &agents.memory,
+            &app,
+            call("sessions.create", r#"{"preset":"test"}"#),
+        );
+        let Ok(Reply::SessionCreated { session }) = created else {
+            panic!("no session: {created:?}");
+        };
+        agents
+            .memory
+            .model
+            .calls(&[("ask_user", r#"{"prompt":"Which one?"}"#)]);
+        let send =
+            format!(r#"{{"session":"{session}","content":[{{"type":"text","text":"Ask."}}]}}"#);
+        agents::answer(&agents.memory, &app, call("sessions.send", &send)).unwrap();
+        let snapshot = agents
+            .memory
+            .block_on(agents.memory.host.open_session(&app, &session));
+        let question = snapshot.unwrap().questions[0].clone();
+        let token = agents.mint_answer(Some(CHAT), &session, &question).unwrap();
+        let params = format!(
+            r#"{{"session":"{session}","question":"{question}","text":"Yes","user_action":"{token}"}}"#
+        );
+        // The token is good; as if the host then refused the answer, it
+        // is not spent and still answers.
+        let Call::QuestionsAnswer(mut checked) = call("questions.answer", &params) else {
+            unreachable!()
+        };
+        let actions = &mut agents.actions;
+        actions
+            .check_answer(&agents.memory, &app, Some(CHAT), &mut checked)
+            .unwrap();
+        assert!(agents.actions.answers.contains_key(&token));
+        let capabilities = isonomic_proto::Capabilities::default();
+        let chat = Caller::App {
+            id: CHAT,
+            capabilities: &capabilities,
+        };
+        let answered = answer(&mut agents, chat, call("questions.answer", &params));
+        assert_eq!(answered.unwrap(), Reply::Done {});
+        assert!(agents.actions.answers.is_empty(), "spent once taken");
     }
 }
