@@ -75,7 +75,9 @@ pub enum ErrorCode {
     RemoteDisabled,
     /// No blob with that handle for this caller.
     UnknownBlob,
-    /// Over the manifest's `max_bytes` or the engine's own limit.
+    /// Over a limit, and asking again will not help: a blob over the
+    /// manifest's `max_bytes` or the engine's own limit, or a model call
+    /// whose input (or reply) is over what the model takes. Not transient.
     TooLarge,
     /// The blob is still being written.
     Incomplete,

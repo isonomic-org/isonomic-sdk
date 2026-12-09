@@ -7,7 +7,7 @@
 //! last user message word by word, and one local embeddings model,
 //! `embed-small`. Tests add models, script streams step by step (with
 //! [`Gate`]s to hold a stream at a chosen point), make the memory gate
-//! refuse, make a model fail, and switch remote models on or off.
+//! refuse, make a model fail or limit its input, and switch remote models on or off.
 
 use std::sync::Arc;
 
@@ -66,6 +66,8 @@ pub(crate) struct FakeModel {
     script: Option<Vec<Step>>,
     pub(crate) refusal: Option<MemoryRefusal>,
     failure: Option<WireError>,
+    /// The most characters it takes in (`limit_input`).
+    input_limit: Option<usize>,
     /// What `models.catalogue` shows beside it.
     pub(crate) about: Option<String>,
     pub(crate) publisher: Option<String>,
@@ -92,6 +94,7 @@ impl ModelsState {
             script: None,
             refusal: None,
             failure: None,
+            input_limit: None,
             about: None,
             publisher: None,
         });
@@ -127,6 +130,7 @@ impl Default for ModelsState {
             script: None,
             refusal: None,
             failure: None,
+            input_limit: None,
             about: None,
             publisher: None,
         };
@@ -173,6 +177,7 @@ impl FakeModels {
                 script: None,
                 refusal: None,
                 failure: None,
+                input_limit: None,
                 about: None,
                 publisher: None,
             });
@@ -205,6 +210,15 @@ impl FakeModels {
 
     pub fn recover(&self, id: &str) {
         self.with_model(id, |model| model.failure = None);
+    }
+
+    /// The model takes at most `max_chars` characters: a stream whose
+    /// messages hold more, or an embedding input longer than that, is
+    /// refused with `too_large`, as a real model refuses input over its
+    /// context. `None` lifts the limit. To end a stream with `too_large`
+    /// part way, script `Step::Fail` with that code.
+    pub fn limit_input(&self, id: &str, max_chars: Option<usize>) {
+        self.with_model(id, |model| model.input_limit = max_chars);
     }
 
     /// The user's global switch for remote models. Off by default.
@@ -396,6 +410,24 @@ fn resolve(
     Ok((model.info.clone(), model.script.clone()))
 }
 
+/// Refuse input over the model's limit (`FakeModels::limit_input`) with
+/// `too_large`. `chars` is the size of the input, or of its longest part.
+fn within_limit(state: &State, id: &str, chars: usize) -> Result<(), WireError> {
+    let models = state.models.lock().unwrap();
+    let limit = models
+        .models
+        .iter()
+        .find(|m| m.info.id == id)
+        .and_then(|m| m.input_limit);
+    match limit {
+        Some(limit) if chars > limit => Err(WireError::new(
+            ErrorCode::TooLarge,
+            format!("{chars} characters is over the limit of {limit} for model {id}"),
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// May a session run on `id` for this caller? The checks `models.stream`
 /// makes, for `sessions.create { model }`.
 pub(crate) fn session_model(state: &State, caller: Caller<'_>, id: &str) -> Result<(), WireError> {
@@ -463,12 +495,15 @@ pub(crate) async fn dispatch(
             }
         }
         Call::ModelsEmbed { model, input } => {
-            resolve(state, caller, model.as_deref(), "embeddings").map(|(info, _)| {
-                Reply::Embeddings {
+            let longest = input.iter().map(|t| t.chars().count()).max();
+            resolve(state, caller, model.as_deref(), "embeddings")
+                .and_then(|(info, _)| {
+                    within_limit(state, &info.id, longest.unwrap_or(0)).map(|()| info)
+                })
+                .map(|info| Reply::Embeddings {
                     model: info.id,
                     vectors: input.iter().map(|text| embedding(text)).collect(),
-                }
-            })
+                })
         }
         Call::ModelsCancel { subscription } => match conn.cancel(subscription, token.as_ref()) {
             true => {
@@ -481,7 +516,14 @@ pub(crate) async fn dispatch(
             )),
         },
         Call::ModelsStream(request) => {
-            match resolve(state, caller, request.model.as_deref(), "chat") {
+            let chars = request
+                .messages
+                .iter()
+                .map(|m| m.content.chars().count())
+                .sum();
+            let resolved = resolve(state, caller, request.model.as_deref(), "chat")
+                .and_then(|found| within_limit(state, &found.0.id, chars).map(|()| found));
+            match resolved {
                 Err(error) => Err(error),
                 Ok((info, script)) => {
                     let steps = script.unwrap_or_else(|| echo(&request));

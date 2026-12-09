@@ -81,3 +81,6 @@
 {"type":"response","id":216,"error":{"code":"provider_not_found","message":"no provider example"}}
 {"type":"request","id":217,"token":"tok-hello-1","method":"models.provider_add","params":{"name":"Example Models","format":"chat","url":"https://models.example.com/v1","secret":"test-key-0001"}}
 {"type":"response","id":217,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.provider_add"}}
+{"type":"response","id":218,"error":{"code":"too_large","message":"9120 tokens is over the context of 8192 for model chat-small"}}
+{"type":"response","id":219,"error":{"code":"too_large","message":"input 2 is 1210 tokens, over the limit of 512 for model embed-small"}}
+{"type":"event","subscription":34,"event":"model_chunk","data":{"stop":"error","error":{"code":"too_large","message":"the reply is over the context of 8192 for model chat-small"}}}
