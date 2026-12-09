@@ -13,7 +13,7 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: harness at 78b8f36
 
-**No wire change.** The harness pin moves from 5418771 to 78b8f36. In the test engine: `questions.answer` from a caller that may not decide (a View or third-party code) answers `not_allowed_to_decide` and writes nothing; an "allow for this session" answer covers the same tool acting the same way on the same place only, and never comes back after its grant is revoked; a cancelled model stream ends even if it never yields.
+**No wire change.** The harness pin moves from 5418771 to 78b8f36. The host now refuses `questions.answer` from a caller that may not decide (a View or third-party code) with `not_allowed_to_decide` and writes nothing (the test engine treats every app as first-party, so it does not produce this); in the test engine an "allow for this session" answer covers the same tool acting the same way on the same place only, and never comes back after its grant is revoked; a cancelled model stream ends even if it never yields.
 
 - **Engine:** build on harness 78b8f36, the same commit; its grants service must pass the grants contract, where the empty session id answers from the standing grants alone. **Window, apps:** an app that answers questions keeps working; a View or third-party caller gets `not_allowed_to_decide`.
 

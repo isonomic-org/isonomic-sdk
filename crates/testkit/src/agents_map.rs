@@ -29,7 +29,7 @@ pub(crate) fn error(e: host::HostError) -> WireError {
         E::ContinueRefused(why) => (ErrorCode::ContinueRefused, why),
         E::NotAllowedToDecide => (
             ErrorCode::NotAllowedToDecide,
-            "this caller may not decide approvals".into(),
+            "this caller may not decide approvals or answer questions".into(),
         ),
         E::MissingUserAction => (
             ErrorCode::MissingUserAction,
