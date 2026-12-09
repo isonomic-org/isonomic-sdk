@@ -14,6 +14,7 @@ use std::time::Duration;
 use isonomic_client::{Agents, SessionStream, SessionUpdate};
 use isonomic_proto::agents::{CreateSession, ListSessions, SessionEvent};
 use isonomic_proto::manifest::AgentsAccess;
+use isonomic_proto::usage::MAX_PROJECT_BYTES;
 use isonomic_proto::{Call, Capabilities, ErrorCode};
 
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
@@ -301,13 +302,15 @@ pub async fn model_rules(target: Target) -> Outcome {
     )?;
     // A bad project is refused before the engine looks for the model,
     // here one the manifest allows and the engine need not have.
-    let badly = CreateSession {
-        model: Some("conformance-allowed".into()),
-        project: Some(" ".into()),
-        ..named_like()
-    };
-    let refused = agents.create_with(badly).await;
-    refused_with(refused, ErrorCode::BadRequest, "a bad project on a session")?;
+    for bad in [" ".to_string(), "x".repeat(MAX_PROJECT_BYTES + 1)] {
+        let badly = CreateSession {
+            model: Some("conformance-allowed".into()),
+            project: Some(bad),
+            ..named_like()
+        };
+        let refused = agents.create_with(badly).await;
+        refused_with(refused, ErrorCode::BadRequest, "a bad project on a session")?;
+    }
     let stored = ok(
         agents
             .put_preset(&preset_on("conformance-other", "conformance-other"))

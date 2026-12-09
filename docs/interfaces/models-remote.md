@@ -62,7 +62,7 @@ The person connects a remote model provider in Settings with their own key, and 
 
 ## Projects and usage
 
-**`project`** on a `StreamRequest`, and on `sessions.create`, is the caller's own id for one of its projects: plain text the engine never reads, only counts by. Any caller that may make the call may set it, an app included. It is at most 128 bytes (`usage::MAX_PROJECT_BYTES`), not blank, with no control character; otherwise the call answers `bad_request`, before a model is chosen (`usage::check_project`). A session's `project` holds for every reply of the session.
+**`project`** on a `StreamRequest`, and on `sessions.create`, is the caller's own id for one of its projects: plain text the engine never reads, only counts by. Any caller that may make the call may set it, an app included. It is at most 128 bytes (`usage::MAX_PROJECT_BYTES`), not blank, with no control character; otherwise the call answers `bad_request`, before a model is chosen (`usage::check_project`). A call the token may not make at all (a model named on it that is outside the app's manifest) is refused by `proto::auth` with `capability_denied` first; a model that comes only from a preset the app stored is checked after the project. A session's `project` holds for every reply of the session.
 
 The engine counts a remote model's reply to the app whose token made the call (for a session, the app that owns it), and within the app to the `project` named. The app comes from the token, never from the request, so no app can count its replies to another app, and two apps naming the same `project` have a row each.
 
