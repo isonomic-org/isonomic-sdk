@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The client's reassembly of a chunked artifact, against a minimal engine
-//! of its own: an honest one, and one that ignores `offset`.
+//! of its own: an honest one, one that ignores `offset`, and one that stops
+//! before the end.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,9 +29,19 @@ fn meta() -> ArtifactEvent {
     .unwrap()
 }
 
-/// An engine that serves one artifact: from the offset asked for, or, when
-/// `honest` is false, always from 0.
-fn engine(honest: bool) -> Connector {
+/// How the engine serves the artifact.
+#[derive(Clone, Copy)]
+enum Serve {
+    /// From the offset asked for.
+    Honest,
+    /// Always from 0.
+    FromZero,
+    /// The first chunk, then nothing.
+    StopsShort,
+}
+
+/// An engine that serves one artifact as `serve` says.
+fn engine(serve: Serve) -> Connector {
     Arc::new(move || {
         Box::pin(async move {
             let (client_side, engine_side) = tokio::io::duplex(4 << 20);
@@ -50,9 +61,15 @@ fn engine(honest: bool) -> Connector {
                             call: Call::ArtifactsGet(get),
                             ..
                         }) => {
-                            let offset = if honest { get.offset } else { 0 };
+                            let offset = match serve {
+                                Serve::FromZero => 0,
+                                _ => get.offset,
+                            };
                             let start = offset as usize;
-                            let end = (start + CHUNK_BYTES as usize).min(SIZE);
+                            let end = match serve {
+                                Serve::StopsShort if start > 0 => start,
+                                _ => (start + CHUNK_BYTES as usize).min(SIZE),
+                            };
                             let chunk = ArtifactVersion {
                                 meta: meta(),
                                 bytes: Bytes(body()[start..end].to_vec()),
@@ -75,10 +92,10 @@ fn engine(honest: bool) -> Connector {
     })
 }
 
-async fn read(honest: bool) -> Result<ArtifactVersion, ClientError> {
+async fn read(serve: Serve) -> Result<ArtifactVersion, ClientError> {
     let client = Client::start(
         &tokio::runtime::Handle::current(),
-        engine(honest),
+        engine(serve),
         Options::new("chunks"),
     );
     let mut live = client.live();
@@ -92,14 +109,23 @@ async fn read(honest: bool) -> Result<ArtifactVersion, ClientError> {
 
 #[tokio::test]
 async fn an_artifact_comes_back_whole_from_its_chunks() {
-    let whole = read(true).await.unwrap();
+    let whole = read(Serve::Honest).await.unwrap();
     assert_eq!(whole.bytes.0, body());
     assert_eq!(whole.offset, 0);
 }
 
 #[tokio::test]
 async fn an_engine_that_ignores_offset_is_refused() {
-    let refused = read(false).await;
+    let refused = read(Serve::FromZero).await;
+    assert!(
+        matches!(refused, Err(ClientError::UnexpectedReply)),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_artifact_that_ends_short_is_refused() {
+    let refused = read(Serve::StopsShort).await;
     assert!(
         matches!(refused, Err(ClientError::UnexpectedReply)),
         "{refused:?}"
