@@ -131,7 +131,7 @@ fn add(state: &State, request: AddConnection) -> Result<Reply, WireError> {
         Server::Builtin { connector } => {
             if !is_connector_key(connector) {
                 let message =
-                    "a connector is a catalogue key: lowercase letters, digits and dashes";
+                    "a connector is a catalogue key: lowercase words joined by single dashes";
                 return Err(WireError::new(ErrorCode::BadRequest, message));
             }
             if !connections.connectors.contains(connector) {

@@ -35,13 +35,16 @@ pub enum Server {
 }
 
 /// Whether `key` has the shape of a built-in connector's catalogue key:
-/// one or more lowercase ASCII letters, digits and dashes. The shape only;
-/// the engine still refuses a key its catalogue does not hold.
+/// words of lowercase ASCII letters and digits joined by single dashes
+/// (`[a-z0-9]+(-[a-z0-9]+)*`). The shape only; the engine still refuses a
+/// key its catalogue does not hold.
 pub fn is_connector_key(key: &str) -> bool {
-    !key.is_empty()
-        && key
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    key.split('-').all(|word| {
+        !word.is_empty()
+            && word
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    })
 }
 
 /// Where a connection stands.
@@ -272,12 +275,13 @@ mod tests {
     }
 
     #[test]
-    fn connector_keys_are_lowercase_letters_digits_and_dashes() {
-        for key in ["calendar", "mail-2", "a", "0-0"] {
+    fn connector_keys_are_words_joined_by_single_dashes() {
+        for key in ["calendar", "mail-2", "a", "0-0", "team-mail-2"] {
             assert!(is_connector_key(key), "{key}");
         }
         for key in [
-            "", "Calendar", "mail_2", "mail 2", "mail.2", "café", "mail/x",
+            "", "Calendar", "mail_2", "mail 2", "mail.2", "café", "mail/x", "-mail", "mail-",
+            "mail--2", "-",
         ] {
             assert!(!is_connector_key(key), "{key}");
         }
