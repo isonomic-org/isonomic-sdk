@@ -11,6 +11,19 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: Isonomic UI at 07898bc (press states, text lines, invalid fields)
+
+**Wire:** no change.
+
+**For Chat and the window:** move `../isonomic-ui` to `07898bc54e36dcbf703e6081809970738764e209`, the commit in `UI_REF`. Isonomic UI is now GPL-3.0-or-later, like this repository. New for apps, through `isonomic_app::ui` and `isonomic_app::extra`:
+- Hover and press states and the pointing-hand cursor on every pressable control. Your own pressables get them with `base::PressableExt` (with `pressable_cursor` and `grab_cursor`) and `component::PressTintExt` (with `press_fills`).
+- Underlines (solid, dotted, wavy) and strikes over byte ranges of a text leaf, each in its own colour: `base::text::editor_host::collect_leaf_geometry_with_lines` with `TextLine` and `TextLineKind`. `collect_leaf_geometry` is unchanged and draws none.
+- `.invalid(bool)` on number input, select and date picker, as on input and textarea.
+- Spell checking in inputs, textareas and the editor; suggestions under a text field; whole-line decorations and a gutter style in the code editor; selection across blank lines.
+- Many new components in `extra` (agent diagrams, run cards, charts, chat thread and conversation list, gallery screens).
+
+No SDK code, test or example needed a change. hello-app and every test pass on it.
+
 ## Unreleased: schema names are checked, and a schema has one owner (behaviour change for manifests)
 
 **No wire change.** `Manifest::validate` now also refuses, with `invalid_manifest`: a schema name that does not start with a lowercase letter or is over 63 bytes; a name the engine keeps for itself (`public`, `information_schema`, `isonomic`, and anything starting `pg_` or `isonomic_`); the same schema declared twice; and any of these in `capabilities.sql.schemas`. The new `Manifest::check_owners(granted)` refuses a manifest that declares a schema another app already owns; granting the same app again is unaffected. `proto::auth::authorize_schema` answers `bad_request` when the shell names a malformed schema. The test engine applies all of this in `apps.grant`.
