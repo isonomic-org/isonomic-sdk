@@ -99,14 +99,20 @@ fn interface_files_hold_only_their_own_methods() {
     }
 }
 
-/// The fixture folder holds only `*.jsonl` files, no folders or links, so
-/// every frozen line is in a file the tests here read.
+/// The fixture folder holds only `<stem>.jsonl` files (lower-case letters,
+/// digits and dashes), no folders or links: the files the frozen-fixtures
+/// check counts, so every frozen line is one tested here.
 #[test]
 fn the_fixture_folder_holds_only_jsonl_files() {
     for entry in std::fs::read_dir(fixture_dir()).unwrap() {
         let entry = entry.unwrap();
         let name = entry.file_name().to_string_lossy().into_owned();
         let kind = entry.file_type().unwrap();
-        assert!(kind.is_file() && name.ends_with(".jsonl"), "{name}");
+        let stem = name.strip_suffix(".jsonl").unwrap_or_default();
+        let plain = !stem.is_empty()
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        assert!(kind.is_file() && plain, "{name}");
     }
 }

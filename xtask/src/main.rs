@@ -59,15 +59,24 @@ fn version_of<'a>(mode: &str, path: &'a str) -> Option<&'a str> {
     let numbered = version
         .strip_prefix('v')
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-    let plain = name.ends_with(".jsonl") && !name.contains('/');
+    // `<stem>.jsonl`, the stem lower-case letters, digits and dashes: the
+    // names the fixture tests read.
+    let plain = name.strip_suffix(".jsonl").is_some_and(|stem| {
+        !stem.is_empty()
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    });
     (numbered && plain).then_some(version)
 }
 
 /// Every fixture line at `rev`.
 fn fixture_lines(rev: &str) -> Lines {
-    let listing = git(&["ls-tree", "-r", "--full-tree", rev, "--", FIXTURES]);
+    // `-z`: paths as stored, never quoted.
+    let listing = git(&["ls-tree", "-r", "-z", "--full-tree", rev, "--", FIXTURES]);
     let mut lines = Lines::new();
-    for entry in String::from_utf8_lossy(&listing).lines() {
+    let listing = String::from_utf8_lossy(&listing);
+    for entry in listing.split('\0').filter(|e| !e.is_empty()) {
         // `<mode> <type> <object>\t<path>`
         let Some((meta, path)) = entry.split_once('\t') else {
             continue;
@@ -152,6 +161,11 @@ mod tests {
         assert_eq!(version_of("100644", &at("v0/agents.jsonl")), Some("v0"));
         assert_eq!(version_of("100644", &at("v12/a-2.jsonl")), Some("v12"));
         for path in [
+            "v0/.jsonl",
+            "v0/\u{e9}.jsonl",
+            "v0/A.jsonl",
+            "v0/a b.jsonl",
+            "v0/a_b.jsonl",
             "v0/old/a.jsonl",
             "agents.jsonl",
             "v0/a.txt",
