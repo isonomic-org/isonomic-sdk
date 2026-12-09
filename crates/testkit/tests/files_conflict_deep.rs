@@ -190,11 +190,16 @@ async fn a_file_put_between_undos_stops_the_first_trash_of_a_folder_trashed_twic
     let read = |path: &str| engine.files().read(&folder, path);
     assert_eq!(read("icons/mine.svg").as_deref(), Some("mine"));
     assert_eq!(read("icons/home.svg"), None);
-    // The person confirms: the folder is as it was, their file gone.
+    // Going over it would take the person's file away, which the test
+    // engine cannot do: it says so, and still writes nothing.
     let files = engine.client().files();
-    files.undo_overwriting(CHAT, &first.id).await.unwrap();
-    assert_eq!(read("icons/home.svg").as_deref(), Some("<svg/>"));
-    assert_eq!(read("icons/mine.svg"), None);
+    let forced = files.undo_overwriting(CHAT, &first.id).await;
+    let Err(ClientError::Engine(e)) = forced else {
+        panic!("the test engine removes no file")
+    };
+    assert_eq!(e.code, ErrorCode::Unsupported, "{}", e.message);
+    assert_eq!(read("icons/mine.svg").as_deref(), Some("mine"));
+    assert_eq!(read("icons/home.svg"), None);
 }
 
 /// One turn moves a folder, writes into it where it went and trashes it

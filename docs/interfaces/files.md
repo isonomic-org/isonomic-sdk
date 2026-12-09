@@ -89,15 +89,16 @@ Apart from `internal`, they are checked in that order, so an undone change in an
 The list is the engine's own record; the undo is its file service's (`harness_toolkit::files::FileSystem`).
 
 - **Record each change** when a files tool's result says one was made: the session and call (together the service's `ChangeId`), and from the result's `meta` the folder (`scope`), `path`, `to`, and whether `pre_image` is there, which is `reversible`. A call that failed, or an edit that found nothing to change, made no change. The result does not say so outright: `pre_image` is there only when something changed and can be undone, so a result without it is either no change or a change nothing was kept for. An engine tells the two apart from what it knows of the call (the test engine reads the result's text, which starts with "No change").
-- **Undo** with `FileSystem::undo(app, ChangeId { session, call })`, and answer its `files.changed_since` as `changed_since`. The service answers "done" for a change it does not know and for one it kept nothing for, so check the record first: the id, `undone`, the folder still linked, `reversible`.
-- **Keep what each change left**: when a change is recorded, a hash of the content at each place it touched (and that a place is empty, after a move or a trash; for a moved or trashed folder, every name under it and each one's content). Before an undo without `overwrite`, and when no later recorded change covers the places, compare; answer `undo_conflict` on a difference. Check and write under the file service's own lock where it has one, so nothing changes a place between the two.
+- **Undo** with `FileSystem::undo(app, ChangeId { session, call })`, and answer its `files.changed_since` as `changed_since` and its `files.undo_conflict` as `undo_conflict`. The service answers "done" for a change it does not know and for one it kept nothing for, so check the record first: the id, `undone`, the folder still linked, `reversible`.
+- **The file service makes the check against edits made since**, inside its undo: it notes what each change left as the change is made (for a moved or trashed folder, every name under it and each one's content; that a place is empty, after a move or a trash) and refuses, writing nothing, where a place holds anything else or a folder above it is no longer a folder. A service of the engine's own does the same, comparing content by a hash, under one lock with the write.
+- **`overwrite: true`** has no counterpart in the file service's undo yet. Until it has one, an engine serves it itself: it makes the places hold what the change left again, and then undoes.
 - **Purge**: `FileSystem::forget` already drops what was kept; drop the record's entries too.
 - **Tell the shell** with a `file_change` on every status subscription.
 - Keep `id` stable for as long as the change is listed, and page by position in the record, not by time: two changes may share an `at`.
 
 ## Open points
 
-- **The check and the write are two steps** until the file service makes the comparison itself, inside its undo: an edit that lands between them is replaced.
+- **An undo told to overwrite is not the file service's yet.** Its undo has no such option, so an engine puts back what the change left before it undoes; an edit that lands between those two steps is refused again, not replaced.
 - **Whether a result made a change.** A flag in the files tool result's `meta` saying a change was made would replace the inference above.
 - **Which change an undo waits for.** A window learns that an undo waits only by trying it. An optional field naming the later change would let it say so before; the file service has no call that answers this without undoing.
 - **A change the service can no longer undo** (what it kept was dropped for space or age) has no way to turn `reversible` to `false`: the service does not tell the engine.
@@ -109,6 +110,7 @@ The list is the engine's own record; the undo is its file service's (`harness_to
 
 - `put(folder, path, text)` puts a file there with no change recorded, as the person's own edit would (over a file a session changed, that change's undo then answers `undo_conflict`); `read` and `snapshot` read it back, for comparing a folder before and after.
 - `keep_nothing(folder)`: changes there from now on ask as ones that cannot be undone and list with `reversible: false`.
-- The list is read from the session logs, and the undo is the kit's own in-memory store's, so the rules above are the kit's. Each link has its own in-memory folder, so two apps never share a file.
+- The list is read from the session logs, and the undo is the kit's own in-memory store's: the store decides every undo without `overwrite`, both its `changed_since` and its `undo_conflict`, so the rules above are the kit's. Each link has its own in-memory folder, so two apps never share a file.
+- An undo with `overwrite: true` is the test engine's own, since the store's undo has no such option: it puts back the text of every file the change left and that reads differently now, then asks the store again. The store can put a file or a folder but take nothing away, so where something is there that the change did not leave (a new file, say) the test engine answers `unsupported` and writes nothing. `changed_since` is the store's here too.
 - A change's `id` is made of its session and call. Changes list in the order they were made, whatever the clock says; only changes that two sessions make within one call to the engine fall back to their time, then their session.
 - `file_change` events follow every call that may have made or altered a change, and `agents().advance`.

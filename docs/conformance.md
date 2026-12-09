@@ -20,7 +20,7 @@ On Windows the engine listens on a named pipe instead: pass `isonomic_client::pi
 
 `run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why.
 
-The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, add and remove one tool server connection, link and unlink one empty folder, and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
+The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, store presets, add and remove one tool server connection, link and unlink one empty folder, and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
 
 ## The checks
 
@@ -32,6 +32,9 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `wire.unknown_method` | Fail an unknown method alone with `unknown_method`; the connection goes on |
 | `wire.unknown_fields` | Ignore fields it does not know, at the top and in `params` |
 | `wire.bad_frame` | Answer a frame that is not a message with `bad_request`, id 0; the connection goes on |
+| `wire.oversize_reply` | Answer a reply too large for one frame (`models.embed` of enough short inputs, sized from one vector) with `too_large` and the request's id, and go on answering on that connection |
+| `wire.in_flight` | Answer every one of 24 requests sent before any reply is read (statuses, embeddings of different sizes, unknown blobs) once, each under its own id with the answer to what it asked |
+| `system.subscribe` | Answer `system.subscribe` with `subscribed` and a snapshot, end it on `system.unsubscribe`, and refuse a second unsubscribe with `unknown_subscription` |
 | `identity.stable` | Answer `identity.get` with the same non-blank ID every time, on a second connection too, and `created: false` after the first |
 | `identity.kit_apps_refused` | Refuse `identity.kit_export`, `kit_restore`, `kit_saved` and `kit_status` to an app holding every capability, with `capability_denied` |
 | `identity.kit_export_needs_person` | Refuse the shell's `identity.kit_export` without `person_asked` with `recovery_refused`. No check ever exports a kit |
@@ -40,6 +43,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `models.catalogue_local` | List only local models in `models.catalogue`, each once |
 | `models.remove_unknown` | Refuse `models.remove` of a model it does not know with `unknown_model` |
 | `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found`. No check adds a provider |
+| `models.embed` | Answer `models.embed` of three inputs with three vectors of one non-zero length, naming the model it chose; serve an app the model its manifest names, and refuse one outside it with `capability_denied` |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
 | `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, `files.undo`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
@@ -50,13 +54,20 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `blobs.chunked` | Take a blob larger than one chunk in pieces and return it whole |
 | `blobs.private` | Answer another app's reads and deletes of a handle with `unknown_blob` |
 | `blobs.max_bytes` | Refuse a blob over the manifest's `max_bytes` with `too_large`, in one call or announced up front |
+| `blobs.wrong_offset` | Refuse a `blobs.write` whose offset is not the bytes written so far (before or past them) with `bad_request`, and one past the declared size with `too_large`, leaving the blob as it was |
+| `blobs.resume` | Report how far a blob got (`written`) after the connection that wrote it is gone, and take the rest at that offset from another connection |
+| `blobs.incomplete` | Refuse `blobs.get` of a blob not yet complete with `incomplete`, from any offset and for any length, so the client never returns part of it as whole |
 | `events.round_trip` | Deliver an app's events to its own subscribers with the sender; keep topic filters |
 | `events.scoped` | Never deliver another app's events, even on the same topic |
+| `events.ordered` | Deliver 20 events an app publishes one after another to its subscriber in that order, none twice |
 | `events.shell_reaches_app` | Deliver the shell's event to the app whose scope it names |
 | `subscriptions.owner_only` | Let only the token that opened a subscription end it, even on the same connection |
 | `sql.schemas` | Run reads in the app's own schema; refuse writes to listed schemas, anything in other schemas, and an app with no schema; make the shell name a schema |
 | `agents.presets` | List and read the built-in `chat` preset; refuse invalid preset text with `invalid_preset` |
 | `agents.registry` | Show a created session in `sessions.list`, and a rename, an archive and a restore in the next read |
+| `agents.rename_archive` | Refuse a rename to a title over 200 bytes or holding a control character with `bad_request` and keep the title; take a 200-byte one; answer another app's rename and archive with `not_found` and change nothing |
+| `agents.fork` | Answer a fork of another app's session, or of one that does not exist, with `not_found` at either kind of fork point, and make no session |
+| `agents.presets_put` | Store a preset an app puts (`preset_saved` with its id); give back its text, reference and owner on `presets.get` and list it under the app; answer another app's `presets.get` with `not_found` and leave it out of that app's list |
 | `agents.replay` | Start a session's log with `session.start` at seq 1; replay from a seq starting at the next event |
 | `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse `sessions.purge` and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |
 | `agents.purge_shell_only` | Refuse an app's purge of its own sessions with `capability_denied` and keep them; on the shell's purge naming that app, delete its sessions and leave every other app's |
@@ -69,6 +80,12 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `permissions.request_needs_person` | Refuse `permissions.request` without a user-action token, or with one never minted, with `missing_user_action`, and leave the kit `not_asked` |
 | `files.scoped` | List an app's own changes in linked folders (none for a new app) to it and to the shell naming it; refuse an app naming another app, an app whose manifest does not name the `files` kit, and any app's `files.undo`, with `capability_denied`; refuse the shell's `files.changes {}` with `bad_request`; answer the shell's undo of an id that is no change of the app's with `not_found` |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
+
+`wire.oversize_reply`, `wire.in_flight` and `models.embed` call `models.embed` without naming a model, so the engine under test needs a default embeddings model it can run.
+
+`agents.presets_put` leaves its preset (`conformance-put`) behind: no call deletes a preset. It stores one version above the one listed, so it passes again on the same engine.
+
+Three parts of the interface have no check of their own yet. A fork that succeeds needs a finished turn, which needs input, so `agents.fork` covers the refusals only. The order of `system.subscribe` events needs the engine to publish status or connection changes, which no wire call makes happen in a known order; `events.ordered` checks the same rule for app events. Resuming a blob is checked across connections, not across an engine restart.
 
 `permissions.scoped` links one empty folder that it makes under the system's temporary directory and removes again; the engine under test must be able to link a folder there.
 

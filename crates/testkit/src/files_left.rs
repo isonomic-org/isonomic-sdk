@@ -1,10 +1,11 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What each change left at the places it touched, so an undo can tell
-//! that a place was changed since by something the engine did not record
-//! (the person's own edit, another program) and refuse to put the earlier
-//! state over it.
+//! What each change left at the places it touched, for an undo told to
+//! overwrite. The store's own undo refuses where a place holds anything
+//! but what its change left, and has no way to be told to go on; so the
+//! test engine first puts back what the change left, and then asks the
+//! store again. A plain undo never looks here: the store decides it.
 //!
 //! Every place is noted when its change is first seen, which is before
 //! anything outside can touch the folder. Where a later change of the same
@@ -20,6 +21,7 @@ use std::collections::HashMap;
 
 use isonomic_proto::agents::{CallId, SessionId};
 use isonomic_proto::files::FileChange;
+use isonomic_proto::{ErrorCode, WireError};
 
 use crate::agents::AgentsState;
 
@@ -163,12 +165,47 @@ pub(crate) fn fill(left: &mut Left, agents: &AgentsState, all: &[FileChange]) {
     }
 }
 
-/// The first place of `change` that no longer holds what the change left.
-pub(crate) fn conflict(left: &Left, agents: &AgentsState, change: &FileChange) -> Option<String> {
-    let noted = left.get(&key(change))?;
-    let differs = |(place, noted): (&str, &Noted)| {
-        let changed = noted.held != held(agents, change, place, &noted.open);
-        changed.then(|| place.to_string())
-    };
-    places(change).zip(noted).find_map(differs)
+/// Make the places of `change` hold what the change left again, so the
+/// store's undo goes through over what was put there since. The store can
+/// put a file or a folder but take nothing away, so this is refused,
+/// before anything is written, where something is there that the change
+/// did not leave.
+pub(crate) fn restore(
+    left: &Left,
+    agents: &AgentsState,
+    change: &FileChange,
+) -> Result<(), WireError> {
+    let none = Vec::new();
+    let noted = left.get(&key(change)).unwrap_or(&none);
+    let store = &agents.files;
+    let mut missing = Vec::new();
+    for (place, noted) in places(change).zip(noted) {
+        let now = held(agents, change, place, &noted.open);
+        let extra = now
+            .iter()
+            .find(|(path, _)| !noted.held.iter().any(|(p, _)| p == path));
+        if let Some((path, _)) = extra {
+            let message = format!(
+                "{path} is new since this change, and the test engine cannot remove it: \
+                 it overwrites only files whose text was changed."
+            );
+            return Err(WireError::new(ErrorCode::Unsupported, message));
+        }
+        missing.extend(
+            noted
+                .held
+                .iter()
+                .filter(|node| !now.contains(node))
+                .cloned(),
+        );
+    }
+    // Folders first, so a file put where one was comes back as a folder.
+    missing.sort_by_key(|(_, text)| text.is_some());
+    for (path, text) in missing {
+        match text {
+            Some(text) => store.put(&change.folder, &path, &text),
+            None => store.mkdir(&change.folder, &path),
+        }
+    }
+    Ok(())
 }

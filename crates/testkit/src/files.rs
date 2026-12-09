@@ -8,8 +8,10 @@
 //! that changed something is one change, with the folder, the path and
 //! whether anything was kept for its undo as the tool recorded them. The
 //! undo itself is the in-memory file store's, the one the files kit works
-//! on, so what an undo puts back, and when it is refused because a later
-//! change touched the same places, is exactly what the kit does.
+//! on, so what an undo puts back, and when it is refused (a later change
+//! touched the same places, or a place holds anything but what the change
+//! left), is exactly what the kit does. Only an undo told to overwrite is
+//! the test engine's own: see `files_left`.
 //!
 //! Changes list in the order the engine first saw them, which is the
 //! order they were made in: it looks after every call that may have made
@@ -18,7 +20,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use harness_toolkit::files::{ChangeId, FileSystem};
+use harness_toolkit::files::{ChangeId, FileSystem, FsError};
 use isonomic_proto::agents::kits::files_errors;
 use isonomic_proto::agents::schema::Event as Event_;
 use isonomic_proto::agents::{AppId, Block, CallId, SessionId, ToolKind};
@@ -249,32 +251,30 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
         let message = "Nothing was kept to undo this change with.";
         return Err(error(ErrorCode::NotUndoable, message));
     }
-    // A place that does not hold what the change left was changed by
-    // something else: the earlier state goes over it only when
-    // told to. Checked whatever the order of the changes, so nothing is
-    // ever written over such a place unasked; a later recorded change is
-    // named first.
-    let later = |place: &str| {
-        let message = format!("A later change touched {place}. Undo that change first.");
-        error(ErrorCode::ChangedSince, message)
-    };
-    if !request.overwrite {
-        if let Some(place) = left::conflict(&files.left, &agents, &change) {
-            if let Some(covered) = left::covered(&all, at) {
-                return Err(later(covered));
-            }
-            let message = format!("{place} was changed since. Nothing was undone.");
-            return Err(error(ErrorCode::UndoConflict, message));
-        }
-    }
     let by = ChangeId {
         session: change.session.clone(),
         call: change.call.clone(),
     };
+    // The store decides: it refuses while a later change touched the same
+    // places, and where a place holds anything but what the change left.
     let store = Arc::clone(&agents.files);
-    let done = agents.memory.block_on(store.undo(&change.app, &by));
+    let attempt = || agents.memory.block_on(store.undo(&change.app, &by));
+    let mut done = attempt();
+    // Told to go over what is there: the store has no such undo, so put
+    // back what the change left first, where that can be done, and ask
+    // it again.
+    let conflict = |e: &FsError| e.code == files_errors::UNDO_CONFLICT;
+    if request.overwrite && done.as_ref().is_err_and(conflict) {
+        left::restore(&files.left, &agents, &change)?;
+        done = attempt();
+    }
     done.map_err(|e| match e.code {
-        files_errors::CHANGED_SINCE => later(left::covered(&all, at).unwrap_or(&change.path)),
+        files_errors::CHANGED_SINCE => {
+            let place = left::covered(&all, at).unwrap_or(&change.path);
+            let message = format!("A later change touched {place}. Undo that change first.");
+            error(ErrorCode::ChangedSince, message)
+        }
+        files_errors::UNDO_CONFLICT => error(ErrorCode::UndoConflict, e.message),
         _ => error(ErrorCode::Internal, e.message),
     })?;
     files.undone.insert((by.session, by.call));

@@ -311,9 +311,11 @@ async fn one_turn(first: (&str, &str), second: (&str, &str), mine: &str, place: 
     assert_eq!(e.code, ErrorCode::UndoConflict);
     assert!(e.message.contains(place), "{}", e.message);
     assert_eq!(engine.files().read(&folder, mine).as_deref(), Some("mine"));
-    // Without the person's file, both undo cleanly.
-    files.undo_overwriting(CHAT, &earlier.id).await.unwrap();
-    assert_eq!(engine.files().read(&folder, mine), None);
+    // Going over it would take the person's file away, which the test
+    // engine cannot do: it says so, and still writes nothing.
+    let forced = files.undo_overwriting(CHAT, &earlier.id).await;
+    assert_eq!(code(forced), ErrorCode::Unsupported);
+    assert_eq!(engine.files().read(&folder, mine).as_deref(), Some("mine"));
 }
 
 #[tokio::test]
