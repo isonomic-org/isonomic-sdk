@@ -237,7 +237,7 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     // A place that no longer holds what the change left was changed by
     // something else: the earlier state goes over it only when told to.
     // (Under a later recorded change, the store refuses below.)
-    if !request.overwrite && !left::covered(&all, at) {
+    if !request.overwrite && left::covered(&all, at).is_none() {
         if let Some(place) = left::conflict(&files.left, &agents, &change) {
             let message = format!("{place} was changed since. Nothing was undone.");
             return Err(error(ErrorCode::UndoConflict, message));
@@ -250,7 +250,11 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     let store = Arc::clone(&agents.files);
     let done = agents.memory.block_on(store.undo(&change.app, &by));
     done.map_err(|e| match e.code {
-        files_errors::CHANGED_SINCE => error(ErrorCode::ChangedSince, e.message),
+        files_errors::CHANGED_SINCE => {
+            let place = left::covered(&all, at).unwrap_or(&change.path);
+            let message = format!("A later change touched {place}. Undo that change first.");
+            error(ErrorCode::ChangedSince, message)
+        }
         _ => error(ErrorCode::Internal, e.message),
     })?;
     files.undone.insert((by.session, by.call));

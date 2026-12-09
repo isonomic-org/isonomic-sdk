@@ -220,3 +220,52 @@ async fn a_recorded_later_change_is_not_a_conflict() {
     }
     assert_eq!(engine.files().snapshot(&folder), before);
 }
+
+/// One turn moves a folder and then writes into it where it went. The
+/// place the move left empty is watched from the start, so the person's
+/// file there stops the move's undo even after the write is undone.
+#[tokio::test]
+async fn a_place_no_later_change_covers_is_watched_from_the_start() {
+    let engine = TestEngine::new();
+    let chat = app(&engine, CHAT);
+    let folder = link(&engine, CHAT, "Design").await;
+    engine.files().put(&folder, "icons/home.svg", "<svg/>");
+    let session = chat.agents().create("test").await.unwrap();
+    // Each tool's first change asks; the answer is remembered for the
+    // session.
+    write(&engine, &chat, &session, "Design/first.md", "x").await;
+    let first = r#"{"from":"Design/first.md","to":"Design/second.md"}"#;
+    act(&engine, &chat, &session, "move_path", first).await;
+    let moved = r#"{"from":"Design/icons","to":"Design/old"}"#;
+    let wrote = r#"{"path":"Design/old/b.svg","text":"b"}"#;
+    engine.agents().advance(1);
+    engine.agents().with(|host| {
+        host.model
+            .calls(&[("move_path", moved), ("write_file", wrote)])
+    });
+    chat.agents().send_text(&session, "Go on.").await.unwrap();
+    let changes = listed(&engine).await;
+    let (write, moved) = (&changes[0], &changes[1]);
+    assert_eq!(moved.to.as_deref(), Some("Design/old"));
+    engine.files().put(&folder, "icons/mine.svg", "mine");
+    let files = engine.client().files();
+    assert_eq!(
+        code(files.undo(CHAT, &moved.id).await),
+        ErrorCode::ChangedSince
+    );
+    files.undo(CHAT, &write.id).await.unwrap();
+    let refused = files.undo(CHAT, &moved.id).await;
+    let Err(ClientError::Engine(e)) = refused else {
+        panic!("undone over the person's file: {refused:?}")
+    };
+    assert_eq!(e.code, ErrorCode::UndoConflict);
+    assert!(e.message.contains("Design/icons"), "{}", e.message);
+    assert_eq!(
+        engine.files().read(&folder, "icons/mine.svg").as_deref(),
+        Some("mine")
+    );
+    assert_eq!(
+        engine.files().read(&folder, "old/home.svg").as_deref(),
+        Some("<svg/>")
+    );
+}
