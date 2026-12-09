@@ -10,8 +10,9 @@
 //! undo itself is the in-memory file store's, the one the files kit works
 //! on, so what an undo puts back, and when it is refused (a later change
 //! touched the same places, or a place holds anything but what the change
-//! left), is exactly what the kit does. Only an undo told to overwrite is
-//! the test engine's own: see `files_left`.
+//! left), is exactly what the kit does. So is an undo told to overwrite:
+//! the store puts the places back over what was changed outside, moving
+//! what is there now to the Trash, or refuses and changes nothing.
 //!
 //! Changes list in the order the engine first saw them, which is the
 //! order they were made in: it looks after every call that may have made
@@ -20,7 +21,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use harness_toolkit::files::{ChangeId, FileSystem, FsError};
+use harness_toolkit::files::{ChangeId, FileSystem};
 use isonomic_proto::agents::kits::files_errors;
 use isonomic_proto::agents::schema::Event as Event_;
 use isonomic_proto::agents::{AppId, Block, CallId, SessionId, ToolKind};
@@ -28,7 +29,6 @@ use isonomic_proto::files::{ChangeKind, FileChange, ListChanges, UndoChange};
 use isonomic_proto::{Call, ErrorCode, Reply, WireError};
 
 use crate::agents::AgentsState;
-use crate::files_left as left;
 use crate::oversize;
 use crate::permissions::PermissionsState;
 use crate::State;
@@ -39,8 +39,6 @@ pub(crate) struct FilesState {
     undone: HashSet<(SessionId, CallId)>,
     /// Every change as the shell was last told of it, by id.
     announced: HashMap<String, FileChange>,
-    /// What each change left at its places, for the undo's check.
-    left: left::Left,
     /// The order the changes were first seen in, by session and call.
     order: HashMap<(SessionId, CallId), u64>,
     next_order: u64,
@@ -164,7 +162,6 @@ fn journal(
         }
     }
     all.sort_by_key(|change| files.order[&key(change)]);
-    left::note(&mut files.left, agents, &all);
     all
 }
 
@@ -256,21 +253,15 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
         call: change.call.clone(),
     };
     // The store decides: it refuses while a later change touched the same
-    // places, and where a place holds anything but what the change left.
+    // places, and, unless told to overwrite, where a place holds anything
+    // but what the change left. Told to, it puts them back all the same,
+    // or refuses and changes nothing.
     let store = Arc::clone(&agents.files);
-    let attempt = || agents.memory.block_on(store.undo(&change.app, &by));
-    let mut done = attempt();
-    // Told to go over what is there: the store has no such undo, so put
-    // back what the change left first, where that can be done, and ask
-    // it again.
-    let conflict = |e: &FsError| e.code == files_errors::UNDO_CONFLICT;
-    if request.overwrite && done.as_ref().is_err_and(conflict) {
-        left::restore(&files.left, &agents, &change)?;
-        done = attempt();
-    }
+    let undo = store.undo_with(&change.app, &by, request.overwrite);
+    let done = agents.memory.block_on(undo);
     done.map_err(|e| match e.code {
         files_errors::CHANGED_SINCE => {
-            let place = left::covered(&all, at).unwrap_or(&change.path);
+            let place = covered(&all, at).unwrap_or(&change.path);
             let message = format!("A later change touched {place}. Undo that change first.");
             error(ErrorCode::ChangedSince, message)
         }
@@ -279,10 +270,28 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     })?;
     files.undone.insert((by.session, by.call));
     change.undone = true;
-    // The changes this one covered hold what they left there again.
-    let all = journal(&agents, &permissions, &mut files);
-    left::fill(&mut files.left, &agents, &all);
     Ok(Reply::Undone(Box::new(change)))
+}
+
+/// The places a change touched, as the person names them.
+fn places(change: &FileChange) -> impl Iterator<Item = &str> {
+    std::iter::once(change.path.as_str()).chain(change.to.as_deref())
+}
+
+fn under(path: &str, root: &str) -> bool {
+    let rest = path.strip_prefix(root);
+    path == root || rest.is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The first place of `all[at]` that a later change, not undone, touched
+/// too: in the same folder, one path at or under the other. `all` is
+/// oldest first.
+fn covered(all: &[FileChange], at: usize) -> Option<&str> {
+    let later = || all[at + 1..].iter();
+    let shares = |place: &str, c: &FileChange| {
+        c.folder == all[at].folder && places(c).any(|p| under(place, p) || under(p, place))
+    };
+    places(&all[at]).find(|place| later().any(|c| !c.undone && shares(place, c)))
 }
 
 /// Tell the shell of every change that is new, or not as it was last told:
@@ -338,8 +347,6 @@ impl FakeFiles {
     /// would: no change is recorded for it. Over a file a session changed,
     /// it is an edit made since, which that change's undo then refuses.
     pub fn put(&self, folder: &str, path: &str, text: &str) {
-        // Note first what the changes so far left.
-        sync(&self.state);
         self.state
             .agents
             .lock()
@@ -357,6 +364,15 @@ impl FakeFiles {
     /// comparing it before and after.
     pub fn snapshot(&self, folder: &str) -> Vec<(String, Option<String>)> {
         self.state.agents.lock().unwrap().files.snapshot(folder)
+    }
+
+    /// What is in the Trash from `folder`, as paths inside it, oldest
+    /// first: what a trash moved there, and what an undo told to
+    /// overwrite moved out of its way.
+    pub fn trashed(&self, folder: &str) -> Vec<String> {
+        let trash = self.state.agents.lock().unwrap().files.trashed();
+        let inside = |name: &String| name.strip_prefix(&format!("{folder}/")).map(String::from);
+        trash.iter().filter_map(inside).collect()
     }
 
     /// Keep nothing for the undo of changes in `folder` from now on, as an

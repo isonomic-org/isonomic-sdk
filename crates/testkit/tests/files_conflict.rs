@@ -311,11 +311,46 @@ async fn one_turn(first: (&str, &str), second: (&str, &str), mine: &str, place: 
     assert_eq!(e.code, ErrorCode::UndoConflict);
     assert!(e.message.contains(place), "{}", e.message);
     assert_eq!(engine.files().read(&folder, mine).as_deref(), Some("mine"));
-    // Going over it would take the person's file away, which the test
-    // engine cannot do: it says so, and still writes nothing.
+    // Once the person confirms, the undo goes over their file, which goes
+    // to the Trash, not away.
     let forced = files.undo_overwriting(CHAT, &earlier.id).await;
-    assert_eq!(code(forced), ErrorCode::Unsupported);
-    assert_eq!(engine.files().read(&folder, mine).as_deref(), Some("mine"));
+    assert!(forced.is_ok(), "{forced:?}");
+    assert_eq!(engine.files().read(&folder, mine), None);
+    let trashed = engine.files().trashed(&folder);
+    let holds = |t: &String| mine == t || mine.starts_with(&format!("{t}/"));
+    assert!(trashed.iter().any(holds), "{trashed:?}");
+}
+
+/// An overwrite is all or nothing: where a folder above one end of a move
+/// is now a file, it is refused, and the other end, edited since, keeps
+/// the person's text.
+#[tokio::test]
+async fn an_overwrite_refused_at_one_end_of_a_move_changes_neither() {
+    let engine = TestEngine::new();
+    let chat = app(&engine, CHAT);
+    let folder = link(&engine, CHAT, "Design").await;
+    engine.files().put(&folder, "e/x.md", "one");
+    let session = chat.agents().create("test").await.unwrap();
+    let moved = r#"{"from":"Design/e/x.md","to":"Design/y.md"}"#;
+    act(&engine, &chat, &session, "move_path", moved).await;
+    let change = listed(&engine).await[0].clone();
+    // The person edits the moved file and puts a file where e was.
+    engine.files().put(&folder, "y.md", "mine");
+    engine.files().put(&folder, "e", "a file");
+    let before = engine.files().snapshot(&folder);
+    let files = engine.client().files();
+    let forced = files.undo_overwriting(CHAT, &change.id).await;
+    let Err(ClientError::Engine(e)) = forced else {
+        panic!("undone under a file: {forced:?}")
+    };
+    assert_eq!(e.code, ErrorCode::UndoConflict, "{}", e.message);
+    assert_eq!(engine.files().snapshot(&folder), before);
+    assert_eq!(
+        engine.files().read(&folder, "y.md").as_deref(),
+        Some("mine")
+    );
+    assert!(engine.files().trashed(&folder).is_empty());
+    assert!(listed(&engine).await[0].can_undo());
 }
 
 #[tokio::test]

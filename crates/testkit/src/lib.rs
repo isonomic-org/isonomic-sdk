@@ -23,7 +23,6 @@ mod downloads;
 mod events;
 mod faults;
 mod files;
-mod files_left;
 mod identity;
 mod models;
 mod oversize;
