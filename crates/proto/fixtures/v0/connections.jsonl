@@ -22,3 +22,12 @@
 {"type":"response","id":179,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call connections.list"}}
 {"type":"request","id":180,"token":"tok-hello-1","method":"connections.add","params":{"name":"Design files","server":{"kind":"remote","url":"https://tools.example.com/api"}}}
 {"type":"response","id":180,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call connections.add"}}
+{"type":"request","id":218,"method":"connections.add","params":{"name":"Calendar","key":"calendar","server":{"kind":"builtin","connector":"calendar"}}}
+{"type":"response","id":218,"result":{"connection":{"id":"conn-4","name":"Calendar","key":"calendar","server":{"kind":"builtin","connector":"calendar"},"state":"needs_sign_in","tools":0}}}
+{"type":"event","subscription":7,"event":"connection","data":{"id":"conn-4","name":"Calendar","key":"calendar","server":{"kind":"builtin","connector":"calendar"},"state":"ready","tools":6}}
+{"type":"request","id":219,"method":"connections.add","params":{"name":"Weather","key":"weather","server":{"kind":"builtin","connector":"weather"},"secret":"test-token-0002"}}
+{"type":"response","id":219,"result":{"connection":{"id":"conn-5","name":"Weather","key":"weather","server":{"kind":"builtin","connector":"weather"},"state":"connecting","tools":0}}}
+{"type":"request","id":220,"method":"connections.list","params":{}}
+{"type":"response","id":220,"result":{"connections":[{"id":"conn-1","name":"Design files","key":"design","server":{"kind":"remote","url":"https://tools.example.com/api"},"state":"ready","tools":12},{"id":"conn-4","name":"Calendar","key":"calendar","server":{"kind":"builtin","connector":"calendar"},"state":"ready","tools":6}]}}
+{"type":"request","id":221,"method":"connections.add","params":{"name":"Mail","server":{"kind":"builtin","connector":"no-such-service"}}}
+{"type":"response","id":221,"error":{"code":"bad_request","message":"no built-in connector no-such-service"}}

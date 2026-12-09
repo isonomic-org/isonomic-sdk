@@ -1,6 +1,6 @@
 # `connections` interface
 
-Shell only: the tool servers the person connects in Settings. A connection is a remote server the engine reaches at a URL, or a local one it starts as a command. The engine owns them: it mints their ids, keeps their sign-ins and secrets, and offers their tools to agent sessions. `proto::auth` refuses every method here to every app token, whatever its capabilities. Every example is a frozen fixture in `crates/proto/fixtures/v0/connections.jsonl`.
+Shell only: the tool servers the person connects in Settings. A connection is a remote server the engine reaches at a URL, a local one it starts as a command, or a built-in one the engine runs itself over a service's own API. The engine owns them: it mints their ids, keeps their sign-ins and secrets, and offers their tools to agent sessions. `proto::auth` refuses every method here to every app token, whatever its capabilities. Every example is a frozen fixture in `crates/proto/fixtures/v0/connections.jsonl`.
 
 ## Methods
 
@@ -22,8 +22,20 @@ Shell only: the tool servers the person connects in Settings. A connection is a 
 - **`Connection`**: `id` (the engine's, stable), `name` (shown to the person), `key` (the window's own catalogue key, which picks the logo; the engine keeps it as given), `server`, `state`, `error` (with `failed`: plain words to show as given) and `tools` (how many it offers once ready).
 - **`server`**, tagged by `kind`:
   - `{ "kind": "remote", "url" }`;
-  - `{ "kind": "local", "command", "args": [] }`.
+  - `{ "kind": "local", "command", "args": [] }`;
+  - `{ "kind": "builtin", "connector" }`: see below.
   - A kind from a newer engine decodes as `Server::Unrecognized`, so a list never fails over one.
+- **Built-in servers.** Some services offer no tool server of their own, only an API; the engine serves their tools in process, behind the same sessions, approvals, caps and events as any other connection.
+  - `connector` is the catalogue key of the connector to run: one or more lowercase letters, digits and dashes (`proto::connections::is_connector_key` checks the shape). It is not free text and holds no address, command or credential.
+  - **Engine:** refuse a `connector` that is no catalogue key, or one its catalogue does not hold, with `bad_request`, and add nothing. Otherwise treat it like any connection: the same `name`, `key` and optional `secret` on `connections.add`; `needs_sign_in` when the service wants a browser sign-in (then `connections.sign_in` works as for a remote server), `ready` once its tools are available; the same `connection` events and `connections.tools`.
+  - **Window:** offer built-in connectors from its own catalogue, sending the connector's key as `connector` (and usually as `key` too, which picks the logo). It shows such a connection by `name` and logo like any other, with no address or command to show; where a remote one shows its URL, a built-in one shows that it is built in.
+  - An older client decodes the kind as `Server::Unrecognized`, so its lists and events keep working; it shows such a connection by `name` and `state` only.
+```json
+{"type":"request","id":218,"method":"connections.add","params":{"name":"Calendar","key":"calendar","server":{"kind":"builtin","connector":"calendar"}}}
+{"type":"response","id":218,"result":{"connection":{"id":"conn-4","name":"Calendar","key":"calendar","server":{"kind":"builtin","connector":"calendar"},"state":"needs_sign_in","tools":0}}}
+{"type":"request","id":221,"method":"connections.add","params":{"name":"Mail","server":{"kind":"builtin","connector":"no-such-service"}}}
+{"type":"response","id":221,"error":{"code":"bad_request","message":"no built-in connector no-such-service"}}
+```
 - **`state`**:
   - `needs_sign_in`: call `connections.sign_in`.
   - `connecting`.
@@ -52,7 +64,7 @@ The client folds these events into `client.connections().changes()`, a watch of 
 | `capability_denied` | Any app token |
 | `connection_not_found` | `sign_in`, `remove` or `tools` with an id the engine does not hold |
 | `sign_in_failed` | The engine could not start a sign-in: a server with no browser sign-in, or one that did not answer. Plain words to show as given |
-| `bad_request` | A blank name, or a server kind the engine does not know |
+| `bad_request` | A blank name, a server kind the engine does not know, or a built-in `connector` its catalogue does not hold or that is no catalogue key |
 
 ## Client
 
@@ -60,6 +72,6 @@ The client folds these events into `client.connections().changes()`, a watch of 
 
 ## Testing
 
-The test engine keeps connections in memory and touches no network. `add` answers `needs_sign_in` for a remote server without a secret and `ready`, with no tools, otherwise. `sign_in` of a remote one answers `SIGN_IN_PAGE` followed by the id (`http://127.0.0.1/sign-in/<id>`), then publishes the connection `ready`. A local one answers `sign_in_failed`. `remove` and `tools` refuse unknown ids.
+The test engine keeps connections in memory and touches no network. `add` answers `needs_sign_in` for a remote or built-in server without a secret and `ready`, with no tools, otherwise. A built-in server must name a connector the test declared with `set_connectors`; none is known at first, and any other answers `bad_request`. `sign_in` of a remote or built-in one answers `SIGN_IN_PAGE` followed by the id (`http://127.0.0.1/sign-in/<id>`), then publishes the connection `ready`. A local one answers `sign_in_failed`. `remove` and `tools` refuse unknown ids.
 
-`TestEngine::connections()` gives `list()`, `secret(id)` (what the shell sent), `set_state(id, state, error)` (published as an event), `set_tools(id, tools)` and `fail_sign_ins(Some(message))` (later sign-ins end `failed` with it). Wait for `client.live()` to hold a system snapshot before expecting events: that is when the status subscription is open.
+`TestEngine::connections()` gives `list()`, `secret(id)` (what the shell sent), `set_state(id, state, error)` (published as an event), `set_tools(id, tools)`, `set_connectors(keys)` (the catalogue keys a built-in server may name) and `fail_sign_ins(Some(message))` (later sign-ins end `failed` with it). Wait for `client.live()` to hold a system snapshot before expecting events: that is when the status subscription is open.
