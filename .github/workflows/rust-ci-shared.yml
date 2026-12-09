@@ -169,7 +169,13 @@ jobs:
       - name: Read the pinned SDK commit
         if: inputs.sdk
         id: sdk
-        run: echo "ref=$(tr -d '[:space:]' < SDK_REF)" >> "$GITHUB_OUTPUT"
+        run: |
+          ref=$(tr -d '[:space:]' < SDK_REF 2>/dev/null || true)
+          if [ -z "$ref" ]; then
+            echo "::error::No SDK_REF, or it is empty, so the isonomic-sdk commit is unknown."
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: inputs.sdk
@@ -194,7 +200,12 @@ jobs:
               echo "::error::No $3, so the $2 commit is unknown."
               exit 1
             fi
-            echo "$1=$(tr -d '[:space:]' < "$3")" >> "$GITHUB_OUTPUT"
+            ref=$(tr -d '[:space:]' < "$3")
+            if [ -z "$ref" ]; then
+              echo "::error::$3 is empty, so the $2 commit is unknown."
+              exit 1
+            fi
+            echo "$1=$ref" >> "$GITHUB_OUTPUT"
           }
           if [ "$UI" = true ]; then
             # A repository that gets Isonomic UI through the SDK keeps no

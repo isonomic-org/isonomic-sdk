@@ -15,7 +15,7 @@ The caller's job must be named `rust` and must call the shared workflow itself. 
 - `rust / file sizes and names`
 - `rust / dependency licences` (unless `licences: false`)
 
-A workflow in between (a `ci.yml` that calls a local file that calls the shared one) adds its own job name to every check, as `rust / <job> / file sizes and names`, and the required checks no longer match. macOS runs only on manual and scheduled runs, as `rust / fmt, clippy, test (macos-latest)`.
+A workflow in between (a `ci.yml` that calls a local file that calls the shared one) adds its own job name to every check, as `rust / <job> / file sizes and names`, and the required checks no longer match. macOS runs only on manual and scheduled runs, as `rust / fmt, clippy, test (macos-latest)`; a caller that wants them adds `workflow_dispatch:` (and a `schedule:` if wanted) to its `on:`.
 
 ## Caller template
 
