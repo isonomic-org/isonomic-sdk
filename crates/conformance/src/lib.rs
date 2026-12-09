@@ -31,6 +31,7 @@
 
 mod agents;
 mod connections;
+mod files;
 mod interfaces;
 mod permissions;
 mod recovery;
@@ -122,6 +123,7 @@ pub const CHECKS: &[Check] = &[
         "permissions.request_needs_person",
         permissions::request_needs_person
     ),
+    check!("files.scoped", files::scoped),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

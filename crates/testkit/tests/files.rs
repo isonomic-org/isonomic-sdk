@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use isonomic_client::{AppClient, Client, ClientError};
 use isonomic_proto::agents::kits::Remember;
-use isonomic_proto::agents::{DecideApproval, DecisionInput, SessionId};
+use isonomic_proto::agents::{DecideApproval, DecisionInput, ForkPoint, SessionId};
 use isonomic_proto::files::{ChangeKind, FileChange, ListChanges};
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::permissions::{
@@ -423,12 +423,18 @@ async fn changes_come_in_pages_newest_first() {
     assert_eq!(code(stray), ErrorCode::BadRequest);
     // One session's alone.
     let by_session = ListChanges {
-        session: Some(one),
+        session: Some(one.clone()),
         ..of(CHAT)
     };
     let own = files.changes(by_session).await.unwrap();
     let paths: Vec<&str> = own.items.iter().map(|c| c.path.as_str()).collect();
     assert_eq!(paths, ["Design/c.md", "Design/a.md"]);
+    // A fork takes its parent's turns, not their changes.
+    let log = engine.agents().log(&one);
+    let turn = log.iter().rev().find_map(|e| e.turn.clone()).unwrap();
+    let at = ForkPoint::AfterTurn(turn);
+    chat.agents().fork(&one, at, None).await.unwrap();
+    assert_eq!(listed(&engine, CHAT).await.len(), 3);
 }
 
 /// The window hears of every change and of what becomes of it, on its
