@@ -15,8 +15,9 @@ A frame holds at most `MAX_FRAME_BYTES` (1 MiB) of JSON. No single message may s
 - **A call** that does not fit fails alone in the client (`ClientError::TooLarge`); nothing is sent.
 - **A reply** that does not fit is answered with the error `too_large`, the request's own id, and a message giving the size. Lists are paged so a page always fits: `sessions.list` ends a page early and `next` goes on from there.
 - **A model chunk** that does not fit ends its stream with a last chunk `stop: error` whose `error` is `too_large`.
-- **A durable session event** that does not fit is left out. The next event shows the reader a gap (`SessionUpdate::Gap`) at its seq; the events after it still arrive, and a subscription from before it meets the same gap again. Reading such an event is not yet possible on the wire.
-- **A `live_delta`** that does not fit is dropped: deltas are lossy, and the `assistant` event replaces them. **A `rows_changed`** that does not fit is dropped; the next result replaces the whole of it. **Any other event** that does not fit is dropped.
+- **A durable session event** that does not fit is left out, for now (an interim rule, until the wire can mark an event too large and let it be read in parts). The reader gets `SessionUpdate::Gap` at its seq, then the event after it, and the stream goes on: the turn's later events arrive and `last_seq()` moves past the gap. The gap is permanent: a stream opened again from before it meets the same gap and goes on in the same way. A window shows it as an event too large to show, and carries on.
+- **A `live_delta`** that does not fit is dropped: deltas are lossy, and the `assistant` event replaces them.
+- **Any other event** that does not fit (`rows_changed`, `app_event`, `connection`, `download_progress`, `service_status`) is dropped, also for now: no event says so, so what it would have changed goes stale until the next one that fits. For `rows_changed` the next result replaces the whole of it; for the others nothing may come. A wire-level end of a subscription, with a reason, is what would let the reader know.
 
 An engine logs every message it left out or answered in place. The test engine records each in `TestEngine::unsent()`.
 

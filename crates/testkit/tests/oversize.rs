@@ -2,18 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Messages over the frame limit: a reply that does not fit is answered
-//! with `too_large`, a session event that does not fit shows the reader a
-//! gap, a session list is paged to fit, and the connection goes on working
+//! with `too_large`, a model chunk that does not fit ends its stream, a
+//! session event that does not fit shows the reader a gap and the stream
+//! goes on past it, a session list is paged to fit, and the connection goes on working
 //! after each.
 
 use std::time::Duration;
 
 use isonomic_client::{AppClient, ClientError, SessionStream, SessionUpdate};
 use isonomic_proto::agents::ListSessions;
-use isonomic_proto::manifest::{AgentsAccess, Schema, SqlAccess};
+use isonomic_proto::manifest::{AgentsAccess, ModelAccess, Schema, SqlAccess};
 use isonomic_proto::sql::Column;
-use isonomic_proto::{Capabilities, ErrorCode, Manifest, Rows, MAX_FRAME_BYTES};
-use isonomic_testkit::{TestEngine, Unsent};
+use isonomic_proto::{
+    Capabilities, ErrorCode, Manifest, Message, ModelChunk, Rows, StopReason, StreamRequest,
+    MAX_FRAME_BYTES,
+};
+use isonomic_testkit::{Step, TestEngine, Unsent};
 
 fn manifest() -> Manifest {
     Manifest {
@@ -24,6 +28,10 @@ fn manifest() -> Manifest {
         capabilities: Capabilities {
             agents: Some(AgentsAccess::default()),
             sql: Some(SqlAccess::default()),
+            models: Some(ModelAccess {
+                any: true,
+                ..Default::default()
+            }),
             ..Default::default()
         },
         schemas: vec![Schema {
@@ -42,15 +50,22 @@ async fn within<T>(what: &str, future: impl std::future::Future<Output = T>) -> 
         .unwrap_or_else(|_| panic!("{what}: no answer within 10 s"))
 }
 
-/// Updates until the first gap, which is returned with the events before it.
-async fn until_gap(stream: &mut SessionStream) -> (Vec<String>, (u64, u64)) {
-    let mut seen = Vec::new();
+/// Every update up to and including `turn.end`: the event types seen, and
+/// each gap as `(after, next)`.
+async fn to_turn_end(stream: &mut SessionStream) -> (Vec<String>, Vec<(u64, u64)>) {
+    let (mut seen, mut gaps) = (Vec::new(), Vec::new());
     loop {
         match within("the session stream", stream.next()).await {
-            Some(SessionUpdate::Event(event)) => seen.push(event.event.type_name().to_string()),
+            Some(SessionUpdate::Event(event)) => {
+                let kind = event.event.type_name().to_string();
+                seen.push(kind.clone());
+                if kind == "turn.end" {
+                    return (seen, gaps);
+                }
+            }
             Some(SessionUpdate::Delta(_)) => {}
-            Some(SessionUpdate::Gap { after, next }) => return (seen, (after, next)),
-            other => panic!("expected a gap, got {other:?} after {seen:?}"),
+            Some(SessionUpdate::Gap { after, next }) => gaps.push((after, next)),
+            other => panic!("expected turn.end, got {other:?} after {seen:?}"),
         }
     }
 }
@@ -64,33 +79,102 @@ async fn a_reply_over_the_frame_limit_does_not_take_the_connection_with_it() {
     let mut stream = agents.subscribe(&session, 0).await.unwrap();
     agents.send_text(&session, "Hi").await.unwrap();
 
-    // The assistant event is left out; the event after it shows the gap.
-    let (before, (after, next)) = until_gap(&mut stream).await;
-    assert!(!before.contains(&"assistant".to_string()), "{before:?}");
+    // The assistant event is left out: one gap where it was, then the
+    // stream goes on to the end of the turn.
+    let (seen, gaps) = to_turn_end(&mut stream).await;
+    assert!(!seen.contains(&"assistant".to_string()), "{seen:?}");
     let log = engine.agents().log(&session);
     let assistant = log
         .iter()
         .find(|e| e.event.type_name() == "assistant")
         .expect("the engine kept the reply");
-    assert_eq!((after, next), (assistant.seq - 1, assistant.seq + 1));
+    let gap = (assistant.seq - 1, assistant.seq + 1);
+    assert_eq!(gaps, vec![gap]);
+    let end = log
+        .iter()
+        .find(|e| e.event.type_name() == "turn.end")
+        .unwrap();
+    assert_eq!(seen.len() as u64, end.seq - 1, "every other event arrived");
+    assert_eq!(stream.last_seq(), end.seq);
     let left_out = engine.unsent().into_iter().any(|unsent| {
         matches!(unsent, Unsent::Event { kind: "session_event", bytes, .. } if bytes > MAX_FRAME_BYTES)
     });
     assert!(left_out, "{:?}", engine.unsent());
 
-    // Every call after it is answered, and the turn is seen to end.
+    // Every call after it is answered.
     let listed = within("sessions.list", agents.list(Default::default())).await;
     assert_eq!(listed.unwrap().0.len(), 1);
     let snapshot = within("sessions.open", agents.open(&session))
         .await
         .unwrap();
     assert_eq!(snapshot.turn_open, None);
+}
 
-    // Subscribing again meets the same gap, and still does not stall.
-    let mut again = agents.subscribe(&session, 0).await.unwrap();
-    let (_, gap) = until_gap(&mut again).await;
-    assert_eq!(gap, (after, next));
+#[tokio::test(flavor = "multi_thread")]
+async fn subscribing_again_meets_the_same_gap_and_still_reaches_the_end() {
+    let engine = TestEngine::new();
+    let agents = app(&engine).agents();
+    engine.agents().reply(&"b".repeat(1_100_000));
+    let session = agents.create("test").await.unwrap();
+    let mut stream = agents.subscribe(&session, 0).await.unwrap();
+    agents.send_text(&session, "Hi").await.unwrap();
+    let (_, gaps) = to_turn_end(&mut stream).await;
+    let (after, _) = gaps[0];
+    drop(stream);
+
+    // As the gap's doc says: try again from `after`. The same gap comes
+    // back, and the stream still reaches the end of the turn.
+    let mut again = agents.subscribe(&session, after).await.unwrap();
+    let (seen, again_gaps) = to_turn_end(&mut again).await;
+    assert_eq!(again_gaps, gaps);
+    assert!(!seen.is_empty());
     within("presets.list", agents.presets()).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_chunk_over_the_frame_limit_ends_its_stream_as_too_large() {
+    let engine = TestEngine::new();
+    let models = engine.app_client(&manifest()).models();
+    let chunks = vec![
+        Step::Chunk(ModelChunk::text("start ")),
+        Step::Chunk(ModelChunk::text("c".repeat(1_100_000))),
+        Step::Chunk(ModelChunk::text(" never seen")),
+        Step::Chunk(ModelChunk {
+            stop: Some(StopReason::End),
+            ..Default::default()
+        }),
+    ];
+    engine.models().script("chat-small", chunks);
+    let ask = StreamRequest {
+        messages: vec![Message::user("hi")],
+        ..Default::default()
+    };
+    let stream = models.stream(ask.clone()).await.unwrap();
+    match within("the model stream", stream.text()).await {
+        Err(ClientError::Engine(error)) => assert_eq!(error.code, ErrorCode::TooLarge),
+        other => panic!("expected too_large, got {other:?}"),
+    }
+    let unsent = engine.unsent();
+    assert!(
+        matches!(
+            unsent.as_slice(),
+            [Unsent::Event {
+                kind: "model_chunk",
+                ..
+            }]
+        ),
+        "{unsent:?}"
+    );
+    // The next stream on the same connection runs as usual.
+    let done = ModelChunk {
+        stop: Some(StopReason::End),
+        ..Default::default()
+    };
+    let steps = vec![Step::Chunk(ModelChunk::text("fine")), Step::Chunk(done)];
+    engine.models().script("chat-small", steps);
+    let next = models.stream(ask).await.unwrap();
+    let text = within("the next stream", next.text()).await.unwrap();
+    assert_eq!(text, "fine");
 }
 
 #[tokio::test(flavor = "multi_thread")]
