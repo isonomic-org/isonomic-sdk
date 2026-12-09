@@ -5,9 +5,6 @@
 //! on the wire. The client sees any stream the same way (a Unix socket, a
 //! named pipe or an in-memory pipe), so these run over in-memory pipes and
 //! need no socket.
-//!
-//! The tests marked `#[ignore]` assert what should happen and fail today;
-//! each names the problem it shows. Run them with `-- --ignored`.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
