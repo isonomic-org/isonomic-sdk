@@ -176,6 +176,7 @@ impl Agents {
             token: self.token.clone(),
             last_seq: from_seq,
             ended: false,
+            held: None,
         })
     }
 
@@ -368,9 +369,13 @@ pub enum SessionUpdate {
     /// `Ended` before it means the connection dropped: subscribe again from
     /// `last_seq()`.
     Ended(EndReason),
-    /// Events between `after` and `next` never arrived (one was malformed,
-    /// say). Subscribe again from `last_seq()`, which is still `after`, to
-    /// read them; this stream skips the event that showed the gap.
+    /// Events after `after` and before `next` did not arrive (one was
+    /// malformed, or too large for one frame). The stream goes on: the
+    /// event at `next` comes as the following update, and `last_seq()`
+    /// moves past the gap with it. A gap may be permanent: an event too
+    /// large to send never comes. To try the missing events again, open a
+    /// second stream from `after`; it re-reads what is still there and
+    /// meets the same gap for what is not, then goes on in the same way.
     Gap { after: Seq, next: Seq },
 }
 
@@ -381,6 +386,8 @@ pub struct SessionStream {
     token: Option<Token>,
     last_seq: Seq,
     ended: bool,
+    /// The event that showed a gap, delivered next.
+    held: Option<Box<SessionEvent>>,
 }
 
 impl SessionStream {
@@ -400,15 +407,21 @@ impl SessionStream {
         if self.ended {
             return None;
         }
+        if let Some(event) = self.held.take() {
+            self.last_seq = event.seq;
+            return Some(SessionUpdate::Event(event));
+        }
         loop {
             match self.events.next().await? {
                 Event::SessionEvent(event) if event.seq <= self.last_seq => continue,
+                // Say where the gap is, then go on from the event after it.
                 Event::SessionEvent(event) if event.seq != self.last_seq + 1 => {
-                    let after = self.last_seq;
-                    return Some(SessionUpdate::Gap {
-                        after,
+                    let gap = SessionUpdate::Gap {
+                        after: self.last_seq,
                         next: event.seq,
-                    });
+                    };
+                    self.held = Some(event);
+                    return Some(gap);
                 }
                 Event::SessionEvent(event) => {
                     self.last_seq = event.seq;
