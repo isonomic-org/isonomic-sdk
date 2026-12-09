@@ -4,9 +4,11 @@
 //! Streams dropped together, as when a window with many views closes: each
 //! one is closed on the engine exactly once, however many there are.
 
-use isonomic_proto::manifest::{AgentsAccess, Schema, SqlAccess};
-use isonomic_proto::{Capabilities, Json, Manifest, Rows, SqlValue};
-use isonomic_testkit::TestEngine;
+use std::time::Duration;
+
+use isonomic_proto::manifest::{AgentsAccess, ModelAccess, Schema, SqlAccess};
+use isonomic_proto::{Capabilities, Json, Manifest, Message, Rows, SqlValue, StreamRequest};
+use isonomic_testkit::{Gate, Step, TestEngine};
 
 fn manifest() -> Manifest {
     Manifest {
@@ -17,6 +19,10 @@ fn manifest() -> Manifest {
         capabilities: Capabilities {
             agents: Some(AgentsAccess::default()),
             sql: Some(SqlAccess { schemas: vec![] }),
+            models: Some(ModelAccess {
+                any: true,
+                ..Default::default()
+            }),
             ..Default::default()
         },
         schemas: vec![Schema {
@@ -92,4 +98,61 @@ async fn live_queries_dropped_together_are_all_closed() {
     drop(streams);
     sql.query(query, vec![]).await.unwrap();
     assert_eq!(count(&engine, "sql.unsubscribe"), 300);
+}
+
+async fn within<T>(future: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(5), future)
+        .await
+        .expect("timed out")
+}
+
+/// The last streams dropped also drop the last client handle: their
+/// closes still reach the engine before the connection ends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn streams_holding_the_last_client_handle_are_all_closed() {
+    for _ in 0..50 {
+        let engine = TestEngine::new();
+        engine
+            .models()
+            .script("chat-small", vec![Step::Hold(Gate::new())]);
+        let client = engine.app_client(&manifest());
+        let session = client.agents().create("test").await.unwrap();
+        let mut sessions = Vec::new();
+        let mut events = Vec::new();
+        for _ in 0..40 {
+            sessions.push(client.agents().subscribe(&session, 0).await.unwrap());
+            events.push(client.events().subscribe(&["a"]).await.unwrap());
+        }
+        let request = StreamRequest {
+            messages: vec![Message::user("hi")],
+            ..Default::default()
+        };
+        let model = client.models().stream(request).await.unwrap();
+        drop(client);
+        drop((sessions, events));
+        drop(model);
+        within(engine.wait_for_calls("sessions.unsubscribe", 40)).await;
+        within(engine.wait_for_calls("events.unsubscribe", 40)).await;
+        within(engine.models().wait_for_cancels(1)).await;
+    }
+}
+
+/// A model stream alone holding the last handle, as in `models.rs`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_model_stream_holding_the_last_handle_is_cancelled() {
+    for _ in 0..50 {
+        let engine = TestEngine::new();
+        engine
+            .models()
+            .script("chat-small", vec![Step::Hold(Gate::new())]);
+        let request = StreamRequest {
+            messages: vec![Message::user("hi")],
+            ..Default::default()
+        };
+        let models = engine.app_client(&manifest()).models();
+        let stream = models.stream(request).await.unwrap();
+        drop(models);
+        drop(stream);
+        within(engine.models().wait_for_cancels(1)).await;
+    }
 }

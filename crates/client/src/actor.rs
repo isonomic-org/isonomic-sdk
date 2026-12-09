@@ -15,6 +15,7 @@ use isonomic_proto::{
     Call, ClientMessage, Event, Outcome, Reply, ServerMessage, Token, PROTOCOL_VERSION,
 };
 use tokio::io::{AsyncWriteExt, ReadHalf, WriteHalf};
+use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
@@ -255,41 +256,70 @@ async fn serve(
 
     let mut routes = Routes::default();
     let mut next_id = SUBSCRIBE_ID + 1;
+    let mut burst = 0;
+    let mut lost = false;
     let finished = loop {
         tokio::select! {
+            // Closes first, so a drop's close cannot be passed by a call
+            // made after it, nor by the last handle going.
+            biased;
+            Some(request) = inbox.closes.recv() => {
+                if !write(request, connection, &mut next_id, &mut writer, &mut routes).await {
+                    break false;
+                }
+                // After a burst of closes, take in what the engine already
+                // sent, so neither side waits on a full buffer.
+                burst += 1;
+                if burst == CLOSE_BURST {
+                    burst = 0;
+                    loop {
+                        match incoming.try_recv() {
+                            Ok(message) => {
+                                let mut out = Out { connection, next_id: &mut next_id, writer: &mut writer };
+                                if !deliver(message, &mut out, &mut routes, watches).await {
+                                    lost = true;
+                                    break;
+                                }
+                            }
+                            Err(TryRecvError::Empty) => break,
+                            Err(TryRecvError::Disconnected) => {
+                                lost = true;
+                                break;
+                            }
+                        }
+                    }
+                    if lost {
+                        break false;
+                    }
+                }
+            }
             message = incoming.recv() => match message {
                 Some(message) => {
-                    let Some((token, call)) = route(message, connection, &mut routes, watches)
-                    else {
-                        continue;
-                    };
-                    // Its answer finds no pending call and is dropped.
-                    let message = ClientMessage::Request { id: next_id, token, call };
-                    next_id += 1;
-                    if write_message(&mut writer, &message).await.is_err() {
+                    burst = 0;
+                    let mut out = Out { connection, next_id: &mut next_id, writer: &mut writer };
+                    if !deliver(message, &mut out, &mut routes, watches).await {
                         break false;
                     }
                 }
                 None => break false,
             },
-            Some(request) = inbox.closes.recv() => {
-                if !write(request, connection, &mut next_id, &mut writer, &mut routes).await {
-                    break false;
-                }
-            }
             request = inbox.requests.recv() => match request {
                 Some(request) => {
-                    // Closes queued before this call go out first, so a
-                    // call made after a drop follows its close.
-                    let mut ok = true;
-                    while let (true, Ok(close)) = (ok, inbox.closes.try_recv()) {
-                        ok = write(close, connection, &mut next_id, &mut writer, &mut routes).await;
-                    }
-                    if !ok || !write(request, connection, &mut next_id, &mut writer, &mut routes).await {
+                    burst = 0;
+                    if !write(request, connection, &mut next_id, &mut writer, &mut routes).await {
                         break false;
                     }
                 }
-                None => break true,
+                None => {
+                    // Every handle is gone, the last perhaps with a drop:
+                    // send the closes it queued before the connection ends.
+                    while let Ok(close) = inbox.closes.try_recv() {
+                        if !write(close, connection, &mut next_id, &mut writer, &mut routes).await {
+                            break;
+                        }
+                    }
+                    break true;
+                }
             },
         }
     };
@@ -300,6 +330,38 @@ async fn serve(
         let _ = pending.reply.send(Err(ClientError::Disconnected));
     }
     finished
+}
+
+/// How many closes go out in a row before the actor takes in what the
+/// engine sent meanwhile.
+const CLOSE_BURST: usize = 32;
+
+/// Where the actor writes a call of its own.
+struct Out<'a> {
+    connection: u64,
+    next_id: &'a mut u64,
+    writer: &'a mut WriteHalf<BoxedStream>,
+}
+
+/// Route one message from the engine, and make the call it needs, if any.
+/// `false` when the connection failed.
+async fn deliver(
+    message: FromServer,
+    out: &mut Out<'_>,
+    routes: &mut Routes,
+    watches: &Watches,
+) -> bool {
+    let Some((token, call)) = route(message, out.connection, routes, watches) else {
+        return true;
+    };
+    // Its answer finds no pending call and is dropped.
+    let message = ClientMessage::Request {
+        id: *out.next_id,
+        token,
+        call,
+    };
+    *out.next_id += 1;
+    write_message(out.writer, &message).await.is_ok()
 }
 
 /// Write one request and record it as pending. `false` when the
