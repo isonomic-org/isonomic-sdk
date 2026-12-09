@@ -11,6 +11,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 
 
+## Unreleased: reports scrub every field, secrets by name and shape
+
+**No wire change.** `Report::to_json` now scrubs the whole document, `extra` and its nested values included, along with the component, tab, product and system fields; only `format`, `id`, numbers and commit pins stay as given, and `extra` can no longer replace `id` or `format`. Whatever sits under a secret's name (`password`, `apiKey`, `X-Api-Key`, `Authorization`, `Set-Cookie`, `access_token`, `session`, `email`, …: any case, matched by word) becomes `[key removed]`. Every string also loses: URL credentials and query values, the value after a secret's name in text, the rest of an `Authorization` or `Cookie` line, bearer keys, JWTs, app tokens (`tok-…`), user actions (`ua-…`), long hex and mixed-case keys, emails (`[email removed]`), other people's home folders, and the person's user name (`[name removed]`). Scrubbing is idempotent. New public items: `secrets::{secret_key, token_shaped}`, `scrub::value`, `scrub::{EMAIL_REMOVED, NAME_REMOVED}`. The rules are in `docs/reports.md`.
+
+- **Window, engine:** nothing to do beyond moving `SDK_REF`; a report written before shows fewer values after. Code that put a value into `extra` expecting it written as given gets it scrubbed.
+
 ## Unreleased: harness at 5418771
 
 **No wire change.** The harness pin moves from 91b1c17 to 5418771. In the test engine a session's row is written before its events reach a subscriber, so a session that just started is listed and opens; and a title step's reply is cleaned before it becomes the title (a turn header, a thinking block, a `Title:` label, quotes and list marks are dropped and one line kept, the first or the one after a lead-in ending in `:`; nothing left gives the heuristic title). A session purged while its row is being written gets none of that batch's events.

@@ -8,8 +8,10 @@
 //! crate builds without Isonomic UI.
 //!
 //! - [`Report`]: the document, with the build and system it came from.
-//! - [`scrub`]: what never goes in a report (home paths, long quoted text,
-//!   keys and IDs, overlong messages).
+//! - [`scrub`]: what never goes in a report (home paths and user names,
+//!   quoted text, secrets by name and by shape, URLs' credentials and
+//!   queries, emails, IDs, overlong messages), applied to every field.
+//! - [`secrets`]: the names and shapes of secret and personal values.
 //! - [`backtrace`]: backtraces as functions and crate-relative places.
 //! - [`filter`]: the stricter rules for service logs.
 //! - [`id`]: a report's own id, for dropping duplicates.
@@ -21,6 +23,7 @@ pub mod backtrace;
 pub mod filter;
 pub mod id;
 pub mod scrub;
+pub mod secrets;
 
 use serde_json::{json, Map, Value};
 
@@ -125,7 +128,7 @@ pub struct Report {
     /// The tab on screen when it happened (the window only).
     pub tab: Option<String>,
     pub uptime_secs: u64,
-    /// More top-level fields, written as given.
+    /// More top-level fields, scrubbed like the rest.
     pub extra: Map<String, Value>,
 }
 
@@ -144,7 +147,9 @@ impl Report {
         }
     }
 
-    /// The document as written: every text field scrubbed against `home`.
+    /// The document as written: every field but `format`, `id` and the
+    /// build pins scrubbed against `home` ([`scrub::value`]), `extra`
+    /// included.
     pub fn to_json(
         &self,
         build: &Build,
@@ -210,15 +215,35 @@ impl Report {
             "tab": self.tab,
         });
         if let Value::Object(map) = &mut doc {
-            if let Some(id) = &self.id {
-                map.insert("id".into(), Value::String(id.clone()));
-            }
             map.extend(extra);
             for (key, value) in &self.extra {
                 map.insert(key.clone(), value.clone());
             }
+            map.remove("format");
+        }
+        scrub::value(&mut doc, home);
+        if let Value::Object(map) = &mut doc {
+            map.insert("format".into(), FORMAT.into());
+            let pins = json!({ "sdk": pin(&build.sdk, home), "chat": pin(&build.chat, home),
+                               "engine": pin(&build.engine, home) });
+            if let Some(Value::Object(product)) = map.get_mut("product") {
+                product.insert("pins".into(), pins);
+            }
+            if let Some(id) = &self.id {
+                map.insert("id".into(), Value::String(id.clone()));
+            }
         }
         doc
+    }
+}
+
+/// A build pin as given when it is a commit (7 to 40 hex digits), else
+/// scrubbed: a long commit would otherwise read as a key.
+fn pin(commit: &str, home: Option<&str>) -> String {
+    let hex = commit.chars().all(|c| c.is_ascii_hexdigit());
+    match hex && (7..=40).contains(&commit.len()) {
+        true => commit.to_string(),
+        false => scrub::line(commit, home),
     }
 }
 

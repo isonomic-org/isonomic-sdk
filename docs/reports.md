@@ -21,6 +21,7 @@ One JSON document per report, written by `Report::to_json(&build, &system, home,
 | `tab` | The tab on screen (the window), else `null` |
 | `service` | The engine's `service_failed`: `{ name, version, restarts, last_exit }` |
 | `model` | The engine's `model_server_failed`: `{ id, runtime, restarts, last_exit }` |
+| Anything else | `Report::extra`'s fields, scrubbed like the rest |
 
 ## Ids (`id`)
 
@@ -33,13 +34,23 @@ A receiver drops duplicates by id.
 
 ## Scrubbing (`scrub`)
 
-Every text field goes through `scrub::line` (the message through `scrub::message`):
+`Report::to_json` passes the whole document through `scrub::value`: every string, in every field and at any depth (`component`, `product`, `system`, `message`, `backtrace`, `log_tail`, `tab`, `service`, `model` and every `extra` field, arrays and nested objects included), object names too. Only `format`, `id`, numbers and the build pins (kept when they are 7 to 40 hex digits, a commit) are left as they are. An `extra` field named `id` or `format` cannot replace the report's own.
 
-- Paths under the home folder become `~/…`.
+Whatever an object holds under a secret's name becomes `[key removed]`, however nested. A name is a secret's (`secrets::secret_key`) when, in any case, split into words at `_`, `-`, other punctuation and camel-case humps, it holds one of: `auth`, `authorization`, `bearer`, `cookie(s)`, `credential(s)`, `creds`, `csrf`, `xsrf`, `email`, `mail`, `phone`, `mobile`, `jwt`, `key(s)`, `mnemonic`, `nonce`, `otp`, `totp`, `passphrase`, `password`, `passwd`, `pwd`, `recovery`, `salt`, `secret(s)`, `seed`, `session`, `sid`, `sig`, `signature`, `token(s)`; or when its letters and digits run together hold `apikey`, `accesskey`, `privatekey`, `accesstoken`, `refreshtoken`, `idtoken`, `authtoken`, `sessiontoken`, `sessionid`, `clientsecret`, `password`, `passwd`, `passphrase`, `secret`, `credential`, `cookie`, `bearer`, `signature`, `mnemonic`, `email`, `phonenumber` or `authoriz`/`authoris`. So `api_key`, `apiKey`, `X-Api-Key`, `Set-Cookie`, `access_token`, `ISONOMIC_TOKEN` all match; `tokenizer`, `keyboard` and `name` don't.
+
+Every string goes through `scrub::line` (the message through `scrub::message`), in this order:
+
+- A URL's user name and password (`https://user:pass@host`) become `[key removed]`. Every value in a query or fragment glued to a word (`?code=…&state=…`, `#access_token=…`) becomes `[text removed]`; names stay.
+- Paths under the home folder become `~/…`, and so does any other home folder: `/Users/<name>`, `/home/<name>`, `C:\Users\<name>`. The person's user name, the home folder's last part, becomes `[name removed]` wherever it stands as a word, in any case. A report carries no other name of the person.
 - Quoted text (`"…"` or `'…'`) of any length becomes `[text removed]`, so a short typed value goes too. An apostrophe in prose pairs with the next one, so prose can lose a little more than it must.
+- The value after a secret's name and `=` or `:` (`password=…`, `api_key: …`, `sid = …`) becomes `[key removed]`, past a `Bearer`, `Basic`, `Digest` or `Token` word. After `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` the rest of the line goes. A name stops at a dot, so `session.rs:42` keeps its line number.
+- The key after `Bearer` (8 characters or more) and a JWT (`eyJ…`) become `[key removed]`.
+- Email addresses become `[email removed]`.
 - The person's ID becomes `[id removed]` whatever its length: `did:iso:` or the readable `isonomic:` form, with the characters that follow. The window adds the ID back only when the person asks, outside the scrubbed fields.
-- A run of 24 or more key characters (letters, digits, `_ - + / =`) holding at least 6 digits becomes `[key removed]`. That covers tokens, keys and digests. Model and file names have too few digits to match.
+- A run of 24 or more key characters (letters, digits, `_ - + / =`) holding at least 6 digits becomes `[key removed]`. So does any part of a run, between `/`, shaped like a token (`secrets::token_shaped`): an app token (`tok-…`, `…_tok_…`), a user action (`ua-…`), 16 or more hex digits holding 4 digits, or 20 or more characters mixing capitals, small letters and digits. Model and file names match neither.
 - A message is cut at 300 characters.
+
+Scrubbing twice gives what scrubbing once gave: every rule leaves the markers alone.
 
 Service logs are filtered further, as below.
 
@@ -57,4 +68,4 @@ Service logs are filtered further, as below.
 
 ## Tests
 
-`crates/reports/tests/planted.rs` plants a prompt, a statement's value, a home path, a token and a person's ID (both forms) in a message, in a database log, in a model server's log and in another service's log. None comes out, short ones included.
+`crates/reports/tests/planted.rs` plants a prompt, a statement's value, a home path, a token and a person's ID (both forms) in a message, in a database log, in a model server's log and in another service's log. None comes out, short ones included. `tests/every_field.rs` fills every field of a report of each component, `extra` with nested objects and arrays included, with passwords, keys, cookies, bearer keys, JWTs, app tokens, URL credentials and queries, emails, home folders, the user name and IDs, checks none comes out and that scrubbing the result again changes nothing. `tests/shapes.rs` checks each name and shape, and that model names, backtrace places, versions and prose stay.

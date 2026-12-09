@@ -2,24 +2,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What never goes in a report. The window and the engine both scrub with
-//! these rules:
+//! these rules, in this order, on every text in the report:
 //!
-//! - Paths under the home folder become `~/…`.
+//! - Paths under the home folder become `~/…`, and so do other people's
+//!   home folders (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`). The
+//!   person's user name, the home folder's last part, becomes
+//!   `[name removed]` wherever it stands as a word.
 //! - Quoted text of any length becomes `[text removed]`: a message or a
 //!   line can carry a value the person typed, however short. An apostrophe
 //!   in prose pairs with the next one, so prose loses a little more than it
 //!   must; nothing typed survives.
+//! - A URL's user name and password become `[key removed]`; every value in
+//!   a query or fragment (`?q=…&b=…`, `#access_token=…`) becomes
+//!   `[text removed]`.
+//! - The value after a secret's name ([`crate::secrets::secret_key`]:
+//!   `password=…`, `api_key: …`, `Authorization: Bearer …`) becomes
+//!   `[key removed]`; after `Authorization`, `Cookie` and `Set-Cookie` the
+//!   rest of the line goes.
+//! - The key after `Bearer`, and a JWT, become `[key removed]`.
+//! - Email addresses become `[email removed]`.
 //! - The person's ID becomes `[id removed]` whatever its length: anything
 //!   starting [`ID_PREFIXES`] (`did:iso:`, or the readable `isonomic:` form),
 //!   with the characters that follow. The window adds the ID back only
 //!   when the person asks, outside the scrubbed fields.
 //! - A run of [`KEY_LENGTH`] or more key characters holding at least
-//!   [`KEY_DIGITS`] digits becomes `[key removed]`: tokens, keys, digests
-//!   and the person's ID never go in a report. Model and file names have
-//!   too few digits to match.
+//!   [`KEY_DIGITS`] digits becomes `[key removed]`, and so does any part of
+//!   a run shaped like a token ([`crate::secrets::token_shaped`]: `tok-…`,
+//!   `ua-…`, long hex, long mixed-case with digits). Model and file names
+//!   match neither.
 //! - A message is cut at [`MESSAGE_LIMIT`] characters.
 //!
+//! [`value`] applies [`line`] to every string in a JSON value, its object
+//! names included, and replaces whatever a secret's name holds. Scrubbing
+//! twice gives what scrubbing once gave.
+//!
 //! The person also sees the exact report before anything could be sent.
+
+use serde_json::Value;
+
+use crate::secrets;
 
 /// Quoted text longer than this is removed: any length.
 pub const QUOTED_LIMIT: usize = 0;
@@ -34,14 +55,36 @@ pub const KEY_DIGITS: usize = 6;
 pub const REMOVED: &str = "[text removed]";
 pub const KEY_REMOVED: &str = "[key removed]";
 pub const ID_REMOVED: &str = "[id removed]";
+pub const EMAIL_REMOVED: &str = "[email removed]";
+pub const NAME_REMOVED: &str = "[name removed]";
 
 /// Scrub one line of text.
 pub fn line(text: &str, home: Option<&str>) -> String {
-    let homed = match home.filter(|h| h.len() > 1) {
-        Some(home) => text.replace(home, "~"),
-        None => text.to_string(),
-    };
-    keys(&ids(&quoted(&homed, QUOTED_LIMIT)))
+    let text = secrets::urls(text);
+    let text = quoted(&secrets::homes(&text, home), QUOTED_LIMIT);
+    let text = secrets::bearers(&secrets::pairs(&text));
+    keys(&ids(&secrets::emails(&text)))
+}
+
+/// Scrub every string in `value` with [`line`], object names included.
+/// Whatever an object holds under a secret's name
+/// ([`secrets::secret_key`]) becomes [`KEY_REMOVED`], however nested.
+pub fn value(value: &mut Value, home: Option<&str>) {
+    match value {
+        Value::String(text) => *text = line(text, home),
+        Value::Array(items) => items.iter_mut().for_each(|item| self::value(item, home)),
+        Value::Object(map) => {
+            for (name, mut item) in std::mem::take(map) {
+                if secrets::secret_key(&name) && !item.is_null() {
+                    item = Value::String(KEY_REMOVED.into());
+                } else {
+                    self::value(&mut item, home);
+                }
+                map.insert(line(&name, home), item);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Scrub a report's message: [`line`], then cut to [`MESSAGE_LIMIT`].
@@ -122,7 +165,14 @@ fn keys(text: &str) -> String {
         if run.chars().count() >= KEY_LENGTH && digits >= KEY_DIGITS {
             out.push_str(KEY_REMOVED);
         } else {
-            out.push_str(run);
+            let parts: Vec<&str> = run
+                .split('/')
+                .map(|part| match secrets::token_shaped(part) {
+                    true => KEY_REMOVED,
+                    false => part,
+                })
+                .collect();
+            out.push_str(&parts.join("/"));
         }
         run.clear();
     };
