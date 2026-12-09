@@ -9,7 +9,7 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 | Method | Who | Params | Reply |
 | --- | --- | --- | --- |
 | `skills.list` | An app for itself; the shell for all | `{ app? }` | `skills [Skill]`. An app's `{}`: the skills enabled for it, by root and name. The shell's `{}`: every kept skill in any state; with `app`, what is enabled for that app |
-| `skills.get` | An app for what is enabled for it; the shell for any | `{ name, root? }` | `skill SkillDetail`. Without `root`, the skill of that name that wins |
+| `skills.get` | An app for what is enabled for it; the shell for any | `{ name, root? }` | `skill SkillDetail`. Without `root`: for an app, the enabled skill of that name that wins; for the shell, the kept skill of that name in the highest root, whatever its state |
 | `skills.put` | The shell; an app whose manifest has `save`, with a user-action token | `{ name, description, text, user_action? }` | `skill SkillDetail`: a new personal skill, `proposed` |
 | `skills.approve` | Shell only, with a user-action token | `{ name, user_action? }` | `skill SkillDetail`: the personal skill, now `on` |
 | `skills.enable` | Shell only | `{ name, root?, on }` | `skill SkillDetail` |
@@ -23,7 +23,7 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 {"type":"request","id":329,"method":"skills.user_action","params":{"skill":"weekly-summary","action":"put","app":"com.isonomic.chat"}}
 {"type":"response","id":329,"result":{"user_action":{"token":"ua-101"}}}
 {"type":"request","id":309,"token":"tok-chat-1","method":"skills.put","params":{"name":"weekly-summary","description":"Write the weekly summary from the week's notes.","text":"Start with what changed, then what is next.","user_action":"ua-101"}}
-{"type":"response","id":309,"result":{"skill":{"skill":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"},"document":"---\nname: weekly-summary\ndescription: 'Write the weekly summary from the week's notes.'\n---\nStart with what changed, then what is next.\n"}}}
+{"type":"response","id":309,"result":{"skill":{"skill":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68"},"document":"---\nname: weekly-summary\ndescription: 'Write the weekly summary from the week''s notes.'\n---\nStart with what changed, then what is next.\n"}}}
 {"type":"request","id":330,"method":"skills.user_action","params":{"skill":"tidy-notes","action":"approve"}}
 {"type":"response","id":330,"result":{"user_action":{"token":"ua-103"}}}
 {"type":"request","id":314,"method":"skills.approve","params":{"name":"tidy-notes","user_action":"ua-103"}}
@@ -35,7 +35,7 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 
 - **`Skill`**: `name`, `root`, `state`, `description`, `hash`, and when set `pinned`, `last_used`, `owner` and `proposed_by`.
 - **`name`**: the skill's folder: 1 to 64 characters of `a` to `z`, digits and single hyphens, no hyphen first or last, and not `bundled`, `app` or `personal`.
-- **`root`**: `bundled` (shipped with the release, read only), `app` (a first-party app's own, enabled for that app alone; `owner` names it) or `personal` (the person's). Two skills may share a name in different roots; personal wins over app, and app over bundled. A newer value decodes as `unrecognized`.
+- **`root`**: `bundled` (shipped with the release, read only), `app` (a first-party app's own, enabled for that app alone; `owner` names it) or `personal` (the person's). Two skills may share a name in different roots; personal wins over app, and app over bundled. So when a proposal and a bundled skill share a name, the shell's call without `root` reaches the proposal: name `root` to reach the other. The same holds for `skills.enable` and `skills.pin`. A newer value decodes as `unrecognized`.
 - **`state`**: `on`, `off` (the person switched it off) or `proposed` (a personal skill the person has not approved; it is off). `removed` appears only in a `skill` event. A newer value decodes as `unrecognized`: treat it as not enabled.
 - **`description`**: from the header; empty when the header does not read. **`hash`**: the engine's hash of the skill's content; it changes when the content does, and is the `hash` a session's skill results record in `meta`.
 - **`pinned`**: the person pinned it; pinned skills are offered first. **`last_used`**: when a session last loaded its instructions, in milliseconds since the Unix epoch.
@@ -49,7 +49,7 @@ An app whose manifest asks for skills reads the skills enabled for it and may pr
 
 ## Events
 
-`skill`: a kept skill changed, as it now stands: installed, proposed (by `skills.put`, or by a session whose agent saved one), approved, switched, pinned or removed (`state: removed`, the skill's last word). Sent to the shell on its status subscription (`system.subscribe`), like `connection`. A load (`last_used`) sends none.
+`skill`: a kept skill changed, as it now stands: installed, proposed (by `skills.put`, or by a session whose agent saved one), approved, switched, pinned or removed (`state: removed`, the skill's last word). Sent to the shell on its status subscription (`system.subscribe`), like `connection`. A load (`last_used`) sends none. Only the shell is sent it: an app lists again when it needs the skills enabled for it.
 
 ```json
 {"type":"event","subscription":7,"event":"skill","data":{"name":"weekly-summary","root":"personal","state":"proposed","description":"Write the weekly summary from the week's notes.","hash":"c27e4b90a1d35f68","proposed_by":"com.isonomic.chat"}}

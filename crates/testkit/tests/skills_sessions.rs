@@ -123,7 +123,7 @@ async fn a_saved_skill_is_proposed_in_the_window_and_offered_once_approved() {
     let chat = app(&engine, Some(SkillsAccess { save: true }));
     let client = engine.client();
     let shell = client.skills();
-    let mut changes = shell.changes();
+    let mut changes = shell.changes().expect("the shell's watch");
     client.status().await.unwrap();
     let first = session(&chat).await;
     let before = requests(&engine);
