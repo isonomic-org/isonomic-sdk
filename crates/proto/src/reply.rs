@@ -194,6 +194,42 @@ pub enum Event {
     /// A tool server connection changed state. Sent to the shell on its
     /// status subscription (`system.subscribe`).
     Connection(connections::Connection),
+    /// The engine ended the subscription; nothing follows. Any kind of
+    /// subscription may end this way (a session stream ends with
+    /// `session_ended` instead). An unsubscribe answers `unsubscribed` and
+    /// sends no `subscription_ended`.
+    SubscriptionEnded(SubscriptionEnded),
+}
+
+/// Why the engine ended a subscription.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SubscriptionEnded {
+    pub reason: SubscriptionEndReason,
+}
+
+impl SubscriptionEnded {
+    pub fn new(reason: SubscriptionEndReason) -> Self {
+        Self { reason }
+    }
+}
+
+/// Why a subscription ended. A reason this build does not know decodes as
+/// `Other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum SubscriptionEndReason {
+    /// The token it was opened under was revoked.
+    Revoked,
+    /// The caller may no longer read what it follows: an approved manifest
+    /// no longer lists the schema a live query reads, say.
+    AccessLost,
+    /// The engine is shutting down.
+    EngineShutdown,
+    /// Any other reason, or one from a newer engine.
+    #[serde(other)]
+    Other,
 }
 
 impl Event {
@@ -202,7 +238,7 @@ impl Event {
         match self {
             Event::ModelChunk(chunk) => chunk.stop.is_some(),
             Event::DownloadProgress(progress) => progress.outcome.is_some(),
-            Event::SessionEnded(_) => true,
+            Event::SessionEnded(_) | Event::SubscriptionEnded(_) => true,
             _ => false,
         }
     }

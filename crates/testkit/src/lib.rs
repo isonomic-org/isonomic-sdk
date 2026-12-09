@@ -20,6 +20,7 @@ mod catalogue;
 mod conn;
 mod connections;
 mod downloads;
+mod ending;
 mod events;
 mod faults;
 mod identity;
@@ -107,7 +108,7 @@ pub(crate) struct State {
     /// Connection changes, for every shell status subscription.
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
     /// Every connection's subscriptions, to end a revoked token's.
-    pub(crate) streams: Mutex<Vec<std::sync::Weak<conn::Subs>>>,
+    pub(crate) streams: Mutex<Vec<std::sync::Weak<ending::Subs>>>,
     /// Which apps have a connection open.
     pub(crate) presence: Mutex<presence::Presence>,
     next_token: AtomicU64,
@@ -161,6 +162,7 @@ impl State {
         // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
         drop(grants);
+        ending::end_unreadable(self, &manifest);
         Ok((app, token))
     }
 }
@@ -357,11 +359,20 @@ impl TestEngine {
 
     /// Withdraw every token, like an engine that lost its grants. Calls
     /// under them answer `unknown_token` from then on, and every stream
-    /// they opened ends: a generation with its `cancelled` chunk, any other
-    /// stream by sending nothing more.
+    /// they opened ends: a generation with its `cancelled` chunk, a session
+    /// stream with `session_ended` (`revoked`), any other with
+    /// `subscription_ended` (`revoked`).
     pub fn revoke_all(&self) {
         self.state.grants.lock().unwrap().clear();
-        conn::end_revoked(&self.state);
+        ending::end_revoked(&self.state);
+    }
+
+    /// End every open subscription, the shell's too, with
+    /// `subscription_ended` and `reason`, as an engine does before it shuts
+    /// down (`EngineShutdown`); follow with `go_offline` for the exit. A
+    /// generation ends with its `cancelled` chunk instead.
+    pub fn end_subscriptions(&self, reason: isonomic_proto::SubscriptionEndReason) {
+        ending::end_all(&self.state, reason);
     }
 
     /// Every call received so far, oldest first.

@@ -279,6 +279,13 @@ fn route(
                     Event::Connection(change) => watches.connections.send_modify(|states| {
                         states.insert(change.id.clone(), change);
                     }),
+                    // The engine ended it (it is shutting down, say): no
+                    // more changes come on it, so the view stops claiming
+                    // to know. The next connection subscribes again.
+                    Event::SubscriptionEnded(_) => {
+                        routes.status = None;
+                        live.send_modify(|view| view.system = None);
+                    }
                     _ => {}
                 }
                 None

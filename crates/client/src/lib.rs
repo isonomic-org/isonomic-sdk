@@ -47,7 +47,8 @@ use std::time::Duration;
 
 use isonomic_proto::agents::SchemaVersion;
 use isonomic_proto::{
-    Call, Event, HardwareProfile, Manifest, Reply, SystemStatus, Token, WireError,
+    Call, Event, HardwareProfile, Manifest, Reply, SubscriptionEndReason, SystemStatus, Token,
+    WireError,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -67,7 +68,9 @@ pub struct Live {
     pub connected: bool,
     /// Engine version from the last `welcome`.
     pub engine: Option<String>,
-    /// `None` while disconnected or before the first snapshot arrives.
+    /// `None` while disconnected, before the first snapshot arrives, and
+    /// after the engine ended the status subscription (until the next
+    /// connection subscribes again).
     pub system: Option<SystemStatus>,
     /// The agent session event schema the engine writes, from `welcome`.
     /// A newer revision still renders: unknown events decode as unknown.
@@ -98,6 +101,11 @@ pub enum ClientError {
     /// it opens is closed again. The connection stays up.
     #[error("the engine did not answer in time")]
     TimedOut,
+    /// The engine ended the stream (`subscription_ended`), for this reason:
+    /// the token was revoked, access was lost, or the engine is shutting
+    /// down. Open it again if the reason allows.
+    #[error("the engine ended the stream ({0:?})")]
+    Ended(SubscriptionEndReason),
 }
 
 pub use agents::{Agents, SessionStream, SessionUpdate};
@@ -130,13 +138,15 @@ pub(crate) struct Request {
 }
 
 /// The events of one subscription, in order. Ends (`None`) when the
-/// subscription's last event has arrived or the connection drops.
+/// subscription's last event has arrived or the connection drops; after a
+/// `subscription_ended`, [`Subscription::ended`] says why.
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
     /// The connection the subscription was opened on.
     connection: u64,
     events: mpsc::UnboundedReceiver<Event>,
+    ended: Option<SubscriptionEndReason>,
 }
 
 impl Subscription {
@@ -150,8 +160,22 @@ impl Subscription {
         self.connection
     }
 
+    /// The next event. A `subscription_ended` is passed on, and is the
+    /// last.
     pub async fn next(&mut self) -> Option<Event> {
-        self.events.recv().await
+        let event = self.events.recv().await?;
+        if let Event::SubscriptionEnded(end) = &event {
+            self.ended = Some(end.reason);
+        }
+        Some(event)
+    }
+
+    /// Why the engine ended this subscription, once its
+    /// `subscription_ended` has been read. `None` while it runs, after a
+    /// dropped connection, and after an end of its own kind (a model
+    /// stream's last chunk, `session_ended`).
+    pub fn ended(&self) -> Option<SubscriptionEndReason> {
+        self.ended
     }
 }
 
@@ -341,6 +365,7 @@ impl Client {
             id,
             connection,
             events,
+            ended: None,
         };
         Ok((reply, subscription))
     }

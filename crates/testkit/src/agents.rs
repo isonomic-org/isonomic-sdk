@@ -286,6 +286,7 @@ pub(crate) async fn dispatch(
                 Ok(feed) => feed,
                 Err(e) => return Some(failure(id, map::error(e))),
             };
+            let session = r.session.clone();
             let subscription = conn.open_subscription();
             let reply = result(id, Reply::SessionStream { subscription });
             let _ = conn.out.send(reply).await;
@@ -318,7 +319,8 @@ pub(crate) async fn dispatch(
                     })
                     .await;
             });
-            conn.track(subscription, task, None, token);
+            let kind = crate::ending::Kind::Session(session);
+            conn.track_kind(subscription, task, None, token, kind);
             None
         }
         Call::ApprovalsUserAction(r) => {

@@ -442,12 +442,25 @@ pub struct MintUserAction {
     pub app: Option<AppId>,
 }
 
-/// Why a session stream ended.
+/// Why a session stream ended. A reason this build does not know decodes
+/// as `Unrecognized`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum EndReason {
     /// The session was purged.
     Purged,
+    /// The token the stream was opened under was revoked. The session is
+    /// still there for a caller that may read it.
+    Revoked,
+    /// The caller may no longer read the session (an approved manifest
+    /// took the access away). The session is still there.
+    AccessLost,
+    /// The engine is shutting down. Subscribe again from `last_seq()`
+    /// after reconnecting. An engine sends this as `subscription_ended`
+    /// (`engine_shutdown`), never as `session_ended`, so older clients
+    /// resume; the client reports it with this reason.
+    EngineShutdown,
     #[serde(other)]
     Unrecognized,
 }

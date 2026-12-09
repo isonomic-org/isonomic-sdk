@@ -33,3 +33,5 @@
 {"type":"response","id":209,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call sessions.purge"}}
 {"type":"request","id":218,"token":"tok-chat-1","method":"sessions.create","params":{"preset":"travel","model":"chat-small"}}
 {"type":"response","id":218,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not use model chat-large"}}
+{"type":"event","subscription":45,"event":"session_ended","data":{"session":"s-1","reason":"revoked"}}
+{"type":"event","subscription":47,"event":"session_ended","data":{"session":"s-1","reason":"access_lost"}}

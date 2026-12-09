@@ -15,3 +15,4 @@
 {"type":"response","id":76,"error":{"code":"sql_error","message":"relation \"nope\" does not exist"}}
 {"type":"request","id":77,"token":"tok-hello-1","method":"sql.execute","params":{"sql":"delete from notes","schema":"notes"}}
 {"type":"response","id":77,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not write to notes"}}
+{"type":"event","subscription":41,"event":"subscription_ended","data":{"reason":"access_lost"}}

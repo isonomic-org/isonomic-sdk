@@ -56,7 +56,7 @@ A `model_chunk` may carry any of: `text`, `reasoning`, `tool_calls` (deltas: the
 {"type":"event","subscription":11,"event":"model_chunk","data":{"stop":"error","error":{"code":"model_unavailable","message":"the model worker crashed"}}}
 ```
 
-Only the app that opened a stream can cancel it. Dropping a `ModelStream` in the client cancels it.
+Only the app that opened a stream can cancel it. Dropping a `ModelStream` in the client cancels it. A `ModelStream` ends in one of three ways: its last chunk (`stop` set; when the engine stops a stream for a revoked token or a shutdown, that is `stop: cancelled`, by design), `Err(ClientError::Disconnected)` when the connection drops, or `Err(ClientError::Ended(reason))` for a `subscription_ended` (`docs/interfaces/subscriptions.md`).
 
 ## Installing a model
 
@@ -64,7 +64,7 @@ The window's first run, V1 local models only. All three calls (and the model set
 
 - **State.** `models.info` says `not_installed` for a local model whose file is not on the machine yet, and `downloading` while it is fetched; `size_bytes` is the size to show before starting. A model that is not installed refuses streams and embeddings with `model_unavailable`.
 - **The first model.** `models.recommended {}` names the model for this machine's profile (`system.profile`), or for the `profile` asked about. Below every local model's needs (V1's floor is 16 GiB) it answers `insufficient_memory`, with `required_bytes` (the floor) and `available_bytes`. Here `available_bytes` is the machine's **total physical memory**, not what is free now: the floor is about the machine, not the moment.
-- **The download is the engine's.** `models.download` starts it, or attaches to it if it is already running. The first event says where it stands, so a window that closed and came back calls `models.download` again and carries on. Dropping a `DownloadStream` only stops following it. An installed model answers with one final `installed` event; its `received_bytes` is the file size, or 0 when the size is unknown.
+- **The download is the engine's.** `models.download` starts it, or attaches to it if it is already running. The first event says where it stands, so a window that closed and came back calls `models.download` again and carries on. Dropping a `DownloadStream` only stops following it. The engine may end the stream with `subscription_ended` (a revoked token, a shutdown); `DownloadStream::next` then returns `Err(ClientError::Ended(reason))` and the download itself goes on (`docs/interfaces/subscriptions.md`). An installed model answers with one final `installed` event; its `received_bytes` is the file size, or 0 when the size is unknown.
 - **Sizes may be unknown.** `total_bytes` and `size_bytes` are absent, never 0, when the engine does not know the size yet; show bytes received instead of a percentage.
 - **Progress.** `download_progress { model, received_bytes, total_bytes? }`. The last event has `outcome`: `installed` (the model is then `stopped`, ready to load), `failed` (with `error`), or `cancelled`.
 - **Cancel** names the model, since several windows may follow one download. `not_downloading` when none is running. A remote model answers `unsupported`; there is nothing to download.
