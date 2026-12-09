@@ -188,9 +188,9 @@ pub(crate) async fn dispatch(
                 let changes = db.changes.subscribe();
                 let rows = db.rows(&schema, &statement.sql);
                 db.run(app, &schema, statement);
-                Ok((watched, changes, rows))
+                Ok((watched, changes, rows, schema))
             })();
-            let (watched, mut changes, rows) = match opened {
+            let (watched, mut changes, rows, schema) = match opened {
                 Ok(opened) => opened,
                 Err(error) => return Some(failure(id, error)),
             };
@@ -214,7 +214,8 @@ pub(crate) async fn dispatch(
                     }
                 }
             });
-            conn.track(subscription, task, None, token);
+            let kind = crate::ending::Kind::LiveQuery { schema };
+            conn.track_kind(subscription, task, None, token, kind);
             None
         }
         Call::SqlUnsubscribe { subscription } => {

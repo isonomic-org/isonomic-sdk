@@ -44,7 +44,7 @@ pub use manifest::{Capabilities, Manifest, Token};
 pub use models::{
     MemoryRefusal, Message, ModelChunk, ModelDetail, ModelInfo, StopReason, StreamRequest,
 };
-pub use reply::{Event, Reply};
+pub use reply::{Event, Reply, SubscriptionEndReason, SubscriptionEnded};
 pub use sql::{Rows, SqlValue};
 pub use system::{HardwareProfile, ServiceState, ServiceStatus, SystemStatus};
 

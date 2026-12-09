@@ -442,12 +442,17 @@ pub struct MintUserAction {
     pub app: Option<AppId>,
 }
 
-/// Why a session stream ended.
+/// Why a session stream ended. A reason this build does not know decodes
+/// as `Unrecognized`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum EndReason {
     /// The session was purged.
     Purged,
+    /// The token the stream was opened under was revoked. The session is
+    /// still there for a caller that may read it.
+    Revoked,
     #[serde(other)]
     Unrecognized,
 }

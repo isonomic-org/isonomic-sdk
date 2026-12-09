@@ -4,7 +4,7 @@
 //! The `events` interface: publish to the app's own scope and listen to it,
 //! so an app's tabs and windows stay in step.
 
-use isonomic_proto::{AppEvent, Call, Event, Json, Reply, Token};
+use isonomic_proto::{AppEvent, Call, Event, Json, Reply, SubscriptionEndReason, Token};
 
 use crate::{Client, ClientError, Subscription};
 
@@ -68,7 +68,8 @@ impl EventStream {
     }
 
     /// The next event; `None` once the connection drops (subscribe again
-    /// after reconnecting).
+    /// after reconnecting) or the engine ended the subscription (`ended`
+    /// says why).
     pub async fn next(&mut self) -> Option<AppEvent> {
         loop {
             match self.events.next().await? {
@@ -76,6 +77,12 @@ impl EventStream {
                 _ => continue,
             }
         }
+    }
+
+    /// Why the engine ended this subscription, once `next` returned
+    /// `None` for it. `None` while it runs and after a dropped connection.
+    pub fn ended(&self) -> Option<SubscriptionEndReason> {
+        self.events.ended()
     }
 }
 

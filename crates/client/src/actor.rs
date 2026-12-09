@@ -267,6 +267,10 @@ fn route(
                     Event::Connection(change) => watches.connections.send_modify(|states| {
                         states.insert(change.id.clone(), change);
                     }),
+                    // The engine ended it (it is shutting down, say): no
+                    // more changes come on it. The next connection opens
+                    // a new one.
+                    Event::SubscriptionEnded(_) => routes.status = None,
                     _ => {}
                 }
                 None

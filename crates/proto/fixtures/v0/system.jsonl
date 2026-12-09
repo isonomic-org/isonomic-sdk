@@ -22,3 +22,5 @@
 {"type":"response","id":16,"error":{"code":"not_degraded","message":"search is not degraded"}}
 {"type":"request","id":17,"method":"system.retry","params":{"service":"nope"}}
 {"type":"response","id":17,"error":{"code":"unknown_service","message":"no service named nope"}}
+{"type":"event","subscription":43,"event":"subscription_ended","data":{"reason":"engine_shutdown"}}
+{"type":"event","subscription":44,"event":"subscription_ended","data":{"reason":"other"}}

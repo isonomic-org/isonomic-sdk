@@ -220,7 +220,9 @@ impl DownloadStream {
 
     /// The next progress event. The last one has `outcome` set; after it,
     /// `None`. A dropped connection ends the stream with `Disconnected`:
-    /// download again to attach once the engine is back.
+    /// download again to attach once the engine is back. The engine ending
+    /// it (`subscription_ended`) ends it with `ClientError::Ended`; the
+    /// download itself may still run.
     pub async fn next(&mut self) -> Option<Result<DownloadProgress, ClientError>> {
         if self.done {
             return None;
@@ -230,6 +232,10 @@ impl DownloadStream {
                 Some(Event::DownloadProgress(progress)) => {
                     self.done = progress.outcome.is_some();
                     return Some(Ok(progress));
+                }
+                Some(Event::SubscriptionEnded(end)) => {
+                    self.done = true;
+                    return Some(Err(ClientError::Ended(end.reason)));
                 }
                 Some(_) => continue,
                 None => {
@@ -261,7 +267,9 @@ impl ModelStream {
     }
 
     /// The next chunk. The last one has `stop` set; after it, `None`. A
-    /// dropped connection ends the stream with `Disconnected`.
+    /// dropped connection ends the stream with `Disconnected`, and the
+    /// engine ending it without a last chunk (`subscription_ended`) with
+    /// `ClientError::Ended`.
     pub async fn next(&mut self) -> Option<Result<ModelChunk, ClientError>> {
         if self.done {
             return None;
@@ -271,6 +279,10 @@ impl ModelStream {
                 Some(Event::ModelChunk(chunk)) => {
                     self.done = chunk.stop.is_some();
                     return Some(Ok(chunk));
+                }
+                Some(Event::SubscriptionEnded(end)) => {
+                    self.done = true;
+                    return Some(Err(ClientError::Ended(end.reason)));
                 }
                 Some(_) => continue,
                 None => {

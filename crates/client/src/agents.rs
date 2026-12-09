@@ -363,8 +363,10 @@ pub enum SessionUpdate {
     /// Reply text as it streams. Drop deltas once the `assistant` event for
     /// their step arrives.
     Delta(LiveDelta),
-    /// The session is gone (purged): nothing more will come, and `next`
-    /// then returns `None`. Do not subscribe again. A `None` with no
+    /// The stream is over: nothing more will come, and `next` then
+    /// returns `None`. `Purged`: the session is gone; do not subscribe
+    /// again. `Revoked`: the token was revoked; subscribe again only under
+    /// a new one. A `None` with no
     /// `Ended` before it means the connection dropped: subscribe again from
     /// `last_seq()`.
     Ended(EndReason),
@@ -394,8 +396,9 @@ impl SessionStream {
         self.last_seq
     }
 
-    /// The next update. After a purge, `Ended` and then `None`; a `None`
-    /// without `Ended` means the connection dropped.
+    /// The next update. After a purge or a revoked token, `Ended` (with
+    /// `Purged` or `Revoked`) and then `None`; a `None` without `Ended`
+    /// means the connection dropped.
     pub async fn next(&mut self) -> Option<SessionUpdate> {
         if self.ended {
             return None;
@@ -419,6 +422,16 @@ impl SessionStream {
                 Event::SessionEnded(end) => {
                     self.ended = true;
                     return Some(SessionUpdate::Ended(end.reason));
+                }
+                // An engine ends a session stream with `session_ended`; a
+                // general end is read the same way.
+                Event::SubscriptionEnded(end) => {
+                    self.ended = true;
+                    let reason = match end.reason {
+                        isonomic_proto::SubscriptionEndReason::Revoked => EndReason::Revoked,
+                        _ => EndReason::Unrecognized,
+                    };
+                    return Some(SessionUpdate::Ended(reason));
                 }
                 _ => continue,
             }

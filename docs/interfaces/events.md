@@ -14,7 +14,7 @@ Delivery is live only: at most once, in the publisher's order, to the subscriber
 | `events.subscribe` | `{ topics?, app? }` | `listening { subscription }`, then `app_event`s |
 | `events.unsubscribe` | `{ subscription }` | `unsubscribed {}` |
 
-`topic` is lowercase letters, digits, dots, dashes and underscores, up to 128 characters. `topics` empty or absent means every topic in the scope. `data` is any JSON; key order inside it is not kept. `sender` is echoed on every delivered event, so a tab can skip its own messages. Only the token that opened a subscription can end it.
+`topic` is lowercase letters, digits, dots, dashes and underscores, up to 128 characters. `topics` empty or absent means every topic in the scope. `data` is any JSON; key order inside it is not kept. `sender` is echoed on every delivered event, so a tab can skip its own messages. Only the token that opened a subscription can end it. The engine ends one with `subscription_ended` (when the token is revoked, say); `EventStream::next` then returns `None` and `EventStream::ended` says why (`docs/interfaces/subscriptions.md`).
 
 ```json
 {"type":"request","id":60,"token":"tok-hello-1","method":"events.subscribe","params":{"topics":["chat.thread-opened"]}}
