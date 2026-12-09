@@ -13,8 +13,10 @@ The shell is the window, and the engine knows it by where it connected, not by a
 
 On either one, a call with an app token is that app's. The apps linked into the window share the window's connection, each call under its own token.
 
+The window endpoint, like the engine socket, is reachable only by processes of the same user. It keeps apps that connect through the engine endpoint from acting as the window.
+
 - **Engine:** listen on both, each the user's only, made as the engine socket is (on Windows, first instance only and local clients only). Take a call without a token as the shell's only on the window endpoint, and answer one on the engine endpoint with `capability_denied`.
-- **Window:** connect to the window endpoint: `unix_connector(locate::window_socket(root, uid))`, or `pipe_connector(locate::window_pipe(root))` on Windows. The connector checks that the process serving it runs as this user before it sends a byte.
+- **Window:** connect to the window endpoint: `unix_connector(locate::window_socket(root, uid))`, or `pipe_connector(locate::window_pipe(root))` on Windows. The connector checks that the process serving it runs as this user before it sends a byte. There is no fallback to the engine endpoint: when the window endpoint is missing, the engine is away, and the client keeps retrying as it does for any engine that is away.
 
 ```json
 {"type":"request","id":230,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.hello","name":"Hello","version":"0.1.0","icon":"sparkle"}}}

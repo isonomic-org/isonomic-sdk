@@ -46,7 +46,7 @@ fn same_user(theirs: u32, ours: u32) -> std::io::Result<()> {
     } else {
         Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
-            "the engine socket is served by another user",
+            "the socket is served by another user",
         ))
     }
 }
@@ -156,7 +156,7 @@ mod same_user {
         if unsafe { EqualSid(sid(&theirs), sid(&ours)) } == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "the engine pipe is served by another user",
+                "the pipe is served by another user",
             ));
         }
         Ok(())
