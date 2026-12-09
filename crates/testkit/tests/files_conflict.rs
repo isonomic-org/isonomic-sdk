@@ -1,0 +1,222 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! An undo never goes over an edit made since its change: a place that
+//! no longer holds what the change left answers `undo_conflict` and
+//! nothing is written, until the window sends the undo again with
+//! `overwrite` after the person confirmed.
+
+use isonomic_client::{AppClient, ClientError};
+use isonomic_proto::agents::kits::Remember;
+use isonomic_proto::agents::{DecideApproval, DecisionInput, SessionId};
+use isonomic_proto::files::{FileChange, ListChanges};
+use isonomic_proto::manifest::AgentsAccess;
+use isonomic_proto::permissions::{FolderAccess, GrantPermission, Grantable, LinkFolder};
+use isonomic_proto::{Capabilities, ErrorCode, Manifest};
+use isonomic_testkit::TestEngine;
+
+const CHAT: &str = "com.isonomic.chat";
+
+fn manifest(id: &str, kits: &[&str]) -> Manifest {
+    Manifest {
+        id: id.into(),
+        name: "App".into(),
+        version: "0.1.0".into(),
+        icon: "app".into(),
+        capabilities: Capabilities {
+            agents: Some(AgentsAccess {
+                kits: kits.iter().map(|k| k.to_string()).collect(),
+            }),
+            ..Default::default()
+        },
+        schemas: vec![],
+    }
+}
+
+fn app(engine: &TestEngine, id: &str) -> AppClient {
+    engine
+        .client()
+        .scoped(engine.grant(&manifest(id, &["files"])))
+}
+
+fn code<T: std::fmt::Debug>(result: Result<T, ClientError>) -> ErrorCode {
+    match result {
+        Err(ClientError::Engine(e)) => e.code,
+        other => panic!("expected an engine error, got {other:?}"),
+    }
+}
+
+/// Link `<scratch>/<name>` to `app` for reading and changes; its id.
+async fn link(engine: &TestEngine, app: &str, name: &str) -> String {
+    link_as(engine, app, name, FolderAccess::ReadWrite).await
+}
+
+async fn link_as(engine: &TestEngine, app: &str, name: &str, access: FolderAccess) -> String {
+    let root = engine.permissions().scratch_root();
+    let path = root.join(name).to_string_lossy().into_owned();
+    let grant = GrantPermission {
+        app: app.into(),
+        grant: Grantable::Folder(LinkFolder { path, access }),
+        session: None,
+        expires_at: None,
+    };
+    let held = engine.client().permissions().grant(grant).await.unwrap();
+    held.folders.last().unwrap().id.clone()
+}
+
+/// Have the model call one files tool in `session`, and allow it as the
+/// person when it asks. Each call is made a millisecond after the last.
+async fn act(engine: &TestEngine, app: &AppClient, session: &SessionId, tool: &str, input: &str) {
+    engine.agents().advance(1);
+    engine
+        .agents()
+        .with(|host| host.model.calls(&[(tool, input)]));
+    let agents = app.agents();
+    agents.send_text(session, "Go on.").await.unwrap();
+    for pending in agents.approvals(None).await.unwrap() {
+        let approval = pending.request.approval.clone();
+        let owner = pending.app.as_str().to_string();
+        let person = engine
+            .agents()
+            .user_action(Some(&owner), &pending.session, &approval);
+        let decide = DecideApproval {
+            session: pending.session.clone(),
+            approval,
+            decision: DecisionInput::Allow,
+            user_action: Some(person),
+            remember: Some(Remember::Session),
+        };
+        agents.decide_with(decide).await.unwrap();
+    }
+}
+
+async fn write(engine: &TestEngine, app: &AppClient, session: &SessionId, path: &str, text: &str) {
+    let input = format!("{{\"path\":\"{path}\",\"text\":\"{text}\"}}");
+    act(engine, app, session, "write_file", &input).await;
+}
+
+/// Every change of `app`, newest first.
+async fn listed(engine: &TestEngine) -> Vec<FileChange> {
+    let list = ListChanges {
+        app: Some(CHAT.into()),
+        ..Default::default()
+    };
+    engine.client().files().changes(list).await.unwrap().items
+}
+
+#[tokio::test]
+async fn an_edit_made_outside_stops_the_undo_until_the_person_overwrites() {
+    let engine = TestEngine::new();
+    let chat = app(&engine, CHAT);
+    let folder = link(&engine, CHAT, "Design").await;
+    engine.files().put(&folder, "notes.md", "one");
+    let before = engine.files().snapshot(&folder);
+    let session = chat.agents().create("test").await.unwrap();
+    write(&engine, &chat, &session, "Design/notes.md", "two").await;
+    let change = listed(&engine).await[0].clone();
+    // The person edits the file themselves.
+    engine.files().put(&folder, "notes.md", "mine");
+    let files = engine.client().files();
+    let refused = files.undo(CHAT, &change.id).await;
+    let Err(ClientError::Engine(e)) = refused else {
+        panic!("undone over the person's edit: {refused:?}")
+    };
+    assert_eq!(e.code, ErrorCode::UndoConflict);
+    assert!(e.message.contains("Design/notes.md"), "{}", e.message);
+    // Nothing was written, and the change can still be undone.
+    assert_eq!(
+        engine.files().read(&folder, "notes.md").as_deref(),
+        Some("mine")
+    );
+    assert!(listed(&engine).await[0].can_undo());
+    let undone = files.undo_overwriting(CHAT, &change.id).await.unwrap();
+    assert!(undone.undone);
+    assert_eq!(engine.files().snapshot(&folder), before);
+}
+
+/// A trashed file's place must still be empty, and a moved file must
+/// still be where the move put it, as the move left it.
+#[tokio::test]
+async fn a_trash_and_a_move_check_what_is_at_their_places() {
+    let engine = TestEngine::new();
+    let chat = app(&engine, CHAT);
+    let folder = link(&engine, CHAT, "Design").await;
+    engine.files().put(&folder, "old.md", "old");
+    engine.files().put(&folder, "notes.md", "one");
+    let session = chat.agents().create("test").await.unwrap();
+    act(
+        &engine,
+        &chat,
+        &session,
+        "trash_path",
+        r#"{"path":"Design/old.md"}"#,
+    )
+    .await;
+    let moved = r#"{"from":"Design/notes.md","to":"Design/kept.md"}"#;
+    act(&engine, &chat, &session, "move_path", moved).await;
+    let changes = listed(&engine).await;
+    let (moved, trashed) = (&changes[0], &changes[1]);
+    // Something new where the trashed file was; the moved file edited.
+    engine.files().put(&folder, "old.md", "new");
+    engine.files().put(&folder, "kept.md", "edited");
+    let files = engine.client().files();
+    for change in [trashed, moved] {
+        let refused = files.undo(CHAT, &change.id).await;
+        assert_eq!(code(refused), ErrorCode::UndoConflict, "{change:?}");
+    }
+    assert_eq!(
+        engine.files().read(&folder, "old.md").as_deref(),
+        Some("new")
+    );
+    assert_eq!(
+        engine.files().read(&folder, "kept.md").as_deref(),
+        Some("edited")
+    );
+    assert_eq!(engine.files().read(&folder, "notes.md"), None);
+    files.undo_overwriting(CHAT, &moved.id).await.unwrap();
+    assert_eq!(
+        engine.files().read(&folder, "notes.md").as_deref(),
+        Some("one")
+    );
+    assert_eq!(engine.files().read(&folder, "kept.md"), None);
+}
+
+/// A later recorded change is `changed_since`, with or without
+/// `overwrite`; an edit made outside is `undo_conflict`. Two changes one
+/// turn made to one file undo cleanly, newest first.
+#[tokio::test]
+async fn a_recorded_later_change_is_not_a_conflict() {
+    let engine = TestEngine::new();
+    let chat = app(&engine, CHAT);
+    let folder = link(&engine, CHAT, "Design").await;
+    engine.files().put(&folder, "notes.md", "one");
+    let before = engine.files().snapshot(&folder);
+    let session = chat.agents().create("test").await.unwrap();
+    // The first change asks; the answer is remembered for the session.
+    write(&engine, &chat, &session, "Design/notes.md", "two").await;
+    let three = r#"{"path":"Design/notes.md","text":"three"}"#;
+    let four = r#"{"path":"Design/notes.md","text":"four"}"#;
+    engine.agents().advance(1);
+    engine.agents().with(|host| {
+        host.model
+            .calls(&[("write_file", three), ("write_file", four)])
+    });
+    chat.agents().send_text(&session, "Go on.").await.unwrap();
+    assert_eq!(
+        engine.files().read(&folder, "notes.md").as_deref(),
+        Some("four")
+    );
+    let changes = listed(&engine).await;
+    assert_eq!(changes.len(), 3);
+    let files = engine.client().files();
+    for older in &changes[1..] {
+        let plain = files.undo(CHAT, &older.id).await;
+        assert_eq!(code(plain), ErrorCode::ChangedSince);
+        let forced = files.undo_overwriting(CHAT, &older.id).await;
+        assert_eq!(code(forced), ErrorCode::ChangedSince);
+    }
+    for change in &changes {
+        files.undo(CHAT, &change.id).await.unwrap();
+    }
+    assert_eq!(engine.files().snapshot(&folder), before);
+}

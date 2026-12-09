@@ -12,8 +12,8 @@
 {"type":"response","id":406,"result":{"undone":{"id":"change-9","app":"com.isonomic.chat","session":"s-2","call":"c-4","folder":"folder-1","path":"Design/old-icons","kind":"trash","at":1765300000000,"reversible":true,"undone":true}}}
 {"type":"event","subscription":7,"event":"file_change","data":{"id":"change-9","app":"com.isonomic.chat","session":"s-2","call":"c-4","folder":"folder-1","path":"Design/old-icons","kind":"trash","at":1765300000000,"reversible":true,"undone":true}}
 {"type":"event","subscription":7,"event":"file_change","data":{"id":"change-10","app":"com.isonomic.chat","session":"s-2","call":"c-6","folder":"folder-1","path":"Design/notes.md","kind":"write","at":1765301000000,"reversible":true,"undone":false}}
-{"type":"request","id":407,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-5"}}
-{"type":"response","id":407,"error":{"code":"changed_since","message":"A later change touched tokens.css. Undo that change first."}}
+{"type":"request","id":407,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-7"}}
+{"type":"response","id":407,"error":{"code":"changed_since","message":"A later change touched notes.md. Undo that change first."}}
 {"type":"request","id":408,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-8"}}
 {"type":"response","id":408,"error":{"code":"not_undoable","message":"Nothing was kept to undo this change with."}}
 {"type":"request","id":409,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-6"}}
@@ -24,3 +24,7 @@
 {"type":"response","id":411,"error":{"code":"not_found","message":"no such change for this app"}}
 {"type":"request","id":412,"token":"tok-chat-1","method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-9"}}
 {"type":"response","id":412,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call files.undo"}}
+{"type":"request","id":413,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-5"}}
+{"type":"response","id":413,"error":{"code":"undo_conflict","message":"Design/tokens.css was changed since. Nothing was undone."}}
+{"type":"request","id":414,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-5","overwrite":true}}
+{"type":"response","id":414,"result":{"undone":{"id":"change-5","app":"com.isonomic.chat","session":"s-1","call":"c-7","folder":"folder-1","path":"Design/tokens.css","kind":"write","at":1765296000000,"reversible":true,"undone":true}}}

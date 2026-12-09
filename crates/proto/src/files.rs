@@ -133,6 +133,15 @@ pub struct UndoChange {
     pub app: AppId,
     /// The change's `id`.
     pub change: String,
+    /// Put the earlier state back even where a place no longer holds what
+    /// the change left (`undo_conflict` otherwise). Only after the person
+    /// was shown that the file changed since and confirmed.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub overwrite: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[cfg(test)]

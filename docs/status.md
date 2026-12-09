@@ -12,7 +12,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 ## 2026-12-09 · Changes in linked folders, and their undo
 
-- New `files` interface: `files.changes` lists what sessions changed in linked folders, `files.undo` (the window's alone) takes one change back, and a `file_change` event keeps the window's list live. The test engine reads the list from the session logs and undoes through the files kit's in-memory store, so an undo out of order behaves as the kit's does. Open: a field naming the change an undo waits for, and an undo started by an app (`docs/interfaces/files.md`).
+- New `files` interface: `files.changes` lists what sessions changed in linked folders, `files.undo` (the window's alone) takes one change back, and a `file_change` event keeps the window's list live. The test engine reads the list from the session logs and undoes through the files kit's in-memory store, so an undo out of order behaves as the kit's does; it also refuses an undo over a place changed since (`undo_conflict`) unless the window overwrites. Open: a field naming the change an undo waits for, and an undo started by an app (`docs/interfaces/files.md`).
 
 ## 2026-12-09 · Harness at 2a3109c
 

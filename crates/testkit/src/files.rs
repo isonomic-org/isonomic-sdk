@@ -25,6 +25,7 @@ use isonomic_proto::files::{ChangeKind, FileChange, ListChanges, UndoChange};
 use isonomic_proto::{Call, ErrorCode, Reply, WireError};
 
 use crate::agents::AgentsState;
+use crate::files_left as left;
 use crate::oversize;
 use crate::permissions::PermissionsState;
 use crate::State;
@@ -35,6 +36,8 @@ pub(crate) struct FilesState {
     undone: HashSet<(SessionId, CallId)>,
     /// Every change as the shell was last told of it, by id.
     announced: HashMap<String, FileChange>,
+    /// What each change left at its places, for the undo's check.
+    left: left::Left,
 }
 
 fn error(code: ErrorCode, message: impl Into<String>) -> WireError {
@@ -169,7 +172,7 @@ fn changes(state: &State, app: Option<&str>, request: ListChanges) -> Result<Rep
         }
     }
     if let Some(folder) = &request.folder {
-        if !permissions.links(named, folder) {
+        if !permissions.linked_once(named, folder) {
             return Err(error(ErrorCode::NotFound, "no such folder for this app"));
         }
     }
@@ -213,10 +216,12 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     let permissions = state.permissions.lock().unwrap();
     let mut files = state.files.lock().unwrap();
     let all = journal(&agents, &permissions, &files);
+    left::note(&mut files.left, &agents, &all);
     let found = all
-        .into_iter()
-        .find(|c| c.app == request.app && c.id == request.change);
-    let mut change = found.ok_or_else(no_change)?;
+        .iter()
+        .position(|c| c.app == request.app && c.id == request.change);
+    let at = found.ok_or_else(no_change)?;
+    let mut change = all[at].clone();
     if change.undone {
         let message = "This change was already undone.";
         return Err(error(ErrorCode::AlreadyUndone, message));
@@ -228,6 +233,15 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     if !change.reversible {
         let message = "Nothing was kept to undo this change with.";
         return Err(error(ErrorCode::NotUndoable, message));
+    }
+    // A place that no longer holds what the change left was changed by
+    // something else: the earlier state goes over it only when told to.
+    // (Under a later recorded change, the store refuses below.)
+    if !request.overwrite && !left::covered(&all, at) {
+        if let Some(place) = left::conflict(&files.left, &agents, &change) {
+            let message = format!("{place} was changed since. Nothing was undone.");
+            return Err(error(ErrorCode::UndoConflict, message));
+        }
     }
     let by = ChangeId {
         session: change.session.clone(),
@@ -241,6 +255,9 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     })?;
     files.undone.insert((by.session, by.call));
     change.undone = true;
+    // The changes this one covered hold what they left again.
+    let all = journal(&agents, &permissions, &files);
+    left::note(&mut files.left, &agents, &all);
     Ok(Reply::Undone(Box::new(change)))
 }
 
@@ -257,6 +274,7 @@ pub(crate) fn sync(state: &State) {
         }
         let mut files = state.files.lock().unwrap();
         let all = journal(&agents, &permissions, &files);
+        left::note(&mut files.left, &agents, &all);
         let news: Vec<FileChange> = all
             .iter()
             .filter(|c| files.announced.get(&c.id) != Some(c))
@@ -293,9 +311,12 @@ pub struct FakeFiles {
 }
 
 impl FakeFiles {
-    /// Put a file in a linked folder, as if it had been there all along:
-    /// no change is recorded for it.
+    /// Put a file in a linked folder, as the person or another program
+    /// would: no change is recorded for it. Over a file a session changed,
+    /// it is an edit made since, which that change's undo then refuses.
     pub fn put(&self, folder: &str, path: &str, text: &str) {
+        // Note first what the changes so far left.
+        sync(&self.state);
         self.state
             .agents
             .lock()

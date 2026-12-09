@@ -48,6 +48,7 @@ fn undo(app: &str) -> Call {
     Call::FilesUndo(UndoChange {
         app: app.into(),
         change: "change-1".into(),
+        overwrite: false,
     })
 }
 

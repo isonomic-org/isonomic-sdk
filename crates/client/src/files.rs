@@ -54,12 +54,35 @@ impl Files {
     /// they were before it; nothing else in the folder moves. Refused,
     /// changing nothing, with `changed_since` while a later change that is
     /// not undone touched one of the same places (undo that one first),
-    /// `not_undoable`, `already_undone`, `folder_not_linked` or
-    /// `not_found`.
+    /// with `undo_conflict` when a place no longer holds what the change
+    /// left (something else changed it since), or with `not_undoable`,
+    /// `already_undone`, `folder_not_linked` or `not_found`.
     pub async fn undo(&self, app: &str, change: &str) -> Result<FileChange, ClientError> {
+        self.undo_with(app, change, false).await
+    }
+
+    /// Shell only: the same undo, put over whatever is at the change's
+    /// places now. For after `undo_conflict` alone, once the person was
+    /// shown that the file changed since and confirmed: what is there is
+    /// replaced. A later recorded change still refuses (`changed_since`).
+    pub async fn undo_overwriting(
+        &self,
+        app: &str,
+        change: &str,
+    ) -> Result<FileChange, ClientError> {
+        self.undo_with(app, change, true).await
+    }
+
+    async fn undo_with(
+        &self,
+        app: &str,
+        change: &str,
+        overwrite: bool,
+    ) -> Result<FileChange, ClientError> {
         let call = Call::FilesUndo(UndoChange {
             app: app.into(),
             change: change.to_string(),
+            overwrite,
         });
         match self.client.send(self.token.clone(), call, None).await? {
             Reply::Undone(change) => Ok(*change),

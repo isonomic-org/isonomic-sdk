@@ -152,7 +152,10 @@ impl Agents {
         match self.call(call).await? {
             Reply::Purged(report) => {
                 // The app's file changes went with its sessions.
-                let gone = |c: &isonomic_proto::files::FileChange| Some(c.app.as_str()) == app;
+                // A purge that named no app: drop them all, to be listed again.
+                let gone = |c: &isonomic_proto::files::FileChange| {
+                    app.is_none_or(|app| c.app.as_str() == app)
+                };
                 let files = &self.client.files_tx;
                 files.send_if_modified(|states| {
                     let before = states.len();

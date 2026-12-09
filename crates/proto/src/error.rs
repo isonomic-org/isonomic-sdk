@@ -143,6 +143,10 @@ pub enum ErrorCode {
     /// `files.undo` of a change in a folder that is no longer linked to
     /// the app.
     FolderNotLinked,
+    /// `files.undo` where a place the change touched no longer holds what
+    /// the change left: something else changed it since. Nothing was
+    /// written; the message names the place.
+    UndoConflict,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

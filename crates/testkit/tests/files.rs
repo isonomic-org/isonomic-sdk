@@ -329,13 +329,21 @@ async fn an_unlinked_folders_changes_stay_listed_and_cannot_be_undone() {
     let refused = shell.files().undo(CHAT, &id).await;
     assert_eq!(code(refused), ErrorCode::FolderNotLinked);
     assert_eq!(engine.files().read(&folder, "a.md").as_deref(), Some("a"));
-    // The folder is no longer one of the app's; its session still is.
+    // The unlinked folder still lists its changes, as its session does.
     let by_folder = ListChanges {
         folder: Some(folder),
         ..of(CHAT)
     };
-    let gone = shell.files().changes(by_folder).await;
-    assert_eq!(code(gone), ErrorCode::NotFound);
+    let page = shell.files().changes(by_folder).await.unwrap();
+    assert_eq!(page.items, changes);
+    let never = ListChanges {
+        folder: Some("folder-99".into()),
+        ..of(CHAT)
+    };
+    assert_eq!(
+        code(shell.files().changes(never).await),
+        ErrorCode::NotFound
+    );
     let by_session = ListChanges {
         session: Some(session),
         ..of(CHAT)

@@ -7,7 +7,7 @@ The changes agent sessions made in linked folders, and taking one back. Every ch
 | Method | Who | Params | Reply |
 | --- | --- | --- | --- |
 | `files.changes` | An app for itself; the shell for any app | `{ app?, session?, folder?, cursor?, limit? }` | `file_changes { items: [FileChange], next? }`: one page, newest first |
-| `files.undo` | Shell only | `{ app, change }` | `undone FileChange`: the change as it now stands |
+| `files.undo` | Shell only | `{ app, change, overwrite? }` | `undone FileChange`: the change as it now stands |
 
 ```json
 {"type":"request","id":400,"method":"files.changes","params":{"app":"com.isonomic.chat","folder":"folder-1","limit":4}}
@@ -27,32 +27,40 @@ The changes agent sessions made in linked folders, and taking one back. Every ch
 - **`kind`**: `write` (a file created or replaced, or text added to its end), `edit` (one place in a file's text replaced), `move` or `trash`. A newer value decodes as `unrecognized`: list it by its paths.
 - **`at`**: when it was made, in milliseconds since the Unix epoch.
 - **`reversible`**: whether the engine holds what an undo needs. It is `false` for a change the engine could not keep the earlier state of (a file over the size it keeps, a folder where it keeps nothing: the approval for such a change said `reversible: false` too) and for every change in a folder that is no longer linked. List such a change, and offer no undo for it.
+- **`overwrite`** on `files.undo`: put the earlier state back even where a place was changed since. Absent means `false`. See Rules.
 - **`undone`**: whether it was undone. Offer an undo when `reversible && !undone` (`FileChange::can_undo`). There is no redo.
-- **`session`, `folder`** on `files.changes` narrow the list; both may be given, and neither means every change of the app's sessions. **`limit`** is the page size: 0 or absent means 50, and no page is longer than 200. **`next`** is absent on the last page; pass it as `cursor` for the page after it. A change made meanwhile is never on a later page: it would have come first.
+- **`session`, `folder`** on `files.changes` narrow the list; both may be given, and neither means every change of the app's sessions. **`limit`** is the page size: 0 or absent means 50, and no page is longer than 200. **`next`** is absent on the last page; pass it as `cursor` for the page after it. A page may hold fewer than `limit` and still have a `next` (a page never exceeds one frame): only an absent `next` ends the list. A change made meanwhile is never on a later page: it would have come first. A cursor whose change is gone (its app was purged between pages) is `bad_request`: list again from the start.
 
 ## Rules
 
 - **Only the window undoes.** `proto::auth` refuses `files.undo` to every app token with `capability_denied`, whatever its manifest says: an undo changes the person's files, so the window calls it after the person acts, as it does `permissions.grant`. An app that wants to offer an undo asks the window to.
-- **An app sees only its own.** An app lists the changes of its own sessions, and only when its manifest names the `files` kit; naming another app is `capability_denied`. The shell must name the app (`bad_request` otherwise). A session, folder or change id that is not that app's is `not_found`, as is an app the engine never approved.
+- **An app sees only its own.** An app lists the changes of its own sessions, and only when its manifest names the `files` kit; naming another app is `capability_denied`. The shell must name the app (`bad_request` otherwise). A session or change id that is not that app's, and a folder id that was never linked to it, is `not_found`, as is an app the engine never approved.
 - **An undo puts back only what its change touched.** The places the change touched are as they were just before it: the file a write or an edit changed; both ends of a move; a trashed file or folder, with everything under it, back from the Trash. Nothing else in the folder moves, so another session's change elsewhere in it stays. A folder a change had to make goes once nothing is left in it: with the last change in it to be undone.
-- **An undo never replaces a later change.** While a later change that is not undone touched any of the same places (in the same folder, one path at or under the other), the undo is refused with `changed_since` and changes nothing. Undo the later change first; then the earlier one goes through. So changes on the same place are undone newest first, and changes on different places in any order: undoing an older change after newer ones never loses a file. The later change counts whichever session or app made it.
-- **A purged session's change holds its places for good.** `sessions.purge` deletes an app's sessions and what the engine kept for their undo; the files stay as they are. The purged changes leave the list. An earlier change of another app under one of them (two apps linked the same folder) stays listed and answers `changed_since`: nothing can put the purged change back first.
-- **`reversible: true` is not a promise.** It says the engine holds the earlier state, not that the undo goes through now: it may wait for a later change, as above. The error's message names the place the later change touched.
-- **An unlinked folder's changes stay listed** under their sessions with `reversible: false`, and an undo there is `folder_not_linked`: the engine no longer reaches the folder. Linking the path again is a new folder with a new id; it brings no undo back. A folder narrowed to `read` still undoes: the undo is the person's, and it takes the app's change back.
+- **An undo never replaces a later change the engine recorded.** While a later change in the same linked folder that is not undone touched any of the same places (one path at or under the other), the undo is refused with `changed_since` and changes nothing. Undo the later change first; then the earlier one goes through. So changes on the same place are undone newest first, and changes on different places in any order: undoing an older change after newer ones never loses a file a session wrote. The later change counts whichever of the app's sessions made it. In the examples here `change-10` wrote `Design/notes.md` after `change-7` moved it away, so `change-7` waits.
+- **An undo never goes over an edit made since.** Before it writes anything, the engine checks that every place the change touched still holds exactly what the change left: the same content for a file it wrote or edited (compared by a hash taken when the change was made); for a move, nothing where the file was and the same content where it went; for a trash, nothing at the place. If any place differs, whatever changed it (the person's own edit, another program, another app through its own link to the same folder), the undo is refused with `undo_conflict`, the message names the place, and nothing is written.
+- **Only the person overrides that.** On `undo_conflict` the window shows the person that the file was changed since and that undoing replaces what is there now; if they confirm, it sends the undo again with `overwrite: true`, and the earlier state goes over the places as they are. `overwrite` skips this one check and no other: a later recorded change still answers `changed_since`.
+- **`changed_since` or `undo_conflict`.** `changed_since` is a later change the engine recorded in the same linked folder: there is something to undo first. `undo_conflict` is a place that does not match and no such change: only the person can decide. A linked folder is one app's, with its own id, so a change another app made to the same file through its own link is not a recorded later change here; it shows as `undo_conflict`.
+- **A purge takes the undo with it.** `sessions.purge` deletes an app's sessions and what the engine kept for their undo; the files stay as they are, and the app's changes leave the list.
+- **`reversible: true` is not a promise.** It says the engine holds the earlier state, not that the undo goes through now: it may wait for a later change, or stop at a place changed since, as above. The error's message names the place the later change touched.
+- **An unlinked folder's changes stay listed** under their sessions with `reversible: false`, and an undo there is `folder_not_linked`: the engine no longer reaches the folder. Linking the path again is a new folder with a new id; it brings no undo back. A folder narrowed to `read` still undoes: the undo is the person's, and it takes the app's change back; the window confirms it with the person first. A folder that was unlinked still filters `files.changes` by its id.
 - **Once.** An undone change answers `already_undone`.
 
 ```json
-{"type":"request","id":407,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-5"}}
-{"type":"response","id":407,"error":{"code":"changed_since","message":"A later change touched tokens.css. Undo that change first."}}
+{"type":"event","subscription":7,"event":"file_change","data":{"id":"change-10","app":"com.isonomic.chat","session":"s-2","call":"c-6","folder":"folder-1","path":"Design/notes.md","kind":"write","at":1765301000000,"reversible":true,"undone":false}}
+{"type":"request","id":407,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-7"}}
+{"type":"response","id":407,"error":{"code":"changed_since","message":"A later change touched notes.md. Undo that change first."}}
 {"type":"request","id":408,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-8"}}
 {"type":"response","id":408,"error":{"code":"not_undoable","message":"Nothing was kept to undo this change with."}}
+{"type":"request","id":413,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-5"}}
+{"type":"response","id":413,"error":{"code":"undo_conflict","message":"Design/tokens.css was changed since. Nothing was undone."}}
+{"type":"request","id":414,"method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-5","overwrite":true}}
 {"type":"request","id":412,"token":"tok-chat-1","method":"files.undo","params":{"app":"com.isonomic.chat","change":"change-9"}}
 {"type":"response","id":412,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call files.undo"}}
 ```
 
 ## Events
 
-The shell hears of changes on its status subscription (`system.subscribe`), as it does of connections: one `file_change` carrying the whole `FileChange` when a change is made, and again whenever it reads differently (it was undone, or `reversible` turned `false` because its folder was unlinked). The newest event for an `id` replaces what the window held. No event says a change is gone: after `sessions.purge` of an app, drop that app's changes. An app gets no event; its sessions' `tool.result` events already tell it of each change.
+The shell hears of changes on its status subscription (`system.subscribe`), as it does of connections: one `file_change` carrying the whole `FileChange` when a change is made, and again whenever it reads differently (it was undone, or `reversible` turned `false` because its folder was unlinked). The newest event for an `id` replaces what the window held. No event says a change is gone: after `sessions.purge` of an app, drop that app's changes. Nothing on the wire tells the window that an app was removed either; drop its changes when the window removes it. An event over the frame limit is dropped (`docs/versioning.md`): the window's view is stale until it lists again. An app gets no event; its sessions' `tool.result` events already tell it of each change.
 
 ```json
 {"type":"event","subscription":7,"event":"file_change","data":{"id":"change-10","app":"com.isonomic.chat","session":"s-2","call":"c-6","folder":"folder-1","path":"Design/notes.md","kind":"write","at":1765301000000,"reversible":true,"undone":false}}
@@ -65,27 +73,32 @@ In the client, `client.files().announced()` is a watch of the newest state per i
 | Code | When |
 | --- | --- |
 | `capability_denied` | An app token called `files.undo`; an app named another app; an app whose manifest does not name the `files` kit, or without the `agents` capability |
-| `bad_request` | The shell's `files.changes` without an app; a `cursor` that is no page's `next` |
-| `not_found` | No such app, or no such session, folder or change for that app |
+| `bad_request` | The shell's `files.changes` without an app; a `cursor` that is no page's `next`, or whose change is gone |
+| `not_found` | No such app; no such session or change for that app; a folder id never linked to it |
 | `already_undone` | `files.undo` of a change that was undone |
 | `folder_not_linked` | `files.undo` of a change in a folder no longer linked to the app |
 | `not_undoable` | `files.undo` of a change with `reversible: false` in a folder that is still linked |
 | `changed_since` | `files.undo` while a later change that is not undone touched one of the same places. Nothing was changed |
+| `undo_conflict` | `files.undo` without `overwrite` where a place the change touched no longer holds what the change left. Nothing was written; the message names the place |
+| `internal` | The file service failed part-way (the disk refused a write, say). The change stays not undone; the message says what failed |
 
-They are checked in that order, so an undone change in an unlinked folder is `already_undone`.
+Apart from `internal`, they are checked in that order, so an undone change in an unlinked folder is `already_undone`.
 
 ## What an engine does
 
 The list is the engine's own record; the undo is its file service's (`harness_toolkit::files::FileSystem`).
 
-- **Record each change** when a files tool's result says one was made: the session and call (together the service's `ChangeId`), and from the result's `meta` the folder (`scope`), `path`, `to`, and whether `pre_image` is there, which is `reversible`. A call that failed, or an edit that found nothing to change, made no change.
+- **Record each change** when a files tool's result says one was made: the session and call (together the service's `ChangeId`), and from the result's `meta` the folder (`scope`), `path`, `to`, and whether `pre_image` is there, which is `reversible`. A call that failed, or an edit that found nothing to change, made no change. The result does not say so outright: `pre_image` is there only when something changed and can be undone, so a result without it is either no change or a change nothing was kept for. An engine tells the two apart from what it knows of the call (the test engine reads the result's text, which starts with "No change").
 - **Undo** with `FileSystem::undo(app, ChangeId { session, call })`, and answer its `files.changed_since` as `changed_since`. The service answers "done" for a change it does not know and for one it kept nothing for, so check the record first: the id, `undone`, the folder still linked, `reversible`.
+- **Keep what each change left**: when a change is recorded, a hash of the content at each place it touched (and that a place is empty, after a move or a trash). Before an undo without `overwrite`, and when no later recorded change covers the places, compare; answer `undo_conflict` on a difference. Check and write under the file service's own lock where it has one, so nothing changes a place between the two.
 - **Purge**: `FileSystem::forget` already drops what was kept; drop the record's entries too.
 - **Tell the shell** with a `file_change` on every status subscription.
 - Keep `id` stable for as long as the change is listed, and page by position in the record, not by time: two changes may share an `at`.
 
 ## Open points
 
+- **The check and the write are two steps** until the file service makes the comparison itself, inside its undo: an edit that lands between them is replaced.
+- **Whether a result made a change.** A flag in the files tool result's `meta` saying a change was made would replace the inference above.
 - **Which change an undo waits for.** A window learns that an undo waits only by trying it. An optional field naming the later change would let it say so before; the file service has no call that answers this without undoing.
 - **A change the service can no longer undo** (what it kept was dropped for space or age) has no way to turn `reversible` to `false`: the service does not tell the engine.
 - **An undo an app starts.** It would carry the person's user-action token, as `approvals.decide` does; how such a token is minted outside an approval is not decided (the same open point as `permissions.request`).
@@ -94,8 +107,8 @@ The list is the engine's own record; the undo is its file service's (`harness_to
 
 `TestEngine::files()` reaches the in-memory folders the files kit works on; name a folder by its id.
 
-- `put(folder, path, text)` puts a file there with no change recorded; `read` and `snapshot` read it back, for comparing a folder before and after.
+- `put(folder, path, text)` puts a file there with no change recorded, as the person's own edit would (over a file a session changed, that change's undo then answers `undo_conflict`); `read` and `snapshot` read it back, for comparing a folder before and after.
 - `keep_nothing(folder)`: changes there from now on ask as ones that cannot be undone and list with `reversible: false`.
-- The list is read from the session logs, and the undo is the kit's own in-memory store's, so the rules above are the kit's.
+- The list is read from the session logs, and the undo is the kit's own in-memory store's, so the rules above are the kit's. Each link has its own in-memory folder, so two apps never share a file.
 - A change's `id` is made of its session and call. Changes made at the same clock time list by session, then in the session's order: move the clock (`agents().advance`) between calls to tell sessions apart.
 - `file_change` events follow every call that may have made or altered a change, and `agents().advance`.
