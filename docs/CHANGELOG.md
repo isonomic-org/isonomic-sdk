@@ -10,6 +10,11 @@ Client: `Subscription::ended()`, `LiveQuery::ended()` and `EventStream::ended()`
 
 - **Breaking for Rust:** `agents::EndReason` is now `#[non_exhaustive]` with new variants; add a `_` arm where it is matched. `SubscriptionEnded` is `#[non_exhaustive]`: build it with `SubscriptionEnded::new(reason)`.
 - **Engine:** send `subscription_ended` when it ends a subscription for a revoked token, a manifest change that takes away read access, a shutdown (before connections drop) or a stream it can no longer serve (`other`); `session_ended` with the matching reason for a session stream. **Window, apps:** handle `LiveQuery::ended`, `EventStream::ended`, `ClientError::Ended` and the new `EndReason`s; open the stream again when the reason allows (after reconnecting for `engine_shutdown`, never under the same token for `revoked`).
+## Unreleased: client fix, every dropped stream is closed (#80)
+
+**No wire change.** Dropping a `SessionStream`, `EventStream`, `LiveQuery` or unfinished `ModelStream` queued its close on the client's 64-place request queue and lost it when the queue was full, so of 300 streams dropped at once only about a hundred were closed on the engine; the rest went on sending events nobody read. A drop's close now goes on a queue of its own that never fills and never blocks the drop, and it is sent before any call made after the drop, so 2,000 streams dropped together send 2,000 unsubscribes. Closes go out even when the dropped streams held the last client handle. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
+
+- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.
 
 ## Unreleased: a message over the frame limit no longer stops the connection
 
@@ -24,15 +29,6 @@ Client: `Subscription::ended()`, `LiveQuery::ended()` and `EventStream::ended()`
 **No wire change.** Three places where the test engine behaved unlike an engine. A call on an interface slowed with `TestEngine::slow` is answered from a task of its own, so it holds only the calls behind it on the same interface; calls on one interface stay in order, and with nothing slowed every call on a connection is answered in the order sent. `go_offline` tells the agent host that each app on a dropped connection went, so an open client tool call leaves its session `awaiting_client`; the app is back with its first call on a new connection. `revoke_all` stops every stream its tokens opened: a model stream with a last chunk `stop: cancelled`, any other by sending no more events (the client sees no end for those today). `docs/interfaces/apps.md` and `docs/conformance.md` now say an engine stops a revoked token's streams, and that an app should treat a revoke as the end of what it opened.
 
 - **Engine:** stop a token's streams when it is revoked, as above, and tell the session host an app went when its last connection drops. **Window, apps:** a test that slows one interface no longer waits on it for calls to others.
-
-
-
-
-
-
-
-
-
 
 ## Unreleased: reports scrub every field, secrets by name and shape
 
