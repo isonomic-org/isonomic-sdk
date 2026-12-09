@@ -1,0 +1,321 @@
+name: ui-qa
+
+# Shared UI QA for Isonomic repositories with a window: runs a caller-given
+# command (screenshots, interaction tests, reports) on Linux, and on macOS
+# and Windows when the caller asks, then uploads what it wrote. Called from
+# a job named `ui-qa` in the caller, at a fixed commit; docs/ci-ui-qa.md in
+# isonomic-sdk has the caller, the inputs and the secret. Inside, the github
+# context is the caller's. Every action is pinned to a full commit hash, with
+# its version in a comment; no checkout keeps credentials. Nothing here
+# depends on the event, so manual, scheduled and pull request runs all work.
+
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: Shell command that runs the QA, for example cargo xtask ui-qa.
+        type: string
+        required: true
+      linux:
+        description: Run on Linux.
+        type: boolean
+        default: true
+      macos:
+        description: Run on macOS. macOS minutes cost about ten times as much as Linux.
+        type: boolean
+        default: false
+      windows:
+        description: Run on Windows.
+        type: boolean
+        default: false
+      linux-runner:
+        description: >-
+          Runner label for Linux, or a JSON list of labels. Also runs the
+          small job that plans the others.
+        type: string
+        default: ubuntu-latest
+      macos-runner:
+        description: Runner label for macOS, or a JSON list of labels. Empty means macos-latest.
+        type: string
+        default: ""
+      windows-runner:
+        description: Runner label for Windows, or a JSON list of labels. Empty means windows-latest.
+        type: string
+        default: ""
+      toolchain:
+        description: Rust toolchain, for example stable or 1.97.
+        type: string
+        default: stable
+      virtual-display:
+        description: On Linux, run the commands under a virtual X display (xvfb-run).
+        type: boolean
+        default: false
+      linux-gui-libs:
+        description: Install the system libraries the UI framework needs on Linux.
+        type: boolean
+        default: true
+      apt-packages:
+        description: Extra Linux packages to install, space separated.
+        type: string
+        default: ""
+      sdk:
+        description: Check out isonomic-sdk next to this repository, at the commit in SDK_REF.
+        type: boolean
+        default: false
+      ui:
+        description: >-
+          Check out isonomic-ui-kit into ../isonomic-ui, at the commit in
+          UI_REF, or in the SDK checkout's UI_REF when this repository has
+          none.
+        type: boolean
+        default: false
+      harness:
+        description: >-
+          Let cargo fetch git dependencies on isonomic-harness over SSH.
+          Needs the HARNESS_DEPLOY_KEY secret.
+        type: boolean
+        default: false
+      artifacts:
+        description: >-
+          Path, relative to the repository, to upload when the job ends,
+          whatever its result. Empty uploads nothing.
+        type: string
+        default: ""
+      retention-days:
+        description: Days to keep the uploaded artifacts.
+        type: number
+        default: 14
+      extra-command:
+        description: >-
+          Shell command run after the QA command, only when the caller passes
+          the QA_EXTRA_KEY secret; it reads the key from $QA_EXTRA_KEY.
+          Skipped with a notice when the secret is empty.
+        type: string
+        default: ""
+      timeout-minutes:
+        description: Time limit for each QA job.
+        type: number
+        default: 60
+    secrets:
+      SDK_DEPLOY_KEY:
+        required: false
+      UI_DEPLOY_KEY:
+        required: false
+      HARNESS_DEPLOY_KEY:
+        required: false
+      # Given only to the extra-command step.
+      QA_EXTRA_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ${{ fromJSON(startsWith(inputs.linux-runner, '[') && inputs.linux-runner || toJSON(inputs.linux-runner)) }}
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Choose the systems
+        id: plan
+        shell: bash
+        env:
+          LINUX: ${{ inputs.linux }}
+          MACOS: ${{ inputs.macos }}
+          WINDOWS: ${{ inputs.windows }}
+          LINUX_RUNNER: ${{ inputs.linux-runner }}
+          MACOS_RUNNER: ${{ inputs.macos-runner }}
+          WINDOWS_RUNNER: ${{ inputs.windows-runner }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, sys
+
+          def runner(name, fallback):
+              value = os.environ[name].strip() or fallback
+              if value.startswith("["):
+                  labels = json.loads(value)
+                  if not labels or not all(isinstance(l, str) and l for l in labels):
+                      sys.exit(f"::error::{name} must be a label or a JSON list of labels")
+                  return labels
+              return value
+
+          legs = []
+          if os.environ["LINUX"] == "true":
+              legs.append({"os": "linux", "runner": runner("LINUX_RUNNER", "ubuntu-latest")})
+          if os.environ["MACOS"] == "true":
+              legs.append({"os": "macos", "runner": runner("MACOS_RUNNER", "macos-latest")})
+          if os.environ["WINDOWS"] == "true":
+              legs.append({"os": "windows", "runner": runner("WINDOWS_RUNNER", "windows-latest")})
+          if not legs:
+              sys.exit("::error::no system chosen: set at least one of linux, macos or windows")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("matrix=" + json.dumps({"include": legs}) + "\n")
+          for leg in legs:
+              print(f"{leg['os']}: {json.dumps(leg['runner'])}")
+          PY
+
+  qa:
+    name: ${{ matrix.os }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ (inputs.sdk || inputs.ui) && github.event.repository.name || '.' }}
+    steps:
+      # Frees about 20 GB of tool sets this job never uses. Only on hosted
+      # runners: a runner of the caller's own is left as it is.
+      - name: Free disk space
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        # Runs before the checkout, so the job's default directory does not exist yet.
+        working-directory: ${{ github.workspace }}
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: ${{ (inputs.sdk || inputs.ui) && github.event.repository.name || '' }}
+          persist-credentials: false
+
+      - name: Read the pinned SDK commit
+        if: inputs.sdk
+        id: sdk
+        run: |
+          ref=$(tr -d '[:space:]' < SDK_REF 2>/dev/null || true)
+          if [ -z "$ref" ]; then
+            echo "::error::No SDK_REF, or it is empty, so the isonomic-sdk commit is unknown."
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: inputs.sdk
+        with:
+          repository: isonomic-org/isonomic-sdk
+          ref: ${{ steps.sdk.outputs.ref }}
+          path: isonomic-sdk
+          ssh-key: ${{ secrets.SDK_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Read the pinned UI commit
+        if: inputs.ui
+        id: ui
+        run: |
+          # A repository that gets Isonomic UI through the SDK keeps no
+          # UI_REF of its own: the SDK's pin is the one pin.
+          file=UI_REF
+          if [ ! -f "$file" ]; then file=../isonomic-sdk/UI_REF; fi
+          ref=$(tr -d '[:space:]' < "$file" 2>/dev/null || true)
+          if [ -z "$ref" ]; then
+            echo "::error::No UI_REF, or it is empty, so the isonomic-ui-kit commit is unknown."
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: inputs.ui
+        with:
+          repository: isonomic-org/isonomic-ui-kit
+          ref: ${{ steps.ui.outputs.ref }}
+          path: isonomic-ui
+          ssh-key: ${{ secrets.UI_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Git access to isonomic-harness
+        if: inputs.harness
+        env:
+          KEY: ${{ secrets.HARNESS_DEPLOY_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Secret HARNESS_DEPLOY_KEY is not set, so cargo cannot fetch isonomic-harness over SSH."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/isonomic_harness
+          chmod 600 ~/.ssh/isonomic_harness
+          ssh-keyscan -t ed25519,rsa github.com >> ~/.ssh/known_hosts 2>/dev/null
+          printf 'Host github.com\n  IdentityFile ~/.ssh/isonomic_harness\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+          echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+
+      - name: Linux system libraries
+        if: runner.os == 'Linux' && (inputs.linux-gui-libs || inputs.virtual-display || inputs.apt-packages != '')
+        env:
+          GUI: ${{ inputs.linux-gui-libs }}
+          DISPLAY_NEEDED: ${{ inputs.virtual-display }}
+          EXTRA: ${{ inputs.apt-packages }}
+        run: |
+          pkgs="$EXTRA"
+          if [ "$GUI" = "true" ]; then
+            pkgs="$pkgs mesa-vulkan-drivers libvulkan-dev libxkbcommon-dev libxkbcommon-x11-dev \
+              libwayland-dev libxcb1-dev libx11-xcb-dev libasound2-dev libfontconfig-dev \
+              libfreetype-dev libssl-dev"
+          fi
+          if [ "$DISPLAY_NEEDED" = "true" ]; then pkgs="$pkgs xvfb xauth"; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq $pkgs
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master as of 2026-11-15
+        with:
+          toolchain: ${{ inputs.toolchain }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ${{ (inputs.sdk || inputs.ui) && github.event.repository.name || '.' }}
+          key: ui-qa
+
+      - name: UI QA
+        env:
+          COMMAND: ${{ inputs.command }}
+          XVFB: ${{ runner.os == 'Linux' && inputs.virtual-display }}
+        run: |
+          if [ "$XVFB" = "true" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" bash -eo pipefail -c "$COMMAND"
+          else
+            bash -eo pipefail -c "$COMMAND"
+          fi
+
+      # Secrets cannot be read in `if:`, so this step says whether the key is
+      # there without showing it.
+      - name: Is the extra key passed
+        id: extra
+        if: inputs.extra-command != ''
+        env:
+          KEY: ${{ secrets.QA_EXTRA_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::QA_EXTRA_KEY is not passed, so the extra QA step is skipped."
+          fi
+
+      - name: Extra QA
+        if: steps.extra.outputs.present == 'true'
+        env:
+          QA_EXTRA_KEY: ${{ secrets.QA_EXTRA_KEY }}
+          COMMAND: ${{ inputs.extra-command }}
+          XVFB: ${{ runner.os == 'Linux' && inputs.virtual-display }}
+        run: |
+          if [ "$XVFB" = "true" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" bash -eo pipefail -c "$COMMAND"
+          else
+            bash -eo pipefail -c "$COMMAND"
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && inputs.artifacts != ''
+        with:
+          name: ui-qa-${{ matrix.os }}
+          path: ${{ (inputs.sdk || inputs.ui) && format('{0}/{1}', github.event.repository.name, inputs.artifacts) || inputs.artifacts }}
+          retention-days: ${{ inputs.retention-days }}
+          if-no-files-found: warn

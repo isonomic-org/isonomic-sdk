@@ -1,0 +1,23 @@
+name: ui-qa-selftest
+
+# Runs the shared UI QA workflow on Linux only, by hand, to check that it
+# plans, runs a command and uploads its output. Never runs on its own.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-qa:
+    uses: ./.github/workflows/ui-qa-shared.yml
+    with:
+      linux-gui-libs: false
+      virtual-display: true
+      command: |
+        cargo --version
+        mkdir -p target/ui-qa
+        echo "display: $DISPLAY" > target/ui-qa/report.txt
+      artifacts: target/ui-qa
+      timeout-minutes: 10
