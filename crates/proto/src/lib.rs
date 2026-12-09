@@ -31,6 +31,7 @@ pub mod models;
 pub mod permissions;
 pub mod providers;
 mod reply;
+pub mod skills;
 pub mod sql;
 pub mod system;
 
@@ -326,6 +327,29 @@ pub enum Call {
     /// Shell only: disconnect a provider and forget its key.
     #[serde(rename = "models.provider_remove")]
     ModelsProviderRemove(providers::RemoveProvider),
+    /// The skills enabled for an app; for the shell, every kept skill.
+    #[serde(rename = "skills.list")]
+    SkillsList(skills::ListSkills),
+    /// One skill with its text.
+    #[serde(rename = "skills.get")]
+    SkillsGet(skills::GetSkill),
+    /// Propose a new personal skill. It is off until the person approves
+    /// it. An app's call needs a user-action token.
+    #[serde(rename = "skills.put")]
+    SkillsPut(skills::PutSkill),
+    /// Shell only: the person approved a proposed skill. Needs a
+    /// user-action token.
+    #[serde(rename = "skills.approve")]
+    SkillsApprove(skills::ApproveSkill),
+    /// Shell only: switch a skill on or off.
+    #[serde(rename = "skills.enable")]
+    SkillsEnable(skills::EnableSkill),
+    /// Shell only: pin or unpin a skill.
+    #[serde(rename = "skills.pin")]
+    SkillsPin(skills::PinSkill),
+    /// Shell only: delete a personal skill.
+    #[serde(rename = "skills.remove")]
+    SkillsRemove(skills::RemoveSkill),
 }
 
 /// What the engine sends.

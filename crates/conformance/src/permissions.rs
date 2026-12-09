@@ -30,6 +30,7 @@ async fn app(target: &Target, name: &str) -> Result<(AppClient, String), String>
     let capabilities = Capabilities {
         agents: Some(AgentsAccess {
             kits: vec!["files".into(), WEB.into()],
+            ..Default::default()
         }),
         ..Default::default()
     };

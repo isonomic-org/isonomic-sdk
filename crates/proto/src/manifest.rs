@@ -121,6 +121,20 @@ pub struct AgentsAccess {
     /// offered, whatever a preset says (`docs/interfaces/permissions.md`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kits: Vec<String>,
+    /// Skills: present when the app's sessions may be offered skills and
+    /// the app may read the skills enabled for it. An app without it is
+    /// offered none, whatever a preset says (`docs/interfaces/skills.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<SkillsAccess>,
+}
+
+/// What an app may do with skills beyond reading those enabled for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsAccess {
+    /// The app may propose a personal skill with `skills.put`, when the
+    /// person acts. What it proposes is off until the person approves it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub save: bool,
 }
 
 impl AgentsAccess {

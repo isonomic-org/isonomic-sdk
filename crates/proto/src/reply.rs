@@ -153,6 +153,11 @@ pub enum Reply {
     /// Answer to `models.provider_add`. (`models.provider_remove` answers
     /// `done`.)
     Provider(providers::ModelProvider),
+    /// Answer to `skills.list`.
+    Skills(Vec<skills::Skill>),
+    /// Answer to `skills.get`, `skills.put`, `skills.approve`,
+    /// `skills.enable` and `skills.pin`. (`skills.remove` answers `done`.)
+    Skill(Box<skills::SkillDetail>),
 }
 
 impl Reply {
@@ -194,6 +199,10 @@ pub enum Event {
     /// A tool server connection changed state. Sent to the shell on its
     /// status subscription (`system.subscribe`).
     Connection(connections::Connection),
+    /// A kept skill changed: proposed, approved, switched, pinned or
+    /// removed. The skill as it now stands. Sent to the shell on its
+    /// status subscription (`system.subscribe`).
+    Skill(skills::Skill),
 }
 
 impl Event {

@@ -8,3 +8,7 @@
 {"type":"response","id":202,"result":{"granted":{"app":"com.isonomic.chat","token":"tok-chat-1"}}}
 {"type":"request","id":15,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.notes","name":"Notes","version":"0.1.0","icon":"document","schemas":[{"name":"notes"},{"name":"chat"}]}}}
 {"type":"response","id":15,"error":{"code":"invalid_manifest","message":"schema \"chat\" already belongs to app com.isonomic.chat"}}
+{"type":"request","id":267,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.chat","name":"Chat","version":"0.1.0","icon":"chat","capabilities":{"agents":{"kits":["files"],"skills":{"save":true}}}}}}
+{"type":"response","id":267,"result":{"granted":{"app":"com.isonomic.chat","token":"tok-chat-1"}}}
+{"type":"request","id":268,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.notes","name":"Notes","version":"1.2.0","icon":"document","capabilities":{"agents":{"skills":{}}}}}}
+{"type":"response","id":268,"result":{"granted":{"app":"com.isonomic.notes","token":"tok-notes-1"}}}

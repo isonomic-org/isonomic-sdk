@@ -133,6 +133,14 @@ pub enum ErrorCode {
     /// The message is plain words for the window to show; nothing was
     /// kept.
     ProviderRefused,
+    /// `skills.put` of a name a kept skill already has, in any root, any
+    /// state and any app; or `skills.approve` of a proposal whose name
+    /// another skill has taken since. Nothing was kept or changed.
+    SkillExists,
+    /// `skills.put` of a skill that breaks the format: its name, its
+    /// description, its text, or a character that does not show. The
+    /// message says which; nothing was kept.
+    InvalidSkill,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

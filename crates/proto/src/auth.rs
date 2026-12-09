@@ -8,11 +8,11 @@
 //! its own connection. A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
 //! (`system`, `apps`, `identity`, `connections`) are refused to every app
-//! token, and so are `sessions.purge`, `permissions.grant` and
-//! `permissions.revoke`.
+//! token, and so are `sessions.purge`, `permissions.grant`,
+//! `permissions.revoke` and the skill calls that change a kept skill.
 
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
-use crate::{agents, permissions, Call, ErrorCode, WireError};
+use crate::{agents, permissions, skills, Call, ErrorCode, WireError};
 
 /// The namespace a method belongs to: the part of its name before the dot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -33,6 +33,8 @@ pub enum Interface {
     Connections,
     /// Linked folders, kit switches and remembered approvals.
     Permissions,
+    /// The skills agent sessions are offered.
+    Skills,
 }
 
 impl Interface {
@@ -48,6 +50,7 @@ impl Interface {
             Interface::Identity => "identity",
             Interface::Connections => "connections",
             Interface::Permissions => "permissions",
+            Interface::Skills => "skills",
         }
     }
 
@@ -197,7 +200,37 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // Skills belong to the agents capability too: an app reads what is
+        // enabled for it, and proposes only when its manifest says so.
+        // Approve, enable, pin and remove were refused above.
+        Interface::Skills => {
+            let Some(access) = skills_of(capabilities) else {
+                return Err(denied(id, "use skills"));
+            };
+            match call {
+                Call::SkillsList(skills::ListSkills { app: Some(app) }) if app.as_str() != id => {
+                    Err(denied(id, format_args!("reach the skills of {app}")))
+                }
+                Call::SkillsPut(_) if !access.save => Err(denied(id, "save skills")),
+                _ => Ok(()),
+            }
+        }
         _ => Ok(()),
+    }
+}
+
+fn skills_of(capabilities: &Capabilities) -> Option<&crate::manifest::SkillsAccess> {
+    capabilities.agents.as_ref()?.skills.as_ref()
+}
+
+/// May this app's sessions be offered skills, and may the app read the
+/// skills enabled for it? Only when its manifest has `agents.skills`. The
+/// engine's skill store asks for every app it answers for: to an app
+/// without it, no skill is enabled and none can be proposed.
+pub fn authorize_skills(manifest: &Manifest) -> Result<(), WireError> {
+    match skills_of(&manifest.capabilities) {
+        Some(_) => Ok(()),
+        None => Err(denied(&manifest.id, "use skills")),
     }
 }
 

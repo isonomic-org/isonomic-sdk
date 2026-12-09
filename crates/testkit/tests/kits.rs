@@ -28,6 +28,7 @@ fn manifest(kits: &[&str]) -> Manifest {
         capabilities: Capabilities {
             agents: Some(AgentsAccess {
                 kits: kits.iter().map(|k| k.to_string()).collect(),
+                ..Default::default()
             }),
             ..Default::default()
         },
