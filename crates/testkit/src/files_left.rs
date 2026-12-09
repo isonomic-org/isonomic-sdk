@@ -6,9 +6,13 @@
 //! (the person's own edit, another program) and refuse to put the earlier
 //! state over it.
 //!
-//! What a change left is noted place by place when the change is first
-//! seen. A place that a later change already covers by then is noted once
-//! that later one is undone: only then does it hold what was left again.
+//! Every place is noted when its change is first seen, which is before
+//! anything outside can touch the folder. Where a later change of the same
+//! turn already covers part of a place, that part is left open: it holds
+//! what the later change left, not this one. The rest is noted at once. An
+//! open part is filled in the moment the change covering it is undone,
+//! from what that undo put back, so nothing done in between is ever taken
+//! for what the change left.
 
 use std::collections::HashMap;
 
@@ -17,13 +21,20 @@ use isonomic_proto::files::FileChange;
 
 use crate::agents::AgentsState;
 
-/// What is at and under some places: each path with a file's text, or
-/// `None` for a folder.
+/// Paths inside a folder, each with a file's text or `None` for a folder.
 type Held = Vec<(String, Option<String>)>;
 
-/// By session and call: what the change left at each of its places, or
-/// `None` for a place while a later change covers it.
-pub(crate) type Left = HashMap<(SessionId, CallId), Vec<Option<Held>>>;
+/// What a change left at one place.
+#[derive(Default)]
+pub(crate) struct Noted {
+    held: Held,
+    /// The parts a later change covers, as the person names them: not
+    /// known until that change is undone.
+    open: Vec<String>,
+}
+
+/// By session and call: what the change left at each of its places.
+pub(crate) type Left = HashMap<(SessionId, CallId), Vec<Noted>>;
 
 fn key(change: &FileChange) -> (SessionId, CallId) {
     (change.session.clone(), change.call.clone())
@@ -53,43 +64,96 @@ fn place_covered(all: &[FileChange], at: usize, place: &str) -> bool {
     later.any(shares)
 }
 
-/// What is at and under `place` now.
-fn held(agents: &AgentsState, change: &FileChange, place: &str) -> Held {
-    let folder = agents.files.snapshot(&change.folder);
-    // The folder's name comes first; the store names paths inside it.
-    let inside = place.split_once('/').map(|(_, p)| p).unwrap_or_default();
-    let here = folder.into_iter().filter(|(path, _)| under(path, inside));
-    here.collect()
+/// A place as the store names it: the path inside the folder, without
+/// the folder's name.
+fn inside(place: &str) -> &str {
+    place.split_once('/').map(|(_, p)| p).unwrap_or_default()
 }
 
-/// Note what every change left at each place not yet noted, and forget
-/// changes that are gone. A place a later change covers is noted once
-/// that change is undone; the others at once, so an edit made meanwhile
-/// is never taken for what the change left. `all` is oldest first.
+/// Whether `path` is in an open part, or a folder on the way to one: a
+/// later change may have made that folder, and takes it away again.
+fn is_open(path: &str, open: &[String]) -> bool {
+    open.iter()
+        .map(|part| inside(part))
+        .any(|part| under(path, part) || under(part, path))
+}
+
+/// What is at and under `place` now, apart from its open parts.
+fn held(agents: &AgentsState, change: &FileChange, place: &str, open: &[String]) -> Held {
+    let folder = agents.files.snapshot(&change.folder);
+    let here = |path: &str| under(path, inside(place)) && !is_open(path, open);
+    folder.into_iter().filter(|(path, _)| here(path)).collect()
+}
+
+/// The parts of `place` that later changes, not undone, cover: the later
+/// change's place when it lies inside, the whole place otherwise.
+fn covers(all: &[FileChange], at: usize, place: &str) -> Vec<String> {
+    let later = all[at + 1..].iter();
+    let later = later.filter(|c| !c.undone && c.folder == all[at].folder);
+    let mut parts = Vec::new();
+    for other in later.flat_map(places) {
+        let part = match (under(other, place), under(place, other)) {
+            (true, _) => other,
+            (_, true) => place,
+            _ => continue,
+        };
+        if !parts.iter().any(|p| p == part) {
+            parts.push(part.to_string());
+        }
+    }
+    parts
+}
+
+/// Note what every change seen for the first time left, and forget changes
+/// that are gone. `all` is oldest first.
 pub(crate) fn note(left: &mut Left, agents: &AgentsState, all: &[FileChange]) {
     left.retain(|k, _| all.iter().any(|c| key(c) == *k));
     for (at, change) in all.iter().enumerate() {
-        if change.undone {
+        if change.undone || left.contains_key(&key(change)) {
             continue;
         }
-        let noted = left.entry(key(change)).or_default();
-        for (n, place) in places(change).enumerate() {
-            if noted.len() <= n {
-                noted.push(None);
+        let noted = |place: &str| {
+            let open = covers(all, at, place);
+            let held = held(agents, change, place, &open);
+            Noted { held, open }
+        };
+        left.insert(key(change), places(change).map(noted).collect());
+    }
+}
+
+/// A change was just undone: fill in the open parts nothing covers any
+/// longer, from what is there now. Call it before anything else can touch
+/// the folder. `all` is oldest first, with that change undone.
+pub(crate) fn fill(left: &mut Left, agents: &AgentsState, all: &[FileChange]) {
+    for (at, change) in all.iter().enumerate() {
+        let Some(noted) = left.get_mut(&key(change)) else {
+            continue;
+        };
+        for (place, noted) in places(change).zip(noted) {
+            let (closed, open): (Vec<String>, Vec<String>) = std::mem::take(&mut noted.open)
+                .into_iter()
+                .partition(|part| !place_covered(all, at, part));
+            noted.open = open;
+            if closed.is_empty() {
+                continue;
             }
-            if noted[n].is_none() && !place_covered(all, at, place) {
-                noted[n] = Some(held(agents, change, place));
-            }
+            // What was noted before stays; the closed parts, and the
+            // folders on the way to them, are as they are now.
+            let now = held(agents, change, place, &noted.open);
+            noted.held.retain(|(path, _)| !is_open(path, &closed));
+            let filled = now.into_iter().filter(|(path, _)| is_open(path, &closed));
+            noted.held.extend(filled);
+            noted.held.sort();
         }
     }
 }
 
 /// The first place of `change` that no longer holds what the change left.
 pub(crate) fn conflict(left: &Left, agents: &AgentsState, change: &FileChange) -> Option<String> {
-    let was = left.get(&key(change))?;
-    let differs = |(place, was): (&str, &Option<Held>)| {
-        let changed = was.as_ref()? != &held(agents, change, place);
+    let noted = left.get(&key(change))?;
+    let differs = |(place, noted): (&str, &Noted)| {
+        let changed = noted.held != held(agents, change, place, &noted.open);
         changed.then(|| place.to_string())
     };
-    places(change).zip(was).find_map(differs)
+    places(change).zip(noted).find_map(differs)
 }

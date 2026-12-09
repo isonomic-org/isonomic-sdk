@@ -261,7 +261,7 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     change.undone = true;
     // The changes this one covered hold what they left again.
     let all = journal(&agents, &permissions, &files);
-    left::note(&mut files.left, &agents, &all);
+    left::fill(&mut files.left, &agents, &all);
     Ok(Reply::Undone(Box::new(change)))
 }
 

@@ -269,3 +269,123 @@ async fn a_place_no_later_change_covers_is_watched_from_the_start() {
         Some("<svg/>")
     );
 }
+
+/// Run two files tools in one turn of a session whose answers for both
+/// are remembered, then have the person put a file and undo the second
+/// change: the first change's undo must stop at the person's file.
+async fn one_turn(first: (&str, &str), second: (&str, &str), mine: &str, place: &str) {
+    let engine = TestEngine::new();
+    let chat = app(&engine, CHAT);
+    let folder = link(&engine, CHAT, "Design").await;
+    engine.files().put(&folder, "icons/home.svg", "<svg/>");
+    engine.files().put(&folder, "a/c/deep.md", "deep");
+    engine.files().put(&folder, "x.md", "x");
+    let session = chat.agents().create("test").await.unwrap();
+    // Each tool's first change asks; the answer is remembered.
+    write(&engine, &chat, &session, "Design/first.md", "x").await;
+    let warm = r#"{"from":"Design/first.md","to":"Design/second.md"}"#;
+    act(&engine, &chat, &session, "move_path", warm).await;
+    act(
+        &engine,
+        &chat,
+        &session,
+        "trash_path",
+        r#"{"path":"Design/x.md"}"#,
+    )
+    .await;
+    engine.agents().advance(1);
+    engine
+        .agents()
+        .with(|host| host.model.calls(&[first, second]));
+    chat.agents().send_text(&session, "Go on.").await.unwrap();
+    let changes = listed(&engine).await;
+    assert_eq!(changes.len(), 5, "{changes:?}");
+    let (later, earlier) = (&changes[0], &changes[1]);
+    engine.files().put(&folder, mine, "mine");
+    let files = engine.client().files();
+    files.undo(CHAT, &later.id).await.unwrap();
+    let refused = files.undo(CHAT, &earlier.id).await;
+    let Err(ClientError::Engine(e)) = refused else {
+        panic!("undone over the person's file: {refused:?}")
+    };
+    assert_eq!(e.code, ErrorCode::UndoConflict);
+    assert!(e.message.contains(place), "{}", e.message);
+    assert_eq!(engine.files().read(&folder, mine).as_deref(), Some("mine"));
+    // Without the person's file, both undo cleanly.
+    files.undo_overwriting(CHAT, &earlier.id).await.unwrap();
+    assert_eq!(engine.files().read(&folder, mine), None);
+}
+
+#[tokio::test]
+async fn a_file_put_where_a_folder_was_moved_to_stops_the_moves_undo() {
+    let moved = r#"{"from":"Design/icons","to":"Design/old"}"#;
+    let wrote = r#"{"path":"Design/old/b.svg","text":"b"}"#;
+    let (first, second) = (("move_path", moved), ("write_file", wrote));
+    one_turn(first, second, "old/mine.svg", "Design/old").await;
+}
+
+#[tokio::test]
+async fn a_file_put_where_a_folder_was_trashed_stops_the_trashs_undo() {
+    let trashed = r#"{"path":"Design/icons"}"#;
+    let wrote = r#"{"path":"Design/icons/a.svg","text":"a"}"#;
+    let (first, second) = (("trash_path", trashed), ("write_file", wrote));
+    one_turn(first, second, "icons/mine.svg", "Design/icons").await;
+}
+
+#[tokio::test]
+async fn a_file_put_in_a_moved_folder_stops_its_undo_after_a_move_out_of_it() {
+    let moved = r#"{"from":"Design/a","to":"Design/b"}"#;
+    let out = r#"{"from":"Design/b/c","to":"Design/d"}"#;
+    let (first, second) = (("move_path", moved), ("move_path", out));
+    one_turn(first, second, "b/mine.md", "Design/b").await;
+}
+
+/// The same turns with nothing put in between undo cleanly, newest first.
+#[tokio::test]
+async fn changes_of_one_turn_undo_cleanly_when_nothing_else_changed() {
+    let turns = [
+        [
+            ("move_path", r#"{"from":"Design/icons","to":"Design/old"}"#),
+            ("write_file", r#"{"path":"Design/old/b.svg","text":"b"}"#),
+        ],
+        [
+            ("trash_path", r#"{"path":"Design/icons"}"#),
+            ("write_file", r#"{"path":"Design/icons/a.svg","text":"a"}"#),
+        ],
+        [
+            ("move_path", r#"{"from":"Design/a","to":"Design/b"}"#),
+            ("move_path", r#"{"from":"Design/b/c","to":"Design/d"}"#),
+        ],
+    ];
+    for turn in turns {
+        let engine = TestEngine::new();
+        let chat = app(&engine, CHAT);
+        let folder = link(&engine, CHAT, "Design").await;
+        engine.files().put(&folder, "icons/home.svg", "<svg/>");
+        engine.files().put(&folder, "a/c/deep.md", "deep");
+        engine.files().put(&folder, "x.md", "x");
+        let before = engine.files().snapshot(&folder);
+        let session = chat.agents().create("test").await.unwrap();
+        write(&engine, &chat, &session, "Design/first.md", "x").await;
+        let warm = r#"{"from":"Design/first.md","to":"Design/second.md"}"#;
+        act(&engine, &chat, &session, "move_path", warm).await;
+        act(
+            &engine,
+            &chat,
+            &session,
+            "trash_path",
+            r#"{"path":"Design/x.md"}"#,
+        )
+        .await;
+        engine.agents().advance(1);
+        engine.agents().with(|host| host.model.calls(&turn));
+        chat.agents().send_text(&session, "Go on.").await.unwrap();
+        let changes = listed(&engine).await;
+        assert_eq!(changes.len(), 5, "{changes:?}");
+        for change in &changes {
+            let done = engine.client().files().undo(CHAT, &change.id).await;
+            assert!(done.is_ok(), "{change:?}: {done:?}");
+        }
+        assert_eq!(engine.files().snapshot(&folder), before);
+    }
+}
