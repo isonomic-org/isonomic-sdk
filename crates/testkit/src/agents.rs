@@ -240,6 +240,8 @@ fn create_models(
     caller: Caller<'_>,
     create: &mut CreateSession,
 ) -> Result<(), WireError> {
+    // A bad project is refused before any model is chosen.
+    crate::remote::project_ok(create.project.as_deref())?;
     if let Some(named) = create.model.take() {
         create.model = Some(isonomic_proto::agents::model_name(&named)?.to_string());
     }
@@ -253,8 +255,7 @@ fn create_models(
         .try_for_each(|m| authorize_model(caller, m, false))?;
     models
         .iter()
-        .try_for_each(|m| crate::models::session_model(state, caller, m))?;
-    crate::remote::project_ok(create.project.as_deref())
+        .try_for_each(|m| crate::models::session_model(state, caller, m))
 }
 
 /// Answer one agents call, or `None` when a subscription answered itself.

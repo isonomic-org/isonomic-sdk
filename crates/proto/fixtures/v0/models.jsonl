@@ -88,12 +88,13 @@
 {"type":"request","id":223,"method":"models.provider_edit","params":{"id":"example","name":"Example Models (work)","url":"https://work.example.com/v1","secret":"test-key-0003"}}
 {"type":"response","id":223,"result":{"provider":{"id":"example","name":"Example Models (work)","key":"example","format":"chat","url":"https://work.example.com/v1","state":"ready","models":2}}}
 {"type":"request","id":224,"method":"models.provider_edit","params":{"id":"example","name":"Example"}}
+{"type":"response","id":224,"result":{"provider":{"id":"example","name":"Example","key":"example","format":"chat","url":"https://work.example.com/v1","state":"ready","models":2}}}
 {"type":"request","id":225,"method":"models.provider_edit","params":{"id":"example","url":"http://work.example.com/v1"}}
 {"type":"response","id":225,"error":{"code":"provider_refused","message":"A provider's address must be a web address that starts with https://."}}
 {"type":"request","id":226,"token":"tok-hello-1","method":"models.stream","params":{"model":"example/chat-remote","messages":[{"role":"user","content":"Hello"}],"project":"trip-to-lisbon"}}
 {"type":"request","id":227,"method":"models.usage","params":{}}
 {"type":"response","id":227,"result":{"usage":[{"model":"example/chat-remote","replies":1,"input_tokens":12,"output_tokens":40,"reasoning_tokens":0,"cached_input_tokens":0},{"app":"com.isonomic.hello","model":"example/chat-remote","replies":2,"input_tokens":310,"output_tokens":96,"reasoning_tokens":0,"cached_input_tokens":0},{"app":"com.isonomic.hello","project":"trip-to-lisbon","model":"example/chat-remote","replies":14,"input_tokens":52840,"output_tokens":6120,"reasoning_tokens":1830,"cached_input_tokens":41200}]}}
-{"type":"request","id":228,"method":"models.usage","params":{"app":"com.isonomic.hello"}}
+{"type":"request","id":228,"method":"models.usage","params":{"app":"com.isonomic.chat"}}
 {"type":"response","id":228,"result":{"usage":[]}}
 {"type":"request","id":229,"method":"models.remote","params":{"on":false}}
 {"type":"response","id":229,"result":{"done":{}}}

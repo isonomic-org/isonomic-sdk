@@ -104,7 +104,7 @@ pub(crate) fn project_ok(project: Option<&str>) -> Result<(), WireError> {
     project.map_or(Ok(()), check_project)
 }
 
-/// The app and project of a `sessions.create` that names a project.
+/// The project of a `sessions.create` that names one.
 pub(crate) fn session_project(call: &Call) -> Option<String> {
     match call {
         Call::SessionsCreate(create) => create.project.clone(),

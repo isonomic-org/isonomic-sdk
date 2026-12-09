@@ -73,7 +73,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `agents.replay` | Start a session's log with `session.start` at seq 1; replay from a seq starting at the next event |
 | `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse `sessions.purge` and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |
 | `agents.purge_shell_only` | Refuse an app's purge of its own sessions with `capability_denied` and keep them; on the shell's purge naming that app, delete its sessions and leave every other app's |
-| `agents.model_rules` | Refuse with `capability_denied` a session on a model outside the app's manifest, whether named on `sessions.create` or reached through a preset the app stored (its reply model or its title model) |
+| `agents.model_rules` | Refuse with `capability_denied` a session on a model outside the app's manifest, whether named on `sessions.create` or reached through a preset the app stored (its reply model or its title model); and refuse with `bad_request` a `sessions.create` with a blank `project`, before it looks for the model |
 | `agents.session_ended` | End a session's stream with `session_ended` when the shell purges its app |
 | `agents.purge_names_app` | Refuse the shell's `sessions.purge {}`, which names no app, with `bad_request`, and delete nothing |
 | `agents.unknown_subscription` | Refuse unsubscribing from a stream that is not open with `unknown_subscription` |
