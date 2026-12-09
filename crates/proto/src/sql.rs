@@ -183,34 +183,64 @@ const NOT_READ: &[&str] = &[
 ];
 
 /// The words of `sql` outside string literals, quoted names and comments,
-/// lowercased, with `;` as a word of its own. `None` when a literal, name or
-/// comment does not end.
+/// lowercased, with `;` as a word of its own, read as the database reads
+/// them. `None` for anything it cannot read the same way the database
+/// would: a literal, name or comment that does not end, a backslash in a
+/// standard string (its meaning hangs on a setting), a string straight after
+/// a number, or a string followed by another (which the database may join
+/// into one, across a line break).
 fn words(sql: &str) -> Option<Vec<String>> {
     let b = sql.as_bytes();
     let (mut i, mut out) = (0, Vec::<String>::new());
-    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80;
+    let mut word_end = None;
+    // A name starts with a letter, `_` or a non-ASCII byte and goes on with
+    // digits and `$` too. A number never takes a `$`: `1$$` is `1` and the
+    // start of a dollar-quoted literal.
+    let starts_name = |c: u8| c.is_ascii_alphabetic() || c == b'_' || c >= 0x80;
+    let name = |c: u8| starts_name(c) || c.is_ascii_digit() || c == b'$';
+    let number = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'.';
+    let space = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c);
     while i < b.len() {
         let c = b[i];
-        if word(c) && c != b'$' {
+        if starts_name(c) || c.is_ascii_digit() {
             let start = i;
-            while i < b.len() && word(b[i]) {
+            let is_name = starts_name(c);
+            while i < b.len() && if is_name { name(b[i]) } else { number(b[i]) } {
                 i += 1;
             }
             out.push(sql[start..i].to_ascii_lowercase());
+            word_end = Some(i);
         } else if c == b'\'' {
-            // `E'...'` lets a backslash escape the quote.
-            let escapes = matches!(out.last().map(String::as_str), Some("e"))
-                && i > 0
-                && matches!(b[i - 1], b'e' | b'E');
+            // The word directly before the quote, if any.
+            let before = out.last().filter(|_| word_end == Some(i));
+            // `E'...'`: a backslash escapes the next character, a quote too.
+            let escapes = before.is_some_and(|w| w == "e");
+            if before.is_some_and(|w| w.as_bytes()[0].is_ascii_digit()) {
+                return None;
+            }
             i += 1;
             loop {
-                match b.get(i)? {
+                match *b.get(i)? {
                     b'\\' if escapes => i += 2,
+                    b'\\' => return None,
+                    b'\'' if b.get(i + 1) == Some(&b'\'') => i += 2,
                     b'\'' => break,
                     _ => i += 1,
                 }
             }
             i += 1;
+            // Another string after this one, past spaces and `--` comments.
+            let mut j = i;
+            loop {
+                match b.get(j) {
+                    Some(&c) if space(c) => j += 1,
+                    Some(b'-') if b.get(j + 1) == Some(&b'-') => {
+                        j = sql[j..].find('\n').map_or(b.len(), |n| j + n);
+                    }
+                    Some(b'\'') => return None,
+                    _ => break,
+                }
+            }
         } else if c == b'"' {
             i += 1 + sql[i + 1..].find('"')? + 1;
         } else if b[i..].starts_with(b"--") {
@@ -240,11 +270,18 @@ fn words(sql: &str) -> Option<Vec<String>> {
             while i < b.len() && b[i].is_ascii_digit() {
                 i += 1;
             }
+            if b.get(i).is_some_and(|&n| name(n)) {
+                return None; // `$1a`: not a parameter
+            }
         } else if c == b'$' {
-            // A dollar-quoted literal, `$$...$$` or `$tag$...$tag$`.
+            // A dollar-quoted literal, `$$...$$` or `$tag$...$tag$`: the tag
+            // is a name without `$`, never starting with a digit.
             let tag_len = sql[i + 1..].find('$')? + 2;
             let tag = &sql[i..i + tag_len];
-            if !tag[1..tag_len - 1].bytes().all(|t| word(t) && t != b'$') {
+            let inner = &tag.as_bytes()[1..tag_len - 1];
+            let well_formed = inner.first().is_none_or(|&t| starts_name(t))
+                && inner.iter().all(|&t| name(t) && t != b'$');
+            if !well_formed {
                 return None;
             }
             i += tag_len;
@@ -262,11 +299,14 @@ fn words(sql: &str) -> Option<Vec<String>> {
 /// Is `sql` one plain read: a single `select`, `with`, `values`, `table`,
 /// `show` or `explain` statement, outside quotes and comments naming no
 /// `insert`, `update`, `delete`, `merge`, `into` or `analyze` and taking no
-/// `for share` lock? A trailing `;` is allowed, any other is not. Conservative: a statement it
-/// cannot read, such as an unterminated literal, is not one. This is the
-/// test engine's check for a query on a schema an app may only read; the
-/// engine's guarantee is that it runs such a query in a read-only
-/// transaction.
+/// `for share` lock? A trailing `;` is allowed, any other is not. It reads
+/// literals as the database does (`''` and, in `E'...'`, a backslash
+/// escape a quote; `$$` after a number opens a literal) and is
+/// conservative: a statement it cannot read for sure, such as an
+/// unterminated literal, a backslash in a standard string or one string
+/// right after another, is not one. This is the test engine's check for a
+/// query on a schema an app may only read; the engine's guarantee is that
+/// it runs such a query in a read-only transaction.
 pub fn is_plain_read(sql: &str) -> bool {
     let Some(mut words) = words(sql) else {
         return false;

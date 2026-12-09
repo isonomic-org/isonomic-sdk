@@ -29,6 +29,11 @@ fn plain_reads_pass() {
         "select substring(name for 2) from people",
         "select 'Привет' as hi; ",
         "(select 1) union (select 2)",
+        r"select 'it''s', E'a''b\'c', e'\\', E'x\\'",
+        "select date'2026-01-01', b'101', x'ff', n'x'",
+        "select a$$b, \"x$$y\" from t",
+        "select 'a' || 'b', 'c'\n|| 'd'",
+        "select $tag_1$ ; delete $tag_1$ from t",
     ] {
         assert!(is_plain_read(sql), "{sql}");
     }
@@ -63,6 +68,46 @@ fn anything_else_is_refused() {
         "select 1 /* unterminated",
         "select $$unterminated",
         "select e'\\''; delete from people; --'",
+    ] {
+        assert!(!is_plain_read(sql), "{sql}");
+    }
+}
+
+/// Each of these hides a second statement behind a literal the database
+/// reads differently from a naive scan.
+#[test]
+fn a_literal_ends_where_the_database_ends_it() {
+    for sql in [
+        // In an E string both `''` and `\'` are a quote.
+        r"select E'a''\''; delete from t; --'",
+        r"select e'\\'''; delete from t; --'",
+        r"select E'a\\\''; delete from t; --'",
+        // A string goes on in the next one across a line break, keeping
+        // the first one's escapes; any string after a string is refused.
+        "select E'x'\n'\\''; delete from t; --'",
+        "select e'x' \r\n\t'\\''; delete from t; --'",
+        "select E'x' -- note\n'\\''; delete from t; --'",
+        "select 'x'\n'y'",
+        "select 'x' 'y'",
+        // A number does not take a `$`, so `$$` after it opens a literal.
+        "select 1$$ $$; delete from t; --$$",
+        "select 1.5e3$$ $$; delete from t; --$$",
+        "select 0x1F$q$ $q$; delete from t; --$q$",
+        "select 1_000$$ $$; delete from t; --$$",
+        "select $1$$ $$; delete from t; --$$",
+        "select ($$ $$); delete from t; --$$",
+        // A tag is a name that does not start with a digit, a parameter is
+        // digits only, and a lone `$` is
+        // not a literal.
+        "select $1a$ x $1a$",
+        "select $a-b$ x $a-b$",
+        "select $ 1",
+        // A backslash in a standard string, or a string right after a
+        // number, reads differently under different settings.
+        r"select 'a\'; delete from t; --'",
+        r"select 'a\''; delete from t; --'",
+        r"select 1e'\''; delete from t; --'",
+        "select 1'x'",
     ] {
         assert!(!is_plain_read(sql), "{sql}");
     }
