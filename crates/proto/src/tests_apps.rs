@@ -443,3 +443,72 @@ fn connections_are_the_shells_alone() {
         assert!(authorize(Caller::Shell, &call).is_ok());
     }
 }
+
+#[test]
+fn schema_names_are_checked_and_owned_once() {
+    use crate::manifest::{check_schema_name, SqlAccess, MAX_SCHEMA_NAME};
+    for good in ["chat", "chat_cache", "a1", "pgx", "isonomicfan"] {
+        assert_eq!(check_schema_name(good), Ok(()), "{good}");
+    }
+    let long = "a".repeat(MAX_SCHEMA_NAME + 1);
+    for shape in ["", "1a", "_a", "A", "a-b", "a b", "é", long.as_str()] {
+        assert!(
+            matches!(check_schema_name(shape), Err(ManifestError::BadSchema(_))),
+            "{shape:?}"
+        );
+    }
+    for kept in [
+        "public",
+        "information_schema",
+        "isonomic",
+        "pg_temp",
+        "isonomic_x",
+    ] {
+        assert!(
+            matches!(
+                check_schema_name(kept),
+                Err(ManifestError::ReservedSchema(_))
+            ),
+            "{kept}"
+        );
+    }
+    let with = |id: &str, own: &[&str]| Manifest {
+        id: id.into(),
+        schemas: own
+            .iter()
+            .map(|s| Schema {
+                name: s.to_string(),
+            })
+            .collect(),
+        ..hello()
+    };
+    let twice = with("com.isonomic.a", &["a", "a"]);
+    assert!(matches!(
+        twice.validate(),
+        Err(ManifestError::DuplicateSchema(..))
+    ));
+    let mut listed = with("com.isonomic.a", &["a"]);
+    listed.capabilities.sql = Some(SqlAccess {
+        schemas: vec!["pg_catalog".into()],
+    });
+    assert!(matches!(
+        listed.validate(),
+        Err(ManifestError::ReservedSchema(_))
+    ));
+
+    let a = with("com.isonomic.a", &["a", "shared"]);
+    let b = with("com.isonomic.b", &["b", "shared"]);
+    assert_eq!(
+        b.check_owners([&a]),
+        Err(ManifestError::SchemaTaken(
+            "shared".into(),
+            "com.isonomic.a".into()
+        ))
+    );
+    assert_eq!(with("com.isonomic.b", &["b"]).check_owners([&a]), Ok(()));
+    // The same app again replaces itself.
+    assert_eq!(
+        with("com.isonomic.a", &["shared"]).check_owners([&a]),
+        Ok(())
+    );
+}
