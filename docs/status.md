@@ -10,6 +10,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-13 · Test host tokens follow the window; Cargo.lock committed
+
+- `TestHost` gives a user-action token only to the focused app and only once per `user_input`, as the window's policy says; `host.focus(app_id)` moves the focus, and the app opened last has it.
+- `Cargo.lock` is committed again: builds and CI resolve the dependencies it records. It is not size-checked (generated); a change that moves a pin updates it with `cargo update -p <crate>`.
+- A kits test checks that a session's remembered answer is gone once its folder is granted again; the pinned harness clears it on revoke.
+
 ## 2026-12-09 · Changes in linked folders, and their undo
 
 - New `files` interface: `files.changes` lists what sessions changed in linked folders, `files.undo` (the window's alone) takes one change back, and a `file_change` event keeps the window's list live. The test engine reads the list from the session logs and undoes through the files kit's in-memory store, so an undo out of order behaves as the kit's does; it also refuses an undo over a place changed since (`undo_conflict`) unless the window overwrites, which the store serves too, moving what is there to the Trash. Open: a field naming the change an undo waits for, and an undo started by an app (`docs/interfaces/files.md`).

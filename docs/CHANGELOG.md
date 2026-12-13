@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: test host tokens follow the window; Cargo.lock committed
+
+**No wire change.** The app crate's `TestHost` now gives a user-action token only to the focused app and only one per input event, as the window does: inside `host.user_input(|| ..)` the focused app's first ask gets a token and any second ask, or an ask from another app, is refused with `no_user_input`; a `user_input` inside another is the same input and gives no second token. The app opened last (`host.context`, `host.open`) has the focus; `host.focus(app_id)` moves it. `set_user_input(true)` holds input on for the focused app only. `Cargo.lock` is committed again, so every build and CI run resolves the same dependencies.
+
+- **Apps:** a test that opens two apps and acts in the first calls `host.focus(..)` first; a test that asks twice in one `user_input` gets the second refused. **Engine, window:** nothing beyond moving `SDK_REF`.
+
 ## Unreleased: `context_exceeded` for input over a model's context
 
 **Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
