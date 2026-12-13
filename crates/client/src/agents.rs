@@ -213,13 +213,13 @@ impl Agents {
         session: &SessionId,
         approval: &ApprovalId,
         decision: DecisionInput,
-        user_action: Option<&str>,
+        user_action: Option<&UserActionToken>,
     ) -> Result<(), ClientError> {
         let call = Call::ApprovalsDecide(DecideApproval {
             session: session.clone(),
             approval: approval.clone(),
             decision,
-            user_action: user_action.map(str::to_string),
+            user_action: user_action.cloned(),
             remember: None,
         });
         self.done(call).await
@@ -344,7 +344,7 @@ impl Agents {
         session: &SessionId,
         approval: &ApprovalId,
         app: Option<&str>,
-    ) -> Result<String, ClientError> {
+    ) -> Result<UserActionToken, ClientError> {
         let call = Call::ApprovalsUserAction(MintUserAction {
             session: session.clone(),
             approval: approval.clone(),

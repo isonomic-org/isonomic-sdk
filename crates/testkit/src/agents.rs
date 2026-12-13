@@ -16,13 +16,13 @@ use std::sync::Arc;
 
 use harness_host::{
     memory_config, AppKind, Caller as HostCaller, CapabilityToken, HostConfig, HostError,
-    MemoryHost, Update, UserActionToken,
+    MemoryHost, Update, UserActionToken as HostUserAction,
 };
 use harness_toolkit::files::MemoryFs;
 use isonomic_proto::agents::schema::{Event as Event_, Profile};
 use isonomic_proto::agents::{
     ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
-    SessionEvent, SessionId, ToolKind,
+    SessionEvent, SessionId, ToolKind, UserActionToken,
 };
 use isonomic_proto::auth::{authorize_model, session_models, Caller};
 use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireError};
@@ -163,7 +163,7 @@ pub(crate) fn answer(
             })
         }
         Call::ApprovalsDecide(r) => {
-            let token = r.user_action.map(UserActionToken);
+            let token = r.user_action.map(|t| HostUserAction(t.into_string()));
             let decision = map::decision(r.decision);
             let (session, approval) = (&r.session, &r.approval);
             let decide =
@@ -333,7 +333,12 @@ pub(crate) async fn dispatch(
             let mut agents = state.agents.lock().unwrap();
             let app = r.app.as_ref().map(|app| app.as_str());
             Some(match agents.mint(app, &r.session, &r.approval) {
-                Ok(token) => result(id, Reply::UserAction { token }),
+                Ok(token) => result(
+                    id,
+                    Reply::UserAction {
+                        token: UserActionToken::new(token),
+                    },
+                ),
                 Err(error) => failure(id, error),
             })
         }
@@ -397,10 +402,10 @@ impl FakeAgents {
         app: Option<&str>,
         session: &SessionId,
         approval: &ApprovalId,
-    ) -> String {
+    ) -> UserActionToken {
         let mut agents = self.state.agents.lock().unwrap();
         let minted = agents.mint(app, session, approval);
-        minted.unwrap_or_else(|_| user_actions::VOID.to_string())
+        UserActionToken::new(minted.unwrap_or_else(|_| user_actions::VOID.to_string()))
     }
 
     /// The app goes away: its open client tool calls wait for it, and its

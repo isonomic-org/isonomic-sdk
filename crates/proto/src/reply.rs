@@ -130,9 +130,9 @@ pub enum Reply {
     /// Answer to `identity.kit_status`. (`identity.kit_saved` answers
     /// `done`.)
     KitStatus(identity::KitStatus),
-    /// Answer to `approvals.user_action`.
+    /// Answer to `approvals.user_action`. `Debug` never prints the token.
     UserAction {
-        token: String,
+        token: agents::UserActionToken,
     },
     /// Answer to `models.catalogue`. (`models.remove` answers `done`.)
     Catalogue(Vec<models::CatalogueEntry>),
