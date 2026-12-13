@@ -13,7 +13,7 @@ Params: `{ manifest }`. Reply: `granted { app, token }`.
 
 Granting the same app again replaces its manifest and keeps its earlier tokens valid. Tokens are meant to survive an engine restart (requested of the engine; see `docs/status.md`).
 
-A revoked token's calls answer `unknown_token`, and an engine stops the streams it opened. In the test engine, `TestEngine::revoke_all()` revokes every token: a model stream sends its last chunk with `stop: cancelled`, and every other stream (events, live queries, session streams) stops sending events. The client sees no end for those streams today (a session stream ends only on `session_ended` or a dropped connection), so an app should treat a revoke as the end of everything it opened under the token.
+A revoked token's calls answer `unknown_token`, and an engine stops the streams it opened. Each ends with its last event: a model stream with its last chunk (`stop: cancelled`), a session stream with `session_ended` (`reason: revoked`), any other stream (events, live queries, downloads) with `subscription_ended` (`reason: revoked`); see `docs/interfaces/subscriptions.md`. In the test engine, `TestEngine::revoke_all()` revokes every token and ends their streams so. Granting an app again with a manifest that no longer lets it read a schema ends its live queries there with `access_lost`.
 
 ## The manifest
 

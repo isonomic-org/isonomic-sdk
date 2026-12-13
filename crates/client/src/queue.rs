@@ -14,8 +14,8 @@
 //! - any other event first makes room by dropping what may be dropped (the
 //!   queued deltas, rows and progress that is not final);
 //! - a stream's last event (a model's `stop` chunk, a download's outcome,
-//!   `session_ended`) is then kept even over the bound, so a finished
-//!   stream is never reported as overflowed;
+//!   `session_ended`, `subscription_ended`) is then kept even over the
+//!   bound, so a finished stream is never reported as overflowed;
 //! - any other event that still does not fit overflows the queue: what it
 //!   holds is still read, then it ends, and the subscription is closed on
 //!   the engine.

@@ -10,14 +10,14 @@ use std::future::Future;
 use std::pin::pin;
 use std::time::Duration;
 
-use isonomic_client::{AppClient, ClientError, Live};
+use isonomic_client::{AppClient, ClientError, Live, SessionUpdate};
 use isonomic_proto::agents::ask::{ask_tool_spec, ASK_SPECS};
 use isonomic_proto::agents::schema::{Block, Event, Status, ToolOutcome};
-use isonomic_proto::agents::{ClientToolResult, SessionId};
+use isonomic_proto::agents::{ClientToolResult, EndReason, SessionId};
 use isonomic_proto::manifest::{AgentsAccess, ModelAccess};
 use isonomic_proto::{
     Capabilities, ErrorCode, Json, Manifest, Message, ModelChunk, ServiceState, StopReason,
-    StreamRequest,
+    StreamRequest, SubscriptionEndReason,
 };
 use isonomic_testkit::{Gate, Interface, Step, TestEngine};
 use serde_json::json;
@@ -214,31 +214,21 @@ async fn revoking_a_token_ends_the_streams_it_opened() {
     assert_eq!(last.stop, Some(StopReason::Cancelled));
     assert!(within(generation.next()).await.is_none());
 
-    // Another stream sends nothing more: a new app's stream on the same
-    // topic gets what is published, the old one does not.
+    // Another stream ends with `subscription_ended`, and a new app's
+    // stream on the same topic still gets what is published.
+    assert!(within(events.next()).await.is_none());
+    assert_eq!(events.ended(), Some(SubscriptionEndReason::Revoked));
     let new = engine.app_client(&app("com.isonomic.docs"));
     let mut fresh = new.events().subscribe(&["a"]).await.unwrap();
     let data = Json::new(&json!({ "n": 1 })).unwrap();
     new.events().publish("a", data, None).await.unwrap();
     assert!(within(fresh.next()).await.is_some());
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), events.next())
-            .await
-            .map_or(true, |event| event.is_none()),
-        "a revoked token's stream goes on delivering"
+    // A session stream ends with `session_ended`, reason `revoked`.
+    assert_eq!(
+        within(session_stream.next()).await,
+        Some(SessionUpdate::Ended(EndReason::Revoked))
     );
-    // Purging the session would end its stream with `session_ended`; the
-    // revoked token's stream gets nothing.
-    let shell = engine.client().agents();
-    within(shell.purge(Some("com.isonomic.chat")))
-        .await
-        .unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), session_stream.next())
-            .await
-            .is_err(),
-        "a revoked token's session stream goes on delivering"
-    );
+    assert!(within(session_stream.next()).await.is_none());
     // And the old token's calls are refused.
     assert_eq!(code(old.models().list().await), ErrorCode::UnknownToken);
 }
