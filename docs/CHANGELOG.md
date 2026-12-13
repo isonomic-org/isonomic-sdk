@@ -2,6 +2,15 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: answering a question carries the person's token (needs-master)
+
+**Additive wire change, protocol version unchanged.** `questions.answer` takes an optional `user_action`, as `approvals.decide` does, and the new shell-only `questions.user_action { session, question, app? }` answers `user_action { token }`: the person's token for one open question of one session, for one decider (the app named, or the shell). It is minted only while the question is open and the decider may answer it (`not_found` otherwise), spent by the first answer the engine takes with it, void once the question is answered or closed, opaque, and never good for an approval, nor an approval's for a question. `proto::auth` refuses `questions.user_action` to every app token. `Debug` on `AnswerQuestion` never prints the token (`user_action` is a `UserActionToken`). The rules for both kinds of token are now in `docs/interfaces/user-actions.md`. Fixture lines id 250 to 254 in `agents-2.jsonl`.
+
+- **Breaking for Rust:** `AnswerQuestion` gains `user_action` (write `user_action: None` where a struct literal builds one).
+- **Client:** `Agents::question_user_action(session, question, app)` mints (shell only).
+- **Test engine:** `FakeAgents::answer_action(app, session, question)` mints as the window would. An answer with a token that is not good is refused with `missing_user_action`, after the open-question check. A good token is spent only when the host takes the answer. An answer with no token is still taken: the pinned harness neither requires nor accepts one. Moving the pin to the revision that does is a separate change, in which the testkit keeps the host's own token for each one it mints (`MemoryHost::answer_action`) and passes it to `answer_question`; from then an answer with no token is refused with `missing_user_action`.
+- **Engine:** serve `questions.user_action` by minting the token the host's `ScopeResolver::verify_answer_action` checks, and pass `questions.answer`'s `user_action` to the host's `answer_question`. This must land with the harness revision that checks answers: an engine on that revision without this change refuses every answer. **Window:** mint with `questions.user_action` when the person answers a question, and hand the token to the app that answers, or answer as the shell with its own. **Apps:** pass the token in `AnswerQuestion::user_action`.
+
 ## Unreleased: `context_exceeded` for input over a model's context
 
 **Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
@@ -90,16 +99,4 @@ What to do:
 
 - **Window, apps:** to use it, add a `ci-ui-qa.yml` from the template. **Engine:** nothing to do.
 
-## Unreleased: reports fix, the same field order in every build (#139)
-
-**No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
-
-- **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
-
-## Unreleased: models that always reason, on a machine where reasoning is off (docs)
-
-**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
-
-- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
-
-Earlier entries: from client fix, an unread stream holds a bounded amount in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from reports fix, the same field order in every build (#139) in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.

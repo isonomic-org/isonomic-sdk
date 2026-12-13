@@ -342,6 +342,19 @@ pub(crate) async fn dispatch(
                 Err(error) => failure(id, error),
             })
         }
+        Call::QuestionsUserAction(r) => {
+            let mut agents = state.agents.lock().unwrap();
+            let app = r.app.as_ref().map(|app| app.as_str());
+            Some(match agents.mint_answer(app, &r.session, &r.question) {
+                Ok(token) => result(
+                    id,
+                    Reply::UserAction {
+                        token: UserActionToken::new(token),
+                    },
+                ),
+                Err(error) => failure(id, error),
+            })
+        }
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {
                 true => result(id, Reply::Unsubscribed {}),

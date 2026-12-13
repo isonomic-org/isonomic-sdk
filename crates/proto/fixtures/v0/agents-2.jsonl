@@ -35,3 +35,13 @@
 {"type":"response","id":218,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not use model chat-large"}}
 {"type":"request","id":231,"method":"approvals.user_action","params":{"session":"s-1","approval":"a-9","app":"com.isonomic.chat"}}
 {"type":"response","id":231,"error":{"code":"not_found","message":"no such pending approval for this decider"}}
+{"type":"request","id":250,"method":"questions.user_action","params":{"session":"s-1","question":"q-2","app":"com.isonomic.chat"}}
+{"type":"response","id":250,"result":{"user_action":{"token":"ua-91"}}}
+{"type":"request","id":251,"token":"tok-chat-1","method":"questions.answer","params":{"session":"s-1","question":"q-2","selected":["morning"],"user_action":"ua-91"}}
+{"type":"response","id":251,"result":{"done":{}}}
+{"type":"request","id":252,"token":"tok-chat-1","method":"questions.user_action","params":{"session":"s-1","question":"q-2"}}
+{"type":"response","id":252,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call questions.user_action"}}
+{"type":"request","id":253,"method":"questions.user_action","params":{"session":"s-1","question":"q-9","app":"com.isonomic.chat"}}
+{"type":"response","id":253,"error":{"code":"not_found","message":"no such open question for this decider"}}
+{"type":"request","id":254,"token":"tok-chat-1","method":"questions.answer","params":{"session":"s-1","question":"q-3","text":"Later","user_action":"ua-80"}}
+{"type":"response","id":254,"error":{"code":"missing_user_action","message":"Answering a question needs a user action."}}
