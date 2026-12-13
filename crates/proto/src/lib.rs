@@ -19,6 +19,7 @@ mod calls;
 pub mod connections;
 mod error;
 pub mod events;
+pub mod files;
 pub mod frame;
 pub mod identity;
 #[cfg(feature = "tokio")]
@@ -344,6 +345,13 @@ pub enum Call {
     /// Shell only: whether remote models are on.
     #[serde(rename = "models.remote_state")]
     ModelsRemoteState(usage::GetRemoteState),
+    /// The changes sessions made in linked folders, newest first: an app's
+    /// own for an app, any app's for the shell.
+    #[serde(rename = "files.changes")]
+    FilesChanges(files::ListChanges),
+    /// Shell only: put back what one change replaced.
+    #[serde(rename = "files.undo")]
+    FilesUndo(files::UndoChange),
 }
 
 /// What the engine sends.
