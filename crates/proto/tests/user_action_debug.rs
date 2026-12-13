@@ -82,3 +82,13 @@ fn requests_that_carry_the_token_debug_without_it() {
         }
     }
 }
+
+#[test]
+fn tokens_compare_by_value() {
+    let token = UserActionToken::new(SECRET);
+    assert_eq!(token, UserActionToken::new(SECRET.to_string()));
+    assert_ne!(token, UserActionToken::new("ua-secret-78"));
+    assert_ne!(token, UserActionToken::new("ua-secret-7"));
+    assert_ne!(token, UserActionToken::new(""));
+    assert_eq!(UserActionToken::new(""), UserActionToken::new(""));
+}

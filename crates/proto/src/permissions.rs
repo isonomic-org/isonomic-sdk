@@ -203,7 +203,9 @@ impl Asked {
 }
 
 /// Params of `permissions.request`. Needs a user-action token; the window
-/// decides what to show. `Debug` never prints the token.
+/// decides what to show. `Debug` never prints the token: `user_action` is a
+/// [`crate::agents::UserActionToken`], whose `Debug` hides it; keep that type
+/// if the field changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestPermission {
     pub ask: Asked,

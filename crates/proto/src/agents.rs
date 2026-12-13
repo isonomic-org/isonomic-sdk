@@ -240,7 +240,8 @@ pub enum DecisionInput {
 }
 
 /// `approvals.decide`. Needs a user-action token from the window.
-/// `Debug` never prints the token.
+/// `Debug` never prints the token: `user_action` is a [`UserActionToken`],
+/// whose `Debug` hides it; keep that type if the field changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecideApproval {
     /// Ids are minted per session, so the session names the target too.
@@ -260,22 +261,40 @@ pub struct DecideApproval {
 /// A user-action token: the engine mints it when the person acts
 /// (`approvals.user_action`) and the app sends it back (`approvals.decide`,
 /// `permissions.request`). On the wire it is a plain string. `Debug` never
-/// prints it.
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// prints it, and `==` takes the same time wherever two tokens of one
+/// length differ, so comparing tokens does not leak how much matched.
+#[derive(Clone, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct UserActionToken(String);
 
 impl UserActionToken {
+    /// Wraps a token string, as minted by the engine or read off the wire.
     pub fn new(value: impl Into<String>) -> Self {
         Self(value.into())
     }
 
+    /// The token as sent on the wire. Never log it.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
+    /// The token as an owned string, consuming the wrapper. Never log it.
     pub fn into_string(self) -> String {
         self.0
+    }
+}
+
+impl PartialEq for UserActionToken {
+    fn eq(&self, other: &Self) -> bool {
+        let (a, b) = (self.0.as_bytes(), other.0.as_bytes());
+        // Lengths are not secret; the bytes are compared without an early exit.
+        a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    }
+}
+
+impl std::hash::Hash for UserActionToken {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
     }
 }
 
