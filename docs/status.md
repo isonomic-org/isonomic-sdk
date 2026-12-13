@@ -10,6 +10,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-13 · Test host tokens follow the window; Cargo.lock committed
+
+- `TestHost` gives a user-action token only to the focused app and only once per `user_input`, as the window's policy says; `host.focus(app_id)` moves the focus, and the app opened last has it.
+- `Cargo.lock` is committed again: builds and CI resolve the dependencies it records. It is not size-checked (generated); a change that moves a pin updates it with `cargo update -p <crate>`.
+- A kits test checks that a session's remembered answer is gone once its folder is granted again; the pinned harness clears it on revoke.
+
 ## 2026-12-09 · Harness at 25a19d8
 
 - The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed; the files interface will route its overwrite option through it.
