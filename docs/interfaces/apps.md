@@ -23,7 +23,9 @@ The window endpoint, like the engine socket, is reachable only by processes of t
 {"type":"response","id":230,"error":{"code":"capability_denied","message":"a call on an app's connection must carry the app's token"}}
 ```
 
-In the testkit, `TestEngine::connector()` and `client()` connect as to the window endpoint; `app_connector()` connects as to the engine endpoint, and `app_client(manifest)` is a client scoped to a fresh token on one of those. The status the client subscribes to on every connection is the shell's, so on an app's own connection `live().system` stays `None` and `connections().changes()` (the tool server states that subscription carries) stays empty; an app linked into the window (`client().scoped(token)`) sees the window's.
+A client subscribes to the shell's status on every connection (`system.subscribe`, without a token), which fills `live().system` and `connections().changes()`. On the engine endpoint that call would be refused, so a client there starts with `Options::for_app(name)` (`shell_status: false`): it sends nothing on connecting but `hello`, and every call after carries its token. On it `live().system` stays `None` and `connections().changes()` stays empty; an app linked into the window (`client().scoped(token)`) sees the window's.
+
+In the testkit, `TestEngine::connector()` and `client()` connect as to the window endpoint; `app_connector()` connects as to the engine endpoint, and `app_client(manifest)` (`app_client_on(runtime, manifest)` from a UI test, whose executor is not Tokio) is a client scoped to a fresh token on one of those, started with `Options::for_app`.
 
 ## `apps.grant`
 

@@ -92,7 +92,14 @@ An engine stops the streams a token opened when it revokes the token (`docs/inte
 
 Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model.
 
-Not checked here: that a call without a token is refused on the engine endpoint (`docs/interfaces/apps.md`, "Who is the shell"). `run` takes only the window's connector, so the checks have no app connection to try it on; the testkit's own tests cover it (`crates/testkit/tests/shell_connection.rs`).
+## The engine endpoint
+
+`run` takes the window's connector alone. An engine that serves both endpoints (`docs/interfaces/apps.md`, "Who is the shell") runs `run_endpoints(window, engine)` instead: every check above on the window endpoint, then `ENDPOINT_CHECKS` on a connection opened as an app opens one, to `locate::engine_socket` (`engine_pipe` on Windows):
+
+- `endpoints.tokenless_refused`: `system.status`, `apps.grant` and `models.list` without a token are each refused with `capability_denied`.
+- `endpoints.token_carried`: an app's token, granted on the window endpoint, works there for what its manifest allows and is refused `system.status`.
+
+`crates/conformance/tests/testkit.rs` runs them against the testkit, and against an engine whose two endpoints both speak for the shell, which must fail `endpoints.tokenless_refused`.
 
 ## How we know the checks bite
 

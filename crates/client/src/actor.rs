@@ -325,16 +325,21 @@ async fn serve(
     welcome: Welcome,
     inbox: &mut Inbox,
     watches: &Watches,
+    shell_status: bool,
 ) -> bool {
     let live = &watches.live;
     let (reader, mut writer) = tokio::io::split(stream);
-    let subscribe = ClientMessage::Request {
-        id: SUBSCRIBE_ID,
-        token: None,
-        call: Call::SystemSubscribe,
-    };
-    if write_message(&mut writer, &subscribe).await.is_err() {
-        return false;
+    // The shell's status, asked for without a token: only on the window's
+    // own connection, the one place such a call is the shell's.
+    if shell_status {
+        let subscribe = ClientMessage::Request {
+            id: SUBSCRIBE_ID,
+            token: None,
+            call: Call::SystemSubscribe,
+        };
+        if write_message(&mut writer, &subscribe).await.is_err() {
+            return false;
+        }
     }
     let (mut incoming, reader) = spawn_reader(reader);
     live.send_modify(|view| {
@@ -445,7 +450,16 @@ pub(crate) async fn run(
         if let Some((stream, welcome)) = open(&connector, &options.name).await {
             delay = options.reconnect_min;
             connection += 1;
-            if serve(connection, stream, welcome, &mut inbox, &watches).await {
+            if serve(
+                connection,
+                stream,
+                welcome,
+                &mut inbox,
+                &watches,
+                options.shell_status,
+            )
+            .await
+            {
                 return;
             }
             watches.live.send_modify(|view| {

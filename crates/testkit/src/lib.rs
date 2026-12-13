@@ -294,12 +294,27 @@ impl TestEngine {
 
     /// A client scoped to a freshly granted token for `manifest`, on a
     /// connection of its own opened through [`app_connector`]: nothing on
-    /// it speaks for the shell. Must be called inside a Tokio runtime.
+    /// it speaks for the shell, and it sends no call without the token,
+    /// not even the shell's status subscription ([`Options::for_app`]).
+    /// Must be called inside a Tokio runtime, as [`client`] must; from a UI
+    /// test, use [`app_client_on`].
     ///
     /// [`app_connector`]: TestEngine::app_connector
+    /// [`client`]: TestEngine::client
+    /// [`app_client_on`]: TestEngine::app_client_on
     pub fn app_client(&self, manifest: &Manifest) -> AppClient {
-        let runtime = tokio::runtime::Handle::current();
-        let client = Client::start(&runtime, self.app_connector(), fast_reconnects());
+        self.app_client_on(&tokio::runtime::Handle::current(), manifest)
+    }
+
+    /// The same, with the background task on a given runtime. Use this from
+    /// a UI test, whose own executor is not Tokio.
+    pub fn app_client_on(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        manifest: &Manifest,
+    ) -> AppClient {
+        let options = fast_reconnects().with_shell_status(false);
+        let client = Client::start(runtime, self.app_connector(), options);
         client.scoped(self.grant(manifest))
     }
 

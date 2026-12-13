@@ -5,11 +5,15 @@
 //! on a connection opened for an app is refused, so an app cannot pass its
 //! tests by leaving its token off.
 
-use isonomic_client::{Client, ClientError, Options};
+use std::sync::{Arc, Mutex};
+
+use isonomic_client::{BoxedStream, Client, ClientError, Connector, Options};
 use isonomic_proto::agents::{MintUserAction, PurgeSessions};
+use isonomic_proto::io::read_frame;
 use isonomic_proto::manifest::ModelAccess;
 use isonomic_proto::{Call, Capabilities, ErrorCode, Manifest, Reply};
 use isonomic_testkit::TestEngine;
+use tokio::io::AsyncWriteExt;
 
 const HELLO: &str = "com.isonomic.hello";
 
@@ -60,7 +64,7 @@ fn shell_calls() -> Vec<Call> {
 /// A raw client on a connection opened the way an app opens one.
 fn on_app_connection(engine: &TestEngine) -> Client {
     let runtime = tokio::runtime::Handle::current();
-    Client::start(&runtime, engine.app_connector(), Options::new("app"))
+    Client::start(&runtime, engine.app_connector(), Options::for_app("app"))
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -112,4 +116,66 @@ async fn the_windows_connection_speaks_for_the_shell_and_its_apps() {
     let shell_only = app.call(Call::SystemShutdown).await;
     assert_eq!(code(shell_only), ErrorCode::CapabilityDenied);
     assert!(!engine.shutdown_requested());
+}
+
+/// Every request a client sends, as the engine reads it, through a proxy in
+/// front of `inner`.
+fn watched(inner: Connector, seen: Arc<Mutex<Vec<serde_json::Value>>>) -> Connector {
+    Arc::new(move || {
+        let (inner, seen) = (inner.clone(), Arc::clone(&seen));
+        Box::pin(async move {
+            let upstream = inner().await?;
+            let (client_side, proxy) = tokio::io::duplex(1 << 20);
+            let (mut from_client, mut to_client) = tokio::io::split(proxy);
+            let (mut from_engine, mut to_engine) = tokio::io::split(upstream);
+            tokio::spawn(async move {
+                let _ = tokio::io::copy(&mut from_engine, &mut to_client).await;
+            });
+            tokio::spawn(async move {
+                while let Ok(Some(body)) = read_frame(&mut from_client).await {
+                    if let Ok(message) = serde_json::from_slice(&body) {
+                        seen.lock().unwrap().push(message);
+                    }
+                    let mut frame = (body.len() as u32).to_be_bytes().to_vec();
+                    frame.extend_from_slice(&body);
+                    if to_engine.write_all(&frame).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            Ok(Box::new(client_side) as BoxedStream)
+        })
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_client_sends_nothing_without_its_token() {
+    let engine = TestEngine::new();
+    let token = engine.grant(&manifest(HELLO));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let runtime = tokio::runtime::Handle::current();
+    let connector = watched(engine.app_connector(), Arc::clone(&seen));
+    let client = Client::start(&runtime, connector, Options::for_app("app"));
+    let app = client.scoped(token);
+    assert!(app.call(Call::ModelsList).await.is_ok());
+    assert!(client.live().borrow().system.is_none());
+    let requests: Vec<_> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|m| m["type"] == "request")
+        .cloned()
+        .collect();
+    assert_eq!(requests.len(), 1, "only the app's call: {requests:?}");
+    assert!(requests[0]["token"].is_string(), "{requests:?}");
+}
+
+#[test]
+fn an_app_client_starts_on_a_runtime_of_its_own() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let engine = TestEngine::new();
+    // Outside any runtime, as a UI test's own executor is.
+    let app = engine.app_client_on(runtime.handle(), &manifest(HELLO));
+    let listed = runtime.block_on(app.call(Call::ModelsList));
+    assert!(listed.is_ok(), "{listed:?}");
 }
