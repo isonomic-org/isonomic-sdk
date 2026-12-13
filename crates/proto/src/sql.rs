@@ -173,6 +173,242 @@ pub fn normalize(sql: &str) -> String {
     sql.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Words that make a select-family statement more than a plain read
+/// wherever they stand outside quotes and comments: a data-changing `with`
+/// (`with gone as (delete ...) select ...`), `select ... into` (which
+/// creates a table), a `for update` lock, and `explain analyze` (which runs
+/// the statement).
+const NOT_READ: &[&str] = &[
+    "insert", "update", "delete", "merge", "into", "analyze", "analyse",
+];
+
+/// Where a `--` comment starting at `i` ends: at the next line break,
+/// `\n` or `\r`.
+fn line_end(b: &[u8], i: usize) -> usize {
+    (b[i..].iter().position(|&c| c == b'\n' || c == b'\r')).map_or(b.len(), |n| i + n)
+}
+
+/// Where a number starting at `i` ends: `0x1f`, `0o17`, `0b101`, or digits
+/// with an optional fraction and exponent, `_` between digits.
+fn number_end(b: &[u8], mut i: usize) -> usize {
+    let run = |mut i: usize, digit: fn(&u8) -> bool| {
+        while b.get(i).is_some_and(|c| digit(c) || *c == b'_') {
+            i += 1;
+        }
+        i
+    };
+    let radix = b.get(i + 1).map(u8::to_ascii_lowercase);
+    if b[i] == b'0' {
+        let digit: Option<fn(&u8) -> bool> = match radix {
+            Some(b'x') => Some(u8::is_ascii_hexdigit),
+            Some(b'o') => Some(|c| (b'0'..=b'7').contains(c)),
+            Some(b'b') => Some(|c| matches!(c, b'0' | b'1')),
+            _ => None,
+        };
+        if let Some(digit) = digit {
+            return run(i + 2, digit);
+        }
+    }
+    i = run(i, u8::is_ascii_digit);
+    if b.get(i) == Some(&b'.') && b.get(i + 1) != Some(&b'.') {
+        i = run(i + 1, u8::is_ascii_digit);
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(b.get(i + 1), Some(b'+' | b'-')));
+        if b.get(i + 1 + sign).is_some_and(u8::is_ascii_digit) {
+            i = run(i + 1 + sign, u8::is_ascii_digit);
+        }
+    }
+    i
+}
+
+/// The words of `sql` outside string literals, quoted names and comments,
+/// lowercased, with `;` as a word of its own, read as the database reads
+/// them. `None` for anything it cannot read the same way the database
+/// would: a literal, name or comment that does not end, a backslash in a
+/// standard string (its meaning hangs on a setting), a string straight after
+/// a number, or a string followed by another (which the database may join
+/// into one, across a line break).
+fn words(sql: &str) -> Option<Vec<String>> {
+    let b = sql.as_bytes();
+    let (mut i, mut out) = (0, Vec::<String>::new());
+    let mut word_end = None;
+    // A name starts with a letter, `_` or a non-ASCII byte and goes on with
+    // digits and `$` too. A number never takes a `$`: `1$$` is `1` and the
+    // start of a dollar-quoted literal.
+    let starts_name = |c: u8| c.is_ascii_alphabetic() || c == b'_' || c >= 0x80;
+    let name = |c: u8| starts_name(c) || c.is_ascii_digit() || c == b'$';
+    let space = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c);
+    while i < b.len() {
+        let c = b[i];
+        if starts_name(c) || c.is_ascii_digit() {
+            let start = i;
+            if starts_name(c) {
+                while i < b.len() && name(b[i]) {
+                    i += 1;
+                }
+            } else {
+                i = number_end(b, i);
+                // A letter right after a number: `1into` is `1 into` to
+                // some versions and an error to others.
+                if b.get(i).is_some_and(|&n| starts_name(n)) {
+                    return None;
+                }
+            }
+            out.push(sql[start..i].to_ascii_lowercase());
+            word_end = Some(i);
+        } else if c == b'\'' {
+            // The word directly before the quote, if any.
+            let before = out.last().filter(|_| word_end == Some(i));
+            // `E'...'`: a backslash escapes the next character, a quote too.
+            let escapes = before.is_some_and(|w| w == "e");
+            if before.is_some_and(|w| w.as_bytes()[0].is_ascii_digit()) {
+                return None;
+            }
+            i += 1;
+            loop {
+                match *b.get(i)? {
+                    b'\\' if escapes => i += 2,
+                    b'\\' => return None,
+                    b'\'' if b.get(i + 1) == Some(&b'\'') => i += 2,
+                    b'\'' => break,
+                    _ => i += 1,
+                }
+            }
+            i += 1;
+            // Another string after this one, past spaces and `--` comments.
+            let mut j = i;
+            loop {
+                match b.get(j) {
+                    Some(&c) if space(c) => j += 1,
+                    Some(b'-') if b.get(j + 1) == Some(&b'-') => {
+                        j = line_end(b, j);
+                    }
+                    Some(b'\'') => return None,
+                    _ => break,
+                }
+            }
+        } else if c == b'"' {
+            // A quoted name stands as the word `"`, whatever it holds.
+            i += 1 + sql[i + 1..].find('"')? + 1;
+            out.push("\"".into());
+        } else if b[i..].starts_with(b"--") {
+            i = line_end(b, i);
+        } else if b[i..].starts_with(b"/*") {
+            // Comments nest.
+            let mut depth = 0usize;
+            loop {
+                if b[i..].starts_with(b"/*") {
+                    depth += 1;
+                    i += 2;
+                } else if b[i..].starts_with(b"*/") {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+                if i >= b.len() && depth > 0 {
+                    return None;
+                }
+            }
+        } else if c == b'$' && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
+            i += 1; // a parameter, `$1`
+            while i < b.len() && b[i].is_ascii_digit() {
+                i += 1;
+            }
+            if b.get(i).is_some_and(|&n| name(n)) {
+                return None; // `$1a`: not a parameter
+            }
+        } else if c == b'$' {
+            // A dollar-quoted literal, `$$...$$` or `$tag$...$tag$`: the tag
+            // is a name without `$`, never starting with a digit.
+            let tag_len = sql[i + 1..].find('$')? + 2;
+            let tag = &sql[i..i + tag_len];
+            let inner = &tag.as_bytes()[1..tag_len - 1];
+            let well_formed = inner.first().is_none_or(|&t| starts_name(t))
+                && inner.iter().all(|&t| name(t) && t != b'$');
+            if !well_formed {
+                return None;
+            }
+            i += tag_len;
+            i += sql[i..].find(tag)? + tag_len;
+        } else {
+            if matches!(c, b';' | b'(' | b')') {
+                out.push(char::from(c).to_string());
+            }
+            i += 1;
+        }
+    }
+    Some(out)
+}
+
+/// Does this `explain` (the first of `words`) only plan a read? Its options are plain words,
+/// `analyze` not among them and no quoted name (an option name may be
+/// quoted), and what it explains starts with `select`, `with`, `values` or
+/// `table`.
+fn explains_a_read(words: &[String]) -> bool {
+    let mut rest = words.iter().map(String::as_str).skip(1).peekable();
+    if rest.next_if_eq(&"(").is_some() {
+        for option in rest.by_ref() {
+            match option {
+                ")" => break,
+                "(" | "\"" | ";" => return false,
+                _ => {}
+            }
+        }
+    } else {
+        rest.next_if_eq(&"verbose");
+    }
+    matches!(rest.next(), Some("select" | "with" | "values" | "table"))
+}
+
+/// Is `sql` one plain read: a single `select`, `with`, `values`, `table`,
+/// `show` or `explain` statement, outside quotes and comments naming no
+/// `insert`, `update`, `delete`, `merge`, `into` or `analyze` and taking no
+/// row lock (`for update`, `for no key update`, `for share`, `for key
+/// share`)? An `explain` takes only unquoted options and explains a read.
+/// Semicolons are allowed at the end only. It reads
+/// literals as the database does (`''` and, in `E'...'`, a backslash
+/// escape a quote; `$$` after a number opens a literal) and is
+/// conservative: a statement it cannot read for sure, such as an
+/// unterminated literal, a backslash in a standard string (so the answer
+/// does not hang on `standard_conforming_strings`), one string right after
+/// another, a letter right after a number, or a NUL byte, is not one. A
+/// `--` comment ends at `\n` or `\r`. This is the test engine's check for a
+/// query on a schema an app may only read; the engine's guarantee is that
+/// it runs such a query in a read-only transaction.
+pub fn is_plain_read(sql: &str) -> bool {
+    if sql.contains('\0') {
+        return false;
+    }
+    let Some(mut words) = words(sql) else {
+        return false;
+    };
+    while words.last().is_some_and(|w| w == ";") {
+        words.pop();
+    }
+    let first = words.iter().find(|w| *w != "(").map(String::as_str);
+    if !matches!(
+        first,
+        Some("select" | "with" | "values" | "table" | "show" | "explain")
+    ) {
+        return false;
+    }
+    if first == Some("explain") && !explains_a_read(&words) {
+        return false;
+    }
+    let lock = words
+        .windows(2)
+        .any(|w| w[0] == "for" && matches!(w[1].as_str(), "update" | "share" | "no" | "key"));
+    !lock
+        && !words
+            .iter()
+            .any(|w| w == ";" || NOT_READ.contains(&w.as_str()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
