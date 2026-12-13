@@ -53,6 +53,17 @@ async fn a_filter_runs_only_its_checks() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_catalogue_check_passes_with_a_model_the_gate_refuses() {
+    let engine = TestEngine::new();
+    engine
+        .models()
+        .refuse("chat-small", 24 << 30, 16 << 30, "not enough memory");
+    let report = run_only(engine.connector(), |name| name == "models.catalogue_local").await;
+    report.assert_passed();
+    assert_eq!(report.results.len(), 1);
+}
+
 /// An engine that ignores tokens: a proxy in front of the testkit that
 /// strips the token from every request, so each app call runs as the shell.
 fn ignores_tokens(engine: &TestEngine) -> Connector {
