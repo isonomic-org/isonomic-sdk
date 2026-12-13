@@ -111,6 +111,9 @@ impl Node {
         match handshake::call(&mut first, &conn.peer(), membership, wait).await {
             Ok(outcome) => Ok(self.inner.register(conn, outcome, false)),
             Err(error) => {
+                if matches!(error, LinkError::Rejected(_)) {
+                    linger(conn.as_ref()).await;
+                }
                 conn.close();
                 Err(error)
             }
@@ -180,6 +183,14 @@ impl Inner {
     }
 }
 
+/// How long a side that refused waits for the other to read the refusal
+/// and close, before closing itself.
+const LINGER: std::time::Duration = std::time::Duration::from_secs(1);
+
+async fn linger(conn: &dyn Connection) {
+    let _ = tokio::time::timeout(LINGER, conn.closed()).await;
+}
+
 /// A connection another device opened, before its handshake.
 pub struct Incoming {
     conn: Arc<dyn Connection>,
@@ -208,8 +219,12 @@ impl Incoming {
         match handshake::answer(&mut first, &peer, membership, access, full, wait).await {
             Ok(outcome) => Ok(inner.register(self.conn, outcome, true)),
             Err(error) => {
-                // The refusal frame goes out before the connection closes.
+                // Closing a connection drops what it has not sent: give the
+                // refusal a moment to arrive.
                 let _ = first.shutdown().await;
+                if matches!(error, LinkError::Rejected(_)) {
+                    linger(self.conn.as_ref()).await;
+                }
                 self.conn.close();
                 Err(error)
             }
@@ -232,6 +247,16 @@ struct LinkInner {
     acceptor: bool,
     open: Arc<AtomicUsize>,
     limits: Limits,
+}
+
+impl std::fmt::Debug for Link {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Link")
+            .field("device", &self.inner.device)
+            .field("roles", &self.inner.roles)
+            .field("accepted", &self.inner.acceptor)
+            .finish()
+    }
 }
 
 impl Drop for LinkInner {
