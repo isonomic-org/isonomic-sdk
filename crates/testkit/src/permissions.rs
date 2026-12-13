@@ -422,11 +422,17 @@ impl FakePermissions {
 
     /// A user-action token for `app`, as the window mints one when the
     /// person acts. Pass it to `permissions.request`; it is spent by the
-    /// first request that carries it.
+    /// first request that carries it, and cannot be worked out from `app`.
     pub fn user_action(&self, app: &str) -> String {
         let mut permissions = self.state.permissions.lock().unwrap();
         permissions.next_action += 1;
-        let token = format!("ua:permissions:{app}:{}", permissions.next_action);
+        // Opaque, so an app cannot work one out from its id and a count.
+        let n = permissions.next_action;
+        let seed = std::collections::hash_map::RandomState::new();
+        let token = format!(
+            "ua-p{n}-{:016x}",
+            std::hash::BuildHasher::hash_one(&seed, n)
+        );
         permissions.actions.insert((app.to_string(), token.clone()));
         token
     }
