@@ -88,12 +88,45 @@ async fn an_embedding_input_over_the_limit_is_refused() {
     assert_eq!(code(refused), ErrorCode::ContextExceeded);
 }
 
+/// The error message of the frozen fixture response with this id.
+fn fixture_message(id: u64) -> String {
+    let lines = include_str!("../../proto/fixtures/v0/models.jsonl");
+    lines
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .find(|line| line["type"] == "response" && line["id"] == id)
+        .and_then(|line| line["error"]["message"].as_str().map(String::from))
+        .unwrap_or_else(|| panic!("no fixture response {id}"))
+}
+
+fn message<T: std::fmt::Debug>(result: Result<T, ClientError>) -> String {
+    match result {
+        Err(ClientError::Engine(error)) => error.message,
+        other => panic!("expected an engine error, got {other:?}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_refusals_say_what_the_fixtures_say() {
+    let engine = TestEngine::new();
+    engine.models().limit_input("chat-small", Some(8192));
+    engine.models().limit_input("embed-small", Some(512));
+    let models = hello(&engine).models();
+
+    let refused = models.stream(ask(&"a".repeat(9000))).await;
+    assert_eq!(message(refused.map(|_| ())), fixture_message(240));
+
+    let input = vec!["short".into(), "b".repeat(1210)];
+    let refused = models.embed(None, input).await;
+    assert_eq!(message(refused), fixture_message(241));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stream_can_end_with_the_context_exceeded_part_way() {
     let engine = TestEngine::new();
     let over = WireError::new(
         ErrorCode::ContextExceeded,
-        "the reply is over the model's context",
+        "the reply is over the context of 8192 for model chat-small",
     );
     engine.models().script(
         "chat-small",
@@ -134,7 +167,7 @@ struct OldError {
 
 #[test]
 fn the_new_code_decodes_here_and_as_unrecognized_on_an_older_client() {
-    let reply = r#"{"type":"response","id":240,"error":{"code":"context_exceeded","message":"9120 tokens is over the context of 8192 for model chat-small"}}"#;
+    let reply = r#"{"type":"response","id":240,"error":{"code":"context_exceeded","message":"the messages are over the context of 8192 for model chat-small"}}"#;
     let ServerMessage::Response {
         outcome: Outcome::Error(error),
         ..
