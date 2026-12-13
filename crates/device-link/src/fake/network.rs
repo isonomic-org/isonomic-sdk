@@ -20,10 +20,13 @@ use crate::{BoxFuture, Connection, Transport, TransportKey};
 /// Bytes an in-memory stream holds before its writer waits.
 const STREAM_BUFFER: usize = 256 * 1024;
 
+/// Where each joined transport takes its incoming connections.
+type Inboxes = BTreeMap<TransportKey, mpsc::Sender<Box<dyn Connection>>>;
+
 /// One in-process network. Cheap to clone.
 #[derive(Clone, Default)]
 pub struct FakeNetwork {
-    joined: Arc<Mutex<BTreeMap<TransportKey, mpsc::Sender<Box<dyn Connection>>>>>,
+    joined: Arc<Mutex<Inboxes>>,
     nearby: Arc<watch::Sender<Vec<TransportKey>>>,
 }
 
@@ -90,8 +93,12 @@ impl Transport for FakeTransport {
         let mut all = self.network.nearby.subscribe();
         tokio::spawn(async move {
             loop {
-                let others: Vec<TransportKey> =
-                    all.borrow_and_update().iter().copied().filter(|k| *k != own).collect();
+                let others: Vec<TransportKey> = all
+                    .borrow_and_update()
+                    .iter()
+                    .copied()
+                    .filter(|k| *k != own)
+                    .collect();
                 tx.send_if_modified(|now| {
                     let changed = *now != others;
                     *now = others;

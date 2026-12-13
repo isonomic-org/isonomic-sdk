@@ -20,6 +20,10 @@ use crate::handshake::{self, LinkError};
 use crate::streams::{ServiceStream, Slot};
 use crate::{Access, Connection, Limits, Membership, Transport, TransportKey};
 
+/// Connections whose handshake passed, by an id of their own, with the
+/// device each came from.
+type Live = HashMap<u64, (String, Arc<dyn Connection>)>;
+
 /// This engine's end of the device link. Cheap to clone.
 #[derive(Clone)]
 pub struct Node {
@@ -31,8 +35,7 @@ struct Inner {
     membership: Arc<dyn Membership>,
     access: Arc<dyn Access>,
     limits: Limits,
-    /// Every connection whose handshake passed, by an id of its own.
-    live: Mutex<HashMap<u64, (String, Arc<dyn Connection>)>>,
+    live: Mutex<Live>,
     next: AtomicU64,
     /// The devices connected now, sorted, for the engine to show.
     connected: watch::Sender<Vec<String>>,
@@ -91,7 +94,10 @@ impl Node {
                 .filter(|(_, (d, _))| d == device)
                 .map(|(id, _)| *id)
                 .collect();
-            ids.iter().filter_map(|id| live.remove(id)).map(|(_, c)| c).collect()
+            ids.iter()
+                .filter_map(|id| live.remove(id))
+                .map(|(_, c)| c)
+                .collect()
         };
         for conn in gone {
             conn.close();

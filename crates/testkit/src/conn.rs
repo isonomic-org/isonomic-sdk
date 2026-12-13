@@ -227,7 +227,11 @@ async fn dispatch(
     if let Err(error) = faults::error(state, call.interface()) {
         return Some(failure(id, error));
     }
-    let app = grant.as_ref().map(|g| g.manifest.id.as_str());
+    // A device's blobs are those of the app whose sessions it drives.
+    let app = match remote.as_deref() {
+        Some(peer) => peer.app.as_deref(),
+        None => grant.as_ref().map(|g| g.manifest.id.as_str()),
+    };
     match call.interface() {
         Interface::Models => return models::dispatch(state, conn, id, caller, token, call).await,
         Interface::Identity => {

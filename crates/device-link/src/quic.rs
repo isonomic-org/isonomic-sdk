@@ -73,7 +73,10 @@ impl QuicTransport {
             .advertise(options.announce)
             .build(endpoint.id())
             .map_err(other)?;
-        endpoint.address_lookup().map_err(other)?.add(lookup.clone());
+        endpoint
+            .address_lookup()
+            .map_err(other)?
+            .add(lookup.clone());
         let nearby = watch::channel(Vec::new()).0;
         let watching = tokio::spawn(watch_nearby(lookup, nearby.clone(), endpoint.id()));
         Ok(Self {
@@ -211,8 +214,12 @@ mod tests {
     #[ignore = "opens a UDP socket and announces on the local network"]
     async fn two_endpoints_find_each_other_and_carry_a_stream() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let a = QuicTransport::bind(&[1; 32], QuicOptions::default()).await.unwrap();
-        let b = QuicTransport::bind(&[2; 32], QuicOptions::default()).await.unwrap();
+        let a = QuicTransport::bind(&[1; 32], QuicOptions::default())
+            .await
+            .unwrap();
+        let b = QuicTransport::bind(&[2; 32], QuicOptions::default())
+            .await
+            .unwrap();
         assert!(!a.uses_relays() && !b.uses_relays());
         let mut nearby = a.nearby();
         let found = tokio::time::timeout(
@@ -229,7 +236,9 @@ mod tests {
             stream.shutdown().await.unwrap();
             conn.closed().await;
         });
-        let conn = a.dial(TransportKey(*SecretKey::from_bytes(&[2; 32]).public().as_bytes()));
+        let conn = a.dial(TransportKey(
+            *SecretKey::from_bytes(&[2; 32]).public().as_bytes(),
+        ));
         let conn = conn.await.unwrap();
         let mut stream = conn.open().await.unwrap();
         stream.write_all(b"hello").await.unwrap();

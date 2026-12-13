@@ -66,8 +66,7 @@ where
         Ok(Err(FrameError::Io(error))) => return Err(LinkError::Io(error)),
         Ok(Err(error)) => return Err(LinkError::Protocol(error.to_string())),
     };
-    serde_json::from_slice(&body)
-        .map_err(|e| LinkError::Protocol(FrameError::from(e).to_string()))
+    serde_json::from_slice(&body).map_err(|e| LinkError::Protocol(FrameError::from(e).to_string()))
 }
 
 async fn send<S>(stream: &mut S, frame: &LinkFrame) -> Result<(), LinkError>

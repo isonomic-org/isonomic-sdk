@@ -31,7 +31,11 @@ fn chat() -> Manifest {
 
 fn device(engine: &TestEngine, peer: RemotePeer) -> Client {
     let runtime = tokio::runtime::Handle::current();
-    Client::start(&runtime, engine.remote_connector(peer), Options::new("laptop"))
+    Client::start(
+        &runtime,
+        engine.remote_connector(peer),
+        Options::new("laptop"),
+    )
 }
 
 fn code<T: std::fmt::Debug>(result: Result<T, ClientError>) -> ErrorCode {
@@ -68,7 +72,10 @@ async fn shell_and_app_calls_are_refused_to_a_device() {
     let engine = TestEngine::new();
     let laptop = device(&engine, RemotePeer::control(LAPTOP, CHAT));
     assert_eq!(code(laptop.identity().await), ErrorCode::DeviceNotAllowed);
-    assert_eq!(code(laptop.grant(chat()).await), ErrorCode::DeviceNotAllowed);
+    assert_eq!(
+        code(laptop.grant(chat()).await),
+        ErrorCode::DeviceNotAllowed
+    );
     assert_eq!(code(laptop.shutdown().await), ErrorCode::DeviceNotAllowed);
     assert!(!engine.shutdown_requested());
     let mint = MintUserAction {
@@ -90,7 +97,9 @@ async fn a_device_cannot_borrow_an_app_token() {
     let borrowed = laptop.scoped(token).agents();
     let refused = borrowed.list(Default::default()).await;
     assert_eq!(code(refused), ErrorCode::DeviceNotAllowed);
-    let unknown = laptop.scoped(isonomic_proto::Token::new("tok-none")).agents();
+    let unknown = laptop
+        .scoped(isonomic_proto::Token::new("tok-none"))
+        .agents();
     assert_eq!(
         code(unknown.list(Default::default()).await),
         ErrorCode::DeviceNotAllowed,
@@ -110,7 +119,10 @@ async fn a_device_with_no_role_only_reads_the_status() {
     assert!(laptop.status().await.is_ok());
     let listed = laptop.agents().list(Default::default()).await;
     assert_eq!(code(listed), ErrorCode::DeviceNotAllowed);
-    assert_eq!(code(laptop.models().list().await), ErrorCode::DeviceNotAllowed);
+    assert_eq!(
+        code(laptop.models().list().await),
+        ErrorCode::DeviceNotAllowed
+    );
 }
 
 #[tokio::test]
@@ -124,4 +136,25 @@ async fn with_no_app_in_scope_a_device_has_no_sessions() {
     let laptop = device(&engine, peer);
     let created = laptop.agents().create("test").await;
     assert_eq!(code(created), ErrorCode::DeviceNotAllowed);
+}
+
+#[tokio::test]
+async fn a_device_reaches_only_the_blobs_of_its_app() {
+    let engine = TestEngine::new();
+    let shell = engine.client();
+    let private = shell.blobs().put("text/plain", b"the shell's").await.unwrap();
+    let laptop = device(&engine, RemotePeer::control(LAPTOP, CHAT));
+    let read = laptop.blobs().get(&private.handle).await;
+    assert_eq!(code(read), ErrorCode::UnknownBlob);
+    let attached = laptop.blobs().put("text/plain", b"attached").await.unwrap();
+    assert!(laptop.blobs().get(&attached.handle).await.is_ok());
+    let none = RemotePeer {
+        app: None,
+        ..RemotePeer::control("phone-33aa", CHAT)
+    };
+    let phone = device(&engine, none);
+    assert_eq!(
+        code(phone.blobs().get(&attached.handle).await),
+        ErrorCode::DeviceNotAllowed
+    );
 }

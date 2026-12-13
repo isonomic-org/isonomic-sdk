@@ -7,8 +7,9 @@
 //! The caller is the device, never the shell: every call goes through the
 //! same allow-list the engine uses (`isonomic_proto::remote`), and a request
 //! that carries an app token is refused before the token is looked up. The
-//! device drives the sessions of one app in its scope as their owner; with
-//! no app in scope the session calls are refused.
+//! device drives the sessions of one app in its scope as their owner, and
+//! its blobs are that app's; with no app in scope the session and blob
+//! calls are refused.
 
 use std::io;
 use std::sync::Arc;
@@ -98,7 +99,8 @@ pub(crate) fn admit(
         return Err(remote::token_refused(&peer.device));
     }
     remote::authorize(&peer.device, &peer.roles, call)?;
-    if call.interface() == Interface::Agents && peer.app.is_none() {
+    let scoped = matches!(call.interface(), Interface::Agents | Interface::Blobs);
+    if scoped && peer.app.is_none() {
         let message = format!("device {} has no app in its scope here", peer.device);
         return Err(WireError::new(ErrorCode::DeviceNotAllowed, message));
     }

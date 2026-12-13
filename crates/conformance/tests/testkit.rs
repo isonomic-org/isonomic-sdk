@@ -157,7 +157,10 @@ async fn the_testkit_passes_the_remote_group_with_and_without_a_role() {
         let report = run_remote(engine.remote_connector(peer), &roles).await;
         println!("{report}");
         report.assert_passed();
-        assert!(!engine.shutdown_requested(), "a device shut the engine down");
+        assert!(
+            !engine.shutdown_requested(),
+            "a device shut the engine down"
+        );
     }
 }
 

@@ -80,10 +80,15 @@ async fn canary_a_member_hears_the_hosts_record() {
     let conn = raw.dial(desktop.node.key()).await.unwrap();
     let mut stream = conn.open().await.unwrap();
     let tip = isonomic_device_link::Membership::hello(&laptop.roster).tip;
-    write_message(&mut stream, &hello(laptop_as_7, tip)).await.unwrap();
+    write_message(&mut stream, &hello(laptop_as_7, tip))
+        .await
+        .unwrap();
     let first = read_frame(&mut stream).await.unwrap().unwrap();
     let text = String::from_utf8_lossy(&first);
-    assert!(text.contains(DESKTOP) && text.contains("net.hello"), "{text}");
+    assert!(
+        text.contains(DESKTOP) && text.contains("net.hello"),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -150,7 +155,10 @@ async fn frames_out_of_turn_and_unknown_versions_are_refused() {
     let open = LinkFrame::Open {
         service: Service::Wire,
     };
-    assert_eq!(probe(&desktop, &network, 5, &open).await, refused("version"));
+    assert_eq!(
+        probe(&desktop, &network, 5, &open).await,
+        refused("version")
+    );
     let tip = isonomic_device_link::Membership::hello(&laptop.roster).tip;
     let mut later = Hello {
         versions: vec![7],
@@ -160,7 +168,10 @@ async fn frames_out_of_turn_and_unknown_versions_are_refused() {
         tip,
     };
     let frame = LinkFrame::Hello(later.clone());
-    assert_eq!(probe(&desktop, &network, 6, &frame).await, refused("version"));
+    assert_eq!(
+        probe(&desktop, &network, 6, &frame).await,
+        refused("version")
+    );
     later.versions = vec![0];
     later.kind = Some(PeerKind::Unrecognized);
     let frame = LinkFrame::Hello(later);

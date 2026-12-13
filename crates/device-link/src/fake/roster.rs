@@ -150,7 +150,8 @@ impl Membership for FakeRoster {
     ) -> Result<String, RefuseCode> {
         let roster = self.inner.lock().unwrap();
         let field = |name: &str| record.0.get(name).and_then(|v| v.as_str());
-        let (Some(device), Some(net), Some(owner)) = (field("device"), field("net"), field("person"))
+        let (Some(device), Some(net), Some(owner)) =
+            (field("device"), field("net"), field("person"))
         else {
             return Err(RefuseCode::NotMember);
         };
@@ -159,7 +160,11 @@ impl Membership for FakeRoster {
             return Err(RefuseCode::NotMember);
         }
         roster.standing(device)?;
-        let expires = record.0.get("expires").and_then(|v| v.as_u64()).unwrap_or(0);
+        let expires = record
+            .0
+            .get("expires")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
         if expires <= roster.now {
             return Err(RefuseCode::ExpiredRecord);
         }
