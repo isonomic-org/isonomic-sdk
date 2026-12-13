@@ -7,8 +7,6 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 
 [dependencies]
+serde.workspace = true
 serde_json.workspace = true
 
-[features]
-# Writes a report's fields in the order they are built, `format` first.
-preserve-order = ["serde_json/preserve_order"]

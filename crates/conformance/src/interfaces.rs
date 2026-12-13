@@ -260,3 +260,29 @@ pub async fn sql_schemas(target: Target) -> Outcome {
     let result = target.shell.sql().query("select 1", vec![]).await;
     refused(result, ErrorCode::BadRequest, "the shell names no schema")
 }
+
+/// "Delivery is live only: at most once, in the publisher's order"
+/// (`docs/interfaces/events.md`): events one app publishes one after
+/// another reach its subscriber in that order, none twice.
+pub async fn events_ordered(target: Target) -> Outcome {
+    const COUNT: i64 = 20;
+    let app = target.app(manifest("events-ordered", none(), &[])).await?;
+    let mut stream = ok(
+        app.events().subscribe(&["conformance.ordered"]).await,
+        "subscribe",
+    )?;
+    let events = app.events();
+    for n in 0..COUNT {
+        let sent = events
+            .publish("conformance.ordered", data(json!({ "n": n })), None)
+            .await;
+        ok(sent, &format!("publish {n}"))?;
+    }
+    for n in 0..COUNT {
+        let event = next(&mut stream).await?;
+        ensure(event.data == data(json!({ "n": n })), || {
+            format!("event {n} came as {:?}", event.data)
+        })?;
+    }
+    Ok(())
+}
