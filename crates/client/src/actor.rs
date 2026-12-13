@@ -19,6 +19,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use crate::queue::{self, Pushed};
 use crate::{BoxedStream, ClientError, ConnectionStates, Connector, Live, Options, Request};
 
 /// What the actor keeps current for views.
@@ -48,7 +49,7 @@ struct Pending {
     /// `None` once the call has timed out: only a reply that opens a
     /// subscription is still awaited, to close it again.
     reply: Option<oneshot::Sender<Result<(Reply, u64), ClientError>>>,
-    events: Option<mpsc::UnboundedSender<Event>>,
+    events: Option<queue::Sender>,
     /// The request's token, to close what it opens if its caller is gone.
     token: Option<Token>,
     /// When the call times out while its caller waits; after that, when
@@ -80,6 +81,12 @@ fn closing(reply: &Reply) -> Option<Call> {
     Some(call)
 }
 
+/// Where one subscription's events go, and how to close it on overflow.
+struct Route {
+    events: queue::Sender,
+    close: Option<Own>,
+}
+
 /// Per-connection routing state. Dropped on disconnect, which ends every
 /// open subscription and fails every pending call.
 #[derive(Default)]
@@ -87,7 +94,7 @@ struct Routes {
     pending: HashMap<u64, Pending>,
     /// The deadlines of pending calls, soonest first, with their ids.
     deadlines: BTreeSet<(Instant, u64)>,
-    subscriptions: HashMap<u64, mpsc::UnboundedSender<Event>>,
+    subscriptions: HashMap<u64, Route>,
     /// The status subscription's id, from its `subscribed` reply. Only its
     /// events reach the live view and the connection states.
     status: Option<u64>,
@@ -180,7 +187,9 @@ async fn handshake(connector: &Connector, name: &str) -> Option<(BoxedStream, We
 /// cannot read are skipped, except responses, whose callers must hear back.
 /// The task owns the read half, so the connection stays open until it is
 /// aborted through the returned handle.
-fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> (mpsc::Receiver<FromServer>, JoinHandle<()>) {
+fn spawn_reader(
+    mut reader: ReadHalf<BoxedStream>,
+) -> (mpsc::Receiver<(FromServer, usize)>, JoinHandle<()>) {
     let (messages, incoming) = mpsc::channel(64);
     let task = tokio::spawn(async move {
         while let Ok(Some(body)) = read_frame(&mut reader).await {
@@ -188,7 +197,7 @@ fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> (mpsc::Receiver<FromServer
             if matches!(decoded, FromServer::Skip) {
                 continue;
             }
-            if messages.send(decoded).await.is_err() {
+            if messages.send((decoded, body.len())).await.is_err() {
                 return;
             }
         }
@@ -200,6 +209,7 @@ fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> (mpsc::Receiver<FromServer
 /// subscription whose caller has given up on it, so it is closed again.
 fn route(
     incoming: FromServer,
+    size: usize,
     connection: u64,
     routes: &mut Routes,
     watches: &Watches,
@@ -238,7 +248,10 @@ fn route(
                     if let (Some(events), Some(subscription)) =
                         (pending.events, reply.opened_subscription())
                     {
-                        routes.subscriptions.insert(subscription, events);
+                        let close = closing(&reply).map(|call| (pending.token.clone(), call));
+                        routes
+                            .subscriptions
+                            .insert(subscription, Route { events, close });
                     }
                     Ok((reply, connection))
                 }
@@ -262,12 +275,18 @@ fn route(
             subscription,
             event,
         } => {
-            if let Some(events) = routes.subscriptions.get(&subscription) {
+            if let Some(route) = routes.subscriptions.get(&subscription) {
                 let last = event.is_final();
-                if events.send(event).is_err() || last {
-                    routes.subscriptions.remove(&subscription);
+                match route.events.push(event, size) {
+                    Pushed::Kept if !last => None,
+                    Pushed::Kept | Pushed::Gone => {
+                        routes.subscriptions.remove(&subscription);
+                        None
+                    }
+                    // Nobody reads it: close it rather than drop its
+                    // events one by one. Its stream will not close it again.
+                    Pushed::Overflowed => routes.subscriptions.remove(&subscription)?.close,
                 }
-                None
             } else if routes.status == Some(subscription) {
                 // The status subscription: service and connection changes.
                 match event {
@@ -349,9 +368,9 @@ async fn serve(
                     burst = 0;
                     loop {
                         match incoming.try_recv() {
-                            Ok(message) => {
+                            Ok((message, size)) => {
                                 let mut out = Out { connection, next_id: &mut next_id, writer: &mut writer };
-                                if !deliver(message, &mut out, &mut routes, watches).await {
+                                if !deliver(message, size, &mut out, &mut routes, watches).await {
                                     lost = true;
                                     break;
                                 }
@@ -370,10 +389,10 @@ async fn serve(
             }
             () = until(next_deadline) => routes.expire(Instant::now()),
             message = incoming.recv() => match message {
-                Some(message) => {
+                Some((message, size)) => {
                     burst = 0;
                     let mut out = Out { connection, next_id: &mut next_id, writer: &mut writer };
-                    if !deliver(message, &mut out, &mut routes, watches).await {
+                    if !deliver(message, size, &mut out, &mut routes, watches).await {
                         break false;
                     }
                 }
