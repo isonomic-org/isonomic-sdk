@@ -29,7 +29,7 @@ acceptor  net.ready  { roles }   or   net.refuse { code }
 {"type":"net.ready","roles":["control"]}
 ```
 
-- The caller speaks first. The acceptor reads one `net.hello` and says nothing about itself until the caller's record verifies. To anything else (a stranger, a frame out of turn, a frame that is not one, a hello of any `kind` but `device`) it answers one `net.refuse` and closes: no name, no person, no record.
+- The caller speaks first. The acceptor reads one `net.hello` and says nothing about itself until the caller's record verifies. To anything else (a stranger, a frame out of turn, a frame that is not one, a hello of any `kind` but `device`) it answers one `net.refuse` and closes: no name, no person, no record. One exception: a caller that names this host's person and holds a newer key log, whose record does not verify against the host's log yet, gets the host's `net.hello`, sends its entries, and is checked against the levelled log; it is refused there if it is still not a member. The caller does the same for a host its own log does not know yet.
 - Each side checks the other's record against the key the transport authenticated, so a record copied from another device is refused.
 - `tip` is the newest key-log entry the sender holds (`position` from 0, `digest`). The side that is behind gets the missing entries in `net.log`; two branches of one log are a fork, refused and shown to the person, and nothing switches by itself.
 - `versions` negotiates as the wire's does: the highest version both list. Only 0 exists.

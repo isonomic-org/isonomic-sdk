@@ -14,7 +14,7 @@ use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::link::{LinkFrame, Service};
 use isonomic_proto::remote::Role;
 use tokio::io::AsyncWriteExt;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch, Semaphore};
 
 use crate::handshake::{self, LinkError};
 use crate::streams::{ServiceStream, Slot};
@@ -36,6 +36,9 @@ struct Inner {
     access: Arc<dyn Access>,
     limits: Limits,
     live: Mutex<Live>,
+    /// Handshakes running now, each holding a place under the device limit
+    /// until it registers or fails.
+    pending: Arc<AtomicUsize>,
     next: AtomicU64,
     /// The devices connected now, sorted, for the engine to show.
     connected: watch::Sender<Vec<String>>,
@@ -63,6 +66,7 @@ impl Node {
                 access,
                 limits,
                 live: Mutex::new(HashMap::new()),
+                pending: Arc::new(AtomicUsize::new(0)),
                 next: AtomicU64::new(1),
                 connected: watch::channel(Vec::new()).0,
             }),
@@ -107,9 +111,9 @@ impl Node {
 
     /// Dial the device holding `peer` and run the handshake as the caller.
     pub async fn connect(&self, peer: TransportKey) -> Result<Link, LinkError> {
-        if self.inner.full() {
+        let Some(_place) = self.inner.reserve() else {
             return Err(LinkError::Unavailable("at the limit of connected devices"));
-        }
+        };
         let conn: Arc<dyn Connection> = self.inner.transport.dial(peer).await?.into();
         let mut first = conn.open().await?;
         let wait = self.inner.limits.handshake;
@@ -138,8 +142,14 @@ impl Node {
 }
 
 impl Inner {
-    fn full(&self) -> bool {
-        self.live.lock().unwrap().len() >= self.limits.devices
+    /// A place under the device limit for one handshake, or `None` when
+    /// the connections registered and the handshakes running fill it. The
+    /// count is taken under the lock `register` inserts under, so
+    /// handshakes that run at once never go over the limit.
+    fn reserve(&self) -> Option<Slot> {
+        let live = self.live.lock().unwrap();
+        let room = self.limits.devices.saturating_sub(live.len());
+        Slot::take(&self.pending, room)
     }
 
     fn publish(&self) {
@@ -163,6 +173,9 @@ impl Inner {
         acceptor: bool,
     ) -> Link {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
+        let may_open = (outcome.roles.clone(), acceptor);
+        let open = Arc::new(AtomicUsize::new(0));
+        let incoming = incoming(Arc::clone(&conn), may_open, Arc::clone(&open), self.limits);
         let entry = (outcome.device.clone(), Arc::clone(&conn));
         self.live.lock().unwrap().insert(id, entry);
         self.publish();
@@ -182,11 +195,66 @@ impl Inner {
                 roles: outcome.roles,
                 version: outcome.version,
                 acceptor,
-                open: Arc::new(AtomicUsize::new(0)),
+                open,
+                incoming: tokio::sync::Mutex::new(incoming),
                 limits: self.limits,
             }),
         }
     }
+}
+
+/// May the other device open `service` here? `wire` only toward the host,
+/// and only for a device it gives a role; `roster` for any member.
+fn may_open((roles, acceptor): &(Vec<Role>, bool), service: Service) -> bool {
+    match service {
+        Service::Wire => *acceptor && !roles.is_empty(),
+        Service::Roster => true,
+        _ => false,
+    }
+}
+
+/// Accept the other device's streams until the connection closes. Each
+/// stream's `net.open` is read on a task of its own, so a stream that
+/// stays silent holds up no other; at most `limits.streams` are read at
+/// once, and a stream past that is closed.
+fn incoming(
+    conn: Arc<dyn Connection>,
+    allowed: (Vec<Role>, bool),
+    open: Arc<AtomicUsize>,
+    limits: Limits,
+) -> mpsc::Receiver<(Service, ServiceStream)> {
+    let width = limits.streams.max(1);
+    let (sender, receiver) = mpsc::channel(width);
+    let reading = Arc::new(Semaphore::new(width));
+    let allowed = Arc::new(allowed);
+    tokio::spawn(async move {
+        while let Some(mut stream) = conn.accept().await {
+            let Ok(permit) = Arc::clone(&reading).try_acquire_owned() else {
+                continue;
+            };
+            let (sender, allowed, open) = (sender.clone(), allowed.clone(), open.clone());
+            tokio::spawn(async move {
+                let _permit = permit;
+                let read = tokio::time::timeout(limits.handshake, read_frame(&mut stream));
+                let service = match read.await {
+                    Ok(Ok(Some(body))) => match serde_json::from_slice(&body) {
+                        Ok(LinkFrame::Open { service }) => service,
+                        _ => return,
+                    },
+                    _ => return,
+                };
+                if !may_open(&allowed, service) {
+                    return;
+                }
+                if let Some(slot) = Slot::take(&open, limits.streams) {
+                    let _ = sender
+                        .send((service, ServiceStream::new(stream, slot)))
+                        .await;
+                }
+            });
+        }
+    });
+    receiver
 }
 
 /// How long a side that refused waits for the other to read the refusal
@@ -220,7 +288,8 @@ impl Incoming {
             return Err(LinkError::Timeout);
         };
         let (membership, access) = (inner.membership.as_ref(), inner.access.as_ref());
-        let full = inner.full();
+        let place = inner.reserve();
+        let full = place.is_none();
         let peer = self.conn.peer();
         match handshake::answer(&mut first, &peer, membership, access, full, wait).await {
             Ok(outcome) => Ok(inner.register(self.conn, outcome, true)),
@@ -252,6 +321,8 @@ struct LinkInner {
     version: u32,
     acceptor: bool,
     open: Arc<AtomicUsize>,
+    /// The other device's streams whose `net.open` passed.
+    incoming: tokio::sync::Mutex<mpsc::Receiver<(Service, ServiceStream)>>,
     limits: Limits,
 }
 
@@ -320,38 +391,12 @@ impl Link {
 
     /// The next stream the other device opened, with its service, once its
     /// `net.open` passed: a known service, one the other device may open
-    /// here, within the stream limit. Any other stream is closed and the
-    /// next one waited for. `None` once the connection is closed.
+    /// here, within the stream limit. Any other stream is closed. Streams
+    /// are named in the order their `net.open` arrives, each read on its
+    /// own, so a silent one holds up none. `None` once the connection is
+    /// closed.
     pub async fn next(&self) -> Option<(Service, ServiceStream)> {
-        loop {
-            let mut stream = self.inner.conn.accept().await?;
-            let wait = self.inner.limits.handshake;
-            let named = match tokio::time::timeout(wait, read_frame(&mut stream)).await {
-                Ok(Ok(Some(body))) => serde_json::from_slice::<LinkFrame>(&body).ok(),
-                _ => None,
-            };
-            let admitted = match named {
-                Some(LinkFrame::Open { service }) if self.may_open(service) => {
-                    Slot::take(&self.inner.open, self.inner.limits.streams)
-                        .map(|slot| (service, ServiceStream::new(stream, slot)))
-                }
-                _ => None,
-            };
-            match admitted {
-                Some(admitted) => return Some(admitted),
-                None => continue,
-            }
-        }
-    }
-
-    /// May the other device open `service` here? `wire` only toward the
-    /// host, and only for a device it gives a role; `roster` for any member.
-    fn may_open(&self, service: Service) -> bool {
-        match service {
-            Service::Wire => self.inner.acceptor && !self.inner.roles.is_empty(),
-            Service::Roster => true,
-            _ => false,
-        }
+        self.inner.incoming.lock().await.recv().await
     }
 
     /// Close the connection.

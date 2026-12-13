@@ -229,3 +229,65 @@ async fn an_unknown_service_closes_its_stream_and_not_the_link() {
     assert!(roster.is_ok(), "the link is still up");
     assert_eq!(*desktop.node.connected().borrow(), [LAPTOP]);
 }
+
+#[tokio::test]
+async fn a_silent_stream_holds_up_no_other() {
+    let network = FakeNetwork::new();
+    let (desktop, laptop) = pair(&network);
+    let node = desktop.node.clone();
+    let (sender, mut opened) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let link = node.accept().await.unwrap().handshake().await.unwrap();
+        while let Some((service, _stream)) = link.next().await {
+            let _ = sender.send(service);
+        }
+    });
+    let raw = network.join(key(7));
+    let conn = raw.dial(desktop.node.key()).await.unwrap();
+    let mut first = conn.open().await.unwrap();
+    let tip = isonomic_device_link::Membership::hello(&laptop.roster).tip;
+    let as_7 = record(LAPTOP, PERSON, &key(7), 999_999);
+    write_message(&mut first, &hello(as_7, tip)).await.unwrap();
+    let (frames, _) = (read_frame(&mut first).await, read_frame(&mut first).await);
+    assert!(frames.unwrap().is_some(), "net.ready");
+    let _silent = conn.open().await.unwrap();
+    let mut named = conn.open().await.unwrap();
+    let open = LinkFrame::Open {
+        service: Service::Roster,
+    };
+    write_message(&mut named, &open).await.unwrap();
+    let next = tokio::time::timeout(Duration::from_secs(2), opened.recv()).await;
+    assert_eq!(
+        next.expect("served before the silent stream times out"),
+        Some(Service::Roster)
+    );
+}
+
+#[tokio::test]
+async fn handshakes_at_once_stay_within_the_device_limit() {
+    let network = FakeNetwork::new();
+    let (desktop, laptop) = pair(&network);
+    let limits = Limits {
+        devices: 1,
+        ..Limits::default()
+    };
+    let roles = Arc::new(vec![Role::Control]);
+    let roster = Arc::new(desktop.roster.clone());
+    let node = Node::with_limits(desktop.transport.clone(), roster, roles, limits);
+    let host = Device { node, ..desktop };
+    serve(&host, None);
+    let phone = common::device(&network, "phone-33aa", 3, vec![]);
+    host.roster.add("phone-33aa");
+    phone.roster.copy_log(&host.roster);
+    laptop.roster.copy_log(&host.roster);
+    let (a, b) = tokio::join!(
+        laptop.node.connect(host.node.key()),
+        phone.node.connect(host.node.key())
+    );
+    assert_eq!(
+        [&a, &b].iter().filter(|r| r.is_ok()).count(),
+        1,
+        "{a:?} {b:?}"
+    );
+    assert_eq!(host.node.connected().borrow().len(), 1);
+}

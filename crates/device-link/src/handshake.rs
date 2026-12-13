@@ -243,7 +243,9 @@ where
     // names this host's person and holds a newer log.
     let checked = match person == own.person {
         true => check_or_defer(membership, peer, Some(person), &theirs),
-        false => membership.check(peer, Some(person), &theirs.record).map(Some),
+        false => membership
+            .check(peer, Some(person), &theirs.record)
+            .map(Some),
     };
     let checked = match checked {
         Ok(checked) => checked,

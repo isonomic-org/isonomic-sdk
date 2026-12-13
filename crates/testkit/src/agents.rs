@@ -354,10 +354,12 @@ pub(crate) async fn dispatch(
         }
         call => {
             let mut agents = state.agents.lock().unwrap();
-            Some(match user_actions::answer(&mut agents, caller, remote_app, call) {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            })
+            Some(
+                match user_actions::answer(&mut agents, caller, remote_app, call) {
+                    Ok(reply) => result(id, reply),
+                    Err(error) => failure(id, error),
+                },
+            )
         }
     }
 }
