@@ -18,15 +18,15 @@ use isonomic_proto::auth::{authorize, Caller, Interface};
 use isonomic_proto::io::read_frame;
 use isonomic_proto::lenient::{decode_client, FromClient};
 use isonomic_proto::{
-    negotiate, Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage,
-    SubscriptionEndReason, Token, WireError, PROTOCOL_VERSION,
+    negotiate, Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage, Token,
+    WireError, PROTOCOL_VERSION,
 };
 use tokio::io::DuplexStream;
 use tokio::sync::oneshot::error::TryRecvError;
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 
-use crate::ending::{end_where, Kind, Sub, Subs};
+use crate::ending::{recheck, Kind, Opened, Sub, Subs};
 use crate::{
     agents, blobs, connections, events, faults, models, oversize, permissions, presence, sql,
     system, CallRecord, Grant, State,
@@ -40,6 +40,9 @@ pub(crate) struct Conn {
     pub(crate) out: mpsc::Sender<ServerMessage>,
     subs: Arc<Subs>,
     next_subscription: Arc<AtomicU64>,
+    /// Each reserved, not yet tracked subscription: how many times every
+    /// subscription had been ended when it was reserved.
+    reserved: Arc<Mutex<HashMap<u64, u64>>>,
     /// The apps that have called on this connection, told to the agent
     /// host as gone when it drops.
     apps: Arc<Mutex<HashSet<String>>>,
@@ -49,7 +52,10 @@ pub(crate) struct Conn {
 impl Conn {
     /// Reserve the next subscription id.
     pub(crate) fn open_subscription(&mut self) -> u64 {
-        self.next_subscription.fetch_add(1, Ordering::SeqCst)
+        let id = self.next_subscription.fetch_add(1, Ordering::SeqCst);
+        let ends = self.state.ended_all.lock().unwrap().0;
+        self.reserved.lock().unwrap().insert(id, ends);
+        id
     }
 
     /// Keep the task that feeds a subscription, so it can be stopped.
@@ -73,6 +79,11 @@ impl Conn {
         kind: Kind,
     ) {
         let check = owner.clone();
+        let schema = match &kind {
+            Kind::LiveQuery { schema } => Some(schema.clone()),
+            _ => None,
+        };
+        let reserved = self.reserved.lock().unwrap().remove(&subscription);
         {
             let mut subs = self.subs.lock().unwrap();
             subs.retain(|_, sub| !sub.task.is_finished());
@@ -87,15 +98,15 @@ impl Conn {
             };
             subs.insert(subscription, sub);
         }
-        // A token revoked while this call was answered: `end_revoked` may
-        // have looked before the subscription was here.
-        if let Some(token) = check {
-            if !self.state.grants.lock().unwrap().contains_key(&token) {
-                end_where(&self.subs, SubscriptionEndReason::Revoked, |sub| {
-                    sub.owner.as_ref() == Some(&token)
-                });
-            }
-        }
+        // The reply went out before the subscription was here, so an end
+        // in between may have missed it.
+        let open = Opened {
+            subscription,
+            owner: check.as_ref(),
+            schema: schema.as_deref(),
+            ends: reserved,
+        };
+        recheck(&self.state, &self.subs, open);
     }
 
     /// Abort a subscription's task. `false` if there was none or it had
@@ -380,6 +391,7 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
         out,
         subs: Arc::new(Mutex::new(HashMap::new())),
         next_subscription: Arc::new(AtomicU64::new(1)),
+        reserved: Arc::default(),
         apps: Arc::default(),
         state: Arc::clone(&state),
     };

@@ -109,6 +109,8 @@ pub(crate) struct State {
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
     /// Every connection's subscriptions, to end a revoked token's.
     pub(crate) streams: Mutex<Vec<std::sync::Weak<ending::Subs>>>,
+    /// How many times every subscription was ended, and the last reason.
+    pub(crate) ended_all: Mutex<(u64, Option<isonomic_proto::SubscriptionEndReason>)>,
     /// Which apps have a connection open.
     pub(crate) presence: Mutex<presence::Presence>,
     next_token: AtomicU64,
@@ -225,6 +227,7 @@ impl TestEngine {
                 permissions: Mutex::new(permissions::PermissionsState::default()),
                 connection_changes: broadcast::channel(64).0,
                 streams: Mutex::new(Vec::new()),
+                ended_all: Mutex::new((0, None)),
                 presence: Mutex::new(presence::Presence::default()),
                 next_token: AtomicU64::new(1),
             }),

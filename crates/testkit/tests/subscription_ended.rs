@@ -182,3 +182,49 @@ async fn a_session_stream_ends_with_its_own_reason_or_as_a_dropped_connection() 
     assert!(within(stream.next()).await.is_none());
     assert!(chat.agents().subscribe(&session, from).await.is_ok());
 }
+
+// The engine answers a subscribe before it keeps the subscription, so an
+// end that comes right after the answer must still reach it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_end_right_after_the_answer_is_not_missed() {
+    let engine = TestEngine::new();
+    let manifest = Manifest {
+        capabilities: Capabilities {
+            agents: Some(AgentsAccess::default()),
+            ..app(&["contacts"]).capabilities
+        },
+        ..app(&["contacts"])
+    };
+    let chat = engine.app_client(&manifest);
+    let session = chat.agents().create("chat").await.unwrap();
+    for _ in 0..50 {
+        let mut stream = chat.agents().subscribe(&session, 0).await.unwrap();
+        let mut events = chat.events().subscribe(&["a"]).await.unwrap();
+        engine.end_subscriptions(SubscriptionEndReason::EngineShutdown);
+        let end = loop {
+            match within(stream.next()).await {
+                Some(SessionUpdate::Event(_)) => continue,
+                other => break other,
+            }
+        };
+        assert_eq!(end, Some(SessionUpdate::Ended(EndReason::EngineShutdown)));
+        assert!(within(events.next()).await.is_none());
+        assert_eq!(events.ended(), Some(SubscriptionEndReason::EngineShutdown));
+    }
+    for _ in 0..50 {
+        engine.grant(&manifest);
+        let sql = chat.sql().in_schema("contacts");
+        let mut live = sql.live(QUERY, vec![]).await.unwrap();
+        engine.grant(&Manifest {
+            capabilities: Capabilities {
+                sql: Some(SqlAccess { schemas: vec![] }),
+                ..manifest.capabilities.clone()
+            },
+            ..manifest.clone()
+        });
+        assert_eq!(
+            ended(&mut live).await,
+            Some(SubscriptionEndReason::AccessLost)
+        );
+    }
+}

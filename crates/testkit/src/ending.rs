@@ -121,24 +121,69 @@ pub(crate) fn end_unreadable(state: &State, manifest: &isonomic_proto::Manifest)
         .filter(|(_, grant)| grant.manifest.id == manifest.id)
         .map(|(token, _)| token.clone())
         .collect();
-    // The `sql` capability first: without it no schema is readable, its
-    // own included, as every `sql` call is refused.
-    let readable = |schema: &str| {
-        manifest.capabilities.sql.is_some()
-            && isonomic_proto::auth::authorize_schema(Some(manifest), Some(schema), false).is_ok()
-    };
     for subs in live {
         end_where(&subs, SubscriptionEndReason::AccessLost, |sub| {
             let Kind::LiveQuery { schema } = &sub.kind else {
                 return false;
             };
-            sub.owner.as_ref().is_some_and(|owner| mine.contains(owner)) && !readable(schema)
+            sub.owner.as_ref().is_some_and(|owner| mine.contains(owner))
+                && !readable(manifest, schema)
         });
+    }
+}
+
+/// Whether `manifest` lets its app read `schema`. The `sql` capability
+/// first: without it no schema is readable, its own included, as every
+/// `sql` call is refused.
+fn readable(manifest: &isonomic_proto::Manifest, schema: &str) -> bool {
+    manifest.capabilities.sql.is_some()
+        && isonomic_proto::auth::authorize_schema(Some(manifest), Some(schema), false).is_ok()
+}
+
+/// A subscription just tracked, whose reply went out before it was.
+pub(crate) struct Opened<'a> {
+    pub(crate) subscription: u64,
+    pub(crate) owner: Option<&'a Token>,
+    /// The schema, for a live query.
+    pub(crate) schema: Option<&'a str>,
+    /// How many times every subscription had been ended when its id was
+    /// reserved.
+    pub(crate) ends: Option<u64>,
+}
+
+/// End a subscription that an end may have missed while its reply was
+/// sent: its token revoked, its schema no longer readable, or every
+/// subscription ended. Each end looks only after it changed what is
+/// checked here, so between the two nothing is missed.
+pub(crate) fn recheck(state: &State, subs: &Subs, open: Opened<'_>) {
+    let this = |sub: &Sub| sub.id == open.subscription;
+    if let Some(token) = open.owner {
+        let grants = state.grants.lock().unwrap();
+        let reason = match grants.get(token) {
+            None => Some(SubscriptionEndReason::Revoked),
+            Some(grant) => open
+                .schema
+                .filter(|schema| !readable(&grant.manifest, schema))
+                .map(|_| SubscriptionEndReason::AccessLost),
+        };
+        drop(grants);
+        if let Some(reason) = reason {
+            return end_where(subs, reason, this);
+        }
+    }
+    let (ends, reason) = *state.ended_all.lock().unwrap();
+    if let (true, Some(reason)) = (open.ends.is_some_and(|seen| seen != ends), reason) {
+        end_where(subs, reason, this);
     }
 }
 
 /// End every subscription, on every open connection, with `reason`.
 pub(crate) fn end_all(state: &State, reason: SubscriptionEndReason) {
+    {
+        let mut ended = state.ended_all.lock().unwrap();
+        ended.0 += 1;
+        ended.1 = Some(reason);
+    }
     for subs in live_streams(state) {
         end_where(&subs, reason, |_| true);
     }
