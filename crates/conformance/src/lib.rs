@@ -25,9 +25,10 @@
 //! Run them against a test engine, never a user's: the checks store and
 //! delete small blobs, publish events, store presets, create and purge
 //! agent sessions, add and remove a tool server connection, link and
-//! unlink one empty folder they make under the temporary directory, and
-//! grant test apps, and the last one asks the engine to shut down with an app's token, which it
-//! must refuse.
+//! unlink one empty folder they make under the temporary directory, save
+//! and forget memories in their own test apps' scopes, and grant test apps,
+//! and the last one asks the engine to shut down with an app's token, which
+//! it must refuse.
 
 mod agents;
 mod blobs;
@@ -35,6 +36,7 @@ mod connections;
 mod files;
 mod frames;
 mod interfaces;
+mod memory;
 mod permissions;
 mod recovery;
 mod sessions;
@@ -137,6 +139,12 @@ pub const CHECKS: &[Check] = &[
         "permissions.request_needs_person",
         permissions::request_needs_person
     ),
+    check!("memory.round_trip", memory::round_trip),
+    check!("memory.scoped", memory::scoped),
+    check!("memory.needs_person", memory::needs_person),
+    check!("memory.subscribe", memory::subscribe),
+    check!("memory.never_store", memory::never_store),
+    check!("memory.narrowed", memory::narrowed),
     check!("files.scoped", files::scoped),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];

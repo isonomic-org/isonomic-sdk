@@ -9,9 +9,12 @@
 //! the capabilities in that app's approved manifest. Shell-only interfaces
 //! (`system`, `apps`, `identity`, `connections`) are refused to every app
 //! token, and so are `sessions.purge`, `permissions.grant`,
-//! `permissions.revoke` and `files.undo`.
+//! `permissions.revoke`, `files.undo` and the shell's memory calls
+//! (`memory.export`, `settings`, `configure`, `user_action`).
 
+use crate::manifest::MemoryAccess;
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
+use crate::memory::{Scope, ScopeKind};
 use crate::{agents, files, permissions, Call, ErrorCode, WireError};
 
 /// The namespace a method belongs to: the part of its name before the dot.
@@ -33,6 +36,8 @@ pub enum Interface {
     Connections,
     /// Linked folders, kit switches and remembered approvals.
     Permissions,
+    /// The person's memories and each app's own.
+    Memory,
     /// The changes sessions made in linked folders, and their undo.
     Files,
 }
@@ -50,6 +55,7 @@ impl Interface {
             Interface::Identity => "identity",
             Interface::Connections => "connections",
             Interface::Permissions => "permissions",
+            Interface::Memory => "memory",
             Interface::Files => "files",
         }
     }
@@ -108,6 +114,12 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
             }
             // The window is what an app asks; it has nobody to ask.
             Call::PermissionsRequest(_) => bad("only an app asks the window for a permission"),
+            Call::MemoryAdd(add) if names_no_app(&add.scope) => {
+                bad("the shell must name the app whose memory to add to")
+            }
+            Call::MemoryReset(reset) if names_no_app(&reset.scope) => {
+                bad("the shell must name the app whose memory to reset")
+            }
             _ => Ok(()),
         };
     };
@@ -203,6 +215,23 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // The app's own scope, and the person's when the manifest asks for
+        // it. Which memories an id reaches is `memory_reaches`: another
+        // scope's ids answer `not_found`.
+        Interface::Memory => {
+            let Some(memory) = &capabilities.memory else {
+                return Err(denied(id, "use memory"));
+            };
+            match call {
+                Call::MemoryReset(reset) if reset.scope.kind != ScopeKind::App => {
+                    Err(denied(id, "reset the person's memory"))
+                }
+                _ => match named_scope(call) {
+                    Some(scope) => app_scope(id, memory, scope),
+                    None => Ok(()),
+                },
+            }
+        }
         // Changes in linked folders belong to the files kit: an app whose
         // manifest names it lists its own. The undo was refused above: it
         // is the window's alone, made after the person acts.
@@ -222,6 +251,71 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         }
         _ => Ok(()),
     }
+}
+
+/// An app scope that does not say whose.
+fn names_no_app(scope: &Scope) -> bool {
+    scope.kind == ScopeKind::App && scope.app.is_none()
+}
+
+/// The scope a memory call names, if it names one.
+fn named_scope(call: &Call) -> Option<&Scope> {
+    match call {
+        Call::MemoryList(list) => list.scope.as_ref(),
+        Call::MemoryAdd(add) => Some(&add.scope),
+        Call::MemoryReset(reset) => Some(&reset.scope),
+        Call::MemorySubscribe(subscribe) => subscribe.scope.as_ref(),
+        Call::MemoryExport(export) => export.scope.as_ref(),
+        _ => None,
+    }
+}
+
+fn app_scope(app: &str, memory: &MemoryAccess, scope: &Scope) -> Result<(), WireError> {
+    match &scope.kind {
+        ScopeKind::User if memory.user => Ok(()),
+        ScopeKind::User => Err(denied(app, "reach the person's memory")),
+        ScopeKind::App => match &scope.app {
+            Some(other) if other.as_str() != app => Err(denied(
+                app,
+                format_args!("reach the memory of {}", other.as_str()),
+            )),
+            _ => Ok(()),
+        },
+        ScopeKind::Agent | ScopeKind::Other(_) => Err(denied(app, "reach agent memory")),
+    }
+}
+
+/// Whether `caller` reaches a memory stored in `stored`, whose app scope
+/// always names its app. The engine asks before it answers any call that
+/// names a memory by id (`get`, `edit`, `forget`, `resolve`) and before it
+/// lists or streams one; a memory it does not reach answers `not_found`.
+/// The shell reaches every memory; an app its own scope, and the person's
+/// when its manifest asks for it.
+pub fn memory_reaches(caller: Caller<'_>, stored: &Scope) -> bool {
+    let Caller::App { id, capabilities } = caller else {
+        return true;
+    };
+    let Some(memory) = &capabilities.memory else {
+        return false;
+    };
+    match &stored.kind {
+        ScopeKind::User => memory.user,
+        ScopeKind::App => stored.app.as_ref().is_some_and(|app| app.as_str() == id),
+        _ => false,
+    }
+}
+
+/// The scope a call means by `named`, as the engine stores it: an app's
+/// own app scope names the app. `None` stays `None` (every scope the
+/// caller reaches).
+pub fn memory_scope(caller: Caller<'_>, named: Option<&Scope>) -> Option<Scope> {
+    let mut scope = named?.clone();
+    if let Caller::App { id, .. } = caller {
+        if scope.kind == ScopeKind::App && scope.app.is_none() {
+            scope.app = Some(agents::AppId::new(id));
+        }
+    }
+    Some(scope)
 }
 
 fn kit_named(

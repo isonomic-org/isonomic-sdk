@@ -153,6 +153,27 @@ pub enum Reply {
     /// Answer to `models.provider_add`. (`models.provider_remove` answers
     /// `done`.)
     Provider(providers::ModelProvider),
+    /// Answer to `memory.list`.
+    Memories(memory::MemoryPage),
+    /// Answer to `memory.get`.
+    MemoryDetail(Box<memory::MemoryDetail>),
+    /// Answer to `memory.add` and `memory.edit`. (`memory.forget` answers
+    /// `done`; `memory.user_action` answers `user_action`.)
+    Memory(Box<memory::Memory>),
+    /// Answer to `memory.reset`: how many memories were forgotten.
+    Forgotten {
+        count: u64,
+    },
+    /// Answer to `memory.resolve`.
+    Resolved(memory::Resolved),
+    /// Answer to `memory.subscribe`: `memory_changed` events follow.
+    MemoryStream {
+        subscription: u64,
+    },
+    /// Answer to `memory.export`.
+    MemoryExport(memory::ExportPage),
+    /// Answer to `memory.settings` and `memory.configure`.
+    MemorySettings(memory::MemorySettings),
     /// Answer to `files.changes`: one page, newest first. `next` is the
     /// cursor of the page after it, absent on the last.
     FileChanges {
@@ -176,7 +197,8 @@ impl Reply {
             | Reply::Downloading { subscription, .. }
             | Reply::Listening { subscription }
             | Reply::LiveQuery { subscription, .. }
-            | Reply::SessionStream { subscription } => Some(*subscription),
+            | Reply::SessionStream { subscription }
+            | Reply::MemoryStream { subscription } => Some(*subscription),
             _ => None,
         }
     }
@@ -205,6 +227,11 @@ pub enum Event {
     /// A tool server connection changed state. Sent to the shell on its
     /// status subscription (`system.subscribe`).
     Connection(connections::Connection),
+    /// A memory the subscriber reaches was created, revised or deleted.
+    MemoryChanged(Box<memory::MemoryChange>),
+    /// A memory stream's last event: the engine dropped changes this
+    /// subscriber had not taken yet. List again and subscribe again.
+    MemoryBehind {},
     /// A change was made in a linked folder, or one changed state (it was
     /// undone, or can no longer be). Sent to the shell on its status
     /// subscription (`system.subscribe`).
@@ -217,7 +244,7 @@ impl Event {
         match self {
             Event::ModelChunk(chunk) => chunk.stop.is_some(),
             Event::DownloadProgress(progress) => progress.outcome.is_some(),
-            Event::SessionEnded(_) => true,
+            Event::SessionEnded(_) | Event::MemoryBehind {} => true,
             _ => false,
         }
     }

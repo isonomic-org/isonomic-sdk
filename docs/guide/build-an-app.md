@@ -68,6 +68,7 @@ fn manifest() -> Manifest {
 | `connections` | `vec![ConnectionAccess { provider: "calendar".into() }]` | Linked accounts of that kind |
 | `egress` | `vec!["example.com".into()]` | Outbound HTTP to those hosts, once the user approves |
 | `agents` | `AgentsAccess { kits }` | Its own agent sessions, presets and artifacts, and the tool kits it may be offered (`docs/interfaces/permissions.md`) |
+| `memory` | `MemoryAccess { user: true }` | Its own memories, and the person's with `user`; writes need a user-action token (`docs/interfaces/memory.md`) |
 
 ## 3. The trait
 
@@ -100,6 +101,7 @@ impl App for Hello {
   | `sql` | `.sql()` | The app's own schemas: queries, writes, batches, live queries |
   | `blobs` | `.blobs()` | Bytes by handle: attachments, images, exports |
   | `events` | `.events()` | Live messages between the app's own tabs and windows |
+  | `memory` | `.memory()` | What the person asked Isonomic to remember: list, search, follow changes |
 - `cx.settings()`: the app's own settings, plain JSON values keyed by name. No app sees another's.
 - `cx.set_attention(Attention::Dot)` or `Attention::Count(n)`: the dot on the rail.
 

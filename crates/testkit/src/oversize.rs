@@ -195,6 +195,8 @@ fn kind(event: &Event) -> &'static str {
         Event::LiveDelta(_) => "live_delta",
         Event::SessionEnded(_) => "session_ended",
         Event::Connection(_) => "connection",
+        Event::MemoryChanged(_) => "memory_changed",
+        Event::MemoryBehind {} => "memory_behind",
         _ => "unrecognized",
     }
 }

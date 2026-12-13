@@ -24,6 +24,7 @@ mod events;
 mod faults;
 mod files;
 mod identity;
+mod memory;
 mod model_limits;
 mod models;
 mod oversize;
@@ -44,6 +45,7 @@ pub use files::FakeFiles;
 pub use harness_host;
 pub use identity::{FakeIdentity, DEFAULT_ID as DEFAULT_IDENTITY};
 pub use isonomic_proto::auth::Interface;
+pub use memory::{FakeMemory, DEFAULT_NOW as DEFAULT_MEMORY_NOW};
 pub use models::{FakeModels, Gate, Step};
 pub use oversize::Unsent;
 pub use permissions::FakePermissions;
@@ -118,6 +120,8 @@ pub(crate) struct State {
     pub(crate) streams: Mutex<Vec<std::sync::Weak<conn::Subs>>>,
     /// Which apps have a connection open.
     pub(crate) presence: Mutex<presence::Presence>,
+    /// Lock `memory` before `owners`, when both.
+    pub(crate) memory: Mutex<memory::MemoryState>,
     next_token: AtomicU64,
 }
 
@@ -236,6 +240,7 @@ impl TestEngine {
                 file_changes: broadcast::channel(256).0,
                 streams: Mutex::new(Vec::new()),
                 presence: Mutex::new(presence::Presence::default()),
+                memory: Mutex::new(memory::MemoryState::default()),
                 next_token: AtomicU64::new(1),
             }),
         }
@@ -340,6 +345,14 @@ impl TestEngine {
     /// to show.
     pub fn permissions(&self) -> FakePermissions {
         FakePermissions {
+            state: Arc::clone(&self.state),
+        }
+    }
+
+    /// The memory store: save as a model would, read what is kept, mint
+    /// the person's user-action tokens for an app's writes.
+    pub fn memory(&self) -> FakeMemory {
+        FakeMemory {
             state: Arc::clone(&self.state),
         }
     }

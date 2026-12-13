@@ -27,8 +27,8 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::{
-    agents, blobs, connections, events, faults, files, models, oversize, permissions, presence,
-    sql, system, CallRecord, Grant, State,
+    agents, blobs, connections, events, faults, files, memory, models, oversize, permissions,
+    presence, sql, system, CallRecord, Grant, State,
 };
 
 /// One open subscription: the task feeding it, how to stop it gracefully,
@@ -244,6 +244,7 @@ async fn dispatch(
             return reply;
         }
         Interface::Connections => return connections::dispatch(state, conn, id, call).await,
+        Interface::Memory => return memory::dispatch(state, conn, id, caller, token, call).await,
         Interface::Permissions => {
             // An unlinked folder's changes can no longer be undone.
             let reply = permissions::answer(state, app, call);
