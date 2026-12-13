@@ -29,7 +29,7 @@ Option 2. It degrades better for older clients (an unknown block instead of a ga
 ## What implementing it takes
 
 - Session event schema: the `omitted` block type (`bytes`, `block`).
-- Wire: `sessions.read_block` and its reply `block_chunk { bytes, offset, total }`; error `not_found` for an unknown seq or block, `bad_request` for an offset at or past the end. Fixtures in `crates/proto/fixtures/v0/agents*.jsonl`; additive, no version bump.
+- Wire: `sessions.read_block` and its reply `block_data { total, offset, data }`, shaped like the answer to `blobs.get` (`data` at most `CHUNK_BYTES`, starting at `offset`; `total` the block's whole size); error `not_found` for an unknown seq or block, `bad_request` for an offset at or past the end. Fixtures in `crates/proto/fixtures/v0/agents*.jsonl`; additive, no version bump.
 - Client: `Agents::read_block`, reading every chunk and refusing replies that do not match what it asked for.
 - Test engine: replace blocks over the limit with markers when sending; answer `sessions.read_block` from the log.
 - Conformance: a block over the limit arrives as a marker and reads back whole.
