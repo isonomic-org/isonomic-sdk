@@ -130,6 +130,7 @@ async fn an_engine_that_ignores_tokens_fails() {
         "skills.approve_needs_person",
         "skills.scoped",
         "skills.round_trip",
+        "files.scoped",
         "tokens.shutdown_refused",
     ] {
         assert!(failed.contains(name), "{name} passed:\n{report}");

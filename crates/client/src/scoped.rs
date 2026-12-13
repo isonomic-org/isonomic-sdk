@@ -8,7 +8,7 @@ use isonomic_proto::{Call, Reply, Token};
 use tokio::sync::watch;
 
 use crate::{
-    Agents, Blobs, Client, ClientError, Events, Live, Models, Permissions, Skills, Sql,
+    Agents, Blobs, Client, ClientError, Events, Files, Live, Models, Permissions, Skills, Sql,
     Subscription,
 };
 
@@ -73,6 +73,12 @@ impl AppClient {
     /// proposing one when the person acts.
     pub fn skills(&self) -> Skills {
         Skills::new(self.client.clone(), Some(self.token.clone()))
+    }
+
+    /// The `files` interface: the changes this app's sessions made in
+    /// linked folders. Only the window undoes one.
+    pub fn files(&self) -> Files {
+        Files::new(self.client.clone(), Some(self.token.clone()))
     }
 
     /// The `sql` interface, in this app's schemas.

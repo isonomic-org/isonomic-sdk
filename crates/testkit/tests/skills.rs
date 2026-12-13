@@ -6,6 +6,7 @@
 //! and that only the window changes a kept skill.
 
 use isonomic_client::{AppClient, ClientError};
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::manifest::{AgentsAccess, SkillsAccess};
 use isonomic_proto::skills::{self, SkillRoot, SkillState};
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
@@ -188,7 +189,11 @@ async fn a_put_skill_is_off_until_the_person_approves_it() {
     let missing = ErrorCode::MissingUserAction;
     assert_eq!(code(shell.approve("tidy-notes", None).await), missing);
     assert_eq!(
-        code(shell.approve("tidy-notes", Some("forged")).await),
+        code(
+            shell
+                .approve("tidy-notes", Some(&UserActionToken::new("forged")))
+                .await
+        ),
         missing
     );
     // A token for another skill, or for another act, approves nothing.

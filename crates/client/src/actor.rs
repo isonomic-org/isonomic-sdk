@@ -29,6 +29,8 @@ pub(crate) struct Watches {
     pub(crate) connections: std::sync::Arc<watch::Sender<ConnectionStates>>,
     /// The newest state of each skill, from `skill` events.
     pub(crate) skills: watch::Sender<crate::SkillStates>,
+    /// The changes in linked folders, from `file_change` events.
+    pub(crate) files: std::sync::Arc<watch::Sender<crate::FileChangeStates>>,
 }
 
 #[path = "writer.rs"]
@@ -290,8 +292,8 @@ fn route(
                     Pushed::Overflowed => routes.subscriptions.remove(&subscription)?.close,
                 }
             } else if routes.status == Some(subscription) {
-                // The status subscription: service, connection and skill
-                // changes.
+                // The status subscription: service, connection, skill and
+                // file changes.
                 match event {
                     Event::ServiceStatus(change) => live.send_modify(|view| {
                         if let Some(system) = &mut view.system {
@@ -303,6 +305,9 @@ fn route(
                     }),
                     Event::Skill(change) => watches.skills.send_modify(|states| {
                         states.insert((change.root, change.name.clone()), change);
+                    }),
+                    Event::FileChange(change) => watches.files.send_modify(|states| {
+                        states.insert(change.id.clone(), change);
                     }),
                     _ => {}
                 }
@@ -464,6 +469,11 @@ pub(crate) async fn run(
                 had
             });
             watches.skills.send_if_modified(|states| {
+                let had = !states.is_empty();
+                states.clear();
+                had
+            });
+            watches.files.send_if_modified(|states| {
                 let had = !states.is_empty();
                 states.clear();
                 had

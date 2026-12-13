@@ -32,6 +32,7 @@
 mod agents;
 mod blobs;
 mod connections;
+mod files;
 mod frames;
 mod interfaces;
 mod permissions;
@@ -142,6 +143,7 @@ pub const CHECKS: &[Check] = &[
     check!("skills.scoped", skills::scoped),
     check!("skills.put_rules", skills::put_rules),
     check!("skills.round_trip", skills::round_trip),
+    check!("files.scoped", files::scoped),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

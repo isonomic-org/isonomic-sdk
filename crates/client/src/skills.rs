@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::skills::{
     ApproveSkill, EnableSkill, GetSkill, ListSkills, MintSkillAction, PinSkill, PutSkill,
     RemoveSkill, Skill, SkillAction, SkillDetail, SkillRoot,
@@ -75,13 +76,13 @@ impl Skills {
         name: &str,
         description: &str,
         text: &str,
-        user_action: Option<&str>,
+        user_action: Option<&UserActionToken>,
     ) -> Result<SkillDetail, ClientError> {
         self.detail(Call::SkillsPut(PutSkill {
             name: name.to_string(),
             description: description.to_string(),
             text: text.to_string(),
-            user_action: user_action.map(str::to_string),
+            user_action: user_action.cloned(),
         }))
         .await
     }
@@ -91,11 +92,11 @@ impl Skills {
     pub async fn approve(
         &self,
         name: &str,
-        user_action: Option<&str>,
+        user_action: Option<&UserActionToken>,
     ) -> Result<SkillDetail, ClientError> {
         self.detail(Call::SkillsApprove(ApproveSkill {
             name: name.to_string(),
-            user_action: user_action.map(str::to_string),
+            user_action: user_action.cloned(),
         }))
         .await
     }
@@ -145,7 +146,7 @@ impl Skills {
         skill: &str,
         action: SkillAction,
         app: Option<&str>,
-    ) -> Result<String, ClientError> {
+    ) -> Result<UserActionToken, ClientError> {
         let call = Call::SkillsUserAction(MintSkillAction {
             skill: skill.to_string(),
             action,

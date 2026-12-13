@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::agents::AppId;
+use crate::agents::{AppId, UserActionToken};
 
 /// The longest skill name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
@@ -137,44 +137,24 @@ pub struct GetSkill {
 /// `text`, so what is kept reads back as what was sent. An app's call
 /// needs a user-action token (`skills.user_action`). `Debug` never prints
 /// the token.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PutSkill {
     pub name: String,
     pub description: String,
     /// The instructions.
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
-}
-
-impl std::fmt::Debug for PutSkill {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PutSkill")
-            .field("name", &self.name)
-            .field("description", &self.description)
-            .field("text", &self.text)
-            .field("user_action", &crate::agents::hidden(&self.user_action))
-            .finish()
-    }
+    pub user_action: Option<UserActionToken>,
 }
 
 /// Params of `skills.approve`, shell only: the person read a proposed
 /// personal skill and approved it. Needs a user-action token
 /// (`skills.user_action`). `Debug` never prints the token.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApproveSkill {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
-}
-
-impl std::fmt::Debug for ApproveSkill {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ApproveSkill")
-            .field("name", &self.name)
-            .field("user_action", &crate::agents::hidden(&self.user_action))
-            .finish()
-    }
+    pub user_action: Option<UserActionToken>,
 }
 
 /// What a skill's user-action token is for.
@@ -239,11 +219,11 @@ mod tests {
             name: "tidy-notes".into(),
             description: "Tidy notes.".into(),
             text: "Steps.".into(),
-            user_action: Some("ua-secret-1".into()),
+            user_action: Some(UserActionToken::new("ua-secret-1")),
         };
         let approve = ApproveSkill {
             name: "tidy-notes".into(),
-            user_action: Some("ua-secret-2".into()),
+            user_action: Some(UserActionToken::new("ua-secret-2")),
         };
         let shown = format!(
             "{put:?} {approve:?} {:?} {:?}",
@@ -251,7 +231,7 @@ mod tests {
             crate::Call::SkillsApprove(approve.clone())
         );
         assert!(!shown.contains("ua-secret"), "{shown}");
-        assert!(shown.contains("user_action: Some(\"..\")"), "{shown}");
+        assert!(shown.contains("UserActionToken(..)"), "{shown}");
     }
 
     #[test]

@@ -14,6 +14,7 @@
 //! `docs/conformance.md`.
 
 use isonomic_client::{AppClient, Skills};
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::manifest::{AgentsAccess, SkillsAccess};
 use isonomic_proto::skills::{SkillAction, SkillState};
 use isonomic_proto::{Capabilities, ErrorCode};
@@ -60,8 +61,8 @@ pub async fn shell_only(target: Target) -> Outcome {
     let result = async {
         let own = app.skills();
         let denied = ErrorCode::CapabilityDenied;
-        let forged = Some("conformance-never-minted");
-        refused(own.approve(name, forged).await, denied, "approve")?;
+        let forged = UserActionToken::new("conformance-never-minted");
+        refused(own.approve(name, Some(&forged)).await, denied, "approve")?;
         refused(own.enable(name, None, true).await, denied, "enable")?;
         refused(own.pin(name, None, true).await, denied, "pin")?;
         refused(own.remove(name).await, denied, "remove")?;
@@ -87,7 +88,12 @@ pub async fn approve_needs_person(target: Target) -> Outcome {
     let result = async {
         let missing = ErrorCode::MissingUserAction;
         refused(shell.approve(name, None).await, missing, "no token")?;
-        let forged = shell.approve(name, Some("conformance-never-minted")).await;
+        let forged = shell
+            .approve(
+                name,
+                Some(&UserActionToken::new("conformance-never-minted")),
+            )
+            .await;
         refused(forged, missing, "a token never minted")?;
         let on = shell.enable(name, None, true).await;
         refused(on, ErrorCode::BadRequest, "switch a proposed skill on")?;
@@ -132,7 +138,8 @@ pub async fn scoped(target: Target) -> Outcome {
     let other = "com.isonomic.conformance.skills-writer";
     let named = reader.skills().list(Some(other)).await;
     refused(named, denied, "list another app")?;
-    let forged = Some("conformance-never-minted");
+    let forged = UserActionToken::new("conformance-never-minted");
+    let forged = Some(&forged);
     let put = reader.skills().put(name, DESCRIPTION, TEXT, forged).await;
     refused(put, denied, "put without save")?;
     let missing = ErrorCode::MissingUserAction;

@@ -6,6 +6,7 @@
 //! manifest allows it, and never changes a kept skill. Every refusal the
 //! fixtures freeze is the one `authorize` gives.
 
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::auth::{authorize, authorize_skill_save, authorize_skills, Caller};
 use isonomic_proto::manifest::{AgentsAccess, SkillsAccess};
 use isonomic_proto::skills::{
@@ -61,7 +62,7 @@ fn put() -> Call {
         name: "tidy-notes".into(),
         description: "Tidy notes.".into(),
         text: "Steps.".into(),
-        user_action: Some("ua-1".into()),
+        user_action: Some(UserActionToken::new("ua-1")),
     })
 }
 
@@ -70,7 +71,7 @@ fn changes() -> [Call; 4] {
     [
         Call::SkillsApprove(ApproveSkill {
             name: name(),
-            user_action: Some("ua-1".into()),
+            user_action: Some(UserActionToken::new("ua-1")),
         }),
         Call::SkillsEnable(EnableSkill {
             name: name(),

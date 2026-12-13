@@ -5,6 +5,7 @@
 //! mints them, what each is good for, and when it is void.
 
 use isonomic_client::{AppClient, ClientError};
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::manifest::{AgentsAccess, SkillsAccess};
 use isonomic_proto::skills::{SkillAction, SkillRoot, SkillState};
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
@@ -88,12 +89,12 @@ async fn an_app_proposes_only_with_the_person_and_its_manifest() {
         app(&engine, NOTES, Some(false)),
     );
     let shell = engine.client().skills();
-    let put = |app: &AppClient, name: &str, token: Option<String>| {
+    let put = |app: &AppClient, name: &str, token: Option<UserActionToken>| {
         let skills = app.skills();
         let name = name.to_string();
         async move {
             skills
-                .put(&name, "What it does.", "Steps.", token.as_deref())
+                .put(&name, "What it does.", "Steps.", token.as_ref())
                 .await
         }
     };
@@ -122,7 +123,7 @@ async fn an_app_proposes_only_with_the_person_and_its_manifest() {
     // A put the format refuses spends nothing: the person's act stands.
     let token = mint("weekly");
     let own = chat.skills();
-    let empty = own.put("weekly", "What.", " ", token.as_deref()).await;
+    let empty = own.put("weekly", "What.", " ", token.as_ref()).await;
     assert_eq!(code(empty), ErrorCode::InvalidSkill);
     let kept = put(&chat, "weekly", token.clone()).await.unwrap();
     // Put, the name's tokens are void: this app's and the other's.
@@ -200,9 +201,10 @@ async fn the_window_mints_a_token_only_for_what_can_be_acted_on() {
     let first = shell.user_action("weekly", put, Some(CHAT)).await.unwrap();
     let second = shell.user_action("weekly", put, Some(CHAT)).await.unwrap();
     assert_ne!(first, second);
+    let shown = first.as_str();
     assert!(
-        !first.contains("weekly") && !first.contains(CHAT),
-        "{first}"
+        !shown.contains("weekly") && !shown.contains(CHAT),
+        "{shown}"
     );
     own.put("weekly", "What.", "Steps.", Some(&first))
         .await

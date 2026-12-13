@@ -16,7 +16,7 @@ use harness_skills::save::Draft;
 use harness_skills::{errors, Root, StoreError};
 use isonomic_proto::agents::schema::skills::name_problems;
 use isonomic_proto::agents::schema::Value;
-use isonomic_proto::agents::AppId;
+use isonomic_proto::agents::{AppId, UserActionToken};
 use isonomic_proto::skills::{
     MintSkillAction, PutSkill, Skill, SkillAction, SkillDetail, SkillRoot,
 };
@@ -87,11 +87,16 @@ fn get(store: &Store, app: Option<&str>, name: &str, root: Option<Root>) -> Opti
 fn acted(
     store: &Store,
     app: Option<&str>,
-    token: &Option<String>,
+    token: &Option<UserActionToken>,
     action: SkillAction,
     skill: &str,
 ) -> Result<(), WireError> {
-    let good = (store.lock().actions).good(token.as_deref(), app, action, skill);
+    let good = (store.lock().actions).good(
+        token.as_ref().map(UserActionToken::as_str),
+        app,
+        action,
+        skill,
+    );
     let what = match action {
         SkillAction::Approve => "Approving",
         _ => "Proposing",
@@ -107,7 +112,7 @@ fn acted(
 
 /// `skills.user_action`: mint the person's token, only for something the
 /// decider can act on.
-fn mint(store: &Store, r: MintSkillAction) -> Result<String, WireError> {
+fn mint(store: &Store, r: MintSkillAction) -> Result<UserActionToken, WireError> {
     let mut inner = store.lock();
     let app = r.app.as_ref().map(AppId::as_str);
     let bad = |why: &str| Err(error(ErrorCode::BadRequest, why));
@@ -136,7 +141,9 @@ fn mint(store: &Store, r: MintSkillAction) -> Result<String, WireError> {
         (SkillAction::Put, None) => return bad("the shell's own put needs no token"),
         _ => return bad("no such action"),
     }
-    Ok(inner.actions.mint(app, r.action, &r.skill))
+    Ok(UserActionToken::new(
+        inner.actions.mint(app, r.action, &r.skill),
+    ))
 }
 
 fn put(store: &Store, app: Option<&str>, put: PutSkill) -> Result<SkillDetail, WireError> {
@@ -258,7 +265,7 @@ impl FakeSkills {
     /// removed. Where the engine would mint none (an app that may not
     /// propose, a name already kept, no such proposal), the token
     /// returned is good for nothing.
-    pub fn user_action(&self, app: Option<&str>, skill: &str) -> String {
+    pub fn user_action(&self, app: Option<&str>, skill: &str) -> UserActionToken {
         let action = match app {
             Some(_) => SkillAction::Put,
             None => SkillAction::Approve,
@@ -268,7 +275,8 @@ impl FakeSkills {
             action,
             app: app.map(AppId::from),
         };
-        crate::skills::mint(&self.state.skills, mint).unwrap_or_else(|_| "void".to_string())
+        crate::skills::mint(&self.state.skills, mint)
+            .unwrap_or_else(|_| UserActionToken::new(crate::user_actions::VOID))
     }
 
     /// Every kept skill as the window's list shows it, by root and name.
