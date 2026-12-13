@@ -106,10 +106,7 @@ impl MemoryState {
         self.salts += 1;
         let a = self.seed.hash_one((self.salts, 1u8)).to_le_bytes();
         let b = self.seed.hash_one((self.salts, 2u8)).to_le_bytes();
-        let mut salt = [0; 16];
-        salt[..8].copy_from_slice(&a);
-        salt[8..].copy_from_slice(&b);
-        salt
+        std::array::from_fn(|i| if i < 8 { a[i] } else { b[i - 8] })
     }
 
     fn publish(&self, op: MemoryOp, memory: &Memory, gone: bool) {
