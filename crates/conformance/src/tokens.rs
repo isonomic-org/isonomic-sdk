@@ -30,7 +30,7 @@ const FIXTURES: &[&str] = &[
 ];
 
 /// Every call in the fixtures, in order.
-fn fixture_calls() -> Result<Vec<Call>, String> {
+pub(crate) fn fixture_calls() -> Result<Vec<Call>, String> {
     let mut calls = Vec::new();
     for line in FIXTURES.iter().flat_map(|f| f.lines()) {
         if !line.contains(r#""type":"request""#) {
