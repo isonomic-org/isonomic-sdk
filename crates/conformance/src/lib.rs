@@ -143,6 +143,7 @@ pub const CHECKS: &[Check] = &[
     check!("memory.needs_person", memory::needs_person),
     check!("memory.subscribe", memory::subscribe),
     check!("memory.never_store", memory::never_store),
+    check!("memory.narrowed", memory::narrowed),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

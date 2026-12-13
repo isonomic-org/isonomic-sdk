@@ -83,6 +83,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `memory.needs_person` | Refuse an app's `memory.add` without a user-action token with `missing_user_action`; take it with one from `memory.user_action`; refuse the spent token; leave nothing behind |
 | `memory.subscribe` | Stream `created` for an add and `deleted` (with no memory) for a forget in the scope subscribed to |
 | `memory.never_store` | Refuse a card number with `memory_refused`, in a message that does not repeat it |
+| `memory.narrowed` | Grant a test app again without `memory` while its stream is open: a change in its scope does not reach the stream; granted `memory` back, the next change does |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
 `wire.oversize_reply`, `wire.in_flight` and `models.embed` call `models.embed` without naming a model, so the engine under test needs a default embeddings model it can run.

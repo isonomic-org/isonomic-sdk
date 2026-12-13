@@ -3,7 +3,8 @@
 
 //! The memory interface: what the window saves comes back revised and
 //! resolvable and goes when forgotten, an app reaches only its own scope,
-//! an app's writes need the person, changes reach a stream, and the
+//! an app's writes need the person, changes reach a stream as the app's
+//! grant is at each change, and the
 //! engine never keeps a card number.
 //!
 //! Every check works in the scopes of its own test apps, never in the
@@ -208,4 +209,31 @@ pub async fn never_store(target: Target) -> Outcome {
         let _ = memory.forget(&saved.id, None).await;
     }
     refused(refusal, ErrorCode::MemoryRefused, "a card number")
+}
+
+/// A stream follows the app's grant as it is at each change: granted again
+/// without `memory`, the app's stream carries none of its scope's changes;
+/// granted it back, the stream goes on.
+pub async fn narrowed(target: Target) -> Outcome {
+    let name = "memory-narrowed";
+    let (chat, id) = app(&target, name, false).await?;
+    let stream = chat.memory().subscribe(None).await;
+    let mut stream = ok(stream, "memory.subscribe")?;
+    let memory = target.shell.memory();
+    let scope = Scope::app(&id);
+
+    let without = manifest(name, Capabilities::default(), &[]);
+    ok(target.shell.grant(without).await, "grant without memory")?;
+    let hidden = memory.add(scope.clone(), MemoryKind::Fact, "Conformance hidden", None);
+    let hidden = ok(hidden.await, "memory.add")?;
+    app(&target, name, false).await?;
+    let shown = memory.add(scope.clone(), MemoryKind::Fact, "Conformance shown", None);
+    let shown = ok(shown.await, "memory.add")?;
+    let first = next(&mut stream, "after the grant came back").await;
+    ok(memory.forget(&hidden.id, None).await, "memory.forget")?;
+    ok(memory.forget(&shown.id, None).await, "memory.forget")?;
+    let first = first?;
+    ensure(first.id == shown.id, || {
+        format!("an app granted without memory was streamed {first:?}")
+    })
 }
