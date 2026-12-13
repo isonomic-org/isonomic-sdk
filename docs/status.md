@@ -10,6 +10,11 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-09 · A query on a listed schema runs read-only
+
+- `proto::auth` gains `SchemaAccess`, `schema_access` and `authorize_read`: a `sql.query` or `sql.subscribe` on a schema the app lists but does not own must be one plain read (`proto::sql::is_plain_read`), else `capability_denied`. The test engine and the `sql.schemas` conformance check refuse such a query; two fixture lines (id 78).
+- The contract states the engine's side: every app call under the app's own role as one prepared statement, session state reset between calls, and every read-only call (each live-query re-run too) in its own `BEGIN READ ONLY` transaction.
+
 ## 2026-12-09 · Harness at 25a19d8
 
 - The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed; the files interface will route its overwrite option through it.
