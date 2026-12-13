@@ -104,7 +104,7 @@ An engine from before this interface answers every method with `unknown_method`,
 
 ## Open points
 
-- **The token's type.** `skills.user_action` answers `user_action { token }` like `approvals.user_action`, with the token as a string; it moves to the shared user-action token type together with the other mint calls. `permissions.request` still has no mint call of its own.
+- **`permissions.request`** still has no mint call of its own.
 - **Importing a folder.** A skill with files, or with header fields beyond `name` and `description`, is not put over the wire yet; an import by path would be a new method.
 - **Reading a file's text**, and paging a very long list, are not on the wire; `skills.list` answers `too_large` past one frame.
 
