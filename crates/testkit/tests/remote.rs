@@ -142,7 +142,11 @@ async fn with_no_app_in_scope_a_device_has_no_sessions() {
 async fn a_device_reaches_only_the_blobs_of_its_app() {
     let engine = TestEngine::new();
     let shell = engine.client();
-    let private = shell.blobs().put("text/plain", b"the shell's").await.unwrap();
+    let private = shell
+        .blobs()
+        .put("text/plain", b"the shell's")
+        .await
+        .unwrap();
     let laptop = device(&engine, RemotePeer::control(LAPTOP, CHAT));
     let read = laptop.blobs().get(&private.handle).await;
     assert_eq!(code(read), ErrorCode::UnknownBlob);

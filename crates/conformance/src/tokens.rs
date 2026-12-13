@@ -27,6 +27,9 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/identity.jsonl"),
     include_str!("../../proto/fixtures/v0/connections.jsonl"),
     include_str!("../../proto/fixtures/v0/permissions.jsonl"),
+    // The device link's frames and refusals: no requests, listed so the
+    // list stays whole.
+    include_str!("../../proto/fixtures/v0/link.jsonl"),
 ];
 
 /// Every call in the fixtures, in order.
