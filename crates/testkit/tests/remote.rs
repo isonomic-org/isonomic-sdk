@@ -189,3 +189,42 @@ async fn two_connections_from_one_device_each_keep_their_own_app() {
     let (seen, _) = first.agents().list(Default::default()).await.unwrap();
     assert!(!seen.iter().any(|s| s.id == other), "{seen:?}");
 }
+
+#[tokio::test]
+async fn a_device_cannot_reach_a_remote_model_through_its_apps_own_preset() {
+    let engine = TestEngine::new();
+    engine.models().add(isonomic_proto::ModelInfo {
+        id: "chat-cloud".into(),
+        name: "Chat Cloud".into(),
+        context_length: Some(32768),
+        capabilities: vec!["chat".into()],
+        remote: true,
+        recommended: false,
+    });
+    let mut manifest = chat();
+    manifest.capabilities.models = Some(isonomic_proto::manifest::ModelAccess {
+        ids: vec!["chat-small".into(), "chat-cloud".into()],
+        remote: true,
+        ..Default::default()
+    });
+    let window = engine.client().scoped(engine.grant(&manifest)).agents();
+    let preset = |id: &str, model: &str| {
+        format!(
+            "id = \"{id}\"\nversion = 1\nname = \"Own\"\nclass = \"interactive\"\n\n[persona]\nprompt = \"Plain words.\"\n\n[model]\nid = \"{model}\"\n\n[limits]\ntokens = 20000\nsteps = 8\nwall_ms = 60000\n"
+        )
+    };
+    let cloud = window
+        .put_preset(&preset("cloud", "chat-cloud"))
+        .await
+        .unwrap();
+    let local = window
+        .put_preset(&preset("local", "chat-small"))
+        .await
+        .unwrap();
+    let laptop = device(&engine, RemotePeer::control(LAPTOP, CHAT)).agents();
+    let refused = laptop.create(&cloud.id.to_string()).await;
+    assert_eq!(code(refused), ErrorCode::ModelNotLocal);
+    laptop.create(&local.id.to_string()).await.unwrap();
+    // The app itself may still run its own preset on the remote model.
+    window.create(&cloud.id.to_string()).await.unwrap();
+}

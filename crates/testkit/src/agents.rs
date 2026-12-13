@@ -228,13 +228,14 @@ fn display_call(memory: &MemoryHost, session: &SessionId, call: &CallId) -> bool
 fn own_preset_models(
     state: &State,
     caller: Caller<'_>,
+    remote_app: Option<&str>,
     preset: &PresetId,
 ) -> Option<(String, Option<String>)> {
-    if !matches!(caller, Caller::App { .. }) {
+    if matches!(caller, Caller::Shell) {
         return None;
     }
     let mut agents = state.agents.lock().unwrap();
-    let host_caller = agents.caller(caller, None);
+    let host_caller = agents.caller(caller, remote_app);
     let memory = &agents.memory;
     let stored = run(memory, memory.host.get_preset(&host_caller, preset)).ok()?;
     match (&stored.owner, stored.preset) {
@@ -250,12 +251,13 @@ fn own_preset_models(
 fn create_models(
     state: &State,
     caller: Caller<'_>,
+    remote_app: Option<&str>,
     create: &mut CreateSession,
 ) -> Result<(), WireError> {
     if let Some(named) = create.model.take() {
         create.model = Some(isonomic_proto::agents::model_name(&named)?.to_string());
     }
-    let own = own_preset_models(state, caller, &create.preset);
+    let own = own_preset_models(state, caller, remote_app, &create.preset);
     let own = own
         .as_ref()
         .map(|(id, title)| (id.as_str(), title.as_deref()));
@@ -280,10 +282,12 @@ pub(crate) async fn dispatch(
     let remote_app = conn.remote.as_ref().and_then(|peer| peer.app.clone());
     let remote_app = remote_app.as_deref();
     let call = match call {
-        Call::SessionsCreate(mut create) => match create_models(state, caller, &mut create) {
-            Ok(()) => Call::SessionsCreate(create),
-            Err(error) => return Some(failure(id, error)),
-        },
+        Call::SessionsCreate(mut create) => {
+            match create_models(state, caller, remote_app, &mut create) {
+                Ok(()) => Call::SessionsCreate(create),
+                Err(error) => return Some(failure(id, error)),
+            }
+        }
         call => call,
     };
     match call {
