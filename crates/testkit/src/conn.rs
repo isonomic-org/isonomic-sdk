@@ -27,8 +27,8 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::{
-    agents, blobs, connections, events, faults, models, oversize, permissions, presence, sql,
-    system, CallRecord, Grant, State,
+    agents, blobs, connections, events, faults, files, models, oversize, permissions, presence,
+    sql, system, CallRecord, Grant, State,
 };
 
 /// One open subscription: the task feeding it, how to stop it gracefully,
@@ -237,13 +237,29 @@ async fn dispatch(
             let manifest = grant.as_ref().map(|g| g.manifest.clone());
             return sql::dispatch(state, conn, id, manifest.as_ref(), token, call).await;
         }
-        Interface::Agents => return agents::dispatch(state, conn, id, caller, token, call).await,
+        Interface::Agents => {
+            // A turn may have changed files: tell the shell.
+            let reply = agents::dispatch(state, conn, id, caller, token, call).await;
+            files::sync(state);
+            return reply;
+        }
         Interface::Connections => return connections::dispatch(state, conn, id, call).await,
         Interface::Permissions => {
-            return Some(match permissions::answer(state, app, call) {
+            // An unlinked folder's changes can no longer be undone.
+            let reply = permissions::answer(state, app, call);
+            files::sync(state);
+            return Some(match reply {
                 Ok(reply) => result(id, reply),
                 Err(error) => failure(id, error),
-            })
+            });
+        }
+        Interface::Files => {
+            let reply = files::answer(state, app, call);
+            files::sync(state);
+            return Some(match reply {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            });
         }
         _ => {}
     }
@@ -252,6 +268,7 @@ async fn dispatch(
             let subscription = conn.open_subscription();
             let mut changes = state.changes.subscribe();
             let mut connection_changes = state.connection_changes.subscribe();
+            let mut file_changes = state.file_changes.subscribe();
             let snapshot = state.system.lock().unwrap().clone();
             let _ = conn
                 .out
@@ -264,7 +281,8 @@ async fn dispatch(
                 ))
                 .await;
             let events = conn.out.clone();
-            // Service changes, and connection changes for the shell.
+            // Service changes, and connection and file changes for the
+            // shell.
             let task = tokio::spawn(async move {
                 loop {
                     let event = tokio::select! {
@@ -277,6 +295,11 @@ async fn dispatch(
                         },
                         change = connection_changes.recv() => match change {
                             Ok(change) => Event::Connection(change),
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => return,
+                        },
+                        change = file_changes.recv() => match change {
+                            Ok(change) => Event::FileChange(change),
                             Err(broadcast::error::RecvError::Lagged(_)) => continue,
                             Err(_) => return,
                         },

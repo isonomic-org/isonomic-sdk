@@ -8,11 +8,11 @@
 //! its own connection. A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
 //! (`system`, `apps`, `identity`, `connections`) are refused to every app
-//! token, and so are `sessions.purge`, `permissions.grant` and
-//! `permissions.revoke`.
+//! token, and so are `sessions.purge`, `permissions.grant`,
+//! `permissions.revoke` and `files.undo`.
 
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
-use crate::{agents, permissions, Call, ErrorCode, WireError};
+use crate::{agents, files, permissions, Call, ErrorCode, WireError};
 
 /// The namespace a method belongs to: the part of its name before the dot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -33,6 +33,8 @@ pub enum Interface {
     Connections,
     /// Linked folders, kit switches and remembered approvals.
     Permissions,
+    /// The changes sessions made in linked folders, and their undo.
+    Files,
 }
 
 impl Interface {
@@ -48,6 +50,7 @@ impl Interface {
             Interface::Identity => "identity",
             Interface::Connections => "connections",
             Interface::Permissions => "permissions",
+            Interface::Files => "files",
         }
     }
 
@@ -99,6 +102,9 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
             }
             Call::PermissionsList(list) if list.app.is_none() => {
                 bad("the shell must name the app whose permissions to list")
+            }
+            Call::FilesChanges(list) if list.app.is_none() => {
+                bad("the shell must name the app whose changes to list")
             }
             // The window is what an app asks; it has nobody to ask.
             Call::PermissionsRequest(_) => bad("only an app asks the window for a permission"),
@@ -194,6 +200,23 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                     Err(denied(id, format_args!("reach the permissions of {app}")))
                 }
                 Call::PermissionsRequest(request) => kit_named(id, agents, request.ask.kit()),
+                _ => Ok(()),
+            }
+        }
+        // Changes in linked folders belong to the files kit: an app whose
+        // manifest names it lists its own. The undo was refused above: it
+        // is the window's alone, made after the person acts.
+        Interface::Files => {
+            let Some(agents) = &capabilities.agents else {
+                return Err(denied(id, "use agents"));
+            };
+            kit_named(id, agents, permissions::FILES_KIT)?;
+            match call {
+                Call::FilesChanges(files::ListChanges { app: Some(app), .. })
+                    if app.as_str() != id =>
+                {
+                    Err(denied(id, format_args!("reach the file changes of {app}")))
+                }
                 _ => Ok(()),
             }
         }
