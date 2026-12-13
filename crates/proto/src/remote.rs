@@ -136,7 +136,9 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::PermissionsGrant(_)
         | Call::PermissionsList(_)
         | Call::PermissionsRevoke(_)
-        | Call::PermissionsRequest(_) => Never,
+        | Call::PermissionsRequest(_)
+        | Call::FilesChanges(_)
+        | Call::FilesUndo(_) => Never,
     }
 }
 

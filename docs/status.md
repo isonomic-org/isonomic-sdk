@@ -22,6 +22,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - **The identity library:** the device record under a new signing domain `device` (device key fingerprint, transport key, person, name, kind, log tip, issued and expiry at most 7 days apart), with test vectors; a check that verifies a record against the key log at a time and answers the refusal codes `not_member`, `expired_record`, `removed`; comparing two log tips (same, behind, ahead, fork) and the entries after a tip; appending verified entries a device brings. Until pairing exists, a way to put a second computer's device key into the person's log (an `add` entry signed by the first computer's rotation key, as library steps with no socket).
 - **The engine:** a transport key per Capsule (Ed25519, in the key store), and a device record signed by the device key, re-signed while it runs; `Membership` on the identity library and `Access` on the registry (an access list per device fingerprint, empty by default, changed only by a person at that engine, with the apps whose sessions each device drives); a connections switch, off by default, that opens `QuicTransport` only while on (announce off when it only controls other hosts); the broker serving any byte stream, so each `wire` stream is served as `Caller::Remote` with app tokens refused and the session scope applied; `Node::disconnect` on an honoured removal or "revoke access"; `remote/<handle>.sock` for local clients to reach another host; the `remote/` sockets and the UDP socket denied to commands, Views and agent sandboxes; audit records for connect, refuse and every remote call; a test that with connections off no socket opens; the conformance group `run_remote` against its own broker.
 
+## 2026-12-09 · Changes in linked folders, and their undo
+
+- New `files` interface: `files.changes` lists what sessions changed in linked folders, `files.undo` (the window's alone) takes one change back, and a `file_change` event keeps the window's list live. The test engine reads the list from the session logs and undoes through the files kit's in-memory store, so an undo out of order behaves as the kit's does; it also refuses an undo over a place changed since (`undo_conflict`) unless the window overwrites, which the store serves too, moving what is there to the Trash. Open: a field naming the change an undo waits for, and an undo started by an app (`docs/interfaces/files.md`).
+
 ## 2026-12-09 · A query on a listed schema runs read-only
 
 - `proto::auth` gains `SchemaAccess`, `schema_access` and `authorize_read`: a `sql.query` or `sql.subscribe` on a schema the app lists but does not own must be one plain read (`proto::sql::is_plain_read`), else `capability_denied`. The test engine and the `sql.schemas` conformance check refuse such a query; two fixture lines (id 78).
@@ -29,7 +33,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 ## 2026-12-09 · Harness at 25a19d8
 
-- The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed; the files interface will route its overwrite option through it.
+- The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed.
 
 ## 2026-12-09 · Harness at ffbc903
 
@@ -45,7 +49,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 ## 2026-12-09 · A message over the frame limit no longer stops the connection
 
-- The test engine's writer no longer ends on one message over `MAX_FRAME_BYTES`: a reply is answered `too_large`, a model stream ends with an error chunk, a session event is left out (for now) so the reader sees a gap and the client's stream goes on past it, and `sessions.list` pages by bytes as well as by count (#78, in part). `docs/versioning.md` states what every engine must do. Open: reading a durable event larger than one frame needs a wire addition.
+- The test engine's writer no longer ends on one message over `MAX_FRAME_BYTES`: a reply is answered `too_large`, a model stream ends with an error chunk, a session event is left out (for now) so the reader sees a gap and the client's stream goes on past it, and `sessions.list` pages by bytes as well as by count (#78, in part). `docs/versioning.md` states what every engine must do. Open: reading a durable event larger than one frame needs a wire addition. Two ways to add it are compared in `docs/large-events.md` (recommended: an `omitted` marker block and a chunked `sessions.read_block`); it waits for a wire decision.
 
 ## 2026-12-09 · Harness at 78b8f36
 

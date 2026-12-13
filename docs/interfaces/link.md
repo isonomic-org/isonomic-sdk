@@ -75,7 +75,7 @@ A call on a `wire` stream comes from `Caller::Remote { device, roles }`: the lin
 | `sessions.create/list/open/fork/archive/rename/send/continue/cancel/subscribe/unsubscribe`, `questions.answer`, `approvals.list`, `presets.list/get`, `artifacts.get/list` | `control` |
 | `blobs.put/create/write/get/info`: attachments to its own messages, and blobs that events of its sessions refer to | `control` |
 | `models.list/info` (this host's own models) | `control` |
-| Everything else, including `approvals.decide`, `approvals.user_action`, `sessions.purge`, `tools.*`, `presets.put`, `apps.*`, `identity.*`, `connections.*`, `permissions.*`, `sql.*`, `events.*`, `blobs.delete`, the model install and provider calls and the other `system.*` calls | never |
+| Everything else, including `approvals.decide`, `approvals.user_action`, `sessions.purge`, `tools.*`, `presets.put`, `apps.*`, `identity.*`, `connections.*`, `permissions.*`, `files.*`, `sql.*`, `events.*`, `blobs.delete`, the model install and provider calls and the other `system.*` calls | never |
 
 ```json
 {"type":"response","id":301,"error":{"code":"device_not_allowed","message":"device 4f2a91c7e0b3d5a8 may not call identity.get"}}
