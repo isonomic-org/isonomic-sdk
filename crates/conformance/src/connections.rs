@@ -62,7 +62,8 @@ pub async fn unknown_id(target: Target) -> Outcome {
     refused(connections.tools(NO_SUCH).await, found, "tools")
 }
 
-/// The catalogue holds local models only, each once.
+/// The catalogue holds local models only, each once; only a model that
+/// does not fit names the memory it needs, and that is more than none.
 pub async fn catalogue_local(target: Target) -> Outcome {
     let entries = ok(target.shell.models().catalogue().await, "catalogue")?;
     let mut seen = HashSet::new();
@@ -70,6 +71,13 @@ pub async fn catalogue_local(target: Target) -> Outcome {
         let id = &entry.detail.info.id;
         ensure(!entry.detail.info.remote, || format!("{id} is remote"))?;
         ensure(seen.insert(id.clone()), || format!("{id} twice"))?;
+        let needs = entry.required_bytes.is_some();
+        ensure(!(entry.fits && needs), || {
+            format!("{id} fits but has required_bytes")
+        })?;
+        ensure(entry.required_bytes != Some(0), || {
+            format!("{id} needs required_bytes 0")
+        })?;
     }
     Ok(())
 }

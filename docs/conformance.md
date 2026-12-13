@@ -40,7 +40,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `identity.kit_export_needs_person` | Refuse the shell's `identity.kit_export` without `person_asked` with `recovery_refused`. No check ever exports a kit |
 | `connections.round_trip` | List a connection the shell adds (a remote server at an unused local port) with its name and key, drop it on `connections.remove`, and refuse a second remove with `connection_not_found`. No check signs in |
 | `connections.unknown_id` | Refuse `connections.sign_in`, `remove` and `tools` of an id it never minted with `connection_not_found` |
-| `models.catalogue_local` | List only local models in `models.catalogue`, each once |
+| `models.catalogue_local` | List only local models in `models.catalogue`, each once, and give `required_bytes` only to a model that does not fit, never 0 |
 | `models.remove_unknown` | Refuse `models.remove` of a model it does not know with `unknown_model` |
 | `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found`. No check adds a provider |
 | `models.remote_calls` | Refuse `models.provider_test` and `models.provider_edit` of an id it never minted with `provider_not_found`; answer `models.usage` with at most one row per app, project and model, and only the named app's rows when one is named; answer `models.remote_state`, take `models.remote` set to what the switch already is, and read the same state back. No check turns the switch or reaches a provider |

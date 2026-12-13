@@ -114,3 +114,5 @@
 {"type":"request","id":237,"token":"tok-hello-1","method":"models.remote_state","params":{}}
 {"type":"response","id":237,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call models.remote_state"}}
 {"type":"response","id":238,"error":{"code":"bad_request","message":"the project is too long"}}
+{"type":"request","id":219,"method":"models.catalogue","params":{}}
+{"type":"response","id":219,"result":{"catalogue":[{"id":"chat-small","name":"Chat Small","context_length":8192,"capabilities":["chat"],"recommended":true,"size_bytes":2684354560,"license":"Test License","state":"not_installed","about":"A small, quick model for everyday chat.","publisher":"Test Lab","fits":true,"fit_reason":"It fits in this computer's 16 GB of memory."},{"id":"chat-large","name":"Chat Large","context_length":131072,"capabilities":["chat"],"size_bytes":42949672960,"license":"Test License","state":"not_installed","about":"A large model for long, careful answers.","publisher":"Test Lab","fits":false,"fit_reason":"It needs about 40 GB of memory, and this computer has 16 GB.","required_bytes":42949672960}]}}
