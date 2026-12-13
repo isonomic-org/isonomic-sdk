@@ -24,6 +24,7 @@ mod events;
 mod faults;
 mod files;
 mod identity;
+mod model_limits;
 mod models;
 mod oversize;
 mod permissions;

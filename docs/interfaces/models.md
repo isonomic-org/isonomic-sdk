@@ -136,6 +136,8 @@ All of these calls are the shell's alone; any caller that may use a model may se
 | `unsupported` | The model cannot do this (embeddings from a chat model), or it always reasons on a machine where reasoning is off (below) |
 | `insufficient_memory` | The memory gate refused; `memory` carries `required_bytes`, `available_bytes` and `reason` |
 | `model_unavailable` | The worker is degraded or crashed, or the model is not installed (download it first) |
+| `context_exceeded` | The input is over the model's context or input limit: a `models.stream` whose messages are over its context, a `models.embed` input over its limit, or, as a stream's last chunk (`stop: error`), a reply that ran past the context. Not retryable as is: the window shortens the input (drops old turns, splits the text) or offers a model with a larger context |
+| `too_large` | A reply, or a model chunk as a stream's last chunk, that does not fit one frame (`docs/versioning.md`); the model was fine. The window asks for less at once (a smaller `max_tokens`, fewer inputs per `models.embed`) |
 | `remote_disabled` | The model is remote and the person's switch is off (`models.remote`) |
 | `bad_request` | A `project` that is blank, over 128 bytes or holding a control character |
 | `unknown_subscription` | `models.cancel` for a stream that ended or is not the caller's |
@@ -146,12 +148,14 @@ All of these calls are the shell's alone; any caller that may use a model may se
 | `provider_refused` | `models.provider_add` or `provider_edit` the engine refused; the message is plain words to show |
 
 ```json
+{"type":"response","id":240,"error":{"code":"context_exceeded","message":"the messages are over the context of 8192 for model chat-small"}}
+{"type":"event","subscription":40,"event":"model_chunk","data":{"stop":"error","error":{"code":"context_exceeded","message":"the reply is over the context of 8192 for model chat-small"}}}
 {"type":"response","id":27,"error":{"code":"insufficient_memory","message":"not enough free memory to load the model without thrashing; try a smaller model or a remote one","memory":{"required_bytes":21474836480,"available_bytes":6442450944,"reason":"not enough free memory to load the model without thrashing; try a smaller model or a remote one"}}}
 ```
 
 ## Testing
 
-`TestEngine::models()` scripts the fake: `add`, `script` (steps of chunks, `Hold(gate)` and `Fail`), `refuse` and `admit`, `fail` and `recover`, `set_remote_enabled`, and `requests` / `cancels` for assertions (providers, usage and the switch: [`models-remote.md`](models-remote.md)). Without a script, `chat-small` echoes the last user message word by word.
+`TestEngine::models()` scripts the fake: `add`, `script` (steps of chunks, `Hold(gate)` and `Fail`), `refuse` and `admit`, `fail` and `recover`, `limit_input(model, Some(max_chars))` (a stream whose messages, system ones included, hold more characters, or an embedding input longer than that, answers `context_exceeded` with the message shape of the fixtures; the fake counts characters where the engine counts tokens, and ignores the reply's `max_tokens`; it never ends a reply with `context_exceeded` part way, so script that with `Step::Fail`; `None` lifts it), `set_remote_enabled`, and `requests` / `cancels` for assertions (providers, usage and the switch: [`models-remote.md`](models-remote.md)). Without a script, `chat-small` echoes the last user message word by word.
 
 Installing: `uninstall(model)` makes a model `not_installed`, and `installed(model)` reads it back. `script_download(model, steps)` plays `DownloadStep::Progress(bytes)`, `Hold(gate)` and `Fail(error)`; without a script a download arrives in four quarters. `recommend(profile, model)` sets the first model per profile (`chat-small` for `standard` and `high`, none for `low`). `TestEngine::set_profile(HardwareProfile)` sets what `system.profile` says and what `models.recommended` chooses for, so a test can run a machine below `MEMORY_FLOOR`.
 
