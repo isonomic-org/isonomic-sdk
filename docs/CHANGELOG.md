@@ -13,6 +13,12 @@ New in the client: `Client::skills()` and `AppClient::skills()` (`Skills`), with
 - **Breaking for Rust:** `manifest::AgentsAccess` has a new field `skills`: code that builds it with a struct literal adds `..Default::default()` (or `skills: None`). A `match` on `auth::Interface` needs its `_` arm (the enum is non-exhaustive).
 - **Token type:** the skills token is the shared `agents::UserActionToken` (a plain string on the wire): `PutSkill.user_action` and `ApproveSkill.user_action` are `Option<UserActionToken>`, `Skills::user_action` and `FakeSkills::user_action` return one, and `Skills::put` and `Skills::approve` take `Option<&UserActionToken>`.
 
+## Unreleased: `context_exceeded` for input over a model's context
+
+**Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
+
+- **Engine:** answer input over a model's context with `context_exceeded`, not `model_unavailable`: before the stream when it can tell, as the error chunk otherwise. **Window, apps:** treat `context_exceeded` as final for that input: shorten it (drop old turns, split the text) or offer a model with a larger context; do not retry as for `model_unavailable`.
+
 ## Unreleased: user-action tokens no longer appear in `Debug` output
 
 **No wire change**: a user-action token is still a plain string, and every fixture line reads and writes as before. In Rust every user-action token is now one type, `agents::UserActionToken`, whose `Debug` prints `UserActionToken(..)`, so a logged reply, request or frame never shows one. Its `==` compares two tokens of one length without stopping at the first differing byte.
