@@ -56,6 +56,7 @@ async fn a_session_may_name_a_model_its_app_may_use() {
         title: None,
         location_opt_in: false,
         model: Some(model.into()),
+        project: None,
     };
     agents.create_with(on("chat-small")).await.unwrap();
     assert_eq!(
@@ -98,6 +99,7 @@ async fn the_picked_model_runs_the_session_and_shows_on_its_summary() {
         title: None,
         location_opt_in: false,
         model: Some(model.into()),
+        project: None,
     };
     let picked = agents.create_with(on("  chat-small ")).await.unwrap();
     agents.send_text(&picked, "Hi").await.unwrap();
@@ -216,6 +218,7 @@ fn create_on(preset: &str, model: &str) -> isonomic_proto::agents::CreateSession
         title: None,
         location_opt_in: false,
         model: Some(model.into()),
+        project: None,
     }
 }
 

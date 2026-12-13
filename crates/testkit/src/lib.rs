@@ -31,6 +31,7 @@ mod permissions;
 mod presence;
 mod providers;
 mod recovery;
+mod remote;
 mod sql;
 mod system;
 mod user_actions;
@@ -97,6 +98,8 @@ pub(crate) struct State {
     pub(crate) unsent: Mutex<Vec<oversize::Unsent>>,
     pub(crate) models: Mutex<models::ModelsState>,
     pub(crate) cancels: watch::Sender<u32>,
+    /// Remote usage, session projects and provider keys; a leaf lock.
+    pub(crate) remote: Mutex<remote::Remote>,
     pub(crate) blobs: Mutex<blobs::BlobsState>,
     pub(crate) events: Mutex<events::EventsState>,
     pub(crate) sql: Mutex<sql::SqlState>,
@@ -222,6 +225,7 @@ impl TestEngine {
                 unsent: Mutex::new(Vec::new()),
                 models: Mutex::new(models::ModelsState::default()),
                 cancels: watch::channel(0).0,
+                remote: Mutex::default(),
                 blobs: Mutex::new(blobs::BlobsState::default()),
                 events: Mutex::new(events::EventsState::default()),
                 sql: Mutex::new(sql::SqlState::default()),

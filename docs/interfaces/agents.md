@@ -14,7 +14,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 
 | Method | Params | Reply |
 | --- | --- | --- |
-| `sessions.create` | `{ preset, title?, location_opt_in?, model? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's |
+| `sessions.create` | `{ preset, title?, location_opt_in?, model?, project? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's; `project` is the app's own project id its remote usage is counted to (`models-remote.md`; `bad_request` when blank or over 128 bytes) |
 | `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }`. `limit` is the most a page holds (0 means 50); a page also stops before it would pass one frame, and `next` goes on from its last item, so a large `limit` is never `too_large` |
 | `sessions.open` | `{ session }` | `session_snapshot { summary, turn_open?, approvals, questions, awaiting_client }` |
 | `sessions.fork` | `{ session, at: {before_turn\|after_turn: turn}, reason? }` | `session_created { session }` |

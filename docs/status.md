@@ -10,6 +10,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-09 · Provider test and edit, projects, remote usage and the remote switch (#159)
+
+- Five shell-only `models` calls (`provider_test`, `provider_edit`, `usage`, `remote`, `remote_state`) and an optional `project` on `models.stream` and `sessions.create`, with types, client methods, the test engine, fixtures, two conformance checks and `docs/interfaces/models-remote.md` (the remote providers section moved there from `models.md`).
+- Decisions: a failed provider test is an answer (`state: failed`), not an error. A provider edit is all or nothing and keeps `id`, `key` and `format`. A usage row's `app` is absent for the window's own replies. `project` is at most 128 bytes of plain text, checked before a model is chosen. The switch changes only whether remote models can be used: they stay in `models.list`, providers stay connected, and a remote stream it cuts ends with `stop: cancelled`, so the switch needs no other end-of-subscription signal.
+- Open: what a session on a remote model does while the switch is off, a push when the switch turns, and whether anything clears usage (`models-remote.md`, Open points).
+
 ## 2026-12-09 · Changes in linked folders, and their undo
 
 - New `files` interface: `files.changes` lists what sessions changed in linked folders, `files.undo` (the window's alone) takes one change back, and a `file_change` event keeps the window's list live. The test engine reads the list from the session logs and undoes through the files kit's in-memory store, so an undo out of order behaves as the kit's does; it also refuses an undo over a place changed since (`undo_conflict`) unless the window overwrites, which the store serves too, moving what is there to the Trash. Open: a field naming the change an undo waits for, and an undo started by an app (`docs/interfaces/files.md`).

@@ -14,6 +14,7 @@ use std::time::Duration;
 use isonomic_client::{Agents, SessionStream, SessionUpdate};
 use isonomic_proto::agents::{CreateSession, ListSessions, SessionEvent};
 use isonomic_proto::manifest::AgentsAccess;
+use isonomic_proto::usage::MAX_PROJECT_BYTES;
 use isonomic_proto::{Call, Capabilities, ErrorCode};
 
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
@@ -92,6 +93,7 @@ pub async fn registry(target: Target) -> Outcome {
         title: Some("Conformance".into()),
         location_opt_in: false,
         model: None,
+        project: None,
     };
     let session = ok(agents.create_with(request).await, "sessions.create")?;
     let result = async {
@@ -290,6 +292,7 @@ pub async fn model_rules(target: Target) -> Outcome {
         title: None,
         location_opt_in: false,
         model: Some("conformance-other".into()),
+        project: None,
     };
     let refused = agents.create_with(named).await;
     refused_with(
@@ -297,6 +300,17 @@ pub async fn model_rules(target: Target) -> Outcome {
         ErrorCode::CapabilityDenied,
         "a named model outside the manifest",
     )?;
+    // A bad project is refused before the engine looks for the model,
+    // here one the manifest allows and the engine need not have.
+    for bad in [" ".to_string(), "x".repeat(MAX_PROJECT_BYTES + 1)] {
+        let badly = CreateSession {
+            model: Some("conformance-allowed".into()),
+            project: Some(bad),
+            ..named_like()
+        };
+        let refused = agents.create_with(badly).await;
+        refused_with(refused, ErrorCode::BadRequest, "a bad project on a session")?;
+    }
     let stored = ok(
         agents
             .put_preset(&preset_on("conformance-other", "conformance-other"))
@@ -351,4 +365,15 @@ fn refused_with<T: std::fmt::Debug>(
     what: &str,
 ) -> Outcome {
     refused(result, code, what)
+}
+
+/// A session request on the conformance preset, naming nothing else.
+fn named_like() -> CreateSession {
+    CreateSession {
+        preset: PRESET.into(),
+        title: None,
+        location_opt_in: false,
+        model: None,
+        project: None,
+    }
 }

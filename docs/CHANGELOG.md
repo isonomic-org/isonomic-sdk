@@ -2,6 +2,16 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: provider test and edit, projects, remote usage and the remote switch (#159)
+
+**Wire:** additive; the protocol stays at version 0. Five `models` methods, shell only: `models.provider_test { id }` and `models.provider_edit { id, name?, url?, secret? }` answer `provider ModelProvider`; `models.usage { app? }` answers `usage [{ app?, project?, model, replies, input_tokens, output_tokens, reasoning_tokens, cached_input_tokens }]`; `models.remote { on }` answers `done {}`; `models.remote_state {}` answers `remote_state { on }`. An optional `project` (plain text, at most 128 bytes) on `models.stream` and `sessions.create`. No new error code: `provider_not_found` and `provider_refused` now also answer the test and the edit, `remote_disabled` is what the switch answers, and a bad `project` is `bad_request`. New fixture lines in `models.jsonl` (ids 220 to 238) and `agents-2.jsonl` (ids 219 and 220). See `docs/interfaces/models-remote.md`, which now also holds the remote providers section of `models.md`.
+
+**Rust:** `StreamRequest` and `CreateSession` gain the field `project`; code that builds either with every field named adds `project: None`. `FakeModels::set_remote_enabled(false)` now also cuts running remote streams, and connecting a provider in the test engine no longer turns remote models on once the switch was set.
+
+- **Engine:** answer the five methods and refuse them to every app token (`proto::auth` does once `SDK_REF` moves). `provider_test` lists the provider's models with the kept key and answers its state; a failed try is an answer with `state: failed`, not an error. `provider_edit` is all or nothing, tries a new address or key before keeping it, and never quotes either in a refusal. Check `project` with `usage::check_project` before choosing a model, and count each remote reply to the token's app, the `project` and the model. With the switch off, answer `remote_disabled` for a remote model, end each remote stream with a last chunk `stop: cancelled`, and leave `models.list` and the providers as they are. Run the new checks `models.remote_calls` and `models.project_checked`.
+- **Window:** `client.models()` has `test_provider`, `edit_provider`, `usage`, `set_remote` and `remote`. Read `models.remote_state` to show remote models as off; they stay listed.
+- **Apps:** may set `project` on `models.stream` and `sessions.create`; nothing else changes. A remote reply can now end with `stop: cancelled` when the person turns remote models off.
+
 ## Unreleased: `context_exceeded` for input over a model's context
 
 **Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
@@ -90,16 +100,4 @@ What to do:
 
 - **Window, apps:** to use it, add a `ci-ui-qa.yml` from the template. **Engine:** nothing to do.
 
-## Unreleased: reports fix, the same field order in every build (#139)
-
-**No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
-
-- **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
-
-## Unreleased: models that always reason, on a machine where reasoning is off (docs)
-
-**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
-
-- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
-
-Earlier entries: from client fix, an unread stream holds a bounded amount in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from reports fix, the same field order in every build (#139) in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.

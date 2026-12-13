@@ -7,7 +7,10 @@ use isonomic_proto::models::{
     CatalogueEntry, DownloadModel, DownloadProgress, GetCatalogue, ModelChunk, ModelDetail,
     ModelInfo, RecommendModel, Recommendation, RemoveModel, StopReason, StreamRequest,
 };
-use isonomic_proto::providers::{AddProvider, ListProviders, ModelProvider, RemoveProvider};
+use isonomic_proto::providers::{
+    AddProvider, EditProvider, ListProviders, ModelProvider, RemoveProvider, TestProvider,
+};
+use isonomic_proto::usage::{GetRemoteState, GetUsage, ModelUsage, SetRemote};
 use isonomic_proto::{Call, Event, Reply, Token, WireError};
 
 use crate::{Client, ClientError, Subscription};
@@ -186,6 +189,62 @@ impl Models {
         let call = Call::ModelsProviderRemove(RemoveProvider { id: id.to_string() });
         match self.call(call).await? {
             Reply::Done {} => Ok(()),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+}
+
+/// Checking and changing a provider, what remote models used, and the
+/// person's switch for them: the shell's alone.
+impl Models {
+    /// List a provider's models again with the key the engine keeps for
+    /// it. The answer is the provider as the try left it: `ready`, or
+    /// `failed` with `error` in plain words. `provider_not_found` for no
+    /// such provider.
+    pub async fn test_provider(&self, id: &str) -> Result<ModelProvider, ClientError> {
+        let call = Call::ModelsProviderTest(TestProvider { id: id.to_string() });
+        match self.call(call).await? {
+            Reply::Provider(provider) => Ok(provider),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Change a provider's name, URL or key in place; what is left out
+    /// stays. A new `secret` replaces the kept key. `provider_refused`
+    /// carries plain words to show as given, and nothing was changed. The
+    /// secret's `Debug` is redacted; never log the call as JSON.
+    pub async fn edit_provider(&self, edit: EditProvider) -> Result<ModelProvider, ClientError> {
+        match self.call(Call::ModelsProviderEdit(edit)).await? {
+            Reply::Provider(provider) => Ok(provider),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// What remote models used, one row per app, project and model: one
+    /// app's rows, or everyone's when `app` is `None`.
+    pub async fn usage(&self, app: Option<&str>) -> Result<Vec<ModelUsage>, ClientError> {
+        let app = app.map(str::to_string);
+        match self.call(Call::ModelsUsage(GetUsage { app })).await? {
+            Reply::Usage(rows) => Ok(rows),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Turn every remote model on or off. Off refuses them with
+    /// `remote_disabled` and ends each remote reply still streaming with
+    /// its last chunk, `stop: cancelled`.
+    pub async fn set_remote(&self, on: bool) -> Result<(), ClientError> {
+        match self.call(Call::ModelsRemote(SetRemote { on })).await? {
+            Reply::Done {} => Ok(()),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Whether remote models are on.
+    pub async fn remote(&self) -> Result<bool, ClientError> {
+        let call = Call::ModelsRemoteState(GetRemoteState {});
+        match self.call(call).await? {
+            Reply::RemoteState { on } => Ok(on),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
