@@ -2,7 +2,7 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
-## Unreleased: the memory interface (#13, needs-master)
+## Unreleased: the memory interface (#13)
 
 **Wire, additive.** A new interface, `memory`, for what the person asked Isonomic to remember (`docs/interfaces/memory.md`): `memory.list` (scope, kind, a word query, paged), `get` (with kept revisions), `add`, `edit`, `forget`, `reset`, `resolve` (the text a session's `memory_ref` names, within the caller's scopes), `subscribe` and `unsubscribe` (`memory_changed` events, and `memory_behind`, the last event of a stream the engine dropped changes for), and, shell only, `export`, `settings`, `configure` and `user_action` (the token for one memory write by an app). The manifest gains `capabilities.memory: { user? }`: an app's own scope, and the person's with `user`. New error code `memory_refused` for text the engine never stores; the message never repeats it. New in `proto::auth`: `Interface::Memory`, `memory_reaches` and `memory_scope`, the engine's checks for which memories a caller reaches. The scope kind, `MemoryRef`, `MemoryId` and `MemoryOp` are harness-core's. Fixture lines 600 to 627 and 629 in `memory.jsonl`, with the `memory_behind` event, and 628 in `apps.jsonl`. A memory stream follows the app's grant as it is at each change. An edit to another memory's words in its scope is `bad_request`; an add of a memory's words with another kind revises its kind. `MemoryStream::overflowed()` is also true after `memory_behind`. The write calls' `user_action` fields and the token `memory.user_action` returns are `UserActionToken`s, never shown in `Debug`. The client has `Client::memory()` and `AppClient::memory()`; the test engine `TestEngine::memory()` (`FakeMemory`); the conformance checks a `memory.` group, `memory.narrowed` among them.
 
@@ -10,6 +10,7 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - **Window:** the memory editor in Settings (list, search, edit, forget, reset, export) over the shell's `memory` calls, following `memory.subscribe` (list and subscribe again when `MemoryStream::overflowed()` is true); render a `memory_ref` with `memory.resolve`, and `not_found` as "memory deleted"; mint `memory.user_action` for an app when the person acts in it.
 - **Apps:** ask for `memory` in the manifest to reach it. Every write under an app token needs the person's token.
 - **Breaking for Rust, once:** `Capabilities` gains the field `memory`, so code that builds it without `..Default::default()` adds it.
+
 ## Unreleased: user-action tokens no longer appear in `Debug` output
 
 **No wire change**: a user-action token is still a plain string, and every fixture line reads and writes as before. In Rust every user-action token is now one type, `agents::UserActionToken`, whose `Debug` prints `UserActionToken(..)`, so a logged reply, request or frame never shows one. Its `==` compares two tokens of one length without stopping at the first differing byte.
