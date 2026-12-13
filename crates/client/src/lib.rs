@@ -35,6 +35,7 @@ mod events;
 mod models;
 mod options;
 mod permissions;
+mod queue;
 mod scoped;
 mod sql;
 mod transport;
@@ -98,6 +99,10 @@ pub enum ClientError {
     /// it opens is closed again. The connection stays up.
     #[error("the engine did not answer in time")]
     TimedOut,
+    /// A stream was not read fast enough: it held as many unread events
+    /// as the client keeps for one, so it was closed. Start it again.
+    #[error("the stream was not read fast enough and was closed")]
+    Overflowed,
 }
 
 pub use agents::{Agents, SessionStream, SessionUpdate};
@@ -107,6 +112,7 @@ pub use events::{EventStream, Events};
 pub use models::{DownloadStream, ModelStream, Models};
 pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
 pub use permissions::Permissions;
+pub use queue::{MAX_QUEUED, MAX_QUEUED_BYTES};
 pub use scoped::AppClient;
 pub use sql::{LiveQuery, Sql};
 #[cfg(windows)]
@@ -120,7 +126,7 @@ pub(crate) struct Request {
     /// The reply, with the number of the connection that answered it.
     pub(crate) reply: oneshot::Sender<Result<(Reply, u64), ClientError>>,
     /// Where to deliver events if the reply opens a subscription.
-    pub(crate) events: Option<mpsc::UnboundedSender<Event>>,
+    pub(crate) events: Option<queue::Sender>,
     /// Send only on this connection, and fail with `Disconnected` on any
     /// other. Calls that name a subscription set it: ids are numbered per
     /// connection, so on a later one the same id is a different stream.
@@ -130,13 +136,16 @@ pub(crate) struct Request {
 }
 
 /// The events of one subscription, in order. Ends (`None`) when the
-/// subscription's last event has arrived or the connection drops.
+/// subscription's last event has arrived, the connection drops, or it
+/// overflowed: the client holds at most [`MAX_QUEUED`] unread events and
+/// [`MAX_QUEUED_BYTES`] of their frames for it, and closes it on the engine
+/// when a new event does not fit (see [`Subscription::overflowed`]).
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
     /// The connection the subscription was opened on.
     connection: u64,
-    events: mpsc::UnboundedReceiver<Event>,
+    events: queue::Receiver,
 }
 
 impl Subscription {
@@ -153,6 +162,28 @@ impl Subscription {
     pub async fn next(&mut self) -> Option<Event> {
         self.events.recv().await
     }
+
+    /// Whether it ended because it was not read fast enough: events after
+    /// those still queued were dropped, and the client closed it.
+    pub fn overflowed(&self) -> bool {
+        self.events.overflowed()
+    }
+
+    /// Events received and not yet read.
+    pub fn queued(&self) -> usize {
+        self.events.queued().0
+    }
+
+    /// The bytes of the frames that carried them.
+    pub fn queued_bytes(&self) -> usize {
+        self.events.queued().1
+    }
+
+    /// Stop taking events before the stream closes it; `false` when the
+    /// client closed it already on overflow.
+    pub(crate) fn release(&self) -> bool {
+        self.events.release()
+    }
 }
 
 /// A handle to the connection. Cheap to clone; the connection closes when
@@ -160,6 +191,10 @@ impl Subscription {
 #[derive(Clone)]
 pub struct Client {
     requests: mpsc::Sender<Request>,
+    /// Calls that close a dropped stream. Unbounded, so a `Drop` never
+    /// waits and never loses one; the actor takes these before anything
+    /// else, so each goes out before any call made after the drop.
+    closes: mpsc::UnboundedSender<Request>,
     live: watch::Receiver<Live>,
     connections_live: watch::Receiver<ConnectionStates>,
     /// The same watch's sender, so `connections().remove` can drop an id.
@@ -173,6 +208,7 @@ impl Client {
     /// connection attempt happens in the background.
     pub fn start(runtime: &tokio::runtime::Handle, connector: Connector, options: Options) -> Self {
         let (requests, inbox) = mpsc::channel(64);
+        let (closes, closing) = mpsc::unbounded_channel();
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
         let connections_tx = std::sync::Arc::new(connections_tx);
@@ -181,9 +217,14 @@ impl Client {
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
         };
+        let inbox = actor::Inbox {
+            requests: inbox,
+            closes: closing,
+        };
         runtime.spawn(actor::run(connector, options, inbox, watches));
         Self {
             requests,
+            closes,
             live,
             connections_live,
             connections_tx,
@@ -279,7 +320,7 @@ impl Client {
         &self,
         token: Option<Token>,
         call: Call,
-        events: Option<mpsc::UnboundedSender<Event>>,
+        events: Option<queue::Sender>,
     ) -> Result<Reply, ClientError> {
         Ok(self.request(token, call, events, None).await?.0)
     }
@@ -298,7 +339,7 @@ impl Client {
         &self,
         token: Option<Token>,
         call: Call,
-        events: Option<mpsc::UnboundedSender<Event>>,
+        events: Option<queue::Sender>,
         connection: Option<u64>,
     ) -> Result<(Reply, u64), ClientError> {
         let (reply, answer) = oneshot::channel();
@@ -322,7 +363,7 @@ impl Client {
         token: Option<Token>,
         call: Call,
     ) -> Result<(Reply, Subscription), ClientError> {
-        let (sender, events) = mpsc::unbounded_channel();
+        let (sender, events) = queue::queue();
         let (reply, connection) = self.request(token, call, Some(sender), None).await?;
         let id = reply
             .opened_subscription()
@@ -336,11 +377,12 @@ impl Client {
     }
 
     /// Queue a call about a subscription without waiting, where awaiting is
-    /// impossible (a `Drop`). Sent only on `connection`; lost if the queue
-    /// is full, the client is gone or that connection has dropped.
+    /// impossible (a `Drop`). Sent only on `connection`, ahead of any call
+    /// made later; lost only if the client is gone or that connection has
+    /// dropped, which ended the subscription anyway.
     pub(crate) fn send_now(&self, connection: u64, token: Option<Token>, call: Call) {
         let (reply, _) = oneshot::channel();
-        let _ = self.requests.try_send(Request {
+        let _ = self.closes.send(Request {
             token,
             timeout: self.timeout.of(&call),
             call,

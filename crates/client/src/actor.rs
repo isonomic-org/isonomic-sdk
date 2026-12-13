@@ -8,18 +8,18 @@
 use std::collections::{BTreeSet, HashMap};
 
 use isonomic_proto::agents::SchemaVersion;
-use isonomic_proto::frame::{self, FrameError};
 use isonomic_proto::io::{read_frame, write_message};
 use isonomic_proto::lenient::{decode_server, FromServer};
 use isonomic_proto::{
-    Call, ClientMessage, Event, Outcome, Reply, ServerMessage, Token, MAX_FRAME_BYTES,
-    PROTOCOL_VERSION,
+    Call, ClientMessage, Event, Outcome, Reply, ServerMessage, Token, PROTOCOL_VERSION,
 };
-use tokio::io::{AsyncWriteExt, ReadHalf};
+use tokio::io::ReadHalf;
+use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use crate::queue::{self, Pushed};
 use crate::{BoxedStream, ClientError, ConnectionStates, Connector, Live, Options, Request};
 
 /// What the actor keeps current for views.
@@ -29,6 +29,19 @@ pub(crate) struct Watches {
     pub(crate) connections: std::sync::Arc<watch::Sender<ConnectionStates>>,
 }
 
+#[path = "writer.rs"]
+mod writer;
+
+use writer::{deliver, write, Out, CLOSE_BURST};
+
+/// What the actor reads requests from.
+pub(crate) struct Inbox {
+    /// Calls made through a `Client`.
+    pub(crate) requests: mpsc::Receiver<Request>,
+    /// Calls that close dropped streams, taken first.
+    pub(crate) closes: mpsc::UnboundedReceiver<Request>,
+}
+
 /// The status subscription always uses this id; caller requests start at 1.
 const SUBSCRIBE_ID: u64 = 0;
 
@@ -36,7 +49,7 @@ struct Pending {
     /// `None` once the call has timed out: only a reply that opens a
     /// subscription is still awaited, to close it again.
     reply: Option<oneshot::Sender<Result<(Reply, u64), ClientError>>>,
-    events: Option<mpsc::UnboundedSender<Event>>,
+    events: Option<queue::Sender>,
     /// The request's token, to close what it opens if its caller is gone.
     token: Option<Token>,
     /// When the call times out while its caller waits; after that, when
@@ -68,6 +81,12 @@ fn closing(reply: &Reply) -> Option<Call> {
     Some(call)
 }
 
+/// Where one subscription's events go, and how to close it on overflow.
+struct Route {
+    events: queue::Sender,
+    close: Option<Own>,
+}
+
 /// Per-connection routing state. Dropped on disconnect, which ends every
 /// open subscription and fails every pending call.
 #[derive(Default)]
@@ -75,7 +94,7 @@ struct Routes {
     pending: HashMap<u64, Pending>,
     /// The deadlines of pending calls, soonest first, with their ids.
     deadlines: BTreeSet<(Instant, u64)>,
-    subscriptions: HashMap<u64, mpsc::UnboundedSender<Event>>,
+    subscriptions: HashMap<u64, Route>,
     /// The status subscription's id, from its `subscribed` reply. Only its
     /// events reach the live view and the connection states.
     status: Option<u64>,
@@ -168,7 +187,9 @@ async fn handshake(connector: &Connector, name: &str) -> Option<(BoxedStream, We
 /// cannot read are skipped, except responses, whose callers must hear back.
 /// The task owns the read half, so the connection stays open until it is
 /// aborted through the returned handle.
-fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> (mpsc::Receiver<FromServer>, JoinHandle<()>) {
+fn spawn_reader(
+    mut reader: ReadHalf<BoxedStream>,
+) -> (mpsc::Receiver<(FromServer, usize)>, JoinHandle<()>) {
     let (messages, incoming) = mpsc::channel(64);
     let task = tokio::spawn(async move {
         while let Ok(Some(body)) = read_frame(&mut reader).await {
@@ -176,7 +197,7 @@ fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> (mpsc::Receiver<FromServer
             if matches!(decoded, FromServer::Skip) {
                 continue;
             }
-            if messages.send(decoded).await.is_err() {
+            if messages.send((decoded, body.len())).await.is_err() {
                 return;
             }
         }
@@ -188,6 +209,7 @@ fn spawn_reader(mut reader: ReadHalf<BoxedStream>) -> (mpsc::Receiver<FromServer
 /// subscription whose caller has given up on it, so it is closed again.
 fn route(
     incoming: FromServer,
+    size: usize,
     connection: u64,
     routes: &mut Routes,
     watches: &Watches,
@@ -226,7 +248,10 @@ fn route(
                     if let (Some(events), Some(subscription)) =
                         (pending.events, reply.opened_subscription())
                     {
-                        routes.subscriptions.insert(subscription, events);
+                        let close = closing(&reply).map(|call| (pending.token.clone(), call));
+                        routes
+                            .subscriptions
+                            .insert(subscription, Route { events, close });
                     }
                     Ok((reply, connection))
                 }
@@ -250,12 +275,18 @@ fn route(
             subscription,
             event,
         } => {
-            if let Some(events) = routes.subscriptions.get(&subscription) {
+            if let Some(route) = routes.subscriptions.get(&subscription) {
                 let last = event.is_final();
-                if events.send(event).is_err() || last {
-                    routes.subscriptions.remove(&subscription);
+                match route.events.push(event, size) {
+                    Pushed::Kept if !last => None,
+                    Pushed::Kept | Pushed::Gone => {
+                        routes.subscriptions.remove(&subscription);
+                        None
+                    }
+                    // Nobody reads it: close it rather than drop its
+                    // events one by one. Its stream will not close it again.
+                    Pushed::Overflowed => routes.subscriptions.remove(&subscription)?.close,
                 }
-                None
             } else if routes.status == Some(subscription) {
                 // The status subscription: service and connection changes.
                 match event {
@@ -292,7 +323,7 @@ async fn serve(
     connection: u64,
     stream: BoxedStream,
     welcome: Welcome,
-    inbox: &mut mpsc::Receiver<Request>,
+    inbox: &mut Inbox,
     watches: &Watches,
 ) -> bool {
     let live = &watches.live;
@@ -314,75 +345,76 @@ async fn serve(
 
     let mut routes = Routes::default();
     let mut next_id = SUBSCRIBE_ID + 1;
+    let mut burst = 0;
+    let mut lost = false;
     let finished = loop {
         let next_deadline = routes.deadlines.first().map(|&(deadline, _)| deadline);
         tokio::select! {
+            // In this order: closes first, so a drop's close cannot be
+            // passed by a call made after it, nor by the last handle going;
+            // then deadlines; then frames from the engine, before new calls,
+            // so the reader's bounded queue keeps draining and replies are
+            // taken in while calls keep coming (routing a frame never waits
+            // on a reader); then new calls.
+            biased;
+            Some(request) = inbox.closes.recv() => {
+                if !write(request, connection, &mut next_id, &mut writer, &mut routes).await {
+                    break false;
+                }
+                // After a burst of closes, take in what the engine already
+                // sent, so neither side waits on a full buffer.
+                burst += 1;
+                if burst == CLOSE_BURST {
+                    burst = 0;
+                    loop {
+                        match incoming.try_recv() {
+                            Ok((message, size)) => {
+                                let mut out = Out { connection, next_id: &mut next_id, writer: &mut writer };
+                                if !deliver(message, size, &mut out, &mut routes, watches).await {
+                                    lost = true;
+                                    break;
+                                }
+                            }
+                            Err(TryRecvError::Empty) => break,
+                            Err(TryRecvError::Disconnected) => {
+                                lost = true;
+                                break;
+                            }
+                        }
+                    }
+                    if lost {
+                        break false;
+                    }
+                }
+            }
             () = until(next_deadline) => routes.expire(Instant::now()),
             message = incoming.recv() => match message {
-                Some(message) => {
-                    let Some((token, call)) = route(message, connection, &mut routes, watches)
-                    else {
-                        continue;
-                    };
-                    // Its answer finds no pending call and is dropped.
-                    let message = ClientMessage::Request { id: next_id, token, call };
-                    next_id += 1;
-                    if write_message(&mut writer, &message).await.is_err() {
+                Some((message, size)) => {
+                    burst = 0;
+                    let mut out = Out { connection, next_id: &mut next_id, writer: &mut writer };
+                    if !deliver(message, size, &mut out, &mut routes, watches).await {
                         break false;
                     }
                 }
                 None => break false,
             },
-            request = inbox.recv() => match request {
-                Some(Request { token, call, reply, events, connection: only, timeout }) => {
-                    if only.is_some_and(|only| only != connection) {
-                        // About a subscription of an earlier connection,
-                        // which ended with it. Its id may now be another's.
-                        let _ = reply.send(Err(ClientError::Disconnected));
-                        continue;
-                    }
-                    let id = next_id;
-                    next_id += 1;
-                    // Kept only when the reply may open a subscription.
-                    let kept = events.as_ref().and(token.clone());
-                    let message = ClientMessage::Request { id, token, call };
-                    let frame = match frame::encode(&message) {
-                        Ok(frame) => frame,
-                        // A value with no JSON form: this call fails alone.
-                        Err(FrameError::Json(_)) => {
-                            let _ = reply.send(Err(ClientError::Unencodable));
-                            continue;
-                        }
-                        // Over the frame limit: nothing is written, so the
-                        // connection is unharmed and this call fails alone.
-                        Err(FrameError::TooLarge(bytes)) => {
-                            let limit = MAX_FRAME_BYTES;
-                            let _ = reply.send(Err(ClientError::TooLarge { bytes, limit }));
-                            continue;
-                        }
-                        Err(FrameError::Io(_)) => {
-                            let _ = reply.send(Err(ClientError::Disconnected));
-                            break false;
-                        }
-                    };
-                    let written = async {
-                        writer.write_all(&frame).await?;
-                        writer.flush().await
-                    };
-                    if written.await.is_err() {
-                        let _ = reply.send(Err(ClientError::Disconnected));
+            request = inbox.requests.recv() => match request {
+                Some(request) => {
+                    burst = 0;
+                    if !write(request, connection, &mut next_id, &mut writer, &mut routes).await {
                         break false;
                     }
-                    let deadline = timeout.map(|timeout| Instant::now() + timeout);
-                    if let Some(deadline) = deadline {
-                        routes.deadlines.insert((deadline, id));
-                    }
-                    let reply = Some(reply);
-                    let timeout = timeout.unwrap_or_default();
-                    let pending = Pending { reply, events, token: kept, deadline, timeout };
-                    routes.pending.insert(id, pending);
                 }
-                None => break true,
+                None => {
+                    // Every handle is gone, the last perhaps with a drop:
+                    // send the closes it queued before the connection ends.
+                    while let Ok(close) = inbox.closes.try_recv() {
+                        if !write(close, connection, &mut next_id, &mut writer, &mut routes).await {
+                            break;
+                        }
+                    }
+                    break true;
+                }
             },
         }
     };
@@ -402,7 +434,7 @@ async fn serve(
 pub(crate) async fn run(
     connector: Connector,
     options: Options,
-    mut inbox: mpsc::Receiver<Request>,
+    mut inbox: Inbox,
     watches: Watches,
 ) {
     let mut delay = options.reconnect_min;
@@ -433,7 +465,9 @@ pub(crate) async fn run(
         loop {
             tokio::select! {
                 _ = &mut wait => break,
-                request = inbox.recv() => match request {
+                // Its subscription ended with the connection.
+                Some(_) = inbox.closes.recv() => {}
+                request = inbox.requests.recv() => match request {
                     Some(request) => {
                         let _ = request.reply.send(Err(ClientError::Disconnected));
                     }

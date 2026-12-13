@@ -34,6 +34,8 @@
 //!
 //! The person also sees the exact report before anything could be sent.
 
+use std::collections::HashMap;
+
 use serde_json::{Map, Value};
 
 use crate::secrets::key_char;
@@ -124,17 +126,41 @@ fn array(items: &mut [Value], home: Option<&str>) {
 }
 
 /// Scrub an object as [`value`] does, leaving the fields named in `keep`
-/// as they are. Fields stay in their order; two names that scrub to the
+/// as they are. Fields keep the map's order (insertion order only when
+/// serde_json's `preserve_order` is on); two names that scrub to the
 /// same one are both kept, the later one numbered (`[key removed] 2`).
 pub fn object(map: &mut Map<String, Value>, home: Option<&str>, keep: &[&str]) {
+    let fields = std::mem::take(map).into_iter().collect();
+    map.extend(fields_in_order(fields, home, keep));
+}
+
+/// [`object`] on fields given as a list: the result keeps their order
+/// whatever map type `serde_json` was built with.
+pub(crate) fn fields_in_order(
+    fields: Vec<(String, Value)>,
+    home: Option<&str>,
+    keep: &[&str],
+) -> Vec<(String, Value)> {
     let named = ["name", "key", "header", "field"].iter().any(|n| {
-        map.get(*n)
-            .and_then(Value::as_str)
+        fields
+            .iter()
+            .find(|(name, _)| name == n)
+            .and_then(|(_, item)| item.as_str())
             .is_some_and(|name| names_secret(name, home))
     });
-    for (name, mut item) in std::mem::take(map) {
+    let mut out: Vec<(String, Value)> = Vec::with_capacity(fields.len());
+    let mut taken: HashMap<String, usize> = HashMap::with_capacity(fields.len());
+    let put =
+        |out: &mut Vec<_>, taken: &mut HashMap<_, _>, name: String, item| match taken.get(&name) {
+            Some(&at) => out[at] = (name, item),
+            None => {
+                taken.insert(name.clone(), out.len());
+                out.push((name, item));
+            }
+        };
+    for (name, mut item) in fields {
         if keep.contains(&name.as_str()) {
-            map.insert(name, item);
+            put(&mut out, &mut taken, name, item);
             continue;
         }
         let count = |item: &Value| match item {
@@ -155,13 +181,14 @@ pub fn object(map: &mut Map<String, Value>, home: Option<&str>, keep: &[&str]) {
         }
         let mut scrubbed = base.clone();
         for n in 2.. {
-            if !map.contains_key(&scrubbed) {
+            if !taken.contains_key(&scrubbed) {
                 break;
             }
             scrubbed = format!("{base} {n}");
         }
-        map.insert(scrubbed, item);
+        put(&mut out, &mut taken, scrubbed, item);
     }
+    out
 }
 
 /// Whether `name` names a secret, before or after it is scrubbed. A marker
