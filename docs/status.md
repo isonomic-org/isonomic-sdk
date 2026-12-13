@@ -19,6 +19,14 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - The test engine tells its agent host, at every grant and after a fresh host, whether the app may save (`MemoryScopes::allow_skill_save`), so a session of an app without `save` is not offered `skill_save` at all.
 - Open: the token is a string until the shared token type lands.
 
+## 2026-12-09 · Harness at 25a19d8
+
+- The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed; the files interface will route its overwrite option through it.
+
+## 2026-12-09 · Harness at ffbc903
+
+- The harness pin moves from 2a3109c to ffbc903: each file change is told its own call's answer on whether it can be undone, and an undo whose places were changed another way since is refused with `files.undo_conflict`. No SDK code changed; the test engine will map that code when the files interface is on the wire.
+
 ## 2026-12-09 · Harness at 2a3109c
 
 - The harness pin moves from 9de6d7e to 2a3109c: file changes that cannot be undone at a place ask instead of being refused, and the in-memory host can withhold `skill_save` per app. No SDK code changed; the test engine sets that per-app switch with skills on the wire.
