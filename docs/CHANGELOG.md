@@ -2,6 +2,18 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: the device link, first slice: two computers on one network find each other and connect
+
+**Wire, additive; new crate.** `docs/interfaces/link.md` has it all. Another of the person's computers on the same local network is found by its transport key and connects to this engine over QUIC, dialled by key, with no server, relay or router port mapping. Role `control` only; approvals stay at the host; no pairing yet (both devices must already share the person's key log).
+
+- **`proto::link`:** the handshake frames `net.hello`, `net.log`, `net.ready`, `net.refuse` and the stream opener `net.open` (services `wire`, `roster`), with `RefuseCode`, `PeerKind`, `LogTip`, `ALPN` (`com.isonomic.link/0`) and `LINK_VERSIONS`. Fixture lines in `link.jsonl`; the fixture test decodes `net.*` lines as `LinkFrame`.
+- **`proto::remote` and `proto::auth`:** `Caller::Remote { device, roles }`, `Role` (`control`), the allow-list `remote::rule` (every call placed, no catch-all) and `remote::authorize`; `authorize` sends a remote caller there, and `authorize_model` refuses it a remote model. New error codes `device_not_allowed` and `model_not_local`; `remote::token_refused` for a request on the link that carries an app token.
+- **`isonomic-device-link` (new crate):** `Node` (connect, accept, the handshake, `disconnect` for a removed device, limits, `nearby` and `connected` watches), `Link` (`open`, `next`, `wire_connector` for the client), the `Transport`/`Connection` seam, the `Membership` and `Access` traits the engine implements, `quic::QuicTransport` (feature `quic`, on by default) and `fake::{FakeNetwork, FakeRoster}` for tests. Nothing else in this repository depends on it.
+- **Test engine:** `TestEngine::serve_remote(stream, RemotePeer)` serves a `wire` stream as a remote caller; `TestEngine::remote_connector(RemotePeer)` reaches it as a device without a link. **Conformance:** `run_remote(connector, roles)`, the `remote` group.
+- **Engine:** see "What the engine and the identity library owe" in `docs/status.md`: hold the transport key, implement `Membership` on the identity library and `Access` on the registry, own the transport (open only while connections are on), serve each `wire` stream through the broker as `Caller::Remote`, refuse tokens there, close a removed device's connections with `Node::disconnect`, and pass `run_remote`.
+- **Window:** nothing yet; the Connections settings are wired with the `devices` interface, which comes with pairing.
+- **Breaking for Rust, once:** `auth::Caller` gains `Remote`: an exhaustive match on it needs an arm. Treat it as neither the shell nor an app.
+
 ## Unreleased: the memory a model that does not fit needs, in the catalogue (#147)
 
 **Wire, additive.** `CatalogueEntry` gains the optional `required_bytes`: with `fits: false` because of memory, the memory the model needs, in bytes, so the window can show it beside this machine's. Absent when the model fits, when it is unknown, or when memory is not the reason. `docs/interfaces/models.md` now says the catalogue is also the first run's list to install from (every local model, `recommended` marking the one to start with; `models.list` answers installed models only). New fixture lines 219. The test engine sets it from the memory gate's refusal (`refuse`), with a `fit_reason` naming the memory the gate found free, or from the file size when that is over the machine's total memory; the conformance check `models.catalogue_local` refuses it on a model that fits, and refuses 0.

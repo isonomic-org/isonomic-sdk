@@ -43,6 +43,8 @@ pub(crate) struct AgentsState {
     pub(crate) known: HashSet<String>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
+    /// The app whose sessions each remote device drives, by device.
+    pub(crate) remote_apps: std::collections::HashMap<String, String>,
 }
 
 impl AgentsState {
@@ -54,6 +56,7 @@ impl AgentsState {
             cfg,
             known: HashSet::new(),
             actions: UserActions::default(),
+            remote_apps: Default::default(),
         }
     }
 }
@@ -71,6 +74,10 @@ impl AgentsState {
         match caller {
             Caller::Shell => HostCaller::shell(),
             Caller::App { id, .. } => self.app(id),
+            Caller::Remote { device, .. } => {
+                let app = self.remote_apps.get(device).cloned().unwrap_or_default();
+                self.app(&app)
+            }
         }
     }
 

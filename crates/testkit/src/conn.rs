@@ -21,7 +21,7 @@ use isonomic_proto::{
     negotiate, Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage, Token,
     WireError, PROTOCOL_VERSION,
 };
-use tokio::io::DuplexStream;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::oneshot::error::TryRecvError;
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
@@ -68,6 +68,8 @@ pub(crate) struct Conn {
     /// The apps that have called on this connection, told to the agent
     /// host as gone when it drops.
     apps: Arc<Mutex<HashSet<String>>>,
+    /// The device, on a connection that came over the device link.
+    pub(crate) remote: Option<Arc<crate::RemotePeer>>,
     state: Arc<State>,
 }
 
@@ -157,7 +159,13 @@ pub(crate) fn result(id: u64, reply: Reply) -> ServerMessage {
     }
 }
 
-fn caller_of(grant: &Option<Grant>) -> Caller<'_> {
+fn caller_of<'a>(remote: Option<&'a crate::RemotePeer>, grant: &'a Option<Grant>) -> Caller<'a> {
+    if let Some(peer) = remote {
+        return Caller::Remote {
+            device: &peer.device,
+            roles: &peer.roles,
+        };
+    }
     match grant {
         None => Caller::Shell,
         Some(grant) => Caller::App {
@@ -175,6 +183,10 @@ fn admit(
     token: Option<&Token>,
     call: &Call,
 ) -> Result<Option<Grant>, WireError> {
+    if let Some(peer) = &conn.remote {
+        crate::remote::admit(state, peer, token, call)?;
+        return Ok(None);
+    }
     let grant: Option<Grant> = match token {
         None => None,
         Some(token) => match state.grants.lock().unwrap().get(token).cloned() {
@@ -196,7 +208,7 @@ fn admit(
         method: call.method().to_string(),
     });
     state.call_count.send_modify(|n| *n += 1);
-    authorize(caller_of(&grant), call)?;
+    authorize(caller_of(None, &grant), call)?;
     Ok(grant)
 }
 
@@ -210,11 +222,16 @@ async fn dispatch(
     token: Option<Token>,
     call: Call,
 ) -> Option<ServerMessage> {
-    let caller = caller_of(&grant);
+    let remote = conn.remote.clone();
+    let caller = caller_of(remote.as_deref(), &grant);
     if let Err(error) = faults::error(state, call.interface()) {
         return Some(failure(id, error));
     }
-    let app = grant.as_ref().map(|g| g.manifest.id.as_str());
+    // A device's blobs are those of the app whose sessions it drives.
+    let app = match remote.as_deref() {
+        Some(peer) => peer.app.as_deref(),
+        None => grant.as_ref().map(|g| g.manifest.id.as_str()),
+    };
     match call.interface() {
         Interface::Models => return models::dispatch(state, conn, id, caller, token, call).await,
         Interface::Identity => {
@@ -362,7 +379,10 @@ impl Lanes {
     }
 }
 
-pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
+pub(crate) async fn serve<S>(stream: S, state: Arc<State>, remote: Option<Arc<crate::RemotePeer>>)
+where
+    S: AsyncRead + AsyncWrite + Send + 'static,
+{
     let (mut reader, mut writer) = tokio::io::split(stream);
     let (out, mut outbox) = mpsc::channel::<ServerMessage>(256);
     // One message that does not fit never ends the writer: it is answered
@@ -383,6 +403,7 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
         subs: Arc::new(Mutex::new(HashMap::new())),
         next_subscription: Arc::new(AtomicU64::new(1)),
         apps: Arc::default(),
+        remote,
         state: Arc::clone(&state),
     };
     {

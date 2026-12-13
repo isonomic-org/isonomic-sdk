@@ -29,6 +29,7 @@ mod permissions;
 mod presence;
 mod providers;
 mod recovery;
+mod remote;
 mod sql;
 mod system;
 mod user_actions;
@@ -45,6 +46,7 @@ pub use models::{FakeModels, Gate, Step};
 pub use oversize::Unsent;
 pub use permissions::FakePermissions;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
+pub use remote::RemotePeer;
 pub use sql::{FakeSql, SqlCall};
 
 use std::collections::HashMap;
@@ -243,7 +245,7 @@ impl TestEngine {
                     ));
                 }
                 let (client_side, engine_side) = tokio::io::duplex(256 * 1024);
-                tokio::spawn(conn::serve(engine_side, state));
+                tokio::spawn(conn::serve(engine_side, state, None));
                 Ok(Box::new(client_side) as BoxedStream)
             })
         })
