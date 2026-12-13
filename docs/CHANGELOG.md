@@ -2,6 +2,23 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: user-action tokens no longer appear in `Debug` output
+
+**No wire change**: a user-action token is still a plain string, and every fixture line reads and writes as before. In Rust every user-action token is now one type, `agents::UserActionToken`, whose `Debug` prints `UserActionToken(..)`, so a logged reply, request or frame never shows one. Its `==` compares two tokens of one length without stopping at the first differing byte.
+
+**Breaking for Rust:** build a token with `UserActionToken::new`, read it with `.as_str()` (or `.into_string()`).
+
+- `Reply::UserAction { token }` holds a `UserActionToken`.
+- `DecideApproval.user_action` and `RequestPermission.user_action` are `Option<UserActionToken>`.
+- Client: `Agents::user_action` returns a `UserActionToken`; `Agents::decide` and `Permissions::request` take `Option<&UserActionToken>`.
+- App crate: `AppContext::user_action` (`UserActionFuture`) yields a `UserActionToken`.
+- Testkit: `FakeAgents::user_action` and `FakePermissions::user_action` return a `UserActionToken`.
+
+What to do:
+
+- **Engine (isonomic-capsule):** build `Reply::UserAction` with `UserActionToken::new(..)`; read incoming tokens with `.as_str()`.
+- **Window (isonomic-desktop) and apps:** pass the token from `user_action` straight to `decide` / `request` as `Some(&token)`; drop any `.as_str()` or `String` conversion in between.
+
 ## Unreleased: the memory a model that does not fit needs, in the catalogue (#147)
 
 **Wire, additive.** `CatalogueEntry` gains the optional `required_bytes`: with `fits: false` because of memory, the memory the model needs, in bytes, so the window can show it beside this machine's. Absent when the model fits, when it is unknown, or when memory is not the reason. `docs/interfaces/models.md` now says the catalogue is also the first run's list to install from (every local model, `recommended` marking the one to start with; `models.list` answers installed models only). New fixture lines 219. The test engine sets it from the memory gate's refusal (`refuse`), with a `fit_reason` naming the memory the gate found free, or from the file size when that is over the machine's total memory; the conformance check `models.catalogue_local` refuses it on a model that fits, and refuses 0.
@@ -21,6 +38,15 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 **Contract change, no shape change.** The engine listens in two places: the engine endpoint, for apps, and a new window endpoint, for the window alone (`locate::window_socket` and `WINDOW_SOCKET`, `run/window.sock` beside the engine socket; `locate::window_pipe` and `WINDOW_PIPE_PREFIX` on Windows). A call without a token is the shell's only on the window endpoint; on the engine endpoint it is refused with `capability_denied` (`docs/interfaces/apps.md`, "Who is the shell"; new fixture pair id 230 in `apps.jsonl`). In the testkit, `TestEngine::app_connector()` connects as to the engine endpoint, and `app_client(manifest)` now runs on it, so an app's code under test can no longer reach `apps.grant`, `system.*`, `sessions.purge`, `permissions.grant` or `approvals.user_action` by leaving its token off. On it, `live().system` stays `None` and `connections().changes()` stays empty, since that status is the shell's; an app linked into the window (`client().scoped(token)`) still sees the window's. `app_client_on(runtime, manifest)` is the same from a UI test (`app_client`, like `client`, needs a Tokio runtime). The client gains `Options::for_app(name)` and `with_shell_status(false)`: a client on the engine endpoint sends no `system.subscribe` without a token on connecting, so the engine refuses nothing it sends there. Conformance gains `run_endpoints(window, engine)` and `ENDPOINT_CHECKS`, which check the engine endpoint too (`docs/conformance.md`).
 
 - **Engine:** listen on the window endpoint too, the user's only and made as the engine socket is (on Windows, first instance only, local clients only); take a call without a token as the shell's only there, and answer one on the engine endpoint with `capability_denied`. **Window:** connect with `unix_connector(locate::window_socket(root, uid))`, or `pipe_connector(locate::window_pipe(root))` on Windows. **Engine tests:** run `isonomic_conformance::run_endpoints(window, engine)` in place of `run`. **Apps:** an app that opens its own connection starts its client with `Options::for_app`; a test that waited on `live().system` from `app_client` uses `engine.client().scoped(engine.grant(&manifest))`.
+
+## Unreleased: changes in linked folders, and their undo
+
+**Wire, additive.** A new `files` interface (`docs/interfaces/files.md`). `files.changes { app?, session?, folder?, cursor?, limit? }` answers `file_changes { items, next? }`: the changes sessions made in linked folders with the files tools, newest first, each with its `id`, `app`, `session`, `call`, `folder`, `path`, `to?`, `kind`, `at`, `reversible` and `undone`. `files.undo { app, change, overwrite? }` answers `undone` with the change as it then stands. An app lists its own changes when its manifest names the `files` kit; the shell lists any app's and is the only caller of `files.undo`. A `file_change` event tells the shell, on its status subscription, of each new change and of one that was undone or can no longer be. New error codes: `not_undoable`, `already_undone`, `changed_since`, `folder_not_linked`, `undo_conflict`. An undo puts back only the places its change touched. It is refused with `changed_since`, changing nothing, while a later recorded change that is not undone touched one of them, and with `undo_conflict`, writing nothing, when a place no longer holds what the change left (an edit made outside the app, say) unless the window sends `overwrite: true` after the person confirmed; then what is there goes to the Trash, all or nothing. No protocol version bump: an older client skips the event and reads the new codes as `unrecognized`.
+
+- **Engine:** answer the two calls from a record of the files tools' changes and `FileSystem::undo_with`; map the file service's `files.undo_conflict` to `undo_conflict`, and serve `overwrite: true` through `FileSystem::undo_with(.., true)`, which can still answer `undo_conflict` for a folder above a place that is now a file; a file service that refuses with `files.undo_conflict` must implement `undo_with`, or it fails the harness files contract's overwrite row; send `file_change` to shell status subscriptions; refuse `files.undo` to app tokens through `proto::auth`. "What an engine does" in the interface doc lists each step.
+- **Window:** list with `client.files().changes(..)`, undo with `.undo(app, id)`, and follow `client.files().announced()`; offer an undo where `FileChange::can_undo()`; on `changed_since` tell the person to undo the later change first; on `undo_conflict` show that the file changed since and, if the person confirms, call `.undo_overwriting(app, id)`. Confirm every undo with the person.
+- **Apps:** `app.files().changes(..)` lists the app's own changes. Nothing else changes.
+- **Rust:** `Interface::Files`, `Call::FilesChanges`, `Call::FilesUndo`, `Reply::FileChanges`, `Reply::Undone`, `Event::FileChange` and five `ErrorCode` variants are new; all of these enums are `#[non_exhaustive]`. Test engine: `TestEngine::files()`. Conformance: `files.scoped`.
 
 ## Unreleased: a query on a listed schema runs read-only
 
@@ -69,25 +95,3 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 **No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
 
 - **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
-
-## Unreleased: models that always reason, on a machine where reasoning is off (docs)
-
-**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
-
-- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
-
-## Unreleased: client fix, an unread stream holds a bounded amount (#81)
-
-**No wire change.** Every subscription's events waited in an unbounded queue, so a stream nobody read (a thread in a background tab) held every event of its session. Each stream now holds at most `MAX_QUEUED` (4,096) unread events and `MAX_QUEUED_BYTES` (4 MiB) of their frames, a bound per stream. When one more does not fit: a newer `rows_changed` or download progress replaces the unread ones that are not final; a `live_delta` is dropped; any other event first drops queued deltas, rows and progress. A stream's last event (a `stop` chunk, a download's outcome, `session_ended`) is then kept even over the bound; any other event that still does not fit makes the client close the subscription on the engine. A `SessionStream` then delivers what it holds, the new `SessionUpdate::Behind { after }` with `after` equal to `last_seq()`, and `None`; subscribing again from `after` reads on with nothing durable lost. `Gap` keeps its meaning. An `EventStream` ends with `overflowed()` true; a `ModelStream` is cancelled and ends with the new `ClientError::Overflowed`. New: `Subscription::overflowed`, `queued` and `queued_bytes`, and `SessionStream::queued` and `queued_bytes`.
-
-- **Window, apps:** answer `SessionUpdate::Behind { after }` by subscribing again from `after`. A `match` on `ClientError` gains `Overflowed` (the enum is non-exhaustive).
-- **Breaking for Rust:** `SessionUpdate` is now non-exhaustive: a `match` on it needs a `_` arm, and should handle `Behind { after }`.
-- **Engine:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: client fix, every dropped stream is closed (#80)
-
-**No wire change.** Dropping a `SessionStream`, `EventStream`, `LiveQuery` or unfinished `ModelStream` queued its close on the client's 64-place request queue and lost it when the queue was full, so of 300 streams dropped at once only about a hundred were closed on the engine; the rest went on sending events nobody read. A drop's close now goes on a queue of its own that never fills and never blocks the drop, and it is sent before any call made after the drop, so 2,000 streams dropped together send 2,000 unsubscribes. Closes go out even when the dropped streams held the last client handle. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
-
-- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.
-
-Earlier entries: from a message over the frame limit no longer stops the connection in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
