@@ -22,6 +22,7 @@ mod connections;
 mod downloads;
 mod events;
 mod faults;
+mod files;
 mod identity;
 mod model_limits;
 mod models;
@@ -38,6 +39,7 @@ pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
 pub use downloads::{DownloadStep, MEMORY_FLOOR};
+pub use files::FakeFiles;
 /// harness-host, whose `MemoryHost` serves the agents interface here.
 pub use harness_host;
 pub use identity::{FakeIdentity, DEFAULT_ID as DEFAULT_IDENTITY};
@@ -106,6 +108,10 @@ pub(crate) struct State {
     /// Lock `grants`, then `agents`, then `permissions`, when more than
     /// one is held.
     pub(crate) permissions: Mutex<permissions::PermissionsState>,
+    /// Lock it last, after `permissions`.
+    pub(crate) files: Mutex<files::FilesState>,
+    /// Changes in linked folders, for every shell status subscription.
+    pub(crate) file_changes: broadcast::Sender<isonomic_proto::files::FileChange>,
     /// Connection changes, for every shell status subscription.
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
     /// Every connection's subscriptions, to end a revoked token's.
@@ -163,6 +169,8 @@ impl State {
         // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
         drop(grants);
+        // A dropped folder's changes can no longer be undone.
+        files::sync(self);
         Ok((app, token))
     }
 }
@@ -224,6 +232,8 @@ impl TestEngine {
                 connections: Mutex::new(connections::ConnectionsState::default()),
                 permissions: Mutex::new(permissions::PermissionsState::default()),
                 connection_changes: broadcast::channel(64).0,
+                files: Mutex::new(files::FilesState::default()),
+                file_changes: broadcast::channel(256).0,
                 streams: Mutex::new(Vec::new()),
                 presence: Mutex::new(presence::Presence::default()),
                 next_token: AtomicU64::new(1),
@@ -330,6 +340,14 @@ impl TestEngine {
     /// to show.
     pub fn permissions(&self) -> FakePermissions {
         FakePermissions {
+            state: Arc::clone(&self.state),
+        }
+    }
+
+    /// The folders the files kit works on: put a file there, read one
+    /// back, or have a folder keep nothing for undo.
+    pub fn files(&self) -> FakeFiles {
+        FakeFiles {
             state: Arc::clone(&self.state),
         }
     }
