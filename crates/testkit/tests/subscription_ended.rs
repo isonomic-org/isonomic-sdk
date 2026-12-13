@@ -228,3 +228,68 @@ async fn an_end_right_after_the_answer_is_not_missed() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ended_session_stream_is_not_unsubscribed_when_dropped() {
+    let engine = TestEngine::new();
+    let manifest = Manifest {
+        capabilities: Capabilities {
+            agents: Some(AgentsAccess::default()),
+            ..Default::default()
+        },
+        ..app(&[])
+    };
+    let chat = engine.app_client(&manifest);
+    let session = chat.agents().create("chat").await.unwrap();
+    let from = engine.agents().log(&session).last().map(|e| e.seq).unwrap();
+    let unsubscribes = || {
+        engine
+            .calls()
+            .iter()
+            .filter(|c| c.method == "sessions.unsubscribe")
+            .count()
+    };
+
+    // `session_ended` (revoked), `subscription_ended` with a reason
+    // sessions have, and one with a reason they do not: each ends the
+    // stream on the engine, so dropping it sends nothing.
+    for reason in [
+        SubscriptionEndReason::Revoked,
+        SubscriptionEndReason::EngineShutdown,
+        SubscriptionEndReason::Other,
+    ] {
+        let mut stream = chat.agents().subscribe(&session, from).await.unwrap();
+        engine.end_subscriptions(reason);
+        loop {
+            match within(stream.next()).await {
+                Some(SessionUpdate::Event(_)) => continue,
+                Some(SessionUpdate::Ended(_)) | None => break,
+                Some(other) => panic!("unexpected {other:?}"),
+            }
+        }
+        drop(stream);
+    }
+    // A call after the drops comes after anything they sent.
+    let open = chat.agents().subscribe(&session, from).await.unwrap();
+    assert_eq!(unsubscribes(), 0);
+
+    // A stream still open is unsubscribed when dropped.
+    drop(open);
+    within(engine.wait_for_calls("sessions.unsubscribe", 1)).await;
+    assert_eq!(unsubscribes(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ended_status_subscription_clears_the_system_view() {
+    let engine = TestEngine::new();
+    let client = engine.client();
+    let mut live = client.live();
+    within(live.wait_for(|view| view.system.is_some()))
+        .await
+        .unwrap();
+    engine.end_subscriptions(SubscriptionEndReason::EngineShutdown);
+    within(live.wait_for(|view| view.system.is_none()))
+        .await
+        .unwrap();
+    assert!(client.live().borrow().connected);
+}

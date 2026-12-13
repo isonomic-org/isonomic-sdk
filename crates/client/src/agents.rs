@@ -504,8 +504,10 @@ impl std::fmt::Debug for SessionStream {
 
 impl Drop for SessionStream {
     fn drop(&mut self) {
-        // Closed already if it overflowed.
-        if !self.events.release() {
+        // Closed already if it overflowed, and the engine ended it after
+        // a `session_ended` or `subscription_ended`: either way there is
+        // nothing to unsubscribe from.
+        if !self.events.release() || self.ended {
             return;
         }
         let call = Call::SessionsUnsubscribe {
