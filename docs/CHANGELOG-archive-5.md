@@ -2,6 +2,12 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive-4.md`.
 
+## Unreleased: reports fix, the same field order in every build (#139)
+
+**No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
+
+- **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
+
 ## Unreleased: models that always reason, on a machine where reasoning is off (docs)
 
 **No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
