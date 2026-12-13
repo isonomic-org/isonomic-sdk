@@ -1,0 +1,335 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A node: one transport, the handshake on every connection, the services
+//! on every stream after it, and the limits.
+
+use std::collections::HashMap;
+use std::io;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use isonomic_client::{BoxedStream, Connector};
+use isonomic_proto::io::{read_frame, write_message};
+use isonomic_proto::link::{LinkFrame, Service};
+use isonomic_proto::remote::Role;
+use tokio::io::AsyncWriteExt;
+use tokio::sync::watch;
+
+use crate::handshake::{self, LinkError};
+use crate::streams::{ServiceStream, Slot};
+use crate::{Access, Connection, Limits, Membership, Transport, TransportKey};
+
+/// This engine's end of the device link. Cheap to clone.
+#[derive(Clone)]
+pub struct Node {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    transport: Arc<dyn Transport>,
+    membership: Arc<dyn Membership>,
+    access: Arc<dyn Access>,
+    limits: Limits,
+    /// Every connection whose handshake passed, by an id of its own.
+    live: Mutex<HashMap<u64, (String, Arc<dyn Connection>)>>,
+    next: AtomicU64,
+    /// The devices connected now, sorted, for the engine to show.
+    connected: watch::Sender<Vec<String>>,
+}
+
+impl Node {
+    pub fn new(
+        transport: Arc<dyn Transport>,
+        membership: Arc<dyn Membership>,
+        access: Arc<dyn Access>,
+    ) -> Self {
+        Self::with_limits(transport, membership, access, Limits::default())
+    }
+
+    pub fn with_limits(
+        transport: Arc<dyn Transport>,
+        membership: Arc<dyn Membership>,
+        access: Arc<dyn Access>,
+        limits: Limits,
+    ) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                transport,
+                membership,
+                access,
+                limits,
+                live: Mutex::new(HashMap::new()),
+                next: AtomicU64::new(1),
+                connected: watch::channel(Vec::new()).0,
+            }),
+        }
+    }
+
+    /// This device's transport key.
+    pub fn key(&self) -> TransportKey {
+        self.inner.transport.key()
+    }
+
+    /// Transport keys seen on the local network. Not yet trusted.
+    pub fn nearby(&self) -> watch::Receiver<Vec<TransportKey>> {
+        self.inner.transport.nearby()
+    }
+
+    /// The device key fingerprints connected now, either way, sorted and
+    /// listed once each.
+    pub fn connected(&self) -> watch::Receiver<Vec<String>> {
+        self.inner.connected.subscribe()
+    }
+
+    /// Close every connection of `device` at once: it was removed from the
+    /// key log, or this host revoked its access.
+    pub fn disconnect(&self, device: &str) {
+        let gone: Vec<Arc<dyn Connection>> = {
+            let mut live = self.inner.live.lock().unwrap();
+            let ids: Vec<u64> = (live.iter())
+                .filter(|(_, (d, _))| d == device)
+                .map(|(id, _)| *id)
+                .collect();
+            ids.iter().filter_map(|id| live.remove(id)).map(|(_, c)| c).collect()
+        };
+        for conn in gone {
+            conn.close();
+        }
+        self.inner.publish();
+    }
+
+    /// Dial the device holding `peer` and run the handshake as the caller.
+    pub async fn connect(&self, peer: TransportKey) -> Result<Link, LinkError> {
+        if self.inner.full() {
+            return Err(LinkError::Unavailable("at the limit of connected devices"));
+        }
+        let conn: Arc<dyn Connection> = self.inner.transport.dial(peer).await?.into();
+        let mut first = conn.open().await?;
+        let wait = self.inner.limits.handshake;
+        let membership = self.inner.membership.as_ref();
+        match handshake::call(&mut first, &conn.peer(), membership, wait).await {
+            Ok(outcome) => Ok(self.inner.register(conn, outcome, false)),
+            Err(error) => {
+                conn.close();
+                Err(error)
+            }
+        }
+    }
+
+    /// The next connection another device opened, before its handshake.
+    /// `None` once the transport is closed.
+    pub async fn accept(&self) -> Option<Incoming> {
+        let conn = self.inner.transport.accept().await?;
+        Some(Incoming {
+            conn: conn.into(),
+            node: self.clone(),
+        })
+    }
+}
+
+impl Inner {
+    fn full(&self) -> bool {
+        self.live.lock().unwrap().len() >= self.limits.devices
+    }
+
+    fn publish(&self) {
+        let mut devices: Vec<String> = (self.live.lock().unwrap().values())
+            .map(|(d, _)| d.clone())
+            .collect();
+        devices.sort();
+        devices.dedup();
+        self.connected.send_if_modified(|now| {
+            let changed = *now != devices;
+            *now = devices;
+            changed
+        });
+    }
+
+    /// Keep a connection whose handshake passed until it closes.
+    fn register(
+        self: &Arc<Self>,
+        conn: Arc<dyn Connection>,
+        outcome: handshake::Outcome,
+        acceptor: bool,
+    ) -> Link {
+        let id = self.next.fetch_add(1, Ordering::SeqCst);
+        let entry = (outcome.device.clone(), Arc::clone(&conn));
+        self.live.lock().unwrap().insert(id, entry);
+        self.publish();
+        let inner = Arc::downgrade(self);
+        let watched = Arc::clone(&conn);
+        tokio::spawn(async move {
+            watched.closed().await;
+            if let Some(inner) = inner.upgrade() {
+                inner.live.lock().unwrap().remove(&id);
+                inner.publish();
+            }
+        });
+        Link {
+            inner: Arc::new(LinkInner {
+                conn,
+                device: outcome.device,
+                roles: outcome.roles,
+                version: outcome.version,
+                acceptor,
+                open: Arc::new(AtomicUsize::new(0)),
+                limits: self.limits,
+            }),
+        }
+    }
+}
+
+/// A connection another device opened, before its handshake.
+pub struct Incoming {
+    conn: Arc<dyn Connection>,
+    node: Node,
+}
+
+impl Incoming {
+    /// The transport key that dialled. Not yet trusted.
+    pub fn peer(&self) -> TransportKey {
+        self.conn.peer()
+    }
+
+    /// Run the handshake as the acceptor. A refused device is told only the
+    /// code, and the connection is closed.
+    pub async fn handshake(self) -> Result<Link, LinkError> {
+        let inner = &self.node.inner;
+        let wait = inner.limits.handshake;
+        let first = tokio::time::timeout(wait, self.conn.accept()).await;
+        let Ok(Some(mut first)) = first else {
+            self.conn.close();
+            return Err(LinkError::Timeout);
+        };
+        let (membership, access) = (inner.membership.as_ref(), inner.access.as_ref());
+        let full = inner.full();
+        let peer = self.conn.peer();
+        match handshake::answer(&mut first, &peer, membership, access, full, wait).await {
+            Ok(outcome) => Ok(inner.register(self.conn, outcome, true)),
+            Err(error) => {
+                // The refusal frame goes out before the connection closes.
+                let _ = first.shutdown().await;
+                self.conn.close();
+                Err(error)
+            }
+        }
+    }
+}
+
+/// One connection whose handshake passed. Cheap to clone; dropping the
+/// last clone closes the connection.
+#[derive(Clone)]
+pub struct Link {
+    inner: Arc<LinkInner>,
+}
+
+struct LinkInner {
+    conn: Arc<dyn Connection>,
+    device: String,
+    roles: Vec<Role>,
+    version: u32,
+    acceptor: bool,
+    open: Arc<AtomicUsize>,
+    limits: Limits,
+}
+
+impl Drop for LinkInner {
+    fn drop(&mut self) {
+        self.conn.close();
+    }
+}
+
+impl Link {
+    /// The other device's key fingerprint, as its record proved.
+    pub fn device(&self) -> &str {
+        &self.inner.device
+    }
+
+    /// What the host end lets the calling end do: on the calling side, what
+    /// the other device lets this one do; on the accepting side, what this
+    /// host gives the other device.
+    pub fn roles(&self) -> &[Role] {
+        &self.inner.roles
+    }
+
+    /// The handshake version both sides speak.
+    pub fn version(&self) -> u32 {
+        self.inner.version
+    }
+
+    /// This side accepted the connection (it is the host for it).
+    pub fn accepted(&self) -> bool {
+        self.inner.acceptor
+    }
+
+    /// Open a stream of `service` to the other device.
+    pub async fn open(&self, service: Service) -> io::Result<ServiceStream> {
+        let slot = Slot::take(&self.inner.open, self.inner.limits.streams)
+            .ok_or_else(|| io::Error::other("at the limit of streams on this connection"))?;
+        let mut stream = self.inner.conn.open().await?;
+        write_message(&mut stream, &LinkFrame::Open { service })
+            .await
+            .map_err(io::Error::other)?;
+        Ok(ServiceStream::new(stream, slot))
+    }
+
+    /// A connector for the engine client that opens a new `wire` stream to
+    /// the host on each connect. The client's own reconnects open the next.
+    pub fn wire_connector(&self) -> Connector {
+        let link = self.clone();
+        Arc::new(move || {
+            let link = link.clone();
+            Box::pin(async move {
+                let stream = link.open(Service::Wire).await?;
+                Ok(Box::new(stream) as BoxedStream)
+            })
+        })
+    }
+
+    /// The next stream the other device opened, with its service, once its
+    /// `net.open` passed: a known service, one the other device may open
+    /// here, within the stream limit. Any other stream is closed and the
+    /// next one waited for. `None` once the connection is closed.
+    pub async fn next(&self) -> Option<(Service, ServiceStream)> {
+        loop {
+            let mut stream = self.inner.conn.accept().await?;
+            let wait = self.inner.limits.handshake;
+            let named = match tokio::time::timeout(wait, read_frame(&mut stream)).await {
+                Ok(Ok(Some(body))) => serde_json::from_slice::<LinkFrame>(&body).ok(),
+                _ => None,
+            };
+            let admitted = match named {
+                Some(LinkFrame::Open { service }) if self.may_open(service) => {
+                    Slot::take(&self.inner.open, self.inner.limits.streams)
+                        .map(|slot| (service, ServiceStream::new(stream, slot)))
+                }
+                _ => None,
+            };
+            match admitted {
+                Some(admitted) => return Some(admitted),
+                None => continue,
+            }
+        }
+    }
+
+    /// May the other device open `service` here? `wire` only toward the
+    /// host, and only for a device it gives a role; `roster` for any member.
+    fn may_open(&self, service: Service) -> bool {
+        match service {
+            Service::Wire => self.inner.acceptor && !self.inner.roles.is_empty(),
+            Service::Roster => true,
+            _ => false,
+        }
+    }
+
+    /// Close the connection.
+    pub fn close(&self) {
+        self.inner.conn.close();
+    }
+
+    /// Resolves once the connection is closed, by either end.
+    pub async fn closed(&self) {
+        self.inner.conn.closed().await
+    }
+}
