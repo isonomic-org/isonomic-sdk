@@ -10,6 +10,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-13 · The memory interface (needs-master)
+
+- **Built:** the `memory` interface (#13): types, capability checks (`proto::auth::memory_reaches`, `memory_scope`), fixtures, the client's calls, the test engine's store (`FakeMemory`), the conformance group `memory.` and `docs/interfaces/memory.md`. The shell reaches every memory; an app its own scope, and the person's with `capabilities.memory.user`. An app's writes need a user-action token the window mints with `memory.user_action`.
+- **Decided:** a model's save never comes over this wire: the host's memory tools write the store, and their changes reach subscribers like any other. Search is one optional `query` on `memory.list`. Export is paged JSON, not a blob. `agent` scope, import and the sensitive classes wait.
+- **Open, for the engine:** the store and every call (changelog entry). **Open, for the harness:** the memory tools, the context block, the never-store detectors and the redaction of forgotten memories, writing through the engine's store; the test engine's never-store stand-in is replaced by the host's detectors once they exist. **Open, here:** `isonomic-app` has no way for an app to ask the window for a memory token yet (`AppContext::user_action` is for approvals).
+
 ## 2026-12-09 · A query on a listed schema runs read-only
 
 - `proto::auth` gains `SchemaAccess`, `schema_access` and `authorize_read`: a `sql.query` or `sql.subscribe` on a schema the app lists but does not own must be one plain read (`proto::sql::is_plain_read`), else `capability_denied`. The test engine and the `sql.schemas` conformance check refuse such a query; two fixture lines (id 78).

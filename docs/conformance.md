@@ -78,6 +78,11 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `permissions.shell_only` | Refuse `permissions.grant` and `permissions.revoke` to an app whose manifest names the kit, with `capability_denied`, and record nothing |
 | `permissions.scoped` | List a folder and a kit the shell granted one app in that app's list only; refuse an app naming another with `capability_denied`; answer a folder id under another app's name with `not_found` |
 | `permissions.request_needs_person` | Refuse `permissions.request` without a user-action token, or with one never minted, with `missing_user_action`, and leave the kit `not_asked` |
+| `memory.round_trip` | As the shell, in a test app's scope: add a memory (origin `person`, revision 1), answer the same text with the same memory, edit it to revision 2 with a new hash, find it by a query, resolve revision 1 as not current, forget it, then answer `get` and `resolve` with `not_found` |
+| `memory.scoped` | Show a memory in one test app's scope to that app only: another app does not list it, its `get` and `resolve` are `not_found`, and naming that scope, or the person's without `user`, is `capability_denied` |
+| `memory.needs_person` | Refuse an app's `memory.add` without a user-action token with `missing_user_action`; take it with one from `memory.user_action`; refuse the spent token; leave nothing behind |
+| `memory.subscribe` | Stream `created` for an add and `deleted` (with no memory) for a forget in the scope subscribed to |
+| `memory.never_store` | Refuse a card number with `memory_refused`, in a message that does not repeat it |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
 `wire.oversize_reply`, `wire.in_flight` and `models.embed` call `models.embed` without naming a model, so the engine under test needs a default embeddings model it can run.
@@ -85,6 +90,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 `agents.presets_put` leaves its preset (`conformance-put`) behind: no call deletes a preset. It stores one version above the one listed, so it passes again on the same engine.
 
 Three parts of the interface have no check of their own yet. A fork that succeeds needs a finished turn, which needs input, so `agents.fork` covers the refusals only. The order of `system.subscribe` events needs the engine to publish status or connection changes, which no wire call makes happen in a known order; `events.ordered` checks the same rule for app events. Resuming a blob is checked across connections, not across an engine restart.
+
+The `memory.` checks save only in the scopes of their own test apps, never in the person's, and forget what they saved. The host's memory tools need a turn in a session, so a model's save is covered by the test engine's own tests (`FakeMemory::save`), not here.
 
 `permissions.scoped` links one empty folder that it makes under the system's temporary directory and removes again; the engine under test must be able to link a folder there.
 
@@ -94,7 +101,7 @@ Three checks the tool kits design names are not here yet: `permissions.revoked` 
 
 ## How we know the checks bite
 
-`crates/conformance/tests/testkit.rs` also runs every check through a proxy that strips the token from each request, an engine that ignores tokens. The token, privacy, scope and permissions checks must fail there, and the wire checks must still pass.
+`crates/conformance/tests/testkit.rs` also runs every check through a proxy that strips the token from each request, an engine that ignores tokens. The token, privacy, scope, permissions and app-side memory checks must fail there, and the wire checks must still pass.
 
 ## Adding a check
 

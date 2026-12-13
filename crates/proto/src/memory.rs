@@ -174,7 +174,8 @@ pub struct Memory {
     pub created_at: u64,
     /// When its current revision was saved.
     pub updated_at: u64,
-    /// With `origin: model`.
+    /// Where a model first saved it, kept across edits; absent for what
+    /// the person added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<MemorySource>,
 }
