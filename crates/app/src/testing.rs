@@ -190,12 +190,31 @@ impl TestHost {
     /// asks for inside it is given. A second ask in the same input, an ask
     /// from another app, and one made anywhere else, including inside a
     /// future that `act` starts but that runs later, are refused with
-    /// `no_user_input`.
+    /// `no_user_input`. A `user_input` inside another is part of the same
+    /// input, so it gives no second token; the input ends when the
+    /// outermost one returns or unwinds.
     pub fn user_input<T>(&self, act: impl FnOnce() -> T) -> T {
-        let before = self.user_actions.input.lock().unwrap().event.replace(false);
-        let out = act();
-        self.user_actions.input.lock().unwrap().event = before;
-        out
+        /// Ends the input event when the outermost `user_input` is left.
+        struct End<'a>(&'a Mutex<Input>);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                let mut input = self
+                    .0
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                input.event = None;
+            }
+        }
+        let outermost = {
+            let mut input = self.user_actions.input.lock().unwrap();
+            let outermost = input.event.is_none();
+            if outermost {
+                input.event = Some(false);
+            }
+            outermost
+        };
+        let _end = outermost.then(|| End(&self.user_actions.input));
+        act()
     }
 
     /// Count the person as acting in the focused app (`true`) or not

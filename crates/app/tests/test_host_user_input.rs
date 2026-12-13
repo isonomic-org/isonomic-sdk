@@ -134,3 +134,24 @@ fn one_input_event_gives_one_token() {
         assert!(host.runtime().block_on(asked).is_ok());
     }
 }
+
+#[test]
+fn a_nested_input_is_the_same_input() {
+    let host = TestHost::new();
+    let (cx, _) = host.context::<Chat>();
+    let (session, approval) = waiting(&host, &cx);
+    let (inner, outer) = host.user_input(|| {
+        let inner = host.user_input(|| cx.user_action(&session, &approval));
+        (inner, cx.user_action(&session, &approval))
+    });
+    host.runtime().block_on(async {
+        assert!(inner.await.is_ok());
+        assert_eq!(outer.await, Err(UserActionError::NoUserInput));
+    });
+    // Once the outer input is over, nothing more is given.
+    let after = cx.user_action(&session, &approval);
+    assert_eq!(
+        host.runtime().block_on(after),
+        Err(UserActionError::NoUserInput)
+    );
+}
