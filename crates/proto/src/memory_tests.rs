@@ -55,10 +55,7 @@ fn debug_never_prints_a_user_action_token() {
         scope: Scope::own(),
         user_action: Some("ua-secret-4".into()),
     };
-    let shown = format!(
-        "{:?} {edit:?} {forget:?} {reset:?}",
-        Call::MemoryAdd(add)
-    );
+    let shown = format!("{:?} {edit:?} {forget:?} {reset:?}", Call::MemoryAdd(add));
     assert!(!shown.contains("ua-secret"), "{shown}");
     assert_eq!(shown.matches("user_action: Some(\"..\")").count(), 4);
     assert!(shown.contains("Lives in Buffalo"), "{shown}");

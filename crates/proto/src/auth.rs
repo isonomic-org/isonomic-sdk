@@ -12,8 +12,8 @@
 //! `permissions.revoke` and the shell's memory calls (`memory.export`,
 //! `settings`, `configure`, `user_action`).
 
-use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
 use crate::manifest::MemoryAccess;
+use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
 use crate::memory::{Scope, ScopeKind};
 use crate::{agents, permissions, Call, ErrorCode, WireError};
 

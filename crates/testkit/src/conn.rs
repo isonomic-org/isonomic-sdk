@@ -27,8 +27,8 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::{
-    agents, blobs, connections, events, faults, models, oversize, permissions, presence, sql,
-    system, CallRecord, Grant, State,
+    agents, blobs, connections, events, faults, memory, models, oversize, permissions, presence,
+    sql, system, CallRecord, Grant, State,
 };
 
 /// One open subscription: the task feeding it, how to stop it gracefully,
@@ -239,6 +239,7 @@ async fn dispatch(
         }
         Interface::Agents => return agents::dispatch(state, conn, id, caller, token, call).await,
         Interface::Connections => return connections::dispatch(state, conn, id, call).await,
+        Interface::Memory => return memory::dispatch(state, conn, id, caller, token, call).await,
         Interface::Permissions => {
             return Some(match permissions::answer(state, app, call) {
                 Ok(reply) => result(id, reply),
