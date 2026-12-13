@@ -250,6 +250,10 @@ async fn a_model_the_gate_refuses_needs_what_the_gate_asked_for() {
     let small = &entries[0];
     assert!(!small.fits);
     assert_eq!(small.required_bytes, Some(24 << 30));
+    assert_eq!(
+        small.fit_reason.as_deref(),
+        Some("It needs about 24 GB of memory, and this computer has 16 GB free.")
+    );
 }
 
 #[tokio::test]

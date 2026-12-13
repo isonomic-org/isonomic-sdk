@@ -35,18 +35,20 @@ fn catalogue(state: &State) -> Reply {
         .models
         .iter()
         .filter(|m| !m.info.remote)
-        .map(|m| CatalogueEntry {
-            detail: ModelDetail {
+        .map(|m| {
+            let detail = ModelDetail {
                 info: crate::models::shown(m, recommended.as_deref()),
                 size_bytes: m.size_bytes,
                 license: Some("Test License".into()),
                 state: state_of(state, m),
-            },
-            about: m.about.clone(),
-            publisher: m.publisher.clone(),
-            fits: fits(m.refusal.is_none(), m.size_bytes, memory),
-            fit_reason: Some(fit_reason(m.refusal.is_none(), m.size_bytes, memory)),
-            required_bytes: required_bytes(m.refusal.as_ref(), m.size_bytes, memory),
+            };
+            let admitted = m.refusal.is_none();
+            let mut entry = CatalogueEntry::new(detail, fits(admitted, m.size_bytes, memory));
+            entry.about = m.about.clone();
+            entry.publisher = m.publisher.clone();
+            entry.fit_reason = Some(fit_reason(m.refusal.as_ref(), m.size_bytes, memory));
+            entry.required_bytes = required_bytes(m.refusal.as_ref(), m.size_bytes, memory);
+            entry
         })
         .collect();
     Reply::Catalogue(entries)
@@ -68,12 +70,18 @@ fn required_bytes(refusal: Option<&MemoryRefusal>, size: Option<u64>, memory: u6
 
 const GIB: u64 = 1 << 30;
 
-/// A sentence on whether this machine suits the model.
-fn fit_reason(admitted: bool, size: Option<u64>, memory: u64) -> String {
+/// A sentence on whether this machine suits the model. It names the
+/// memory `required_bytes` is weighed against: what the gate found free
+/// when it refused, this machine's total otherwise.
+fn fit_reason(refusal: Option<&MemoryRefusal>, size: Option<u64>, memory: u64) -> String {
     let have = memory.div_ceil(GIB);
-    match size {
-        _ if !admitted => format!("This computer's {have} GB of memory can't run it."),
-        Some(size) if size > memory => format!(
+    match (refusal, size) {
+        (Some(refusal), _) => format!(
+            "It needs about {} GB of memory, and this computer has {} GB free.",
+            refusal.required_bytes.div_ceil(GIB),
+            refusal.available_bytes.div_ceil(GIB)
+        ),
+        (None, Some(size)) if size > memory => format!(
             "It needs about {} GB of memory, and this computer has {have} GB.",
             size.div_ceil(GIB)
         ),

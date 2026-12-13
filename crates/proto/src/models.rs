@@ -330,8 +330,10 @@ pub struct Recommendation {
 pub struct GetCatalogue {}
 
 /// One local model this machine could install or has installed, as the
-/// window's first run and model setup list it.
+/// window's first run and model setup list it. Fields can come: build one
+/// with [`CatalogueEntry::new`] and set the optional fields after.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct CatalogueEntry {
     /// What `models.info` says of it, `state` included (`not_installed`,
     /// `downloading`, `stopped`, `ready` ...).
@@ -354,6 +356,20 @@ pub struct CatalogueEntry {
     /// it fits, when unknown, or when memory is not why it does not fit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_bytes: Option<u64>,
+}
+
+impl CatalogueEntry {
+    /// An entry with every optional field absent.
+    pub fn new(detail: ModelDetail, fits: bool) -> Self {
+        Self {
+            detail,
+            about: None,
+            publisher: None,
+            fits,
+            fit_reason: None,
+            required_bytes: None,
+        }
+    }
 }
 
 /// Params of `models.remove`: delete an installed local model's file.

@@ -4,11 +4,11 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: the memory a model that does not fit needs, in the catalogue (#147)
 
-**Wire, additive.** `CatalogueEntry` gains the optional `required_bytes`: with `fits: false` because of memory, the memory the model needs, in bytes, so the window can show it beside this machine's. Absent when the model fits, when it is unknown, or when memory is not the reason. `docs/interfaces/models.md` now says the catalogue is also the first run's list to install from (every local model, `recommended` marking the one to start with; `models.list` answers installed models only). New fixture lines 219. The test engine sets it from the memory gate's refusal (`refuse`), or the file size when that is over the machine's memory; the conformance check `models.catalogue_local` refuses it on a model that fits.
+**Wire, additive.** `CatalogueEntry` gains the optional `required_bytes`: with `fits: false` because of memory, the memory the model needs, in bytes, so the window can show it beside this machine's. Absent when the model fits, when it is unknown, or when memory is not the reason. `docs/interfaces/models.md` now says the catalogue is also the first run's list to install from (every local model, `recommended` marking the one to start with; `models.list` answers installed models only). New fixture lines 219. The test engine sets it from the memory gate's refusal (`refuse`), with a `fit_reason` naming the memory the gate found free, or from the file size when that is over the machine's total memory; the conformance check `models.catalogue_local` refuses it on a model that fits, and refuses 0.
 
 - **Engine:** serve `models.catalogue` (shell only) if not yet, and set `required_bytes` where `fits` is false for memory.
 - **Window:** list the first run's models from `models.catalogue`; show `required_bytes` beside the machine's memory where present, `fit_reason` as given otherwise.
-- **Breaking for Rust:** code that builds a `CatalogueEntry` by hand adds `required_bytes: None` (or the bytes).
+- **Breaking for Rust, once:** `CatalogueEntry` is now `#[non_exhaustive]`, so later fields do not break callers again. Code that builds one by hand calls `CatalogueEntry::new(detail, fits)` and sets `about`, `publisher`, `fit_reason` and `required_bytes` after.
 
 ## Unreleased: harness at 25a19d8
 
