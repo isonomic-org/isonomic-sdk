@@ -265,8 +265,10 @@ async fn a_silent_stream_holds_up_no_other() {
 
 #[tokio::test]
 async fn handshakes_at_once_stay_within_the_device_limit() {
+    use isonomic_device_link::fake::FakeRoster;
+    use isonomic_device_link::Membership;
     let network = FakeNetwork::new();
-    let (desktop, laptop) = pair(&network);
+    let (desktop, _laptop) = pair(&network);
     let limits = Limits {
         devices: 1,
         ..Limits::default()
@@ -279,15 +281,28 @@ async fn handshakes_at_once_stay_within_the_device_limit() {
     let phone = common::device(&network, "phone-33aa", 3, vec![]);
     host.roster.add("phone-33aa");
     phone.roster.copy_log(&host.roster);
-    laptop.roster.copy_log(&host.roster);
-    let (a, b) = tokio::join!(
-        laptop.node.connect(host.node.key()),
-        phone.node.connect(host.node.key())
-    );
-    assert_eq!(
-        [&a, &b].iter().filter(|r| r.is_ok()).count(),
-        1,
-        "{a:?} {b:?}"
-    );
-    assert_eq!(host.node.connected().borrow().len(), 1);
+    // The laptop, dialling raw, holds a newer log: its handshake waits
+    // mid-way for the entries it owes the host.
+    let ahead = FakeRoster::new(PERSON, LAPTOP, key(7));
+    ahead.copy_log(&host.roster);
+    ahead.add("tablet-77bb");
+    let raw = network.join(key(7));
+    let conn = raw.dial(host.node.key()).await.unwrap();
+    let mut first = conn.open().await.unwrap();
+    let as_7 = record(LAPTOP, PERSON, &key(7), 999_999);
+    let behind = host.roster.hello().tip;
+    write_message(&mut first, &hello(as_7, ahead.hello().tip))
+        .await
+        .unwrap();
+    assert!(read_frame(&mut first).await.unwrap().is_some(), "net.hello");
+    // Meanwhile the phone: the one place is taken.
+    let second = phone.node.connect(host.node.key()).await;
+    assert!(second.is_err(), "{second:?}");
+    let entries = ahead.entries_after(&behind);
+    write_message(&mut first, &LinkFrame::Log { entries })
+        .await
+        .unwrap();
+    let (frames, _) = heard(&mut first).await;
+    assert_eq!(frames.len(), 1, "{frames:?}");
+    assert_eq!(*host.node.connected().borrow(), [LAPTOP]);
 }
