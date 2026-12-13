@@ -17,14 +17,20 @@ pub(crate) struct Fault {
     pub(crate) error: Option<WireError>,
 }
 
-/// Wait out the interface's delay, then fail with its error, if any.
-pub(crate) async fn apply(state: &State, interface: Interface) -> Result<(), WireError> {
-    let fault = state.faults.lock().unwrap().get(&interface).cloned();
-    let Some(fault) = fault else { return Ok(()) };
-    if let Some(delay) = fault.delay {
-        tokio::time::sleep(delay).await;
-    }
-    match fault.error {
+/// How long a call on `interface` waits before it is answered, if at all.
+/// The connection answers a waiting call from a task of its own, so the
+/// delay holds that call and the calls behind it on the same interface,
+/// and no other.
+pub(crate) fn delay(state: &State, interface: Interface) -> Option<Duration> {
+    let faults = state.faults.lock().unwrap();
+    let delay = faults.get(&interface).and_then(|fault| fault.delay);
+    delay.filter(|delay| !delay.is_zero())
+}
+
+/// The interface's error, if it fails every call.
+pub(crate) fn error(state: &State, interface: Interface) -> Result<(), WireError> {
+    let faults = state.faults.lock().unwrap();
+    match faults.get(&interface).and_then(|fault| fault.error.clone()) {
         Some(error) => Err(error),
         None => Ok(()),
     }

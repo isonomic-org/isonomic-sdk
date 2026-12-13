@@ -72,6 +72,7 @@ jobs:
       # blocked-names-exempt: |   # files or folders the blocked-name check skips
       #   THIRD_PARTY_NOTICES.md
       # licences: true            # default
+      # timeout-minutes: 20       # default: 45; limit for each fmt, clippy and test job
 ```
 
 When any sibling is checked out, the calling repository is checked out in a directory of its own name next to them, and every command runs there; otherwise it runs at the top of the workspace. Inside the shared workflow every checkout without a repository, and `github.event.repository.name`, refer to the calling repository.
@@ -87,3 +88,7 @@ When any sibling is checked out, the calling repository is checked out in a dire
 ## Moving a repository to it
 
 Delete the repository's own `.github/workflows/rust-ci.yml` and replace its `ci.yml` with the template above: keep its `with:` values, set the pin to a commit of isonomic-sdk `main`, and pass each deploy key it keeps by name under `secrets:` (not `secrets: inherit`). The input `id` is now `account`: it checks out `isonomic-org/isonomic-account`, still into `../isonomic-id` and still at the commit in `ID_REF`, so Cargo paths, the ref file and the `ID_DEPLOY_KEY` secret stay as they are, and the key is no longer required. In isonomic-desktop, `packaging/ci/prepare.sh` and `xtask/src/ci_scripts/prepare.rs` also name `isonomic-id`; update them in the same change as its caller. To move the pin later, change the commit after `@` to a newer commit of isonomic-sdk `main`, in its own pull request, after reading the changes to `rust-ci-shared.yml` since the old one.
+
+## UI QA
+
+Repositories with a window run their UI QA through a second reusable workflow, [`.github/workflows/ui-qa-shared.yml`](../.github/workflows/ui-qa-shared.yml): a caller-given command on Linux by default, and on macOS and Windows only when the caller asks, with optional `xvfb-run`, artifact upload and an extra step behind an optional secret. GitHub-hosted macOS and Windows runners are for public repositories only; macOS minutes cost about ten times Linux. [`docs/ci-ui-qa.md`](ci-ui-qa.md) has the caller template (`ci-ui-qa.yml`, run by hand and nightly), every input and the secret. `.github/workflows/ui-qa-selftest.yml` runs it here by hand, on Linux only.
