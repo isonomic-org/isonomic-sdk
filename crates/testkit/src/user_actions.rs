@@ -157,6 +157,10 @@ pub(crate) fn answer(
     call: Call,
 ) -> Result<Reply, WireError> {
     let host = agents.caller(caller);
+    let call = match crate::components::answer(agents, &host, call) {
+        Ok(answered) => return answered,
+        Err(call) => call,
+    };
     let Call::ApprovalsDecide(mut decide) = call else {
         return agents::answer(&agents.memory, &host, call);
     };

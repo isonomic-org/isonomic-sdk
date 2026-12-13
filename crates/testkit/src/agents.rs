@@ -43,6 +43,8 @@ pub(crate) struct AgentsState {
     pub(crate) known: HashSet<String>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
+    /// Each session's components text, as its model is given it.
+    pub(crate) components: crate::components::Texts,
 }
 
 impl AgentsState {
@@ -54,6 +56,7 @@ impl AgentsState {
             cfg,
             known: HashSet::new(),
             actions: UserActions::default(),
+            components: Default::default(),
         }
     }
 }
