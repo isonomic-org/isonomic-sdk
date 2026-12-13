@@ -7,7 +7,7 @@
 //! and good for nothing else.
 
 use isonomic_client::{Agents, ClientError};
-use isonomic_proto::agents::{AnswerQuestion, QuestionId, SessionId};
+use isonomic_proto::agents::{AnswerQuestion, QuestionId, SessionId, UserActionToken};
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
 use isonomic_testkit::TestEngine;
@@ -60,7 +60,7 @@ fn answer(session: &SessionId, question: &QuestionId, token: Option<&str>) -> An
         selected: vec![],
         text: Some("The first.".into()),
         skipped: false,
-        user_action: token.map(str::to_string),
+        user_action: token.map(UserActionToken::new),
     }
 }
 
@@ -92,7 +92,7 @@ async fn the_window_mints_only_for_an_open_question_the_decider_may_answer() {
     // Tokens are opaque: two for the same question differ.
     let (a, b) = (mint(&q, None).await.unwrap(), mint(&q, None).await.unwrap());
     assert_ne!(a, b);
-    assert!(!a.contains(&q) && !a.contains(session.as_str()));
+    assert!(!a.as_str().contains(&q) && !a.as_str().contains(session.as_str()));
 }
 
 #[tokio::test]
@@ -113,19 +113,23 @@ async fn a_token_answers_once_for_its_own_decider_and_question() {
         assert_eq!(code(refused), ErrorCode::MissingUserAction, "{token}");
         assert!(is_open(&chat, &session, &question).await);
     }
-    chat.answer(answer(&session, &question, Some(&mine)))
+    chat.answer(answer(&session, &question, Some(mine.as_str())))
         .await
         .unwrap();
     assert!(!is_open(&chat, &session, &question).await, "answered");
     // Answered: the token is spent and its siblings are void.
     let again = chat
-        .answer(answer(&session, &question, Some(&sibling)))
+        .answer(answer(&session, &question, Some(sibling.as_str())))
         .await;
     assert_eq!(code(again), ErrorCode::NotFound);
     let late = fake.answer_action(Some(CHAT), &session, &question);
-    assert_eq!(late, "void", "nothing is minted for an answered question");
+    assert_eq!(
+        late.as_str(),
+        "void",
+        "nothing is minted for an answered question"
+    );
     // The other question's token still answers it.
-    chat.answer(answer(&other, &other_question, Some(&elsewhere)))
+    chat.answer(answer(&other, &other_question, Some(elsewhere.as_str())))
         .await
         .unwrap();
 }
@@ -156,7 +160,7 @@ async fn an_approvals_token_never_answers_a_question() {
     let approval = pending[0].request.approval.clone();
     let decides = engine.agents().user_action(Some(CHAT), &held, &approval);
     let refused = chat
-        .answer(answer(&session, &question, Some(&decides)))
+        .answer(answer(&session, &question, Some(decides.as_str())))
         .await;
     assert_eq!(code(refused), ErrorCode::MissingUserAction);
     // Nor does a question's token decide an approval.
@@ -185,12 +189,14 @@ async fn a_token_is_void_once_its_question_closes_unanswered() {
         !is_open(&chat, &session, &question).await,
         "the cancel closed it"
     );
-    let late = chat.answer(answer(&session, &question, Some(&token))).await;
+    let late = chat
+        .answer(answer(&session, &question, Some(token.as_str())))
+        .await;
     assert_eq!(code(late), ErrorCode::NotFound);
     let minted = engine
         .agents()
         .answer_action(Some(CHAT), &session, &question);
-    assert_eq!(minted, "void");
+    assert_eq!(minted.as_str(), "void");
 }
 
 /// The harness this testkit runs on does not yet require a token on an
@@ -220,11 +226,11 @@ async fn an_answer_the_host_refuses_keeps_its_token() {
     let token = engine
         .agents()
         .answer_action(Some(CHAT), &session, &question);
-    let mut long = answer(&session, &question, Some(&token));
+    let mut long = answer(&session, &question, Some(token.as_str()));
     long.text = Some("x".repeat(900_000));
     assert_eq!(code(chat.answer(long).await), ErrorCode::BadRequest);
     assert!(is_open(&chat, &session, &question).await);
-    chat.answer(answer(&session, &question, Some(&token)))
+    chat.answer(answer(&session, &question, Some(token.as_str())))
         .await
         .unwrap();
 }

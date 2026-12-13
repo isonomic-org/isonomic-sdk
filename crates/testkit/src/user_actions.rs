@@ -14,8 +14,10 @@ use std::collections::hash_map::RandomState;
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
-use harness_host::{Caller as HostCaller, MemoryHost, UserActionToken};
-use isonomic_proto::agents::{AnswerQuestion, ApprovalId, DecideApproval, QuestionId, SessionId};
+use harness_host::{Caller as HostCaller, MemoryHost, UserActionToken as HostUserAction};
+use isonomic_proto::agents::{
+    AnswerQuestion, ApprovalId, DecideApproval, QuestionId, SessionId, UserActionToken,
+};
 use isonomic_proto::auth::Caller;
 use isonomic_proto::{Call, ErrorCode, Reply, WireError};
 
@@ -32,7 +34,7 @@ struct Minted {
     requested_at: u64,
     /// The host's own token for the same decision, which never leaves the
     /// testkit.
-    host: UserActionToken,
+    host: HostUserAction,
 }
 
 /// What a token for answering a question is good for. Question ids are
@@ -144,7 +146,7 @@ impl UserActions {
         decide: &mut DecideApproval,
     ) {
         self.prune(memory);
-        let Some(token) = decide.user_action.take() else {
+        let Some(token) = decide.user_action.take().map(UserActionToken::into_string) else {
             return;
         };
         let good = self.minted.get(&token).is_some_and(|m| {
@@ -153,7 +155,9 @@ impl UserActions {
                 && m.approval == decide.approval
         });
         let host = good.then(|| self.minted.remove(&token)).flatten();
-        decide.user_action = Some(host.map_or_else(|| VOID.to_string(), |m| m.host.0));
+        decide.user_action = Some(UserActionToken::new(
+            host.map_or_else(|| VOID.to_string(), |m| m.host.0),
+        ));
     }
 
     /// A token no one can work out from the ids, or from another token.
@@ -217,7 +221,7 @@ impl UserActions {
         if !open(memory, caller, &answer.session, &answer.question) {
             return Ok(());
         }
-        let good = self.answers.get(&token).is_some_and(|a| {
+        let good = self.answers.get(token.as_str()).is_some_and(|a| {
             a.decider.as_deref() == decider
                 && a.session == answer.session
                 && a.question == answer.question
@@ -279,22 +283,6 @@ impl AgentsState {
 }
 
 impl FakeAgents {
-    /// A user-action token, as the window mints one when a person acts on
-    /// `approval` in `session`, for the app `app` (the shell when `None`).
-    /// Pass it to `Agents::decide`; the first decision spends it. For an
-    /// approval that is not pending, or one `app` may not see, nothing is
-    /// minted and the token returned is good for nothing.
-    pub fn user_action(
-        &self,
-        app: Option<&str>,
-        session: &SessionId,
-        approval: &ApprovalId,
-    ) -> String {
-        let mut agents = self.state.agents.lock().unwrap();
-        let minted = agents.mint(app, session, approval);
-        minted.unwrap_or_else(|_| VOID.to_string())
-    }
-
     /// A user-action token, as the window mints one when a person answers
     /// the open `question` of `session`, for the app `app` (the shell when
     /// `None`). Pass it in `AnswerQuestion::user_action`; the first answer
@@ -305,10 +293,10 @@ impl FakeAgents {
         app: Option<&str>,
         session: &SessionId,
         question: &QuestionId,
-    ) -> String {
+    ) -> UserActionToken {
         let mut agents = self.state.agents.lock().unwrap();
         let minted = agents.mint_answer(app, session, question);
-        minted.unwrap_or_else(|_| VOID.to_string())
+        UserActionToken::new(minted.unwrap_or_else(|_| VOID.to_string()))
     }
 }
 

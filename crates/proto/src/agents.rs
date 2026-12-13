@@ -240,15 +240,16 @@ pub enum DecisionInput {
 }
 
 /// `approvals.decide`. Needs a user-action token from the window.
-/// `Debug` never prints the token.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// `Debug` never prints the token: `user_action` is a [`UserActionToken`],
+/// whose `Debug` hides it; keep that type if the field changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecideApproval {
     /// Ids are minted per session, so the session names the target too.
     pub session: SessionId,
     pub approval: ApprovalId,
     pub decision: DecisionInput,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
+    pub user_action: Option<UserActionToken>,
     /// How long to remember an allow: `session` or `always`. The engine
     /// holds it to what the request's `remember` offers, and keeps it only
     /// for an allow that carried a verified user-action token. Absent means
@@ -257,28 +258,56 @@ pub struct DecideApproval {
     pub remember: Option<kits::Remember>,
 }
 
-impl std::fmt::Debug for DecideApproval {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DecideApproval")
-            .field("session", &self.session)
-            .field("approval", &self.approval)
-            .field("decision", &self.decision)
-            .field("user_action", &hidden(&self.user_action))
-            .field("remember", &self.remember)
-            .finish()
+/// A user-action token: the engine mints it when the person acts
+/// (`approvals.user_action`) and the app sends it back (`approvals.decide`,
+/// `permissions.request`). On the wire it is a plain string. `Debug` never
+/// prints it, and `==` takes the same time wherever two tokens of one
+/// length differ, so comparing tokens does not leak how much matched.
+#[derive(Clone, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct UserActionToken(String);
+
+impl UserActionToken {
+    /// Wraps a token string, as minted by the engine or read off the wire.
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    /// The token as sent on the wire. Never log it.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The token as an owned string, consuming the wrapper. Never log it.
+    pub fn into_string(self) -> String {
+        self.0
     }
 }
 
-/// A user-action token as `Debug` shows it: whether there is one, never
-/// its value.
-pub(crate) fn hidden(token: &Option<String>) -> Option<&'static str> {
-    token.as_ref().map(|_| "..")
+impl PartialEq for UserActionToken {
+    fn eq(&self, other: &Self) -> bool {
+        let (a, b) = (self.0.as_bytes(), other.0.as_bytes());
+        // Lengths are not secret; the bytes are compared without an early exit.
+        a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    }
+}
+
+impl std::hash::Hash for UserActionToken {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+impl std::fmt::Debug for UserActionToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("UserActionToken(..)")
+    }
 }
 
 /// `questions.answer`. Carries the user-action token the window minted
 /// when the person answered (`questions.user_action`). `Debug` never
-/// prints the token.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// prints the token (`UserActionToken`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnswerQuestion {
     pub session: SessionId,
     pub question: QuestionId,
@@ -289,20 +318,7 @@ pub struct AnswerQuestion {
     #[serde(default, skip_serializing_if = "no")]
     pub skipped: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
-}
-
-impl std::fmt::Debug for AnswerQuestion {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AnswerQuestion")
-            .field("session", &self.session)
-            .field("question", &self.question)
-            .field("selected", &self.selected)
-            .field("text", &self.text)
-            .field("skipped", &self.skipped)
-            .field("user_action", &hidden(&self.user_action))
-            .finish()
-    }
+    pub user_action: Option<UserActionToken>,
 }
 
 /// `tools.register_client`: replaces the app's client tools for a session.

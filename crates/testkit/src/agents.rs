@@ -16,13 +16,13 @@ use std::sync::Arc;
 
 use harness_host::{
     memory_config, AppKind, Caller as HostCaller, CapabilityToken, HostConfig, HostError,
-    MemoryHost, Update, UserActionToken,
+    MemoryHost, Update, UserActionToken as HostUserAction,
 };
 use harness_toolkit::files::MemoryFs;
 use isonomic_proto::agents::schema::{Event as Event_, Profile};
 use isonomic_proto::agents::{
-    CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
-    SessionEvent, SessionId, ToolKind,
+    ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
+    SessionEvent, SessionId, ToolKind, UserActionToken,
 };
 use isonomic_proto::auth::{authorize_model, session_models, Caller};
 use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireError};
@@ -163,7 +163,7 @@ pub(crate) fn answer(
             })
         }
         Call::ApprovalsDecide(r) => {
-            let token = r.user_action.map(UserActionToken);
+            let token = r.user_action.map(|t| HostUserAction(t.into_string()));
             let decision = map::decision(r.decision);
             let (session, approval) = (&r.session, &r.approval);
             let decide =
@@ -333,7 +333,12 @@ pub(crate) async fn dispatch(
             let mut agents = state.agents.lock().unwrap();
             let app = r.app.as_ref().map(|app| app.as_str());
             Some(match agents.mint(app, &r.session, &r.approval) {
-                Ok(token) => result(id, Reply::UserAction { token }),
+                Ok(token) => result(
+                    id,
+                    Reply::UserAction {
+                        token: UserActionToken::new(token),
+                    },
+                ),
                 Err(error) => failure(id, error),
             })
         }
@@ -341,7 +346,12 @@ pub(crate) async fn dispatch(
             let mut agents = state.agents.lock().unwrap();
             let app = r.app.as_ref().map(|app| app.as_str());
             Some(match agents.mint_answer(app, &r.session, &r.question) {
-                Ok(token) => result(id, Reply::UserAction { token }),
+                Ok(token) => result(
+                    id,
+                    Reply::UserAction {
+                        token: UserActionToken::new(token),
+                    },
+                ),
                 Err(error) => failure(id, error),
             })
         }
@@ -377,7 +387,10 @@ impl FakeAgents {
     /// (`memory.model.text(..)`, `.calls(..)`, `.push(..)`), its store, its
     /// clients. Do not hold the host across an `.await`.
     pub fn with<T>(&self, f: impl FnOnce(&MemoryHost) -> T) -> T {
-        f(&self.state.agents.lock().unwrap().memory)
+        let out = f(&self.state.agents.lock().unwrap().memory);
+        // Whatever ran may have changed files: tell the shell.
+        crate::files::sync(&self.state);
+        out
     }
 
     /// The model's next reply: this text, then the end of the turn. With
@@ -390,6 +403,22 @@ impl FakeAgents {
     /// they start.
     pub fn advance(&self, ms: u64) {
         self.with(|memory| memory.advance(ms));
+    }
+
+    /// A user-action token, as the window mints one when a person acts on
+    /// `approval` in `session`, for the app `app` (the shell when `None`).
+    /// Pass it to `Agents::decide`; the first decision spends it. For an
+    /// approval that is not pending, or one `app` may not see, nothing is
+    /// minted and the token returned is good for nothing.
+    pub fn user_action(
+        &self,
+        app: Option<&str>,
+        session: &SessionId,
+        approval: &ApprovalId,
+    ) -> UserActionToken {
+        let mut agents = self.state.agents.lock().unwrap();
+        let minted = agents.mint(app, session, approval);
+        UserActionToken::new(minted.unwrap_or_else(|_| user_actions::VOID.to_string()))
     }
 
     /// The app goes away: its open client tool calls wait for it, and its
