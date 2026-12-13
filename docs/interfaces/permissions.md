@@ -42,6 +42,7 @@ What the person lets an app's agent sessions reach: linked folders, kit switches
 - **Each answer is recorded.** A yes is `permissions.grant`; a no is `permissions.revoke` of the kit, which reads `off` from then on. A request alone changes no state.
 - **Some places can never be linked**: the engine's own directory, key stores, other apps' data, system folders and the home folder as a whole. They answer `not_linkable`, and nothing is recorded.
 - **Revoking ends it at once.** The next grant check refuses; session approvals that rested on a revoked grant allow nothing.
+- **Changes in a linked folder can be listed and undone.** What sessions changed there, and the window's undo of one change, are the `files` interface: `docs/interfaces/files.md`. Once a folder is unlinked its changes can no longer be undone.
 
 ```json
 {"type":"request","id":184,"method":"permissions.grant","params":{"app":"com.isonomic.chat","grant":{"folder":{"path":"/Users/ana","access":"read"}}}}

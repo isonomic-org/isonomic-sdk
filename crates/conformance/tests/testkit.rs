@@ -128,6 +128,7 @@ async fn an_engine_that_ignores_tokens_fails() {
         "permissions.request_needs_person",
         "memory.scoped",
         "memory.needs_person",
+        "files.scoped",
         "tokens.shutdown_refused",
     ] {
         assert!(failed.contains(name), "{name} passed:\n{report}");

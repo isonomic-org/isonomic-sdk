@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use isonomic_client::{AppClient, ClientError, MemoryStream};
-use isonomic_proto::agents::SessionId;
+use isonomic_proto::agents::{SessionId, UserActionToken};
 use isonomic_proto::manifest::MemoryAccess;
 use isonomic_proto::memory::{
     ListMemories, MemoryChange, MemoryId, MemoryKind, MemoryOp, MemoryOrigin, MemoryRef,
@@ -247,7 +247,8 @@ async fn an_app_s_writes_need_the_person() {
     let memory = chat.memory();
     let add = memory.add(Scope::own(), MemoryKind::Fact, "Uses Rust", None);
     assert_eq!(code(add.await), ErrorCode::MissingUserAction);
-    let forged = memory.add(Scope::own(), MemoryKind::Fact, "Uses Rust", Some("ua-1"));
+    let ua = UserActionToken::new("ua-1");
+    let forged = memory.add(Scope::own(), MemoryKind::Fact, "Uses Rust", Some(&ua));
     assert_eq!(code(forged.await), ErrorCode::MissingUserAction);
     assert!(engine.memory().all().is_empty());
 

@@ -6,6 +6,7 @@
 //! its own scope, and the person's when its manifest asks for it. An app's
 //! writes carry the person's user-action token.
 
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::memory::{
     AddMemory, ConfigureMemory, EditMemory, ExportMemories, ExportPage, ForgetMemory, GetMemory,
     GetMemorySettings, ListMemories, Memory as Entry, MemoryChange, MemoryDetail, MemoryId,
@@ -23,8 +24,8 @@ pub struct Memory {
     token: Option<Token>,
 }
 
-fn token(user_action: Option<&str>) -> Option<String> {
-    user_action.map(str::to_string)
+fn token(user_action: Option<&UserActionToken>) -> Option<UserActionToken> {
+    user_action.cloned()
 }
 
 impl Memory {
@@ -72,7 +73,7 @@ impl Memory {
         scope: Scope,
         kind: MemoryKind,
         text: &str,
-        user_action: Option<&str>,
+        user_action: Option<&UserActionToken>,
     ) -> Result<Entry, ClientError> {
         let text = text.to_string();
         let user_action = token(user_action);
@@ -91,7 +92,7 @@ impl Memory {
         id: &MemoryId,
         text: Option<&str>,
         kind: Option<MemoryKind>,
-        user_action: Option<&str>,
+        user_action: Option<&UserActionToken>,
     ) -> Result<Entry, ClientError> {
         let edit = EditMemory {
             id: id.clone(),
@@ -106,7 +107,7 @@ impl Memory {
     pub async fn forget(
         &self,
         id: &MemoryId,
-        user_action: Option<&str>,
+        user_action: Option<&UserActionToken>,
     ) -> Result<(), ClientError> {
         let id = id.clone();
         let user_action = token(user_action);
@@ -119,7 +120,11 @@ impl Memory {
 
     /// Forget every memory in `scope`; answers how many. An app resets
     /// only its own scope.
-    pub async fn reset(&self, scope: Scope, user_action: Option<&str>) -> Result<u64, ClientError> {
+    pub async fn reset(
+        &self,
+        scope: Scope,
+        user_action: Option<&UserActionToken>,
+    ) -> Result<u64, ClientError> {
         let user_action = token(user_action);
         let call = Call::MemoryReset(ResetMemories { scope, user_action });
         match self.call(call).await? {
@@ -193,7 +198,7 @@ impl Memory {
 
     /// Shell only: the person's token for one memory write by `app`, minted
     /// when the person acts in it.
-    pub async fn user_action(&self, app: &str) -> Result<String, ClientError> {
+    pub async fn user_action(&self, app: &str) -> Result<UserActionToken, ClientError> {
         let app = app.into();
         match self
             .call(Call::MemoryUserAction(MintMemoryAction { app }))

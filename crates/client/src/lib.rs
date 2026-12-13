@@ -32,6 +32,7 @@ mod agents;
 mod blobs;
 mod connections;
 mod events;
+mod files;
 mod memory;
 mod models;
 mod options;
@@ -110,6 +111,7 @@ pub use agents::{Agents, SessionStream, SessionUpdate};
 pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
+pub use files::{ChangesPage, FileChangeStates, Files};
 pub use memory::{Memory, MemoryStream};
 pub use models::{DownloadStream, ModelStream, Models};
 pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
@@ -201,6 +203,9 @@ pub struct Client {
     connections_live: watch::Receiver<ConnectionStates>,
     /// The same watch's sender, so `connections().remove` can drop an id.
     connections_tx: std::sync::Arc<watch::Sender<ConnectionStates>>,
+    files_live: watch::Receiver<FileChangeStates>,
+    /// The same watch's sender, so a purge can drop an app's changes.
+    files_tx: std::sync::Arc<watch::Sender<FileChangeStates>>,
     /// How long this handle's calls wait for a reply.
     timeout: options::CallTimeout,
 }
@@ -214,10 +219,13 @@ impl Client {
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
         let connections_tx = std::sync::Arc::new(connections_tx);
+        let (files_tx, files_live) = watch::channel(FileChangeStates::new());
+        let files_tx = std::sync::Arc::new(files_tx);
         let timeout = options::CallTimeout::Default(options.call_timeout);
         let watches = actor::Watches {
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
+            files: std::sync::Arc::clone(&files_tx),
         };
         let inbox = actor::Inbox {
             requests: inbox,
@@ -230,6 +238,8 @@ impl Client {
             live,
             connections_live,
             connections_tx,
+            files_live,
+            files_tx,
             timeout,
         }
     }
@@ -299,6 +309,12 @@ impl Client {
     /// export and switches.
     pub fn memory(&self) -> Memory {
         Memory::new(self.clone(), None)
+    }
+
+    /// The `files` interface, as the shell: any app's changes in linked
+    /// folders, and their undo.
+    pub fn files(&self) -> Files {
+        Files::new(self.clone(), None)
     }
 
     /// The agents interface, as the shell: every app's sessions.

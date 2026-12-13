@@ -15,6 +15,9 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - **Built:** the `memory` interface (#13): types, capability checks (`proto::auth::memory_reaches`, `memory_scope`), fixtures, the client's calls, the test engine's store (`FakeMemory`), the conformance group `memory.` and `docs/interfaces/memory.md`. The shell reaches every memory; an app its own scope, and the person's with `capabilities.memory.user`. An app's writes need a user-action token the window mints with `memory.user_action`. A stream checks the app's grant as it is at each change, and ends with `memory_behind` when the engine dropped changes for it.
 - **Decided:** a model's save never comes over this wire: the host's memory tools write the store, and their changes reach subscribers like any other. Search is one optional `query` on `memory.list`. Export is paged JSON, not a blob. `agent` scope, import and the sensitive classes wait.
 - **Open, for the engine:** the store and every call (changelog entry). **Open, for the harness:** the memory tools, the context block, the never-store detectors and the redaction of forgotten memories, writing through the engine's store; the test engine's never-store stand-in is replaced by the host's detectors once they exist. **Open, here:** `isonomic-app` has no way for an app to ask the window for a memory token yet (`AppContext::user_action` is for approvals).
+## 2026-12-09 · Changes in linked folders, and their undo
+
+- New `files` interface: `files.changes` lists what sessions changed in linked folders, `files.undo` (the window's alone) takes one change back, and a `file_change` event keeps the window's list live. The test engine reads the list from the session logs and undoes through the files kit's in-memory store, so an undo out of order behaves as the kit's does; it also refuses an undo over a place changed since (`undo_conflict`) unless the window overwrites, which the store serves too, moving what is there to the Trash. Open: a field naming the change an undo waits for, and an undo started by an app (`docs/interfaces/files.md`).
 
 ## 2026-12-09 · A query on a listed schema runs read-only
 
@@ -23,7 +26,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 ## 2026-12-09 · Harness at 25a19d8
 
-- The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed; the files interface will route its overwrite option through it.
+- The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed.
 
 ## 2026-12-09 · Harness at ffbc903
 
@@ -39,7 +42,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 ## 2026-12-09 · A message over the frame limit no longer stops the connection
 
-- The test engine's writer no longer ends on one message over `MAX_FRAME_BYTES`: a reply is answered `too_large`, a model stream ends with an error chunk, a session event is left out (for now) so the reader sees a gap and the client's stream goes on past it, and `sessions.list` pages by bytes as well as by count (#78, in part). `docs/versioning.md` states what every engine must do. Open: reading a durable event larger than one frame needs a wire addition.
+- The test engine's writer no longer ends on one message over `MAX_FRAME_BYTES`: a reply is answered `too_large`, a model stream ends with an error chunk, a session event is left out (for now) so the reader sees a gap and the client's stream goes on past it, and `sessions.list` pages by bytes as well as by count (#78, in part). `docs/versioning.md` states what every engine must do. Open: reading a durable event larger than one frame needs a wire addition. Two ways to add it are compared in `docs/large-events.md` (recommended: an `omitted` marker block and a chunked `sessions.read_block`); it waits for a wire decision.
 
 ## 2026-12-09 · Harness at 78b8f36
 

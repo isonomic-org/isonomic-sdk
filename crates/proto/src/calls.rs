@@ -93,6 +93,8 @@ impl Call {
         "memory.settings",
         "memory.configure",
         "memory.user_action",
+        "files.changes",
+        "files.undo",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -183,6 +185,8 @@ impl Call {
             Call::MemorySettings(_) => "memory.settings",
             Call::MemoryConfigure(_) => "memory.configure",
             Call::MemoryUserAction(_) => "memory.user_action",
+            Call::FilesChanges(_) => "files.changes",
+            Call::FilesUndo(_) => "files.undo",
         }
     }
 
@@ -274,14 +278,16 @@ impl Call {
             | Call::MemorySettings(_)
             | Call::MemoryConfigure(_)
             | Call::MemoryUserAction(_) => Interface::Memory,
+            Call::FilesChanges(_) | Call::FilesUndo(_) => Interface::Files,
         }
     }
 
     /// Calls only the window makes, whatever an app's capabilities: the
     /// model install calls, minting a person's user-action token, granting
-    /// or revoking a permission, purging an app's sessions (which also
-    /// clears the app's usage meter and the record of what it did), and
-    /// the person's memory export and switches.
+    /// or revoking a permission, undoing a change in a linked folder,
+    /// purging an app's sessions (which also clears the app's usage meter
+    /// and the record of what it did), and the person's memory export and
+    /// switches.
     pub fn window_only(&self) -> bool {
         self.installs_models()
             || matches!(
@@ -294,6 +300,7 @@ impl Call {
                     | Call::MemorySettings(_)
                     | Call::MemoryConfigure(_)
                     | Call::MemoryUserAction(_)
+                    | Call::FilesUndo(_)
             )
     }
 

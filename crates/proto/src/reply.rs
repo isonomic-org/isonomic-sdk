@@ -130,9 +130,9 @@ pub enum Reply {
     /// Answer to `identity.kit_status`. (`identity.kit_saved` answers
     /// `done`.)
     KitStatus(identity::KitStatus),
-    /// Answer to `approvals.user_action`.
+    /// Answer to `approvals.user_action`. `Debug` never prints the token.
     UserAction {
-        token: String,
+        token: agents::UserActionToken,
     },
     /// Answer to `models.catalogue`. (`models.remove` answers `done`.)
     Catalogue(Vec<models::CatalogueEntry>),
@@ -174,6 +174,17 @@ pub enum Reply {
     MemoryExport(memory::ExportPage),
     /// Answer to `memory.settings` and `memory.configure`.
     MemorySettings(memory::MemorySettings),
+    /// Answer to `files.changes`: one page, newest first. `next` is the
+    /// cursor of the page after it, absent on the last.
+    FileChanges {
+        items: Vec<files::FileChange>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
+    },
+    /// Answer to `files.undo`: the change as it now stands, `undone`. Its
+    /// `path` (and `to`, for a move) are the places put back as they were
+    /// before it.
+    Undone(Box<files::FileChange>),
 }
 
 impl Reply {
@@ -221,6 +232,10 @@ pub enum Event {
     /// A memory stream's last event: the engine dropped changes this
     /// subscriber had not taken yet. List again and subscribe again.
     MemoryBehind {},
+    /// A change was made in a linked folder, or one changed state (it was
+    /// undone, or can no longer be). Sent to the shell on its status
+    /// subscription (`system.subscribe`).
+    FileChange(files::FileChange),
 }
 
 impl Event {

@@ -12,7 +12,9 @@ use isonomic_proto::agents::kits::{
     kit_spec, Effect, GrantAnswer, Remember, Scope, ScopeKind, FILES_SPECS,
 };
 use isonomic_proto::agents::schema::{Concurrency, Event, Profile, ToolKind, Value};
-use isonomic_proto::agents::{AppId, DecideApproval, DecisionInput, SessionId, ToolSpec};
+use isonomic_proto::agents::{
+    AppId, DecideApproval, DecisionInput, SessionId, ToolSpec, UserActionToken,
+};
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::permissions::{
     Asked, FolderAccess, GrantPermission, Grantable, KitState, LinkFolder, Permissions, Revocable,
@@ -352,7 +354,9 @@ async fn a_request_needs_the_person_and_reaches_the_window_once() {
     let web = || Asked::Kit("web".into());
     let none = chat.request(web(), None).await;
     assert_eq!(code(none), ErrorCode::MissingUserAction);
-    let forged = chat.request(Asked::Folder, Some("forged")).await;
+    let forged = chat
+        .request(Asked::Folder, Some(&UserActionToken::new("forged")))
+        .await;
     assert_eq!(code(forged), ErrorCode::MissingUserAction);
     // A token minted for one app is nothing in another's hands.
     let person = engine.permissions().user_action(CHAT);
@@ -401,7 +405,7 @@ async fn remember_on_a_decision_needs_the_person_and_never_grows() {
     let pending = agents.approvals(None).await.unwrap();
     assert_eq!(pending[0].request.remember, None);
     let approval = pending[0].request.approval.clone();
-    let decide = |user_action: Option<String>| DecideApproval {
+    let decide = |user_action: Option<UserActionToken>| DecideApproval {
         session: session.clone(),
         approval: approval.clone(),
         decision: DecisionInput::Allow,

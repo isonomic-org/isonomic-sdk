@@ -33,6 +33,7 @@
 mod agents;
 mod blobs;
 mod connections;
+mod files;
 mod frames;
 mod interfaces;
 mod memory;
@@ -144,6 +145,7 @@ pub const CHECKS: &[Check] = &[
     check!("memory.subscribe", memory::subscribe),
     check!("memory.never_store", memory::never_store),
     check!("memory.narrowed", memory::narrowed),
+    check!("files.scoped", files::scoped),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

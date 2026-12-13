@@ -283,18 +283,18 @@ pub struct GetMemory {
 /// Params of `memory.add`: the person's own words, saved with origin
 /// `person`. The same text (by [`normalized`]) already in the same scope
 /// answers that memory instead of a second one.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddMemory {
     pub text: String,
     pub kind: MemoryKind,
     pub scope: Scope,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
+    pub user_action: Option<crate::agents::UserActionToken>,
 }
 
 /// Params of `memory.edit`: a new revision. `text` or `kind` absent keeps
 /// it; nothing changed adds no revision.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EditMemory {
     pub id: MemoryId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -302,23 +302,23 @@ pub struct EditMemory {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<MemoryKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
+    pub user_action: Option<crate::agents::UserActionToken>,
 }
 
 /// Params of `memory.forget`: the memory, every revision and its salts.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ForgetMemory {
     pub id: MemoryId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
+    pub user_action: Option<crate::agents::UserActionToken>,
 }
 
 /// Params of `memory.reset`: forget every memory in one scope.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResetMemories {
     pub scope: Scope,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_action: Option<String>,
+    pub user_action: Option<crate::agents::UserActionToken>,
 }
 
 /// Params of `memory.resolve`: the text a session's `memory_ref` names.
@@ -363,24 +363,6 @@ pub struct ConfigureMemory {
 pub struct MintMemoryAction {
     pub app: AppId,
 }
-
-macro_rules! debug_without_token {
-    ($name:ident { $($field:ident),* }) => {
-        impl std::fmt::Debug for $name {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.debug_struct(stringify!($name))
-                    $(.field(stringify!($field), &self.$field))*
-                    .field("user_action", &crate::agents::hidden(&self.user_action))
-                    .finish()
-            }
-        }
-    };
-}
-
-debug_without_token!(AddMemory { text, kind, scope });
-debug_without_token!(EditMemory { id, text, kind });
-debug_without_token!(ForgetMemory { id });
-debug_without_token!(ResetMemories { scope });
 
 /// The text as the engine compares it for "the same memory": trimmed,
 /// runs of whitespace as one space, lower case.

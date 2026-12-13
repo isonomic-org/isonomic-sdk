@@ -39,25 +39,30 @@ fn debug_never_prints_a_user_action_token() {
         text: "Lives in Buffalo".into(),
         kind: MemoryKind::Fact,
         scope: Scope::user(),
-        user_action: Some("ua-secret-1".into()),
+        user_action: Some(crate::agents::UserActionToken::new("ua-secret-1")),
     };
     let edit = EditMemory {
         id: MemoryId::new("m-1"),
         text: None,
         kind: Some(MemoryKind::Preference),
-        user_action: Some("ua-secret-2".into()),
+        user_action: Some(crate::agents::UserActionToken::new("ua-secret-2")),
     };
     let forget = ForgetMemory {
         id: MemoryId::new("m-1"),
-        user_action: Some("ua-secret-3".into()),
+        user_action: Some(crate::agents::UserActionToken::new("ua-secret-3")),
     };
     let reset = ResetMemories {
         scope: Scope::own(),
-        user_action: Some("ua-secret-4".into()),
+        user_action: Some(crate::agents::UserActionToken::new("ua-secret-4")),
     };
     let shown = format!("{:?} {edit:?} {forget:?} {reset:?}", Call::MemoryAdd(add));
     assert!(!shown.contains("ua-secret"), "{shown}");
-    assert_eq!(shown.matches("user_action: Some(\"..\")").count(), 4);
+    assert_eq!(
+        shown
+            .matches("user_action: Some(UserActionToken(..))")
+            .count(),
+        4
+    );
     assert!(shown.contains("Lives in Buffalo"), "{shown}");
 }
 
@@ -170,7 +175,7 @@ fn an_app_reaches_its_own_scope_and_the_person_s_when_asked() {
     let reset = |scope| {
         Call::MemoryReset(ResetMemories {
             scope,
-            user_action: Some("ua-1".into()),
+            user_action: Some(crate::agents::UserActionToken::new("ua-1")),
         })
     };
     assert_eq!(code(authorize(app(&user), &reset(Scope::user()))), denied);

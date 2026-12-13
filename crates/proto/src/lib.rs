@@ -19,6 +19,7 @@ mod calls;
 pub mod connections;
 mod error;
 pub mod events;
+pub mod files;
 pub mod frame;
 pub mod identity;
 #[cfg(feature = "tokio")]
@@ -367,6 +368,13 @@ pub enum Call {
     /// Shell only: the user-action token for one memory write by an app.
     #[serde(rename = "memory.user_action")]
     MemoryUserAction(memory::MintMemoryAction),
+    /// The changes sessions made in linked folders, newest first: an app's
+    /// own for an app, any app's for the shell.
+    #[serde(rename = "files.changes")]
+    FilesChanges(files::ListChanges),
+    /// Shell only: put back what one change replaced.
+    #[serde(rename = "files.undo")]
+    FilesUndo(files::UndoChange),
 }
 
 /// What the engine sends.

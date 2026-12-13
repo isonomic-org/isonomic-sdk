@@ -67,7 +67,7 @@ fn list(app: Option<&str>) -> Call {
 fn request(ask: Asked) -> Call {
     Call::PermissionsRequest(RequestPermission {
         ask,
-        user_action: Some("ua-1".into()),
+        user_action: Some(isonomic_proto::agents::UserActionToken::new("ua-1")),
     })
 }
 

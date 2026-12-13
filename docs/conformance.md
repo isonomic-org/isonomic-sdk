@@ -46,8 +46,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `models.embed` | Answer `models.embed` of three inputs with three vectors of one non-zero length, naming the model it chose; serve an app the model its manifest names, and refuse one outside it with `capability_denied` |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
-| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
-| `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql` and `agents` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
+| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, `files.undo`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
+| `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql`, `agents`, `permissions` and `files` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
 | `tokens.named_model` | Refuse a model outside the manifest's list with `capability_denied` |
 | `tokens.other_scope` | Refuse an app publishing to, or listening on, another app's events |
 | `blobs.round_trip` | Store, read back, describe and delete a blob; then `unknown_blob` |
@@ -84,6 +84,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `memory.subscribe` | Stream `created` for an add and `deleted` (with no memory) for a forget in the scope subscribed to |
 | `memory.never_store` | Refuse a card number with `memory_refused`, in a message that does not repeat it |
 | `memory.narrowed` | Grant a test app again without `memory` while its stream is open: a change in its scope does not reach the stream; granted `memory` back, the next change does |
+| `files.scoped` | List an app's own changes in linked folders (none for a new app) to it and to the shell naming it; refuse an app naming another app, an app whose manifest does not name the `files` kit, and any app's `files.undo`, with `capability_denied`; refuse the shell's `files.changes {}` with `bad_request`; answer the shell's undo of an id that is no change of the app's with `not_found` |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
 `wire.oversize_reply`, `wire.in_flight` and `models.embed` call `models.embed` without naming a model, so the engine under test needs a default embeddings model it can run.
@@ -98,7 +99,7 @@ The `memory.` checks save only in the scopes of their own test apps, never in th
 
 An engine stops the streams a token opened when it revokes the token (`docs/interfaces/apps.md`); no check covers it yet, since the checks cannot revoke a token over the wire. The test engine's own tests do.
 
-Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model.
+Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model. The same holds for the files interface: a change listed, its undo, and an undo that waits for a later change on the same places each need a files tool called, so only `files.scoped` is here.
 
 ## How we know the checks bite
 

@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::hash::BuildHasher;
 use std::sync::Arc;
 
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::auth::{memory_reaches, memory_scope, Caller};
 use isonomic_proto::memory::{
     check_query, check_text, normalized, page_size, ExportPage, Memory, MemoryChange, MemoryDetail,
@@ -151,16 +152,16 @@ impl MemoryState {
     fn spend(
         &mut self,
         caller: Caller<'_>,
-        token: Option<String>,
+        token: Option<UserActionToken>,
         what: &str,
     ) -> Result<(), WireError> {
         let Caller::App { id, .. } = caller else {
             return Ok(());
         };
-        match self
-            .actions
-            .remove(&(id.to_string(), token.unwrap_or_default()))
-        {
+        match self.actions.remove(&(
+            id.to_string(),
+            token.map(UserActionToken::into_string).unwrap_or_default(),
+        )) {
             true => Ok(()),
             false => Err(error(
                 ErrorCode::MissingUserAction,
@@ -169,12 +170,12 @@ impl MemoryState {
         }
     }
 
-    fn mint(&mut self, app: &str) -> String {
+    fn mint(&mut self, app: &str) -> UserActionToken {
         self.next_action += 1;
         let n = self.next_action;
         let token = format!("ua-m{n}-{:016x}", self.seed.hash_one(("ua", n)));
         self.actions.insert((app.to_string(), token.clone()));
-        token
+        UserActionToken::new(token)
     }
 
     /// Save a new revision text of `stored`, or a first one.
@@ -520,7 +521,7 @@ impl FakeMemory {
     /// A user-action token for one memory write by `app`, as the window
     /// mints one when the person acts. Spent by the first `memory.add`,
     /// `edit`, `forget` or `reset` that carries it.
-    pub fn user_action(&self, app: &str) -> String {
+    pub fn user_action(&self, app: &str) -> UserActionToken {
         self.state.memory.lock().unwrap().mint(app)
     }
 

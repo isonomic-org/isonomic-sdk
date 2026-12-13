@@ -7,7 +7,7 @@
 
 use isonomic_client::{Agents, ClientError};
 use isonomic_proto::agents::schema::{Concurrency, Effect, ToolKind, Value};
-use isonomic_proto::agents::{ApprovalId, DecisionInput, SessionId, ToolSpec};
+use isonomic_proto::agents::{ApprovalId, DecisionInput, SessionId, ToolSpec, UserActionToken};
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
 use isonomic_testkit::harness_host::{AppKind, Caller as HostCaller};
@@ -67,7 +67,7 @@ async fn decide(
     agents: &Agents,
     session: &SessionId,
     approval: &ApprovalId,
-    token: &str,
+    token: &UserActionToken,
 ) -> Result<(), ClientError> {
     let allow = DecisionInput::Allow;
     agents.decide(session, approval, allow, Some(token)).await
@@ -128,7 +128,7 @@ async fn a_token_cannot_be_worked_out_from_the_ids() {
     // an app that builds it from the ids it knows decides nothing.
     let built = engine.agents().with(|host| {
         let caller = HostCaller::app(CHAT, AppKind::FirstParty);
-        host.user_action(&caller, &session, &approval).0
+        UserActionToken::new(host.user_action(&caller, &session, &approval).0)
     });
     let refused = decide(&chat, &session, &approval, &built).await;
     assert_eq!(code(refused), ErrorCode::MissingUserAction);
@@ -136,10 +136,13 @@ async fn a_token_cannot_be_worked_out_from_the_ids() {
     let two = engine.agents().user_action(Some(CHAT), &session, &approval);
     assert_ne!(one, two);
     for token in [&one, &two] {
-        assert!(!token.contains(CHAT) && !token.contains(approval.as_str()));
+        assert!(!token.as_str().contains(CHAT) && !token.as_str().contains(approval.as_str()));
     }
     let asks = engine.permissions();
     let (first, second) = (asks.user_action(CHAT), asks.user_action(CHAT));
     assert_ne!(first, second);
-    assert!(!first.contains(CHAT), "a permission token names no app");
+    assert!(
+        !first.as_str().contains(CHAT),
+        "a permission token names no app"
+    );
 }

@@ -138,6 +138,20 @@ pub enum ErrorCode {
     /// phrase or a one-time code. The message names what it looked like,
     /// never the text; nothing was kept.
     MemoryRefused,
+    /// `files.undo` of a change the engine holds nothing to undo with.
+    NotUndoable,
+    /// `files.undo` of a change that was already undone.
+    AlreadyUndone,
+    /// `files.undo` while a later change that is not undone touched one
+    /// of the same places: undo that one first. Nothing was changed.
+    ChangedSince,
+    /// `files.undo` of a change in a folder that is no longer linked to
+    /// the app.
+    FolderNotLinked,
+    /// `files.undo` where a place the change touched no longer holds what
+    /// the change left: something else changed it since. Nothing was
+    /// written; the message names the place.
+    UndoConflict,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,
