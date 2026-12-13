@@ -15,6 +15,30 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - `proto::auth` gains `SchemaAccess`, `schema_access` and `authorize_read`: a `sql.query` or `sql.subscribe` on a schema the app lists but does not own must be one plain read (`proto::sql::is_plain_read`), else `capability_denied`. The test engine and the `sql.schemas` conformance check refuse such a query; two fixture lines (id 78).
 - The contract states the engine's side: every app call under the app's own role as one prepared statement, session state reset between calls, and every read-only call (each live-query re-run too) in its own `BEGIN READ ONLY` transaction.
 
+## 2026-12-09 · Harness at 25a19d8
+
+- The harness pin moves from ffbc903 to 25a19d8: `FileSystem::undo_with(.., overwrite)` lets an undo the person confirmed put its places back over an outside change, moving what is there now to the Trash, all or nothing. No SDK code changed; the files interface will route its overwrite option through it.
+
+## 2026-12-09 · Harness at ffbc903
+
+- The harness pin moves from 2a3109c to ffbc903: each file change is told its own call's answer on whether it can be undone, and an undo whose places were changed another way since is refused with `files.undo_conflict`. No SDK code changed; the test engine will map that code when the files interface is on the wire.
+
+## 2026-12-09 · Harness at 2a3109c
+
+- The harness pin moves from 9de6d7e to 2a3109c: file changes that cannot be undone at a place ask instead of being refused, and the in-memory host can withhold `skill_save` per app. No SDK code changed; the test engine sets that per-app switch with skills on the wire.
+
+## 2026-12-09 · Harness at 9de6d7e
+
+- The harness pin moves from 78b8f36 to 9de6d7e. No SDK code changed. The test engine does not answer `ScopeResolver::may_save_skills` yet: the harness's in-memory host builds its own scope resolver (always true). It could build its own host with a wrapping resolver; the simpler way, a setter on the in-memory scopes, is expected from the harness, and per-app skill saving is wired then, with skills on the wire.
+
+## 2026-12-09 · A message over the frame limit no longer stops the connection
+
+- The test engine's writer no longer ends on one message over `MAX_FRAME_BYTES`: a reply is answered `too_large`, a model stream ends with an error chunk, a session event is left out (for now) so the reader sees a gap and the client's stream goes on past it, and `sessions.list` pages by bytes as well as by count (#78, in part). `docs/versioning.md` states what every engine must do. Open: reading a durable event larger than one frame needs a wire addition.
+
+## 2026-12-09 · Harness at 78b8f36
+
+- The harness pin moves from 5418771 to 78b8f36: only a caller that may decide answers a question, a session answer covers the same tool only, and a cancelled model stream always ends. No SDK code changed; docs follow.
+
 ## 2026-12-09 · Harness at 5418771
 
 - The harness pin moves from 91b1c17 to 5418771: a session's row is written before its events reach a subscriber, and title replies are cleaned before they become titles. No SDK code changed; the test engine follows.

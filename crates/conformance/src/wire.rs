@@ -16,13 +16,13 @@ use tokio::io::AsyncWriteExt;
 
 use crate::{ensure, ok, Outcome, Target};
 
-async fn open(target: &Target) -> Result<BoxedStream, String> {
+pub(crate) async fn open(target: &Target) -> Result<BoxedStream, String> {
     (target.connector)()
         .await
         .map_err(|e| format!("connect: {e}"))
 }
 
-async fn send(stream: &mut BoxedStream, message: &ClientMessage) -> Outcome {
+pub(crate) async fn send(stream: &mut BoxedStream, message: &ClientMessage) -> Outcome {
     write_message(stream, message)
         .await
         .map_err(|e| format!("write: {e}"))
@@ -40,7 +40,7 @@ async fn send_raw(stream: &mut BoxedStream, body: &[u8]) -> Outcome {
 }
 
 /// The next message, skipping events.
-async fn next(stream: &mut BoxedStream) -> Result<ServerMessage, String> {
+pub(crate) async fn next(stream: &mut BoxedStream) -> Result<ServerMessage, String> {
     loop {
         let read = tokio::time::timeout(Duration::from_secs(5), read_message(stream)).await;
         match read {
@@ -61,7 +61,7 @@ fn hello(versions: Vec<u32>) -> ClientMessage {
 }
 
 /// Greet and expect a welcome.
-async fn greeted(target: &Target) -> Result<BoxedStream, String> {
+pub(crate) async fn greeted(target: &Target) -> Result<BoxedStream, String> {
     let mut stream = open(target).await?;
     send(&mut stream, &hello(vec![PROTOCOL_VERSION])).await?;
     match next(&mut stream).await? {
@@ -82,7 +82,7 @@ async fn expect_error(stream: &mut BoxedStream, id: u64, code: ErrorCode) -> Out
 }
 
 /// A status request on this connection still works.
-async fn still_answers(stream: &mut BoxedStream, id: u64) -> Outcome {
+pub(crate) async fn still_answers(stream: &mut BoxedStream, id: u64) -> Outcome {
     let request = ClientMessage::Request {
         id,
         token: None,
@@ -172,9 +172,9 @@ pub async fn bad_frame(target: Target) -> Outcome {
 /// on every connection: the second call comes from a connection of its own.
 pub async fn identity_stable(target: Target) -> Outcome {
     let first = ok(target.shell.identity().await, "identity.get")?;
-    let mut options = isonomic_client::Options::new("isonomic-conformance-second");
-    options.reconnect_min = Duration::from_millis(10);
-    options.reconnect_max = Duration::from_millis(200);
+    let options = isonomic_client::Options::new("isonomic-conformance-second")
+        .with_reconnect_min(Duration::from_millis(10))
+        .with_reconnect_max(Duration::from_millis(200));
     let second = isonomic_client::Client::start(
         &tokio::runtime::Handle::current(),
         target.connector.clone(),

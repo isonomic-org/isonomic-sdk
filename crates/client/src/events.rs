@@ -67,8 +67,16 @@ impl EventStream {
         self.events.id()
     }
 
+    /// Whether the stream ended because it was not read fast enough: the
+    /// client holds at most [`crate::MAX_QUEUED`] unread events for it, then
+    /// closes it. Events published after those were not received.
+    pub fn overflowed(&self) -> bool {
+        self.events.overflowed()
+    }
+
     /// The next event; `None` once the connection drops (subscribe again
-    /// after reconnecting).
+    /// after reconnecting), or after the events still queued when the
+    /// stream overflowed (see [`EventStream::overflowed`]).
     pub async fn next(&mut self) -> Option<AppEvent> {
         loop {
             match self.events.next().await? {
@@ -87,6 +95,10 @@ impl std::fmt::Debug for EventStream {
 
 impl Drop for EventStream {
     fn drop(&mut self) {
+        // Closed already if it overflowed.
+        if !self.events.release() {
+            return;
+        }
         let call = Call::EventsUnsubscribe {
             subscription: self.events.id(),
         };

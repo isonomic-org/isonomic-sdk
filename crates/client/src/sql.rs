@@ -115,7 +115,8 @@ impl LiveQuery {
     }
 
     /// Wait for the next result. `None` once the connection drops; open the
-    /// query again after reconnecting.
+    /// query again after reconnecting. Results not read in time are
+    /// replaced by newer ones, so a slow reader gets the newest.
     pub async fn changed(&mut self) -> Option<&Rows> {
         loop {
             match self.events.next().await? {
@@ -142,6 +143,10 @@ impl std::fmt::Debug for LiveQuery {
 
 impl Drop for LiveQuery {
     fn drop(&mut self) {
+        // Closed already if it overflowed.
+        if !self.events.release() {
+            return;
+        }
         let call = Call::SqlUnsubscribe {
             subscription: self.events.id(),
         };
