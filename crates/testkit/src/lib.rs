@@ -187,6 +187,13 @@ impl Default for TestEngine {
     }
 }
 
+/// Client options with fast reconnects, for tests.
+fn fast_reconnects() -> Options {
+    Options::new("test")
+        .with_reconnect_min(Duration::from_millis(5))
+        .with_reconnect_max(Duration::from_millis(20))
+}
+
 /// A healthy service with no restarts.
 pub fn healthy(name: &str, tier: u8) -> ServiceStatus {
     ServiceStatus {
@@ -241,8 +248,23 @@ impl TestEngine {
         }
     }
 
-    /// How a client reaches this engine. Refused while it is offline.
+    /// How the window reaches this engine, as through the window endpoint
+    /// (`locate::window_socket`): the one way in whose calls without a token
+    /// are the shell's. Refused while it is offline.
     pub fn connector(&self) -> Connector {
+        self.open(conn::Opened::Window)
+    }
+
+    /// How an app that opens a connection of its own reaches this engine,
+    /// as through the engine endpoint (`locate::engine_socket`). Every call
+    /// on it must carry the app's token: one without is refused with
+    /// `capability_denied`, as the engine refuses it there. Refused while
+    /// the engine is offline.
+    pub fn app_connector(&self) -> Connector {
+        self.open(conn::Opened::App)
+    }
+
+    fn open(&self, opened: conn::Opened) -> Connector {
         let state = Arc::clone(&self.state);
         Arc::new(move || {
             let state = Arc::clone(&state);
@@ -254,7 +276,7 @@ impl TestEngine {
                     ));
                 }
                 let (client_side, engine_side) = tokio::io::duplex(256 * 1024);
-                tokio::spawn(conn::serve(engine_side, state));
+                tokio::spawn(conn::serve(engine_side, state, opened));
                 Ok(Box::new(client_side) as BoxedStream)
             })
         })
@@ -269,10 +291,7 @@ impl TestEngine {
     /// The same, with the background task on a given runtime. Use this from
     /// a UI test, whose own executor is not Tokio.
     pub fn client_on(&self, runtime: &tokio::runtime::Handle) -> Client {
-        let options = Options::new("test")
-            .with_reconnect_min(std::time::Duration::from_millis(5))
-            .with_reconnect_max(std::time::Duration::from_millis(20));
-        Client::start(runtime, self.connector(), options)
+        Client::start(runtime, self.connector(), fast_reconnects())
     }
 
     /// Approve a manifest and issue its token, as the shell would through
@@ -285,9 +304,30 @@ impl TestEngine {
         }
     }
 
-    /// A client scoped to a freshly granted token for `manifest`.
+    /// A client scoped to a freshly granted token for `manifest`, on a
+    /// connection of its own opened through [`app_connector`]: nothing on
+    /// it speaks for the shell, and it sends no call without the token,
+    /// not even the shell's status subscription ([`Options::for_app`]).
+    /// Must be called inside a Tokio runtime, as [`client`] must; from a UI
+    /// test, use [`app_client_on`].
+    ///
+    /// [`app_connector`]: TestEngine::app_connector
+    /// [`client`]: TestEngine::client
+    /// [`app_client_on`]: TestEngine::app_client_on
     pub fn app_client(&self, manifest: &Manifest) -> AppClient {
-        self.client().scoped(self.grant(manifest))
+        self.app_client_on(&tokio::runtime::Handle::current(), manifest)
+    }
+
+    /// The same, with the background task on a given runtime. Use this from
+    /// a UI test, whose own executor is not Tokio.
+    pub fn app_client_on(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        manifest: &Manifest,
+    ) -> AppClient {
+        let options = fast_reconnects().with_shell_status(false);
+        let client = Client::start(runtime, self.app_connector(), options);
+        client.scoped(self.grant(manifest))
     }
 
     /// The fake models: add, script, refuse, fail.

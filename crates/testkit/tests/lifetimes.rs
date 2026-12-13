@@ -55,6 +55,13 @@ async fn connected(live: &mut watch::Receiver<Live>, up: bool) {
     within(wait).await.expect("the client stopped");
 }
 
+/// The same for an app's own connection, where the system status is the
+/// shell's and never comes.
+async fn app_connected(live: &mut watch::Receiver<Live>, up: bool) {
+    let wait = live.wait_for(|l| l.connected == up);
+    within(wait).await.expect("the client stopped");
+}
+
 /// Poll a call once, so its request is on its way ahead of the next one.
 async fn started<F: Future>(call: &mut std::pin::Pin<&mut F>) {
     tokio::select! {
@@ -147,19 +154,19 @@ async fn a_dropped_connection_leaves_a_client_call_awaiting_the_app() {
     let engine = TestEngine::new();
     let chat = engine.app_client(&app("com.isonomic.chat"));
     let mut live = chat.live();
-    connected(&mut live, true).await;
+    app_connected(&mut live, true).await;
     let (session, call) = open_ask(&engine, &chat).await;
     assert_ne!(last_status(&engine, &session), Some(Status::AwaitingClient));
 
     engine.go_offline();
     // The host is told before the client sees the connection end.
-    connected(&mut live, false).await;
+    app_connected(&mut live, false).await;
     assert_eq!(last_status(&engine, &session), Some(Status::AwaitingClient));
 
     // Back on a new connection, the app's first call brings it back, and
     // its answer is the call's result.
     engine.go_online();
-    connected(&mut live, true).await;
+    app_connected(&mut live, true).await;
     let agents = chat.agents();
     let result = ClientToolResult {
         session: session.clone(),

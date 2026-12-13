@@ -16,7 +16,7 @@ async fn the_engine_conforms() {
 }
 ```
 
-On Windows the engine listens on a named pipe instead: pass `isonomic_client::pipe_connector(isonomic_proto::locate::engine_pipe(root))`.
+On Windows the engine listens on a named pipe instead: pass `isonomic_client::pipe_connector(isonomic_proto::locate::window_pipe(root))`. The checks make shell calls, so they connect where the window does: the window endpoint (`locate::window_socket` on Unix).
 
 `run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why.
 
@@ -92,6 +92,15 @@ Three parts of the interface have no check of their own yet. A fork that succeed
 An engine stops the streams a token opened when it revokes the token (`docs/interfaces/apps.md`); no check covers it yet, since the checks cannot revoke a token over the wire. The test engine's own tests do.
 
 Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model. The same holds for the files interface: a change listed, its undo, and an undo that waits for a later change on the same places each need a files tool called, so only `files.scoped` is here.
+
+## The engine endpoint
+
+`run` takes the window's connector alone. An engine that serves both endpoints (`docs/interfaces/apps.md`, "Who is the shell") runs `run_endpoints(window, engine)` instead: every check above on the window endpoint, then `ENDPOINT_CHECKS` on a connection opened as an app opens one, to `locate::engine_socket` (`engine_pipe` on Windows):
+
+- `endpoints.tokenless_refused`: `system.status`, `apps.grant` and `models.list` without a token are each refused with `capability_denied`.
+- `endpoints.token_carried`: an app's token, granted on the window endpoint, works there for what its manifest allows and is refused `system.status`.
+
+`crates/conformance/tests/testkit.rs` runs them against the testkit, and against an engine whose two endpoints both speak for the shell, which must fail `endpoints.tokenless_refused`.
 
 ## How we know the checks bite
 
