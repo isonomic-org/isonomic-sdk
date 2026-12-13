@@ -207,12 +207,12 @@ async fn an_answer_without_a_token_is_taken_until_the_host_requires_one() {
     assert!(!is_open(&chat, &session, &question).await);
 }
 
-/// An answer the host refuses spends no token. The pinned harness takes an
-/// answer of any size; the revision that checks answers refuses one over
-/// its message limit with `bad_request`, before the token. Run this once
-/// the pin moves there.
+/// An answer the host refuses spends no token. The host refuses an answer
+/// over its message limit (8 MiB as JSON) with `bad_request`, before the
+/// token, but no such answer fits in one frame, so this one is taken. Run
+/// this once the host refuses some answer a frame can carry.
 #[tokio::test]
-#[ignore = "needs the harness revision that limits an answer's size"]
+#[ignore = "no answer the host refuses for its size fits in one frame"]
 async fn an_answer_the_host_refuses_keeps_its_token() {
     let engine = TestEngine::new();
     let chat = agents(&engine, CHAT);
