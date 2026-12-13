@@ -15,8 +15,8 @@ use isonomic_proto::agents::{ask::ASK_SPECS, CreateSession};
 use isonomic_proto::{Call, ErrorCode};
 
 #[test]
-fn the_limits_are_five_asks_and_three_shows_and_two_asks_a_turn() {
-    assert_eq!(MAX_ASK_TOOLS, 5);
+fn the_caps_are_five_shows_and_four_asks_and_the_limits_three_shows_and_two_asks_a_turn() {
+    assert_eq!(MAX_ASK_TOOLS, 4);
     assert_eq!(components::MAX_SHOW_TOOLS, 5);
     assert_eq!(MAX_SHOWS_PER_TURN, 3);
     assert_eq!(MAX_ASKS_PER_TURN, 2);
@@ -134,15 +134,28 @@ fn the_text_is_offered_only_where_display_tools_are() {
 fn the_always_offered_set_keeps_within_the_caps() {
     let shows: Vec<&str> = DISPLAY_SPECS.iter().map(|s| s.name).collect();
     let asks: Vec<&str> = ASK_SPECS.iter().map(|s| s.name).collect();
-    assert_eq!(asks.len(), MAX_ASK_TOOLS);
-    assert_eq!(within_caps(&shows, &asks), Ok(()));
-    assert_eq!(within_caps(&shows, &asks[..4]), Ok(()));
+    // Every ask widget is known, but at most four are always offered.
+    assert_eq!(asks.len(), MAX_ASK_TOOLS + 1);
+    assert!(within_caps(&shows, &asks).is_err());
+    assert_eq!(within_caps(&shows, &asks[..MAX_ASK_TOOLS]), Ok(()));
     assert!(within_caps(&["show_table", "show_table"], &[]).is_err());
     assert!(within_caps(&["ask_form"], &[]).is_err());
     // ask_user is an engine tool, never an always-offered ask widget.
     assert!(within_caps(&[], &["ask_user"]).is_err());
     let many = ["show_table"; 6];
     assert!(within_caps(&many, &[]).is_err());
+}
+
+#[test]
+fn a_preset_may_not_use_the_components_section_id() {
+    assert_eq!(components::SECTION_ID, "components");
+    assert_eq!(components::check_sections(["persona", "tools"]), Ok(()));
+    assert_eq!(components::check_sections([]), Ok(()));
+    let err = components::check_sections(["persona", "components"]).unwrap_err();
+    assert_eq!(err.code, ErrorCode::InvalidPreset);
+    assert_eq!(err.message, "prompt[1].id: components is reserved");
+    // Only the exact id is reserved.
+    assert_eq!(components::check_sections(["components-extra"]), Ok(()));
 }
 
 #[test]

@@ -26,15 +26,16 @@ pub mod selection;
 pub const MAX_COMPONENTS_BYTES: usize = 4096;
 
 /// The id of the system text section the components text becomes. A preset
-/// may not use it.
+/// may not use it: `presets.put` refuses one that does ([`check_sections`]).
 pub const SECTION_ID: &str = "components";
 
 /// The most show (display) tools a session is always offered.
 pub const MAX_SHOW_TOOLS: usize = super::kits::MAX_DISPLAY_TOOLS;
 
-/// The most ask widgets a session is always offered. `ask_user`, an engine
-/// tool offered on every model, is not counted.
-pub const MAX_ASK_TOOLS: usize = 5;
+/// The most ask widgets a session is always offered: the engine's own cap
+/// on an interactive preset. `ask_user`, an engine tool offered on every
+/// model, is not counted.
+pub const MAX_ASK_TOOLS: usize = 4;
 
 /// The most show calls one turn may make; the next shows its fallback text.
 pub const MAX_SHOWS_PER_TURN: u32 = 3;
@@ -293,6 +294,20 @@ pub fn check(text: &str) -> Result<(), WireError> {
         ));
     }
     Ok(())
+}
+
+/// Check the prompt section ids of a preset on `presets.put`: the id
+/// [`SECTION_ID`] is the engine's, for the components text, and a preset
+/// that uses it is `invalid_preset`, "prompt[i].id: components is
+/// reserved", with `i` the index of the first such section.
+pub fn check_sections<'a>(ids: impl IntoIterator<Item = &'a str>) -> Result<(), WireError> {
+    match ids.into_iter().position(|id| id == SECTION_ID) {
+        Some(i) => Err(WireError::new(
+            ErrorCode::InvalidPreset,
+            format!("prompt[{i}].id: {SECTION_ID} is reserved"),
+        )),
+        None => Ok(()),
+    }
 }
 
 /// The components text a session's model is given: `text`, only where

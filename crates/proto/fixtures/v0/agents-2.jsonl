@@ -38,3 +38,5 @@
 {"type":"request","id":232,"token":"tok-chat-1","method":"sessions.create","params":{"preset":"chat","components":"Components\n- Answer in words unless a component makes the answer easier to use.\n- show_table: use for comparing 3 or more items on shared columns; not for fewer than 3 items, or the details of one item.\n"}}
 {"type":"response","id":232,"result":{"session_created":{"session":"s-4"}}}
 {"type":"response","id":233,"error":{"code":"invalid_preset","message":"components: too long"}}
+{"type":"request","id":234,"token":"tok-chat-1","method":"presets.put","params":{"text":"id = \"own\"\nversion = 1\nname = \"Own\"\n\n[[prompt]]\nid = \"components\"\ntext = \"Use tables.\"\n\n[limits]\ntokens = 20000\nsteps = 8\nwall_ms = 60000\n"}}
+{"type":"response","id":234,"error":{"code":"invalid_preset","message":"prompt[0].id: components is reserved"}}

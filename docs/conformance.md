@@ -67,7 +67,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `agents.registry` | Show a created session in `sessions.list`, and a rename, an archive and a restore in the next read |
 | `agents.rename_archive` | Refuse a rename to a title over 200 bytes or holding a control character with `bad_request` and keep the title; take a 200-byte one; answer another app's rename and archive with `not_found` and change nothing |
 | `agents.fork` | Answer a fork of another app's session, or of one that does not exist, with `not_found` at either kind of fork point, and make no session |
-| `agents.components` | Refuse `sessions.create` with components text over 4,096 bytes with `invalid_preset`, and make no session; create one with exactly 4,096 bytes |
+| `agents.components` | Refuse `sessions.create` with components text over 4,096 bytes with `invalid_preset`, and make no session; create one with exactly 4,096 bytes; refuse `presets.put` of a preset with a prompt section of the id `components` with `invalid_preset` |
 | `agents.presets_put` | Store a preset an app puts (`preset_saved` with its id); give back its text, reference and owner on `presets.get` and list it under the app; answer another app's `presets.get` with `not_found` and leave it out of that app's list |
 | `agents.replay` | Start a session's log with `session.start` at seq 1; replay from a seq starting at the next event |
 | `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse `sessions.purge` and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |

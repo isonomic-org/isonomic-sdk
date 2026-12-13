@@ -73,12 +73,16 @@ impl Case {
     /// Whether the case agrees with the rules: its component is known, a
     /// words-only case names its rule or the component it is near, and a
     /// count sits inside the expected component's bound or outside the
-    /// near one's.
+    /// near one's. A count is an error where there is no bound to hold it
+    /// to: on a component without one, or on a words case with no `near`.
     pub fn check(&self) -> Result<(), String> {
         let id = &self.id;
         let counted = |name: &str| {
             let entry = entry(name).ok_or(format!("{id}: no component {name}"))?;
-            Ok::<_, String>(entry.count.zip(self.count))
+            if entry.count.is_none() && self.count.is_some() {
+                return Err(format!("{id}: {name} has no bound to count against"));
+            }
+            Ok(entry.count.zip(self.count))
         };
         if let Some(rule) = self.rule {
             if !RULES.iter().any(|r| r.number == rule) {
@@ -105,6 +109,9 @@ impl Case {
                     Some(_) => {}
                     None => return Err(format!("{id}: near {near} needs a count")),
                 },
+                (None, Some(_)) if self.count.is_some() => {
+                    return Err(format!("{id}: a count needs a near component"));
+                }
                 (None, Some(_)) => {}
             },
         }

@@ -4,10 +4,11 @@
 //! Components on `sessions.create` through the test engine: the text is
 //! kept for a session whose model is offered display tools, left out where
 //! it is not, refused over the limit, and inherited by a fork. What the
-//! `chat` preset always offers keeps within the caps.
+//! `chat` preset always offers keeps within the caps, and `presets.put`
+//! refuses a preset that uses the components section id.
 
 use isonomic_client::{AppClient, ClientError};
-use isonomic_proto::agents::components::{catalog, within_caps, MAX_COMPONENTS_BYTES};
+use isonomic_proto::agents::components::{catalog, within_caps, MAX_COMPONENTS_BYTES, SECTION_ID};
 use isonomic_proto::agents::display::SMALLEST_MODEL;
 use isonomic_proto::agents::schema::{Event, Profile, ToolKind};
 use isonomic_proto::agents::{CreateSession, ForkPoint, ListSessions, SessionId};
@@ -145,5 +146,65 @@ async fn the_chat_preset_keeps_within_the_caps() {
         .map(|t| t.name.as_str())
         .collect();
     assert!(!shows.is_empty());
-    assert_eq!(within_caps(&shows, &[]), Ok(()));
+    // Ask widgets are offered once the app registers them; the preset
+    // names those it allows.
+    let (_, parsed) = harness_preset::builtin("chat").unwrap();
+    let preset = parsed.preset.unwrap();
+    let asks: Vec<&str> = preset.ask.tools.iter().map(String::as_str).collect();
+    assert!(!asks.is_empty());
+    assert_eq!(within_caps(&shows, &asks), Ok(()));
+}
+
+#[test]
+fn every_built_in_preset_keeps_within_the_caps_and_off_the_section_id() {
+    for (_, parsed) in harness_preset::builtins() {
+        let preset = parsed.preset.unwrap();
+        let shows: Vec<&str> = preset.display.tools.iter().map(String::as_str).collect();
+        let asks: Vec<&str> = preset.ask.tools.iter().map(String::as_str).collect();
+        let id = &preset.reference.id;
+        assert_eq!(within_caps(&shows, &asks), Ok(()), "{id:?}");
+        assert!(preset.prompt.iter().all(|s| s.id != SECTION_ID), "{id:?}");
+    }
+}
+
+fn preset_with_section(id: &str) -> String {
+    format!(
+        "id = \"own\"\nversion = 1\nname = \"Own\"\nclass = \"interactive\"\n\n[persona]\nprompt = \"Be brief.\"\n\n[[prompt]]\nid = \"style\"\ntext = \"Plain words.\"\n\n[[prompt]]\nid = \"{id}\"\ntext = \"Use tables.\"\n\n[limits]\ntokens = 20000\nsteps = 8\nwall_ms = 60000\n"
+    )
+}
+
+#[tokio::test]
+async fn presets_put_refuses_the_components_section_id() {
+    let engine = TestEngine::new();
+    let agents = chat(&engine).agents();
+    match agents.put_preset(&preset_with_section(SECTION_ID)).await {
+        Err(ClientError::Engine(error)) => {
+            assert_eq!(error.code, ErrorCode::InvalidPreset);
+            assert_eq!(error.message, "prompt[1].id: components is reserved");
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+    let presets = agents.presets().await.unwrap();
+    assert!(presets.iter().all(|p| p.name != "Own"), "{presets:?}");
+    // The fixture's exchange, as the test engine answers it.
+    let fixtures = include_str!("../../proto/fixtures/v0/agents-2.jsonl");
+    let line = |needle: &str| -> serde_json::Value {
+        let found = fixtures.lines().find(|l| l.contains(needle)).unwrap();
+        serde_json::from_str(found).unwrap()
+    };
+    let request = line(r#""id":234,"token""#);
+    let response = line(r#""type":"response","id":234"#);
+    let sent = request["params"]["text"].as_str().unwrap();
+    match agents.put_preset(sent).await {
+        Err(ClientError::Engine(error)) => {
+            assert_eq!(error.code, ErrorCode::InvalidPreset);
+            assert_eq!(error.message, response["error"]["message"]);
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+    // Any other id is the preset's own.
+    agents
+        .put_preset(&preset_with_section("tables"))
+        .await
+        .unwrap();
 }

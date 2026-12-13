@@ -195,8 +195,11 @@ pub(crate) fn answer(
             .map(|list| Reply::Presets(list.into_iter().map(map::preset_summary).collect())),
         Call::PresetsGet(r) => run(memory, host.get_preset(caller, &r.preset))
             .map(|p| Reply::Preset(Box::new(map::preset(p)))),
-        Call::PresetsPut(r) => run(memory, host.put_preset(caller, r.text))
-            .map(|reference| Reply::PresetSaved { reference }),
+        Call::PresetsPut(r) => {
+            reserved_sections(&r.text)?;
+            run(memory, host.put_preset(caller, r.text))
+                .map(|reference| Reply::PresetSaved { reference })
+        }
         Call::ArtifactsGet(r) => {
             let found = run(memory, host.get_artifact(caller, &r.artifact, r.version));
             let chunk = map::artifact(found.map_err(map::error)?, r.offset, r.length)?;
@@ -211,6 +214,18 @@ pub(crate) fn answer(
         }
     };
     reply.map_err(map::error)
+}
+
+/// Refuse a preset whose `[[prompt]]` sections use an id the engine
+/// writes itself (`components::check_sections`). Indexes count the
+/// `[[prompt]]` tables as written, so the persona's section is left out. A
+/// preset that does not parse is the host's to refuse.
+fn reserved_sections(text: &str) -> Result<(), WireError> {
+    let Some(preset) = harness_preset::parse(text).preset else {
+        return Ok(());
+    };
+    let ids = preset.prompt.iter().map(|s| s.id.as_str());
+    isonomic_proto::agents::components::check_sections(ids.filter(|id| *id != "persona"))
 }
 
 /// Whether `call` of `session` is a display call: the host records its

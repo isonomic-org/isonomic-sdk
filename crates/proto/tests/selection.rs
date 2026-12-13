@@ -96,8 +96,18 @@ fn a_case_that_breaks_a_rule_is_found() {
     assert!(case(unknown).unwrap_err().contains("no component show_map"));
     let no_rule = r#"{"id":"a","prompt":"p","expect":"words","rule":8}"#;
     assert!(case(no_rule).is_err());
-    let uncounted = r#"{"id":"a","prompt":"p","expect":"words","near":"show_chart","count":1}"#;
+    let uncounted = r#"{"id":"a","prompt":"p","expect":"words","near":"show_table"}"#;
     assert!(case(uncounted).unwrap_err().contains("needs a count"));
+    // A count with nothing to hold it to is an error, not ignored.
+    let unbounded_near =
+        r#"{"id":"a","prompt":"p","expect":"words","near":"show_chart","count":1}"#;
+    assert!(case(unbounded_near).unwrap_err().contains("no bound"));
+    let unbounded = r#"{"id":"a","prompt":"p","expect":"show_steps","count":4}"#;
+    assert!(case(unbounded)
+        .unwrap_err()
+        .contains("show_steps has no bound"));
+    let rule_count = r#"{"id":"a","prompt":"p","expect":"words","rule":1,"count":2}"#;
+    assert!(case(rule_count).unwrap_err().contains("needs a near"));
 }
 
 #[test]

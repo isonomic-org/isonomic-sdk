@@ -178,7 +178,8 @@ pub async fn presets_put(target: Target) -> Outcome {
 
 /// Components text on `sessions.create`: over 4,096 bytes is
 /// `invalid_preset` ("components: too long") and makes no session; at the
-/// limit the session is created.
+/// limit the session is created. `presets.put` refuses a preset with a
+/// prompt section of the reserved id `components` with `invalid_preset`.
 pub async fn components(target: Target) -> Outcome {
     use isonomic_proto::agents::components::MAX_COMPONENTS_BYTES;
     let owner = agents(&target, "agents-components").await?;
@@ -199,7 +200,16 @@ pub async fn components(target: Target) -> Outcome {
             format!("refused components left {} sessions", listed.len())
         })?;
         let at = owner.create_with(with(MAX_COMPONENTS_BYTES)).await;
-        ok(at, "sessions.create with 4,096 bytes of components").map(|_| ())
+        ok(at, "sessions.create with 4,096 bytes of components")?;
+        let reserved = format!(
+            "{}\n[[prompt]]\nid = \"components\"\ntext = \"Use tables.\"\n",
+            preset("conformance-reserved", 1)
+        );
+        refused(
+            owner.put_preset(&reserved).await,
+            ErrorCode::InvalidPreset,
+            "a preset with a components section",
+        )
     }
     .await;
     purge(&target, "agents-components").await?;
