@@ -2,6 +2,13 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: built-in tool servers (#131)
+
+**Wire change, additive.** `connections` gains a third server kind beside `remote` and `local`: `{ "kind": "builtin", "connector": "<catalogue key>" }`, a tool server the engine runs itself over a service's own API, named only by its connector's catalogue key (words of lowercase letters and digits joined by single dashes, `[a-z0-9]+(-[a-z0-9]+)*`). `connections.add`, `connections.list` and the `connection` event carry it with the same `name`, `key`, `secret`, states, sign-in and tools as any connection. An older client decodes it as `Server::Unrecognized`. New fixtures 218 to 221 in `connections.jsonl`; `docs/interfaces/connections.md` says what each side does. New: `proto::connections::is_connector_key`; in the test engine `FakeConnections::set_connectors(keys)` declares the connectors a built-in server may name (none at first). New conformance check `connections.builtin_unknown`.
+
+- **Engine:** map built-in connections to `Server::Builtin { connector }`. On `connections.add`, refuse with `bad_request` a `connector` that is no catalogue key or that the catalogue does not hold; otherwise add it like any other connection (`needs_sign_in` when the service wants a browser sign-in, `connections.sign_in` then works as for a remote server). Run the conformance suite.
+- **Window:** offer built-in connectors from the catalogue, sending the key as `connector` (and as `key`, for the logo), and show such a connection by name and logo with no address or command. `Server` is `#[non_exhaustive]`, so Rust code that matches on it builds as before. **Apps:** nothing to do.
+
 ## Unreleased: `context_exceeded` for input over a model's context
 
 **Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
@@ -96,10 +103,4 @@ What to do:
 
 - **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
 
-## Unreleased: models that always reason, on a machine where reasoning is off (docs)
-
-**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
-
-- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
-
-Earlier entries: from client fix, an unread stream holds a bounded amount in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from models that always reason, on a machine where reasoning is off (docs) in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
