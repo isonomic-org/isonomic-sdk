@@ -92,7 +92,7 @@ pub enum ErrorCode {
     NotAtTurnBoundary,
     /// There is nothing to continue, or the model cannot continue it.
     ContinueRefused,
-    /// Views and third-party code may not decide approvals.
+    /// Views and third-party code may not decide approvals or answer questions.
     NotAllowedToDecide,
     /// Deciding an approval needs a user-action token.
     MissingUserAction,

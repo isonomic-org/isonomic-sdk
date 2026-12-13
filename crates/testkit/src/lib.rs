@@ -24,7 +24,9 @@ mod events;
 mod faults;
 mod identity;
 mod models;
+mod oversize;
 mod permissions;
+mod presence;
 mod providers;
 mod recovery;
 mod sql;
@@ -40,6 +42,7 @@ pub use harness_host;
 pub use identity::{FakeIdentity, DEFAULT_ID as DEFAULT_IDENTITY};
 pub use isonomic_proto::auth::Interface;
 pub use models::{FakeModels, Gate, Step};
+pub use oversize::Unsent;
 pub use permissions::FakePermissions;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
 pub use sql::{FakeSql, SqlCall};
@@ -85,6 +88,10 @@ pub(crate) struct State {
     /// revoked: the schemas it declared stay its own.
     owners: Mutex<HashMap<String, Manifest>>,
     pub(crate) calls: Mutex<Vec<CallRecord>>,
+    /// How many calls were received, for `wait_for_calls`.
+    pub(crate) call_count: watch::Sender<usize>,
+    /// Messages over the frame limit, as they were left out.
+    pub(crate) unsent: Mutex<Vec<oversize::Unsent>>,
     pub(crate) models: Mutex<models::ModelsState>,
     pub(crate) cancels: watch::Sender<u32>,
     pub(crate) blobs: Mutex<blobs::BlobsState>,
@@ -100,6 +107,10 @@ pub(crate) struct State {
     pub(crate) permissions: Mutex<permissions::PermissionsState>,
     /// Connection changes, for every shell status subscription.
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
+    /// Every connection's subscriptions, to end a revoked token's.
+    pub(crate) streams: Mutex<Vec<std::sync::Weak<conn::Subs>>>,
+    /// Which apps have a connection open.
+    pub(crate) presence: Mutex<presence::Presence>,
     next_token: AtomicU64,
 }
 
@@ -198,6 +209,8 @@ impl TestEngine {
                 grants: Mutex::new(HashMap::new()),
                 owners: Mutex::new(HashMap::new()),
                 calls: Mutex::new(Vec::new()),
+                call_count: watch::channel(0).0,
+                unsent: Mutex::new(Vec::new()),
                 models: Mutex::new(models::ModelsState::default()),
                 cancels: watch::channel(0).0,
                 blobs: Mutex::new(blobs::BlobsState::default()),
@@ -210,6 +223,8 @@ impl TestEngine {
                 connections: Mutex::new(connections::ConnectionsState::default()),
                 permissions: Mutex::new(permissions::PermissionsState::default()),
                 connection_changes: broadcast::channel(64).0,
+                streams: Mutex::new(Vec::new()),
+                presence: Mutex::new(presence::Presence::default()),
                 next_token: AtomicU64::new(1),
             }),
         }
@@ -243,9 +258,9 @@ impl TestEngine {
     /// The same, with the background task on a given runtime. Use this from
     /// a UI test, whose own executor is not Tokio.
     pub fn client_on(&self, runtime: &tokio::runtime::Handle) -> Client {
-        let mut options = Options::new("test");
-        options.reconnect_min = std::time::Duration::from_millis(5);
-        options.reconnect_max = std::time::Duration::from_millis(20);
+        let options = Options::new("test")
+            .with_reconnect_min(std::time::Duration::from_millis(5))
+            .with_reconnect_max(std::time::Duration::from_millis(20));
         Client::start(runtime, self.connector(), options)
     }
 
@@ -341,14 +356,40 @@ impl TestEngine {
         self.state.faults.lock().unwrap().remove(&interface);
     }
 
-    /// Withdraw every token, like an engine that lost its grants.
+    /// Withdraw every token, like an engine that lost its grants. Calls
+    /// under them answer `unknown_token` from then on, and every stream
+    /// they opened ends: a generation with its `cancelled` chunk, any other
+    /// stream by sending nothing more.
     pub fn revoke_all(&self) {
         self.state.grants.lock().unwrap().clear();
+        conn::end_revoked(&self.state);
     }
 
     /// Every call received so far, oldest first.
     pub fn calls(&self) -> Vec<CallRecord> {
         self.state.calls.lock().unwrap().clone()
+    }
+
+    /// Wait until at least `count` calls of `method` have been received.
+    pub async fn wait_for_calls(&self, method: &str, count: usize) {
+        let mut received = self.state.call_count.subscribe();
+        loop {
+            let seen = (self.state.calls.lock().unwrap().iter())
+                .filter(|c| c.method == method)
+                .count();
+            if seen >= count {
+                return;
+            }
+            if received.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    /// Every message that would have been over the frame limit, oldest
+    /// first: what was answered or left out in its place.
+    pub fn unsent(&self) -> Vec<Unsent> {
+        self.state.unsent.lock().unwrap().clone()
     }
 
     /// Replace (or add) one service and tell every subscriber.
@@ -389,6 +430,10 @@ impl TestEngine {
     }
 
     /// Drop every connection and refuse new ones, like a crashed engine.
+    /// The agent host hears that each app that had called on a dropped
+    /// connection went (as with [`FakeAgents::disconnect`]) before the
+    /// client sees the connection end, and that it is back when it calls
+    /// again on a new connection.
     pub fn go_offline(&self) {
         self.state.online.send_replace(false);
     }
