@@ -6,10 +6,27 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 **Additive.** The engine had no way to tell a client it stopped a stream, so after a revoke an `events` subscription, a live query or a download simply went quiet. New event `subscription_ended { reason }`, the last on any subscription the engine ends; `reason` is `revoked`, `access_lost` (an approved manifest no longer lets the app read what it follows, such as a live query's schema), `engine_shutdown` or `other`, and a reason a client does not know decodes as `other`. A model stream the engine stops still ends with its last chunk, `stop: cancelled`. A session stream ends with `session_ended`, whose `EndReason` gains `revoked` and `access_lost`; on shutdown it ends with `subscription_ended` (`engine_shutdown`), which the client reports as the new `EndReason::EngineShutdown`. A client from before this skips `subscription_ended` as an unknown event and reads the new session reasons as `unrecognized`. New `docs/interfaces/subscriptions.md` (every way a stream ends, and when to open it again); fixture lines on subscriptions 41 to 45 and 47 (`sql.jsonl`, `events.jsonl`, `system.jsonl`, `agents-2.jsonl`).
 
-Client: `Subscription::ended()`, `LiveQuery::ended()` and `EventStream::ended()` give the reason after `changed`/`next` returns `None`, and dropping an ended one sends no unsubscribe; `ModelStream::next` and `DownloadStream::next` return the new `ClientError::Ended(reason)`; `SessionStream::next` returns `SessionUpdate::Ended(reason)` (a `subscription_ended` with `other` ends it as a dropped connection does); `Live::system` becomes `None` when the status subscription ends. Test engine: `revoke_all` ends every stream as above; granting an app again with a manifest that no longer lets it read a schema (a listed schema dropped, or no `sql` capability) ends its live queries there with `access_lost`; the new `TestEngine::end_subscriptions(reason)` ends every open subscription. An end that comes just after a subscribe was answered, before the test engine held the subscription, still reaches it.
+Client: `Subscription::ended()`, `LiveQuery::ended()` and `EventStream::ended()` give the reason after `changed`/`next` returns `None`, and dropping an ended one sends no unsubscribe (nor does dropping a `SessionStream` that ended with `session_ended` or `subscription_ended`); `ModelStream::next` and `DownloadStream::next` return the new `ClientError::Ended(reason)`; `SessionStream::next` returns `SessionUpdate::Ended(reason)` (a `subscription_ended` with `other` ends it as a dropped connection does); `Live::system` becomes `None` when the status subscription ends. Test engine: `revoke_all` ends every stream as above; granting an app again with a manifest that no longer lets it read a schema (a listed schema dropped, or no `sql` capability) ends its live queries there with `access_lost`; the new `TestEngine::end_subscriptions(reason)` ends every open subscription. An end that comes just after a subscribe was answered, before the test engine held the subscription, still reaches it.
 
 - **Breaking for Rust:** `agents::EndReason` is now `#[non_exhaustive]` with new variants; add a `_` arm where it is matched. `SubscriptionEnded` is `#[non_exhaustive]`: build it with `SubscriptionEnded::new(reason)`.
 - **Engine:** send `subscription_ended` when it ends a subscription for a revoked token, a manifest change that takes away read access, a shutdown (before connections drop) or a stream it can no longer serve (`other`); `session_ended` (`revoked`, `access_lost`) for a session stream, but `subscription_ended` (`engine_shutdown`) on shutdown. **Window, apps:** handle `LiveQuery::ended`, `EventStream::ended`, `ClientError::Ended` and the new `EndReason`s; open the stream again when the reason allows (after reconnecting for `engine_shutdown`, never under the same token for `revoked`); treat an `unrecognized` session end as a dropped connection. A window from before this reads `session_ended` with `revoked` or `access_lost` as `unrecognized` and does not subscribe again, which a revoke already meant; it skips `subscription_ended` and resumes after the connection drops.
+
+## Unreleased: user-action tokens no longer appear in `Debug` output
+
+**No wire change**: a user-action token is still a plain string, and every fixture line reads and writes as before. In Rust every user-action token is now one type, `agents::UserActionToken`, whose `Debug` prints `UserActionToken(..)`, so a logged reply, request or frame never shows one. Its `==` compares two tokens of one length without stopping at the first differing byte.
+
+**Breaking for Rust:** build a token with `UserActionToken::new`, read it with `.as_str()` (or `.into_string()`).
+
+- `Reply::UserAction { token }` holds a `UserActionToken`.
+- `DecideApproval.user_action` and `RequestPermission.user_action` are `Option<UserActionToken>`.
+- Client: `Agents::user_action` returns a `UserActionToken`; `Agents::decide` and `Permissions::request` take `Option<&UserActionToken>`.
+- App crate: `AppContext::user_action` (`UserActionFuture`) yields a `UserActionToken`.
+- Testkit: `FakeAgents::user_action` and `FakePermissions::user_action` return a `UserActionToken`.
+
+What to do:
+
+- **Engine (isonomic-capsule):** build `Reply::UserAction` with `UserActionToken::new(..)`; read incoming tokens with `.as_str()`.
+- **Window (isonomic-desktop) and apps:** pass the token from `user_action` straight to `decide` / `request` as `Some(&token)`; drop any `.as_str()` or `String` conversion in between.
 
 ## Unreleased: the memory a model that does not fit needs, in the catalogue (#147)
 
@@ -24,6 +41,15 @@ Client: `Subscription::ended()`, `LiveQuery::ended()` and `EventStream::ended()`
 **No wire change.** The test engine now mints a user-action token only for an approval that is pending in that session and that the named decider (the app, or the shell) can see; otherwise `approvals.user_action` answers `not_found`, as `docs/interfaces/agents.md` describes. Its tokens are opaque: one cannot be worked out from the app, session and approval ids, so only a token the window was given decides. A token is spent by the first decision it is good for, and every token for an approval is void once it is no longer pending, whether someone decided it or it ended with a cancel, a timeout or a purge. `FakeAgents::user_action` follows the same rules and returns a token that decides nothing when there is nothing to mint. `FakePermissions::user_action` tokens are opaque too.
 
 - **Engine:** answer `approvals.user_action` with `not_found` for an approval that is not pending or that the named decider cannot see (fixture pair id 231 in `agents-2.jsonl`). **Window:** nothing to do. **Apps:** a test that minted for an approval before it was pending mints once it is.
+
+## Unreleased: changes in linked folders, and their undo
+
+**Wire, additive.** A new `files` interface (`docs/interfaces/files.md`). `files.changes { app?, session?, folder?, cursor?, limit? }` answers `file_changes { items, next? }`: the changes sessions made in linked folders with the files tools, newest first, each with its `id`, `app`, `session`, `call`, `folder`, `path`, `to?`, `kind`, `at`, `reversible` and `undone`. `files.undo { app, change, overwrite? }` answers `undone` with the change as it then stands. An app lists its own changes when its manifest names the `files` kit; the shell lists any app's and is the only caller of `files.undo`. A `file_change` event tells the shell, on its status subscription, of each new change and of one that was undone or can no longer be. New error codes: `not_undoable`, `already_undone`, `changed_since`, `folder_not_linked`, `undo_conflict`. An undo puts back only the places its change touched. It is refused with `changed_since`, changing nothing, while a later recorded change that is not undone touched one of them, and with `undo_conflict`, writing nothing, when a place no longer holds what the change left (an edit made outside the app, say) unless the window sends `overwrite: true` after the person confirmed; then what is there goes to the Trash, all or nothing. No protocol version bump: an older client skips the event and reads the new codes as `unrecognized`.
+
+- **Engine:** answer the two calls from a record of the files tools' changes and `FileSystem::undo_with`; map the file service's `files.undo_conflict` to `undo_conflict`, and serve `overwrite: true` through `FileSystem::undo_with(.., true)`, which can still answer `undo_conflict` for a folder above a place that is now a file; a file service that refuses with `files.undo_conflict` must implement `undo_with`, or it fails the harness files contract's overwrite row; send `file_change` to shell status subscriptions; refuse `files.undo` to app tokens through `proto::auth`. "What an engine does" in the interface doc lists each step.
+- **Window:** list with `client.files().changes(..)`, undo with `.undo(app, id)`, and follow `client.files().announced()`; offer an undo where `FileChange::can_undo()`; on `changed_since` tell the person to undo the later change first; on `undo_conflict` show that the file changed since and, if the person confirms, call `.undo_overwriting(app, id)`. Confirm every undo with the person.
+- **Apps:** `app.files().changes(..)` lists the app's own changes. Nothing else changes.
+- **Rust:** `Interface::Files`, `Call::FilesChanges`, `Call::FilesUndo`, `Reply::FileChanges`, `Reply::Undone`, `Event::FileChange` and five `ErrorCode` variants are new; all of these enums are `#[non_exhaustive]`. Test engine: `TestEngine::files()`. Conformance: `files.scoped`.
 
 ## Unreleased: a query on a listed schema runs read-only
 
@@ -73,24 +99,4 @@ Client: `Subscription::ended()`, `LiveQuery::ended()` and `EventStream::ended()`
 
 - **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
 
-## Unreleased: models that always reason, on a machine where reasoning is off (docs)
-
-**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
-
-- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
-
-## Unreleased: client fix, an unread stream holds a bounded amount (#81)
-
-**No wire change.** Every subscription's events waited in an unbounded queue, so a stream nobody read (a thread in a background tab) held every event of its session. Each stream now holds at most `MAX_QUEUED` (4,096) unread events and `MAX_QUEUED_BYTES` (4 MiB) of their frames, a bound per stream. When one more does not fit: a newer `rows_changed` or download progress replaces the unread ones that are not final; a `live_delta` is dropped; any other event first drops queued deltas, rows and progress. A stream's last event (a `stop` chunk, a download's outcome, `session_ended`) is then kept even over the bound; any other event that still does not fit makes the client close the subscription on the engine. A `SessionStream` then delivers what it holds, the new `SessionUpdate::Behind { after }` with `after` equal to `last_seq()`, and `None`; subscribing again from `after` reads on with nothing durable lost. `Gap` keeps its meaning. An `EventStream` ends with `overflowed()` true; a `ModelStream` is cancelled and ends with the new `ClientError::Overflowed`. New: `Subscription::overflowed`, `queued` and `queued_bytes`, and `SessionStream::queued` and `queued_bytes`.
-
-- **Window, apps:** answer `SessionUpdate::Behind { after }` by subscribing again from `after`. A `match` on `ClientError` gains `Overflowed` (the enum is non-exhaustive).
-- **Breaking for Rust:** `SessionUpdate` is now non-exhaustive: a `match` on it needs a `_` arm, and should handle `Behind { after }`.
-- **Engine:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: client fix, every dropped stream is closed (#80)
-
-**No wire change.** Dropping a `SessionStream`, `EventStream`, `LiveQuery` or unfinished `ModelStream` queued its close on the client's 64-place request queue and lost it when the queue was full, so of 300 streams dropped at once only about a hundred were closed on the engine; the rest went on sending events nobody read. A drop's close now goes on a queue of its own that never fills and never blocks the drop, and it is sent before any call made after the drop, so 2,000 streams dropped together send 2,000 unsubscribes. Closes go out even when the dropped streams held the last client handle. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
-
-- **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.
-
-Earlier entries: from a message over the frame limit no longer stops the connection in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from models that always reason, on a machine where reasoning is off (docs) in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
