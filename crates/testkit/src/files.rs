@@ -296,9 +296,11 @@ fn covered(all: &[FileChange], at: usize) -> Option<&str> {
 
 /// Tell the shell of every change that is new, or not as it was last told:
 /// one `file_change` each, oldest first, on every status subscription.
-/// Call it with no lock held.
+/// Call it with no lock held. The events go out while the `files` lock is
+/// held (a broadcast send never waits), so two syncs cannot send them out
+/// of order.
 pub(crate) fn sync(state: &State) {
-    let news = {
+    {
         let agents = state.agents.lock().unwrap();
         let permissions = state.permissions.lock().unwrap();
         // No folder was ever linked: no files tool ever ran.
@@ -314,10 +316,9 @@ pub(crate) fn sync(state: &State) {
             .collect();
         // A purged session's changes are gone, with no event for each.
         files.announced = all.into_iter().map(|c| (c.id.clone(), c)).collect();
-        news
-    };
-    for change in news {
-        let _ = state.file_changes.send(change);
+        for change in news {
+            let _ = state.file_changes.send(change);
+        }
     }
 }
 

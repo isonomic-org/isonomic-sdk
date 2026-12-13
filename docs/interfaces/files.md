@@ -82,7 +82,7 @@ In the client, `client.files().announced()` is a watch of the newest state per i
 | `undo_conflict` | `files.undo` without `overwrite` where a place the change touched no longer holds what the change left, or a folder above one was removed or is no longer a folder; with `overwrite`, only a folder above that is now a file. Nothing was written; the message names the place |
 | `internal` | The file service failed part-way (the disk refused a write, say). The change stays not undone; the message says what failed |
 
-Apart from `internal`, they are checked in that order, so an undone change in an unlinked folder is `already_undone`.
+For `files.undo`, apart from `internal`, they are checked in that order, so an undone change in an unlinked folder is `already_undone`.
 
 ## What an engine does
 
