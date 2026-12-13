@@ -22,6 +22,9 @@
 //! engine-side setup. What needs scripted engine state, such as a model's
 //! output or a query's rows, stays in the testkit's own tests.
 //!
+//! The `remote` group ([`run_remote`]) runs apart, against the engine as
+//! another device reaches it over the device link.
+//!
 //! Run them against a test engine, never a user's: the checks store and
 //! delete small blobs, publish events, store presets, create and purge
 //! agent sessions, add and remove a tool server connection, link and
@@ -37,9 +40,12 @@ mod frames;
 mod interfaces;
 mod permissions;
 mod recovery;
+mod remote;
 mod sessions;
 mod tokens;
 mod wire;
+
+pub use remote::run_remote;
 
 use std::fmt;
 use std::future::Future;

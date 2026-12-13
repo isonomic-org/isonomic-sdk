@@ -93,6 +93,19 @@ An engine stops the streams a token opened when it revokes the token (`docs/inte
 
 Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model. The same holds for the files interface: a change listed, its undo, and an undo that waits for a later change on the same places each need a files tool called, so only `files.scoped` is here.
 
+## The `remote` group
+
+`run_remote(connector, roles)` runs apart from `run`, against the engine reached as another of the person's devices: `connector` opens a `wire` stream that the engine serves as `Caller::Remote` for a device it gives `roles` (`docs/interfaces/link.md`). The engine runs it twice, with no roles and with `control`.
+
+| Check | What it proves |
+| --- | --- |
+| `remote.status` | `system.status` answers any connected device |
+| `remote.allow_list` | Every fixture call the allow-list (`proto::remote`) refuses for these roles answers `device_not_allowed`: shell-only and window-only calls, app calls, and the calls of a role the device lacks |
+| `remote.no_token` | A request that carries an app token answers `device_not_allowed`, whatever the token |
+| `remote.no_shutdown` | `system.shutdown` from a device is refused; last, so an engine that obeys it fails nothing else |
+
+The test engine passes it through `TestEngine::remote_connector`; served as the shell instead, it fails `remote.allow_list`.
+
 ## How we know the checks bite
 
 `crates/conformance/tests/testkit.rs` also runs every check through a proxy that strips the token from each request, an engine that ignores tokens. The token, privacy, scope and permissions checks must fail there, and the wire checks must still pass.

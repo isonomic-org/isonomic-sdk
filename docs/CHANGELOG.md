@@ -2,6 +2,22 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: the licence check looks only at the platforms Isonomic builds for
+
+**CI only; no wire or Rust change.** The dependency licence check in `rust-ci-shared.yml` now resolves the dependency graph for Linux, macOS and Windows on x86_64 and aarch64. A crate that comes in only for another target, such as the browser WebSocket crates under the device link's QUIC transport, is never compiled into anything Isonomic ships and no longer fails the check. The allow-list itself is unchanged. Callers pick this up when they move their pinned commit; nothing for the engine or the window.
+
+## Unreleased: the device link, first slice: two computers on one network find each other and connect
+
+**Wire, additive; new crate.** `docs/interfaces/link.md` has it all. Another of the person's computers on the same local network is found by its transport key and connects to this engine over QUIC, dialled by key, with no server, relay or router port mapping. Role `control` only; approvals stay at the host; no pairing yet (both devices must already share the person's key log).
+
+- **`proto::link`:** the handshake frames `net.hello`, `net.log`, `net.ready`, `net.refuse` and the stream opener `net.open` (services `wire`, `roster`), with `RefuseCode`, `PeerKind`, `LogTip`, `ALPN` (`com.isonomic.link/0`) and `LINK_VERSIONS`. Fixture lines in `link.jsonl`; the fixture test decodes `net.*` lines as `LinkFrame`.
+- **`proto::remote` and `proto::auth`:** `Caller::Remote { device, roles }`, `Role` (`control`), the allow-list `remote::rule` (every call placed, no catch-all) and `remote::authorize`; `authorize` sends a remote caller there, and `authorize_model` refuses it a remote model. New error codes `device_not_allowed` and `model_not_local`; `remote::token_refused` for a request on the link that carries an app token.
+- **`isonomic-device-link` (new crate):** `Node` (connect, accept, the handshake, `disconnect` for a removed device, limits, `nearby` and `connected` watches), `Link` (`open`, `next`, `wire_connector` for the client), the `Transport`/`Connection` seam, the `Membership` and `Access` traits the engine implements, `quic::QuicTransport` (feature `quic`, on by default) and `fake::{FakeNetwork, FakeRoster}` for tests. Nothing else in this repository depends on it.
+- **Test engine:** `TestEngine::serve_remote(stream, RemotePeer)` serves a `wire` stream as a remote caller; `TestEngine::remote_connector(RemotePeer)` reaches it as a device without a link. Each connection acts as the app its own `RemotePeer` names, so two connections from one device may drive different apps. **Conformance:** `run_remote(connector, roles)`, the `remote` group.
+- **Engine:** see "What the engine and the identity library owe" in `docs/status.md`: hold the transport key, implement `Membership` on the identity library and `Access` on the registry, own the transport (open only while connections are on), serve each `wire` stream through the broker as `Caller::Remote`, refuse tokens there, close a removed device's connections with `Node::disconnect`, and pass `run_remote`.
+- **Window:** nothing yet; the Connections settings are wired with the `devices` interface, which comes with pairing.
+- **Breaking for Rust, once:** `auth::Caller` gains `Remote`: an exhaustive match on it needs an arm. Treat it as neither the shell nor an app.
+
 ## Unreleased: `context_exceeded` for input over a model's context
 
 **Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
@@ -90,16 +106,4 @@ What to do:
 
 - **Window, apps:** to use it, add a `ci-ui-qa.yml` from the template. **Engine:** nothing to do.
 
-## Unreleased: reports fix, the same field order in every build (#139)
-
-**No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
-
-- **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
-
-## Unreleased: models that always reason, on a machine where reasoning is off (docs)
-
-**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
-
-- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
-
-Earlier entries: from client fix, an unread stream holds a bounded amount in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from reports fix, the same field order in every build (#139) in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.

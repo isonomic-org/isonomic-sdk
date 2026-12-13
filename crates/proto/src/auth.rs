@@ -9,7 +9,9 @@
 //! the capabilities in that app's approved manifest. Shell-only interfaces
 //! (`system`, `apps`, `identity`, `connections`) are refused to every app
 //! token, and so are `sessions.purge`, `permissions.grant`,
-//! `permissions.revoke` and `files.undo`.
+//! `permissions.revoke` and `files.undo`. A call over the device link
+//! comes from a [`Caller::Remote`], checked against the allow-list in
+//! [`crate::remote`] and never against the shell's or an app's rules.
 
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
 use crate::{agents, files, permissions, Call, ErrorCode, WireError};
@@ -73,6 +75,14 @@ pub enum Caller<'a> {
         id: &'a str,
         capabilities: &'a Capabilities,
     },
+    /// Another of the person's devices, over the device link. The link sets
+    /// it from the device key its handshake proved (`device`, the key's
+    /// fingerprint) and the roles this host gives that device; a client
+    /// cannot claim it or avoid it. Never the shell.
+    Remote {
+        device: &'a str,
+        roles: &'a [crate::remote::Role],
+    },
 }
 
 fn denied(app: &str, what: impl std::fmt::Display) -> WireError {
@@ -94,6 +104,9 @@ fn session_model(call: &Call) -> Option<&str> {
 /// call that leaves a choice to the engine (a default model, say) is
 /// checked again by the engine once it has chosen.
 pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
+    if let Caller::Remote { device, roles } = caller {
+        return crate::remote::authorize(device, roles, call);
+    }
     let Caller::App { id, capabilities } = caller else {
         let bad = |why: &str| Err(WireError::new(ErrorCode::BadRequest, why));
         return match call {
@@ -347,9 +360,14 @@ pub fn too_large(size: u64, max: u64) -> WireError {
 
 /// The check the engine makes once it knows which model a call runs on:
 /// the default it chose, and whether that model is remote.
+///
+/// A remote caller's sessions run on this host's own models only: a remote
+/// model answers `model_not_local`.
 pub fn authorize_model(caller: Caller<'_>, model: &str, remote: bool) -> Result<(), WireError> {
-    let Caller::App { id, capabilities } = caller else {
-        return Ok(());
+    let (id, capabilities) = match caller {
+        Caller::App { id, capabilities } => (id, capabilities),
+        Caller::Remote { .. } if remote => return Err(crate::remote::model_not_local(model)),
+        Caller::Shell | Caller::Remote { .. } => return Ok(()),
     };
     match &capabilities.models {
         Some(access) if access.permits(model, remote) => Ok(()),

@@ -156,15 +156,21 @@ impl AgentsState {
 pub(crate) fn answer(
     agents: &mut AgentsState,
     caller: Caller<'_>,
+    remote_app: Option<&str>,
     call: Call,
 ) -> Result<Reply, WireError> {
-    let host = agents.caller(caller);
+    let host = agents.caller(caller, remote_app);
     let Call::ApprovalsDecide(mut decide) = call else {
         return agents::answer(&agents.memory, &host, call);
     };
     let decider = match caller {
         Caller::Shell => None,
         Caller::App { id, .. } => Some(id),
+        // Refused before here: no remote caller decides an approval yet.
+        Caller::Remote { device, roles } => {
+            isonomic_proto::remote::authorize(device, roles, &Call::ApprovalsDecide(decide))?;
+            unreachable!("approvals.decide is never open to a remote caller")
+        }
     };
     agents.actions.redeem(&agents.memory, decider, &mut decide);
     let (session, approval) = (decide.session.clone(), decide.approval.clone());

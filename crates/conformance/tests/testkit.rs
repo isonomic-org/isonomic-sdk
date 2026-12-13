@@ -142,3 +142,36 @@ async fn an_engine_that_ignores_tokens_fails() {
         assert!(!failed.contains(name), "{name} failed:\n{report}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_testkit_passes_the_remote_group_with_and_without_a_role() {
+    use isonomic_conformance::run_remote;
+    use isonomic_proto::remote::Role;
+    use isonomic_testkit::RemotePeer;
+    for roles in [vec![], vec![Role::Control]] {
+        let engine = TestEngine::new();
+        let peer = RemotePeer {
+            device: "laptop-91c7".into(),
+            roles: roles.clone(),
+            app: Some("com.isonomic.chat".into()),
+        };
+        let report = run_remote(engine.remote_connector(peer), &roles).await;
+        println!("{report}");
+        report.assert_passed();
+        assert!(
+            !engine.shutdown_requested(),
+            "a device shut the engine down"
+        );
+    }
+}
+
+/// An engine that serves a device as the shell fails the remote group.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_remote_group_catches_a_device_served_as_the_shell() {
+    use isonomic_conformance::run_remote;
+    let engine = TestEngine::new();
+    let report = run_remote(engine.connector(), &[]).await;
+    assert!(!report.passed(), "{report}");
+    let failed: Vec<&str> = report.failures().iter().map(|(n, _)| *n).collect();
+    assert!(failed.contains(&"remote.allow_list"), "{failed:?}");
+}

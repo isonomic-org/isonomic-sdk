@@ -138,6 +138,13 @@ pub enum ErrorCode {
     /// The message is plain words for the window to show; nothing was
     /// kept.
     ProviderRefused,
+    /// A call over the device link this host does not let that device
+    /// make: a call on no row of the allow-list, one whose role the host
+    /// did not give it, or any request carrying an app token.
+    DeviceNotAllowed,
+    /// A session another device drives would run on a model that is not
+    /// on this computer. Nothing was changed.
+    ModelNotLocal,
     /// `files.undo` of a change the engine holds nothing to undo with.
     NotUndoable,
     /// `files.undo` of a change that was already undone.

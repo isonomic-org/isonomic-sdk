@@ -66,11 +66,15 @@ impl Default for AgentsState {
 
 impl AgentsState {
     /// The host's caller for an SDK caller. An app is introduced to the
-    /// host (and counted as connected) the first time it calls.
-    pub(crate) fn caller(&mut self, caller: Caller<'_>) -> HostCaller {
+    /// host (and counted as connected) the first time it calls. A remote
+    /// caller acts as `remote_app`, the app in the scope of its own
+    /// connection: two connections from one device may drive different
+    /// apps.
+    pub(crate) fn caller(&mut self, caller: Caller<'_>, remote_app: Option<&str>) -> HostCaller {
         match caller {
             Caller::Shell => HostCaller::shell(),
             Caller::App { id, .. } => self.app(id),
+            Caller::Remote { .. } => self.app(remote_app.unwrap_or_default()),
         }
     }
 
@@ -224,13 +228,14 @@ fn display_call(memory: &MemoryHost, session: &SessionId, call: &CallId) -> bool
 fn own_preset_models(
     state: &State,
     caller: Caller<'_>,
+    remote_app: Option<&str>,
     preset: &PresetId,
 ) -> Option<(String, Option<String>)> {
-    if !matches!(caller, Caller::App { .. }) {
+    if matches!(caller, Caller::Shell) {
         return None;
     }
     let mut agents = state.agents.lock().unwrap();
-    let host_caller = agents.caller(caller);
+    let host_caller = agents.caller(caller, remote_app);
     let memory = &agents.memory;
     let stored = run(memory, memory.host.get_preset(&host_caller, preset)).ok()?;
     match (&stored.owner, stored.preset) {
@@ -246,12 +251,13 @@ fn own_preset_models(
 fn create_models(
     state: &State,
     caller: Caller<'_>,
+    remote_app: Option<&str>,
     create: &mut CreateSession,
 ) -> Result<(), WireError> {
     if let Some(named) = create.model.take() {
         create.model = Some(isonomic_proto::agents::model_name(&named)?.to_string());
     }
-    let own = own_preset_models(state, caller, &create.preset);
+    let own = own_preset_models(state, caller, remote_app, &create.preset);
     let own = own
         .as_ref()
         .map(|(id, title)| (id.as_str(), title.as_deref()));
@@ -273,18 +279,22 @@ pub(crate) async fn dispatch(
     token: Option<Token>,
     call: Call,
 ) -> Option<ServerMessage> {
+    let remote_app = conn.remote.as_ref().and_then(|peer| peer.app.clone());
+    let remote_app = remote_app.as_deref();
     let call = match call {
-        Call::SessionsCreate(mut create) => match create_models(state, caller, &mut create) {
-            Ok(()) => Call::SessionsCreate(create),
-            Err(error) => return Some(failure(id, error)),
-        },
+        Call::SessionsCreate(mut create) => {
+            match create_models(state, caller, remote_app, &mut create) {
+                Ok(()) => Call::SessionsCreate(create),
+                Err(error) => return Some(failure(id, error)),
+            }
+        }
         call => call,
     };
     match call {
         Call::SessionsSubscribe(r) => {
             let opened = {
                 let mut agents = state.agents.lock().unwrap();
-                let caller = agents.caller(caller);
+                let caller = agents.caller(caller, remote_app);
                 let host = &agents.memory.host;
                 agents
                     .memory
@@ -353,10 +363,12 @@ pub(crate) async fn dispatch(
         }
         call => {
             let mut agents = state.agents.lock().unwrap();
-            Some(match user_actions::answer(&mut agents, caller, call) {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            })
+            Some(
+                match user_actions::answer(&mut agents, caller, remote_app, call) {
+                    Ok(reply) => result(id, reply),
+                    Err(error) => failure(id, error),
+                },
+            )
         }
     }
 }
