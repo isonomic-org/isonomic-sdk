@@ -19,11 +19,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use isonomic_client::{Agents, ClientError};
-use isonomic_proto::agents::{ApprovalId, SessionId};
+use isonomic_proto::agents::{ApprovalId, SessionId, UserActionToken};
 use isonomic_proto::ErrorCode;
 
 /// The window's answer to [`AppContext::user_action`](crate::AppContext::user_action).
-pub type UserActionFuture = Pin<Box<dyn Future<Output = Result<String, UserActionError>> + Send>>;
+pub type UserActionFuture =
+    Pin<Box<dyn Future<Output = Result<UserActionToken, UserActionError>> + Send>>;
 
 /// Why no token came. Deny-safe either way: without a token the app sends
 /// nothing and the approval stays pending.

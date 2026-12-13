@@ -11,8 +11,8 @@ use std::collections::hash_map::RandomState;
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
-use harness_host::{Caller as HostCaller, MemoryHost, UserActionToken};
-use isonomic_proto::agents::{ApprovalId, DecideApproval, SessionId};
+use harness_host::{Caller as HostCaller, MemoryHost, UserActionToken as HostUserAction};
+use isonomic_proto::agents::{ApprovalId, DecideApproval, SessionId, UserActionToken};
 use isonomic_proto::auth::Caller;
 use isonomic_proto::{Call, ErrorCode, Reply, WireError};
 
@@ -29,7 +29,7 @@ struct Minted {
     requested_at: u64,
     /// The host's own token for the same decision, which never leaves the
     /// testkit.
-    host: UserActionToken,
+    host: HostUserAction,
 }
 
 /// What the host is given in place of a token that is not good for the
@@ -113,7 +113,7 @@ impl UserActions {
         decide: &mut DecideApproval,
     ) {
         self.prune(memory);
-        let Some(token) = decide.user_action.take() else {
+        let Some(token) = decide.user_action.take().map(UserActionToken::into_string) else {
             return;
         };
         let good = self.minted.get(&token).is_some_and(|m| {
@@ -122,7 +122,9 @@ impl UserActions {
                 && m.approval == decide.approval
         });
         let host = good.then(|| self.minted.remove(&token)).flatten();
-        decide.user_action = Some(host.map_or_else(|| VOID.to_string(), |m| m.host.0));
+        decide.user_action = Some(UserActionToken::new(
+            host.map_or_else(|| VOID.to_string(), |m| m.host.0),
+        ));
     }
 
     /// An approval was decided: every token for it is void.

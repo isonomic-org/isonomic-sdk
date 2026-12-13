@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use harness_host::{Caller as HostCaller, MemoryHost};
-use isonomic_proto::agents::components::{check, offered};
+use isonomic_proto::agents::components::{check, check_sections, offered};
 use isonomic_proto::agents::schema::Event as Event_;
 use isonomic_proto::agents::{CreateSession, SessionId};
 use isonomic_proto::{Call, Reply, WireError};
@@ -85,4 +85,16 @@ impl FakeAgents {
         let agents = self.state.agents.lock().unwrap();
         agents.components.get(session).cloned()
     }
+}
+
+/// Refuse a preset whose `[[prompt]]` sections use an id the engine
+/// writes itself (`components::check_sections`). Indexes count the
+/// `[[prompt]]` tables as written, so the persona's section is left out. A
+/// preset that does not parse is the host's to refuse.
+pub(crate) fn reserved_sections(text: &str) -> Result<(), WireError> {
+    let Some(preset) = harness_preset::parse(text).preset else {
+        return Ok(());
+    };
+    let ids = preset.prompt.iter().map(|s| s.id.as_str());
+    check_sections(ids.filter(|id| *id != "persona"))
 }

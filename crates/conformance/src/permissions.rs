@@ -15,6 +15,7 @@
 use std::path::PathBuf;
 
 use isonomic_client::{AppClient, Permissions};
+use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::permissions::{
     Asked, FolderAccess, GrantPermission, Grantable, KitState, LinkFolder, Revocable,
@@ -162,7 +163,12 @@ pub async fn request_needs_person(target: Target) -> Outcome {
     let kit = || Asked::Kit(WEB.into());
     refused(own.request(kit(), None).await, missing, "no token")?;
     refused(own.request(Asked::Folder, None).await, missing, "no token")?;
-    let forged = own.request(kit(), Some("conformance-never-minted")).await;
+    let forged = own
+        .request(
+            kit(),
+            Some(&UserActionToken::new("conformance-never-minted")),
+        )
+        .await;
     refused(forged, missing, "a token never minted")?;
     let state = web_state(&target.shell.permissions(), Some(&id)).await?;
     ensure(state == KitState::NotAsked, || {

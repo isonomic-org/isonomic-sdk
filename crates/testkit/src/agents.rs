@@ -16,13 +16,13 @@ use std::sync::Arc;
 
 use harness_host::{
     memory_config, AppKind, Caller as HostCaller, CapabilityToken, HostConfig, HostError,
-    MemoryHost, Update, UserActionToken,
+    MemoryHost, Update, UserActionToken as HostUserAction,
 };
 use harness_toolkit::files::MemoryFs;
 use isonomic_proto::agents::schema::{Event as Event_, Profile};
 use isonomic_proto::agents::{
     ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
-    SessionEvent, SessionId, ToolKind,
+    SessionEvent, SessionId, ToolKind, UserActionToken,
 };
 use isonomic_proto::auth::{authorize_model, session_models, Caller};
 use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireError};
@@ -166,7 +166,7 @@ pub(crate) fn answer(
             })
         }
         Call::ApprovalsDecide(r) => {
-            let token = r.user_action.map(UserActionToken);
+            let token = r.user_action.map(|t| HostUserAction(t.into_string()));
             let decision = map::decision(r.decision);
             let (session, approval) = (&r.session, &r.approval);
             let decide =
@@ -196,7 +196,7 @@ pub(crate) fn answer(
         Call::PresetsGet(r) => run(memory, host.get_preset(caller, &r.preset))
             .map(|p| Reply::Preset(Box::new(map::preset(p)))),
         Call::PresetsPut(r) => {
-            reserved_sections(&r.text)?;
+            crate::components::reserved_sections(&r.text)?;
             run(memory, host.put_preset(caller, r.text))
                 .map(|reference| Reply::PresetSaved { reference })
         }
@@ -214,18 +214,6 @@ pub(crate) fn answer(
         }
     };
     reply.map_err(map::error)
-}
-
-/// Refuse a preset whose `[[prompt]]` sections use an id the engine
-/// writes itself (`components::check_sections`). Indexes count the
-/// `[[prompt]]` tables as written, so the persona's section is left out. A
-/// preset that does not parse is the host's to refuse.
-fn reserved_sections(text: &str) -> Result<(), WireError> {
-    let Some(preset) = harness_preset::parse(text).preset else {
-        return Ok(());
-    };
-    let ids = preset.prompt.iter().map(|s| s.id.as_str());
-    isonomic_proto::agents::components::check_sections(ids.filter(|id| *id != "persona"))
 }
 
 /// Whether `call` of `session` is a display call: the host records its
@@ -351,7 +339,12 @@ pub(crate) async fn dispatch(
             let mut agents = state.agents.lock().unwrap();
             let app = r.app.as_ref().map(|app| app.as_str());
             Some(match agents.mint(app, &r.session, &r.approval) {
-                Ok(token) => result(id, Reply::UserAction { token }),
+                Ok(token) => result(
+                    id,
+                    Reply::UserAction {
+                        token: UserActionToken::new(token),
+                    },
+                ),
                 Err(error) => failure(id, error),
             })
         }
@@ -387,7 +380,10 @@ impl FakeAgents {
     /// (`memory.model.text(..)`, `.calls(..)`, `.push(..)`), its store, its
     /// clients. Do not hold the host across an `.await`.
     pub fn with<T>(&self, f: impl FnOnce(&MemoryHost) -> T) -> T {
-        f(&self.state.agents.lock().unwrap().memory)
+        let out = f(&self.state.agents.lock().unwrap().memory);
+        // Whatever ran may have changed files: tell the shell.
+        crate::files::sync(&self.state);
+        out
     }
 
     /// The model's next reply: this text, then the end of the turn. With
@@ -412,10 +408,10 @@ impl FakeAgents {
         app: Option<&str>,
         session: &SessionId,
         approval: &ApprovalId,
-    ) -> String {
+    ) -> UserActionToken {
         let mut agents = self.state.agents.lock().unwrap();
         let minted = agents.mint(app, session, approval);
-        minted.unwrap_or_else(|_| user_actions::VOID.to_string())
+        UserActionToken::new(minted.unwrap_or_else(|_| user_actions::VOID.to_string()))
     }
 
     /// The app goes away: its open client tool calls wait for it, and its
