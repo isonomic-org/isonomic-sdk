@@ -63,7 +63,7 @@ Every stream after the handshake starts with one `net.open` naming its service:
 | `wire` | The engine wire, its frames and fixtures unchanged, with the caller set by the link | The caller, toward the host, when the host gave it any role |
 | `roster` | Device records and key-log entries | Either side, any member |
 
-Any other stream, including an unknown service name, is closed without a word, and the connection stays up. Limits (`Limits`, targets): 8 devices connected, 16 streams open per connection, the wire's own limits on each `wire` stream.
+Any other stream, including an unknown service name, is closed without a word, and the connection stays up. Limits (`Limits`, targets): 8 devices connected, 16 streams open per connection, the wire's own limits on each `wire` stream. A handshake holds a place under the device limit while it runs, so handshakes at once never pass it. Each stream's `net.open` is read on its own, within the handshake wait: a stream that stays silent holds up no other.
 
 ## The remote caller
 
