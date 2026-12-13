@@ -1,0 +1,58 @@
+{"type":"request","id":600,"method":"memory.list","params":{}}
+{"type":"response","id":600,"result":{"memories":{"items":[{"id":"m-2","revision":2,"hash":"e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3","text":"Answer briefly, in plain words","kind":"preference","scope":{"kind":"app","app":"com.isonomic.chat","container":"project-1"},"origin":"person","created_at":1765600001000,"updated_at":1765600005000},{"id":"m-1","revision":1,"hash":"3b1f0c9a6d2e4f5b8a7c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a","text":"Is vegetarian","kind":"fact","scope":{"kind":"user"},"origin":"model","created_at":1765600000000,"updated_at":1765600000000,"source":{"session":"s-1","seq":4}}],"next":"c-2"}}}
+{"type":"request","id":601,"token":"tok-chat-1","method":"memory.list","params":{"scope":{"kind":"user"},"kind":"fact","query":"dinner vegetarian","limit":20}}
+{"type":"response","id":601,"result":{"memories":{"items":[{"id":"m-1","revision":1,"hash":"3b1f0c9a6d2e4f5b8a7c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a","text":"Is vegetarian","kind":"fact","scope":{"kind":"user"},"origin":"model","created_at":1765600000000,"updated_at":1765600000000,"source":{"session":"s-1","seq":4}}]}}}
+{"type":"request","id":602,"token":"tok-chat-1","method":"memory.list","params":{"scope":{"kind":"app","app":"com.isonomic.notes"}}}
+{"type":"response","id":602,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not reach the memory of com.isonomic.notes"}}
+{"type":"request","id":603,"token":"tok-chat-1","method":"memory.list","params":{"after":"c-2"}}
+{"type":"response","id":603,"result":{"memories":{"items":[]}}}
+{"type":"request","id":604,"method":"memory.get","params":{"id":"m-2"}}
+{"type":"response","id":604,"result":{"memory_detail":{"memory":{"id":"m-2","revision":2,"hash":"e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3","text":"Answer briefly, in plain words","kind":"preference","scope":{"kind":"app","app":"com.isonomic.chat","container":"project-1"},"origin":"person","created_at":1765600001000,"updated_at":1765600005000},"revisions":[{"revision":1,"hash":"7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b","text":"Answer briefly","recorded_at":1765600001000},{"revision":2,"hash":"e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3","text":"Answer briefly, in plain words","recorded_at":1765600005000}]}}}
+{"type":"request","id":605,"token":"tok-chat-1","method":"memory.get","params":{"id":"m-9"}}
+{"type":"response","id":605,"error":{"code":"not_found","message":"no such memory"}}
+{"type":"request","id":606,"method":"memory.add","params":{"text":"Lives in Buffalo","kind":"fact","scope":{"kind":"user"}}}
+{"type":"response","id":606,"result":{"memory":{"id":"m-3","revision":1,"hash":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0","text":"Lives in Buffalo","kind":"fact","scope":{"kind":"user"},"origin":"person","created_at":1765600009000,"updated_at":1765600009000}}}
+{"type":"request","id":607,"token":"tok-chat-1","method":"memory.add","params":{"text":"Prefers metric units","kind":"preference","scope":{"kind":"app","container":"project-1"},"user_action":"ua-90"}}
+{"type":"response","id":607,"result":{"memory":{"id":"m-4","revision":1,"hash":"7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b","text":"Prefers metric units","kind":"preference","scope":{"kind":"app","app":"com.isonomic.chat","container":"project-1"},"origin":"person","created_at":1765600010000,"updated_at":1765600010000}}}
+{"type":"request","id":608,"token":"tok-chat-1","method":"memory.add","params":{"text":"Prefers metric units","kind":"preference","scope":{"kind":"app"}}}
+{"type":"response","id":608,"error":{"code":"missing_user_action","message":"Saving to memory from an app needs a user action."}}
+{"type":"request","id":609,"method":"memory.add","params":{"text":"My card is 4111 1111 1111 1111","kind":"fact","scope":{"kind":"user"}}}
+{"type":"response","id":609,"error":{"code":"memory_refused","message":"That looks like a card or account number, which is never saved to memory."}}
+{"type":"request","id":610,"method":"memory.add","params":{"text":"Prefers metric units","kind":"preference","scope":{"kind":"app"}}}
+{"type":"response","id":610,"error":{"code":"bad_request","message":"the shell must name the app whose memory to add to"}}
+{"type":"request","id":611,"token":"tok-chat-1","method":"memory.edit","params":{"id":"m-3","text":"Lives in Rochester","user_action":"ua-91"}}
+{"type":"response","id":611,"result":{"memory":{"id":"m-3","revision":2,"hash":"e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3","text":"Lives in Rochester","kind":"fact","scope":{"kind":"user"},"origin":"person","created_at":1765600009000,"updated_at":1765600020000}}}
+{"type":"request","id":612,"method":"memory.edit","params":{"id":"m-3","kind":"instruction"}}
+{"type":"response","id":612,"result":{"memory":{"id":"m-3","revision":3,"hash":"3b1f0c9a6d2e4f5b8a7c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a","text":"Lives in Rochester","kind":"instruction","scope":{"kind":"user"},"origin":"person","created_at":1765600009000,"updated_at":1765600021000}}}
+{"type":"request","id":613,"token":"tok-chat-1","method":"memory.forget","params":{"id":"m-3","user_action":"ua-92"}}
+{"type":"response","id":613,"result":{"done":{}}}
+{"type":"request","id":614,"method":"memory.reset","params":{"scope":{"kind":"app","app":"com.isonomic.chat"}}}
+{"type":"response","id":614,"result":{"forgotten":{"count":3}}}
+{"type":"request","id":615,"token":"tok-chat-1","method":"memory.reset","params":{"scope":{"kind":"user"},"user_action":"ua-93"}}
+{"type":"response","id":615,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not reset the person's memory"}}
+{"type":"request","id":616,"token":"tok-chat-1","method":"memory.resolve","params":{"ref":{"id":"m-2","revision":1,"hash":"7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b"}}}
+{"type":"response","id":616,"result":{"resolved":{"text":"Answer briefly","current":false}}}
+{"type":"request","id":617,"method":"memory.resolve","params":{"ref":{"id":"m-3","revision":3,"hash":"3b1f0c9a6d2e4f5b8a7c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a"}}}
+{"type":"response","id":617,"error":{"code":"not_found","message":"no such memory"}}
+{"type":"request","id":618,"method":"memory.subscribe","params":{}}
+{"type":"response","id":618,"result":{"memory_stream":{"subscription":41}}}
+{"type":"event","subscription":41,"event":"memory_changed","data":{"op":"created","id":"m-3","scope":{"kind":"user"},"memory":{"id":"m-3","revision":1,"hash":"0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0","text":"Lives in Buffalo","kind":"fact","scope":{"kind":"user"},"origin":"person","created_at":1765600009000,"updated_at":1765600009000}}}
+{"type":"event","subscription":41,"event":"memory_changed","data":{"op":"deleted","id":"m-3","scope":{"kind":"user"}}}
+{"type":"request","id":619,"token":"tok-chat-1","method":"memory.subscribe","params":{"scope":{"kind":"app"}}}
+{"type":"response","id":619,"result":{"memory_stream":{"subscription":42}}}
+{"type":"request","id":620,"token":"tok-chat-1","method":"memory.unsubscribe","params":{"subscription":42}}
+{"type":"response","id":620,"result":{"unsubscribed":{}}}
+{"type":"request","id":621,"method":"memory.export","params":{"scope":{"kind":"user"}}}
+{"type":"response","id":621,"result":{"memory_export":{"items":[{"memory":{"id":"m-1","revision":1,"hash":"3b1f0c9a6d2e4f5b8a7c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a","text":"Is vegetarian","kind":"fact","scope":{"kind":"user"},"origin":"model","created_at":1765600000000,"updated_at":1765600000000,"source":{"session":"s-1","seq":4}},"revisions":[{"revision":1,"hash":"3b1f0c9a6d2e4f5b8a7c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a","text":"Is vegetarian","recorded_at":1765600000000}]}],"next":"c-1"}}}
+{"type":"request","id":622,"token":"tok-chat-1","method":"memory.export","params":{}}
+{"type":"response","id":622,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call memory.export"}}
+{"type":"request","id":623,"method":"memory.settings","params":{}}
+{"type":"response","id":623,"result":{"memory_settings":{"enabled":true}}}
+{"type":"request","id":624,"method":"memory.configure","params":{"enabled":false}}
+{"type":"response","id":624,"result":{"memory_settings":{"enabled":false}}}
+{"type":"request","id":625,"method":"memory.user_action","params":{"app":"com.isonomic.chat"}}
+{"type":"response","id":625,"result":{"user_action":{"token":"ua-90"}}}
+{"type":"request","id":626,"token":"tok-chat-1","method":"memory.add","params":{"text":"Lives in Buffalo","kind":"fact","scope":{"kind":"user"}}}
+{"type":"response","id":626,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not reach the person's memory"}}
+{"type":"request","id":627,"token":"tok-notes-1","method":"memory.list","params":{}}
+{"type":"response","id":627,"error":{"code":"capability_denied","message":"app com.isonomic.notes may not use memory"}}

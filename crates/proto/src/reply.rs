@@ -153,6 +153,27 @@ pub enum Reply {
     /// Answer to `models.provider_add`. (`models.provider_remove` answers
     /// `done`.)
     Provider(providers::ModelProvider),
+    /// Answer to `memory.list`.
+    Memories(memory::MemoryPage),
+    /// Answer to `memory.get`.
+    MemoryDetail(Box<memory::MemoryDetail>),
+    /// Answer to `memory.add` and `memory.edit`. (`memory.forget` answers
+    /// `done`; `memory.user_action` answers `user_action`.)
+    Memory(Box<memory::Memory>),
+    /// Answer to `memory.reset`: how many memories were forgotten.
+    Forgotten {
+        count: u64,
+    },
+    /// Answer to `memory.resolve`.
+    Resolved(memory::Resolved),
+    /// Answer to `memory.subscribe`: `memory_changed` events follow.
+    MemoryStream {
+        subscription: u64,
+    },
+    /// Answer to `memory.export`.
+    MemoryExport(memory::ExportPage),
+    /// Answer to `memory.settings` and `memory.configure`.
+    MemorySettings(memory::MemorySettings),
 }
 
 impl Reply {
@@ -165,7 +186,8 @@ impl Reply {
             | Reply::Downloading { subscription, .. }
             | Reply::Listening { subscription }
             | Reply::LiveQuery { subscription, .. }
-            | Reply::SessionStream { subscription } => Some(*subscription),
+            | Reply::SessionStream { subscription }
+            | Reply::MemoryStream { subscription } => Some(*subscription),
             _ => None,
         }
     }
@@ -194,6 +216,8 @@ pub enum Event {
     /// A tool server connection changed state. Sent to the shell on its
     /// status subscription (`system.subscribe`).
     Connection(connections::Connection),
+    /// A memory the subscriber reaches was created, revised or deleted.
+    MemoryChanged(Box<memory::MemoryChange>),
 }
 
 impl Event {

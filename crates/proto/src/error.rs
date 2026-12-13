@@ -133,6 +133,11 @@ pub enum ErrorCode {
     /// The message is plain words for the window to show; nothing was
     /// kept.
     ProviderRefused,
+    /// `memory.add` or `memory.edit` of text the engine never stores: a
+    /// password, a key, a card or account number, an id number, a recovery
+    /// phrase or a one-time code. The message names what it looked like,
+    /// never the text; nothing was kept.
+    MemoryRefused,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,
