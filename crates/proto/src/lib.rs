@@ -30,6 +30,8 @@ pub mod manifest;
 pub mod models;
 pub mod permissions;
 pub mod providers;
+pub mod link;
+pub mod remote;
 mod reply;
 pub mod sql;
 pub mod system;
