@@ -15,7 +15,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 | Method | Params | Reply |
 | --- | --- | --- |
 | `sessions.create` | `{ preset, title?, location_opt_in?, model? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's |
-| `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }` |
+| `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }`. `limit` is the most a page holds (0 means 50); a page also stops before it would pass one frame, and `next` goes on from its last item, so a large `limit` is never `too_large` |
 | `sessions.open` | `{ session }` | `session_snapshot { summary, turn_open?, approvals, questions, awaiting_client }` |
 | `sessions.fork` | `{ session, at: {before_turn\|after_turn: turn}, reason? }` | `session_created { session }` |
 | `sessions.archive` | `{ session, archived }` | `done {}` |
@@ -48,12 +48,14 @@ Approval, question and call ids are minted per session, so two sessions can each
 
 ## Events
 
-A stream's last event is `session_ended { session, reason }` (`reason: purged`): `SessionStream::next` returns `SessionUpdate::Ended(reason)`, then `None`. A `None` with no `Ended` before it means the connection dropped, so subscribe again from `last_seq()`; after `Ended`, do not, since the session is gone. If a sequence number is ever skipped (a malformed event the client could not read, say), `next` returns `SessionUpdate::Gap { after, next }` instead of the event; subscribe again from `last_seq()` to read the missing ones.
+A stream's last event is `session_ended { session, reason }` (`reason: purged`): `SessionStream::next` returns `SessionUpdate::Ended(reason)`, then `None`. A `None` with no `Ended` before it means the connection dropped, so subscribe again from `last_seq()`; after `Ended`, do not, since the session is gone. If a sequence number is ever skipped (a malformed event the client could not read, or one too large for a frame), `next` returns `SessionUpdate::Gap { after, next }`, then the event at `next`, and goes on; `last_seq()` moves past the gap. A gap may be permanent. To try the missing events again, open a second stream from `after`: it re-reads what is still there and meets the same gap for the rest.
 
 
 A subscription first replays the durable events after `from_seq`, then sends new ones as they are written, with no gap or duplicate at the seam. Each `session_event` is one `SessionEvent` (`session`, `seq`, `at`, `turn?`, `step?`, then `type` and its fields). To resume after a reconnect, subscribe from the last `seq` seen (`SessionStream::last_seq`).
 
 `live_delta` events carry reply text as it streams. They are lossy and may be dropped under load; the durable `assistant` event that follows is the truth, so drop a step's deltas when it arrives.
+
+Each stream holds at most `MAX_QUEUED` (4,096) unread updates and `MAX_QUEUED_BYTES` (4 MiB) in the client. When one does not fit, deltas go first; `session_ended` is always kept. If a durable event still does not fit, the client closes the stream on the engine: `next` returns what it held, then `SessionUpdate::Behind { after }` (`after` is `last_seq()`), then `None`. Subscribe again from `after` to read on; nothing durable is lost. `queued()` and `queued_bytes()` say what is waiting.
 
 A client tool call arrives as a `tool.call` event with `kind: client`; answer it with `tools.result`. A call other than an ask must be answered within the preset's `client_timeout_ms` (60000 by default) of being sent, even while the app is connected; past that it ends as `timeout` (`client.timeout`) and a later `tools.result` is dropped. While the app is gone, the session's status is `awaiting_client` (a `session.status` event, and `awaiting_client` in `sessions.open`).
 
@@ -93,7 +95,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 - **Approvals need a person.** `approvals.decide` takes the user-action token the window minted when the person acted. The shell and the session's first-party app may decide; Views and third-party code only request (`not_allowed_to_decide`). Words that are not a clear yes are a denial.
 - **Client tools are the app's own.** `tools.register_client` applies to the calling app's token and that session only; `tools.result` is accepted only from the app that registered the tool.
 - **The person's token.** `approvals.user_action` mints a token for one approval in one session, for one decider (the app named, or the shell). It is good only for that decision and only until the approval is decided, by anyone; it carries no other power. An engine may also expire it sooner; the testkit never does.
-- **A session's model is the app's to pick, within its manifest.** `sessions.create { model }` follows the rule of `models.stream`: an app names only a model its `models` capability allows (`capability_denied` otherwise, from `proto::auth`; a remote one also needs `remote`). An unknown model answers `unknown_model`, one that cannot chat `unsupported`, one that is not installed, or a name over 200 bytes or holding a control character, `model_unavailable`. Absent, the preset's model runs, as before. The same rule holds for a preset the app stored itself: every model it names (`[model] id` and `title_model`) must be one the manifest allows, or `sessions.create` answers `capability_denied`. Built-in presets are the engine's choice and are not checked.
+- **A session's model is the app's to pick, within its manifest.** `sessions.create { model }` follows the rule of `models.stream`: an app names only a model its `models` capability allows (`capability_denied` otherwise, from `proto::auth`; a remote one also needs `remote`). An unknown model answers `unknown_model`, one that cannot chat, or always reasons where reasoning is off (`models.md`), `unsupported`, one that is not installed, or a name over 200 bytes or holding a control character, `model_unavailable`. Absent, the preset's model runs, as before. The same rule holds for a preset the app stored itself: every model a session from it runs on must be one the manifest allows, remote ones only with `remote`, or `sessions.create` answers `capability_denied`. Without `model` that is its `[model] id` and its `title_model`. With `model`, the named model replaces `[model] id`, which then never runs and is not checked, but the title step still runs on the preset's `title_model`, so that is checked as well as the model named (`proto::auth::session_models` lists them; the id 218 pair in `agents-2.jsonl` shows a preset whose `title_model` is `chat-large` refused although the call names `chat-small`). A `title_model` is checked, against the manifest and for whether it runs, even on a hardware profile where the title step would not use it, since the profile can change. Built-in presets are the engine's choice and are not checked.
 - **Only the shell names another app.** `app` on `approvals.list` works as on `events`: an app may name only itself (`capability_denied` otherwise, from `proto::auth`), and the shell may name any. An app that misspells `app` sends a key the engine ignores, so the call reads as `{}` and lists the app's own approvals: tolerant decoding working as designed, not a way past the rule.
 - **Purge is the shell's alone.** `sessions.purge` stops the named app's running turns, then deletes its sessions' logs, attachments and artifacts, and with them the record of what the app did and its usage meter, so the app's budget starts again. That is why no app may call it: an app that could purge its own sessions could reset its own budget and erase its own record. `proto::auth` refuses `sessions.purge` to every app token with `capability_denied`, whether the call names no app, the app itself or another one. The window purges for an app when the person asks it to (removing the app, or clearing its history). The shell's purge with no `app` is `bad_request`, never "purge everything" and never a purge of the caller's own sessions. Nothing of any other app's is touched. **Superseded fixture:** the id 89 pair in `agents.jsonl` (an app token's `sessions.purge` answered with `purged`) is frozen and stays byte for byte, but it is superseded by the id 208 and 209 lines in `agents-2.jsonl`, which show the same request refused with `capability_denied`. Read the id 89 pair only as the shapes of the request and of the `purged` reply, which the shell still gets; it no longer shows what an app token is answered.
 
@@ -103,30 +105,16 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | --- | --- |
 | `capability_denied` | No `agents` capability; an app token called `sessions.purge` or `approvals.user_action`; an app named another app on `approvals.list`; or `sessions.create` named a model outside the manifest (see Rules) |
 | `not_found` | No such session, approval, question, preset or artifact for this caller (another app's ids too) |
-| `invalid_preset` | `presets.put` text did not validate; the message lists why |
+| `invalid_preset` | `presets.put` text did not validate, or it (or the prompt it composes) is over 8 MiB; the message lists why |
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
 | `not_at_turn_boundary` | A fork point inside a turn |
 | `continue_refused` | Nothing to continue, or the model cannot continue it |
 | `not_allowed_to_decide` / `missing_user_action` / `already_decided` | `approvals.decide` refused; `not_allowed_to_decide` also for `questions.answer` from a caller that may not decide (a View or third-party code), and nothing is written |
 | `session_failed` | The session failed and takes no more input |
-| `invalid_tools` | Specs that are not client tools, names already taken, or names kept for computer control |
-| `bad_request` | `sessions.send` with nothing in it (blank text, no attachment or mention); a title on `sessions.create` or `sessions.rename` over 200 bytes or holding a control character |
+| `invalid_tools` | Specs that are not client tools, names already taken, names kept for computer control, or a tool list over 8 MiB as JSON |
+| `bad_request` | `sessions.send` with nothing in it (blank text, no attachment or mention); a title on `sessions.create` or `sessions.rename` over 200 bytes or holding a control character; a message, an answer, a worded decision or a client tool's error over 8 MiB as JSON |
 | `unknown_subscription` | Unsubscribing from a stream that ended or is not the caller's |
 
 ## Testing
 
-The testkit serves every agents call with harness-host's `MemoryHost` (at the commit the workspace pins), behind the same client API, so apps test sessions without the engine. The token check comes first, through `proto::auth`; the host then keeps apps apart exactly as the engine's does. Every granted app is first-party.
-
-`TestEngine::agents()` scripts the engine side:
-
-- `reply(text)` queues the model's next reply. With nothing queued it answers "OK.". `with(|host| ..)` reaches the rest of the host: `host.model.calls(..)` for tool calls, `host.model.push(..)` for any model events.
-- Each call runs what it started to completion before it answers, so a scripted turn has ended by the time `sessions.send` replies. The clock moves only with `advance(ms)`, which also runs timers, timeouts and the watchdog.
-- `user_action(app, session, approval)` mints the token the window would when the person acts; pass it to `decide`.
-- `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back.
-- `log(session)` reads the events the host stored.
-
-A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
-
-The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. `proto::auth` refuses an app's `sessions.purge`, and another app's name on `approvals.list`, before the host sees the call. The shell's purge acts for the app it names: `engine.client().agents().purge(Some(app))`. The shell's purge deletes the sessions and what they own, clears the app's record and restarts its usage meter. `engine.agents().set_app_token_limit(Some(n))` gives each app a token limit to try that with (`crates/testkit/tests/agents_budget.rs`).
-
-The conformance suite's `agents.` group runs against this host and the engine's (`docs/conformance.md`).
+How the test engine serves this interface, and what it scripts: `docs/interfaces/agents-testing.md`.
