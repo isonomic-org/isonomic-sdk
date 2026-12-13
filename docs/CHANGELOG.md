@@ -11,13 +11,19 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - **Test engine:** `FakeAgents::answer_action(app, session, question)` mints as the window would. An answer with a token that is not good is refused with `missing_user_action`, after the open-question check. A good token is spent only when the host takes the answer. An answer with no token is still taken: the pinned harness neither requires nor accepts one. Moving the pin to the revision that does is a separate change, in which the testkit keeps the host's own token for each one it mints (`MemoryHost::answer_action`) and passes it to `answer_question`; from then an answer with no token is refused with `missing_user_action`.
 - **Engine:** serve `questions.user_action` by minting the token the host's `ScopeResolver::verify_answer_action` checks, and pass `questions.answer`'s `user_action` to the host's `answer_question`. This must land with the harness revision that checks answers: an engine on that revision without this change refuses every answer. **Window:** mint with `questions.user_action` when the person answers a question, and hand the token to the app that answers, or answer as the shell with its own. **Apps:** pass the token in `AnswerQuestion::user_action`.
 
+## Unreleased: `context_exceeded` for input over a model's context
+
+**Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
+
+- **Engine:** answer input over a model's context with `context_exceeded`, not `model_unavailable`: before the stream when it can tell, as the error chunk otherwise. **Window, apps:** treat `context_exceeded` as final for that input: shorten it (drop old turns, split the text) or offer a model with a larger context; do not retry as for `model_unavailable`.
+
 ## Unreleased: user-action tokens no longer appear in `Debug` output
 
 **No wire change**: a user-action token is still a plain string, and every fixture line reads and writes as before. In Rust every user-action token is now one type, `agents::UserActionToken`, whose `Debug` prints `UserActionToken(..)`, so a logged reply, request or frame never shows one. Its `==` compares two tokens of one length without stopping at the first differing byte.
 
 **Breaking for Rust:** build a token with `UserActionToken::new`, read it with `.as_str()` (or `.into_string()`).
 
-- `Reply::UserAction { token }` (also for `questions.user_action`) holds a `UserActionToken`.
+- `Reply::UserAction { token }` holds a `UserActionToken`.
 - `DecideApproval.user_action` and `RequestPermission.user_action` are `Option<UserActionToken>`.
 - Client: `Agents::user_action` returns a `UserActionToken`; `Agents::decide` and `Permissions::request` take `Option<&UserActionToken>`.
 - App crate: `AppContext::user_action` (`UserActionFuture`) yields a `UserActionToken`.
@@ -92,3 +98,5 @@ What to do:
 **No code or wire change.** New reusable workflow `.github/workflows/ui-qa-shared.yml` runs a caller-given UI QA command on Linux, and on macOS and Windows when the caller sets `macos` or `windows` (runner labels are inputs, for runners of a repository's own), optionally under `xvfb-run`, and uploads a caller-given path as `ui-qa-<os>` whatever the result. An optional `QA_EXTRA_KEY` secret turns on one extra command, the only step it is given to (code from the commit under test can still reach it, so pass it only from trusted triggers); without it that step is skipped with a notice. Checks read `ui-qa / linux` and so on. `docs/ci-ui-qa.md` has the caller and every input.
 
 - **Window, apps:** to use it, add a `ci-ui-qa.yml` from the template. **Engine:** nothing to do.
+
+Earlier entries: from reports fix, the same field order in every build (#139) in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
