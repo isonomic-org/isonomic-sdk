@@ -2,6 +2,10 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: the licence check looks only at the platforms Isonomic builds for
+
+**CI only; no wire or Rust change.** The dependency licence check in `rust-ci-shared.yml` now resolves the dependency graph for Linux, macOS and Windows on x86_64 and aarch64. A crate that comes in only for another target, such as the browser WebSocket crates under the device link's QUIC transport, is never compiled into anything Isonomic ships and no longer fails the check. The allow-list itself is unchanged. Callers pick this up when they move their pinned commit; nothing for the engine or the window.
+
 ## Unreleased: the device link, first slice: two computers on one network find each other and connect
 
 **Wire, additive; new crate.** `docs/interfaces/link.md` has it all. Another of the person's computers on the same local network is found by its transport key and connects to this engine over QUIC, dialled by key, with no server, relay or router port mapping. Role `control` only; approvals stay at the host; no pairing yet (both devices must already share the person's key log).
