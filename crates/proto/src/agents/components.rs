@@ -298,7 +298,11 @@ pub fn check(text: &str) -> Result<(), WireError> {
 /// The components text a session's model is given: `text`, only where
 /// display tools are offered on this profile and model; `None` elsewhere,
 /// since the components it describes are not offered.
-pub fn offered<'a>(text: Option<&'a str>, profile: Option<&Profile>, model: &str) -> Option<&'a str> {
+pub fn offered<'a>(
+    text: Option<&'a str>,
+    profile: Option<&Profile>,
+    model: &str,
+) -> Option<&'a str> {
     text.filter(|_| display::display_capable(profile, model))
 }
 

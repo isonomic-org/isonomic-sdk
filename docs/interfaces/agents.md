@@ -14,7 +14,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 
 | Method | Params | Reply |
 | --- | --- | --- |
-| `sessions.create` | `{ preset, title?, location_opt_in?, model? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's |
+| `sessions.create` | `{ preset, title?, location_opt_in?, model?, components? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's; `components` is the app's catalog text for the model (`agents-components.md`) |
 | `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }`. `limit` is the most a page holds (0 means 50); a page also stops before it would pass one frame, and `next` goes on from its last item, so a large `limit` is never `too_large` |
 | `sessions.open` | `{ session }` | `session_snapshot { summary, turn_open?, approvals, questions, awaiting_client }` |
 | `sessions.fork` | `{ session, at: {before_turn\|after_turn: turn}, reason? }` | `session_created { session }` |
@@ -77,6 +77,8 @@ An ask widget is a tool the model calls to ask the person something through a co
 {"type":"request","id":207,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-14","content":[{"type":"text","text":"The answer could not be read; ask in words."}],"error":{"code":"ask.unreadable","message":"The answer could not be read; ask in words."}}}
 ```
 
+What the model is told about the show and ask components, the rules for choosing them, the caps and per-turn limits, and the selection set: `docs/interfaces/agents-components.md`.
+
 ### Tool kits
 
 Kit tools (files, commands, the web, the browser) run in the engine like any engine tool, and a session is offered one only while its app holds a grant the tool could use (`docs/interfaces/permissions.md`). The types and the tool specs are harness-core's, re-exported as `isonomic_proto::agents::kits`: `FILES_SPECS` and `kit_spec` for the files kit's seven tools (`list_dir`, `read_file`, `search_files`, `write_file`, `edit_file`, `move_path`, `trash_path`), and `files_errors` for the codes a files call fails with (`files.not_linked`, `files.read_only` and the rest).
@@ -105,7 +107,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | --- | --- |
 | `capability_denied` | No `agents` capability; an app token called `sessions.purge` or `approvals.user_action`; an app named another app on `approvals.list`; or `sessions.create` named a model outside the manifest (see Rules) |
 | `not_found` | No such session, approval, question, preset or artifact for this caller (another app's ids too) |
-| `invalid_preset` | `presets.put` text did not validate, or it (or the prompt it composes) is over 8 MiB; the message lists why |
+| `invalid_preset` | `presets.put` text did not validate, or it (or the prompt it composes) is over 8 MiB; the message lists why. Also `sessions.create` with `components` over 4,096 bytes (`components: too long`) |
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
 | `not_at_turn_boundary` | A fork point inside a turn |
 | `continue_refused` | Nothing to continue, or the model cannot continue it |

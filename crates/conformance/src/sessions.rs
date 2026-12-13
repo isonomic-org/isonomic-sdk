@@ -189,7 +189,11 @@ pub async fn components(target: Target) -> Outcome {
             create
         };
         let over = owner.create_with(with(MAX_COMPONENTS_BYTES + 1)).await;
-        refused(over, ErrorCode::InvalidPreset, "components over 4,096 bytes")?;
+        refused(
+            over,
+            ErrorCode::InvalidPreset,
+            "components over 4,096 bytes",
+        )?;
         let (listed, _) = ok(owner.list(ListSessions::default()).await, "list")?;
         ensure(listed.is_empty(), || {
             format!("refused components left {} sessions", listed.len())

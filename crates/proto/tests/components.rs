@@ -6,9 +6,8 @@
 
 use isonomic_proto::agents::components::{
     self, catalog, check, entry, lane, offered, rules, tools_rules, within_caps, Admit,
-    CatalogError, Lane, Place, TurnLimits, ASK_IN_WORDS, ASK_LIMIT, ENTRIES,
-    MAX_ASKS_PER_TURN, MAX_ASK_TOOLS, MAX_COMPONENTS_BYTES, MAX_SHOWS_PER_TURN, RULES,
-    SHOW_LIMIT,
+    CatalogError, Lane, Place, TurnLimits, ASK_IN_WORDS, ASK_LIMIT, ENTRIES, MAX_ASKS_PER_TURN,
+    MAX_ASK_TOOLS, MAX_COMPONENTS_BYTES, MAX_SHOWS_PER_TURN, RULES, SHOW_LIMIT,
 };
 use isonomic_proto::agents::display::{DISPLAY_SPECS, SMALLEST_MODEL};
 use isonomic_proto::agents::schema::Profile;
@@ -46,7 +45,7 @@ fn every_spec_has_an_entry_and_every_entry_a_tool() {
 }
 
 #[test]
-fn the_countable_bounds_are_the_published_ones() {
+fn the_countable_bounds_are_the_documented_ones() {
     let bound = |name: &str| {
         let c = entry(name).and_then(|e| e.count).unwrap();
         (c.min, c.max)

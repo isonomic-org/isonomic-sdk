@@ -10,6 +10,14 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-13 · Components on `sessions.create`, the rules for choosing them, a selection set (needs-master)
+
+- **Built:** `sessions.create { components? }` (at most 4,096 bytes, else `invalid_preset`), `isonomic_proto::agents::components` (rules, entries with countable bounds, the catalog builder, the caps of 5 show and 5 ask tools always offered, the per-turn limits of 3 shows and 2 asks), the selection set with its checks and score, `FakeAgents::components`, the conformance check `agents.components`, fixture lines 232 and 233.
+- **Decided:** every app with a token is first-party, so no manifest capability gates the text; a View or third-party caller is refused once the engine admits one. The test engine keeps the text beside the host, offered only where `display_capable` holds, and a fork inherits it. An ask past the per-turn limit ends with `ask.limit`.
+- **Open, for the harness:** the pinned host has no `CreateOptions.components`, still caps ask widgets at 4, and holds no per-turn limits. When it adds them, move the pin, pass the text through, and replace the test engine's own bookkeeping.
+- **Next, each needing the harness first:** `confirm` and batch approval on `approval.request` (event schema, needs-master); `call` and `tool` on live deltas and the `tool_output` kind; `tier` and `actions` on the spec tables for the widget tier; the general user-action token on `tools.result` for asks, `questions.answer` and `sessions.send`.
+- Labelled needs-master: it adds to the wire.
+
 ## 2026-12-09 · A query on a listed schema runs read-only
 
 - `proto::auth` gains `SchemaAccess`, `schema_access` and `authorize_read`: a `sql.query` or `sql.subscribe` on a schema the app lists but does not own must be one plain read (`proto::sql::is_plain_read`), else `capability_denied`. The test engine and the `sql.schemas` conformance check refuse such a query; two fixture lines (id 78).

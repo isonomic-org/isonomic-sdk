@@ -19,24 +19,23 @@ use crate::agents::{self, AgentsState, FakeAgents};
 /// Each session's components text.
 pub(crate) type Texts = HashMap<SessionId, String>;
 
-/// Answer a `sessions.create` or `sessions.fork`; any other call comes
-/// back unanswered.
+/// Answer a `sessions.create` or `sessions.fork`, and keep the text.
 pub(crate) fn answer(
     agents: &mut AgentsState,
     host: &HostCaller,
     call: Call,
-) -> Result<Result<Reply, WireError>, Call> {
+) -> Result<Reply, WireError> {
     match call {
-        Call::SessionsCreate(create) => Ok(created(agents, host, create)),
+        Call::SessionsCreate(create) => created(agents, host, create),
         Call::SessionsFork(fork) => {
             let parent = agents.components.get(&fork.session).cloned();
-            let reply = agents::answer(&agents.memory, host, Call::SessionsFork(fork));
-            if let (Ok(Reply::SessionCreated { session }), Some(text)) = (&reply, parent) {
+            let reply = agents::answer(&agents.memory, host, Call::SessionsFork(fork))?;
+            if let (Reply::SessionCreated { session }, Some(text)) = (&reply, parent) {
                 agents.components.insert(session.clone(), text);
             }
             Ok(reply)
         }
-        call => Err(call),
+        call => agents::answer(&agents.memory, host, call),
     }
 }
 

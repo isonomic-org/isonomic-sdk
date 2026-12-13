@@ -60,7 +60,9 @@ fn every_component_is_expected_somewhere() {
 fn every_counted_bound_is_tried_inside_and_outside() {
     let cases = all();
     for e in ENTRIES.iter().filter(|e| e.count.is_some()) {
-        let inside = cases.iter().any(|c| c.expect == e.name && c.count.is_some());
+        let inside = cases
+            .iter()
+            .any(|c| c.expect == e.name && c.count.is_some());
         assert!(inside, "no counted case for {}", e.name);
     }
     // Words-only cases just outside a bound: the table, and the numbers
@@ -76,7 +78,9 @@ fn every_counted_bound_is_tried_inside_and_outside() {
     let metrics = entry("show_metrics").unwrap().count.unwrap();
     let outside = near("show_metrics");
     assert!(outside.iter().any(|n| *n < metrics.min));
-    assert!(outside.iter().any(|n| metrics.max.is_some_and(|max| *n > max)));
+    assert!(outside
+        .iter()
+        .any(|n| metrics.max.is_some_and(|max| *n > max)));
 }
 
 #[test]
@@ -99,7 +103,10 @@ fn a_case_that_breaks_a_rule_is_found() {
 #[test]
 fn a_reply_is_its_first_show_or_ask_call() {
     assert_eq!(Outcome::of_calls([]), Outcome::Words);
-    assert_eq!(Outcome::of_calls(["read_file", "web_search"]), Outcome::Words);
+    assert_eq!(
+        Outcome::of_calls(["read_file", "web_search"]),
+        Outcome::Words
+    );
     assert_eq!(
         Outcome::of_calls(["read_file", "show_table", "ask_user"]),
         Outcome::Component("show_table".into())
