@@ -176,3 +176,46 @@ async fn streams_past_the_limit_are_refused_on_both_ends() {
     link.open(Service::Roster).await.unwrap();
     let _ = key(9);
 }
+
+#[tokio::test]
+async fn a_device_added_in_entries_the_host_lacks_is_admitted_after_catch_up() {
+    let network = FakeNetwork::new();
+    let desktop = device(&network, DESKTOP, 1, vec![Role::Control]);
+    let laptop = device(&network, LAPTOP, 2, vec![]);
+    desktop.roster.add(DESKTOP);
+    laptop.roster.copy_log(&desktop.roster);
+    laptop.roster.add(LAPTOP);
+    serve(&desktop, None);
+    let link = laptop.node.connect(desktop.node.key()).await.unwrap();
+    assert_eq!(link.roles(), &[Role::Control]);
+    assert_eq!(desktop.roster.log(), laptop.roster.log());
+}
+
+#[tokio::test]
+async fn a_host_added_in_entries_the_caller_lacks_is_admitted_after_catch_up() {
+    let network = FakeNetwork::new();
+    let desktop = device(&network, DESKTOP, 1, vec![Role::Control]);
+    let laptop = device(&network, LAPTOP, 2, vec![]);
+    desktop.roster.add(LAPTOP);
+    laptop.roster.copy_log(&desktop.roster);
+    desktop.roster.add(DESKTOP);
+    serve(&desktop, None);
+    laptop.node.connect(desktop.node.key()).await.unwrap();
+    assert_eq!(laptop.roster.log(), desktop.roster.log());
+}
+
+#[tokio::test]
+async fn a_newer_log_that_does_not_add_the_caller_is_still_refused() {
+    let network = FakeNetwork::new();
+    let desktop = device(&network, DESKTOP, 1, vec![Role::Control]);
+    let laptop = device(&network, LAPTOP, 2, vec![]);
+    desktop.roster.add(DESKTOP);
+    laptop.roster.copy_log(&desktop.roster);
+    laptop.roster.add("tablet-77bb");
+    serve(&desktop, None);
+    let refused = laptop.node.connect(desktop.node.key()).await;
+    assert!(
+        matches!(refused, Err(LinkError::Refused(RefuseCode::NotMember))),
+        "{refused:?}"
+    );
+}

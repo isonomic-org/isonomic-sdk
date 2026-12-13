@@ -7,7 +7,8 @@
 //! record against the key log, and only then says who it is; to anything
 //! else it answers `net.refuse` with a code and closes. Each side checks
 //! the other's record against the key the transport authenticated, so a
-//! record copied from another device is refused. Whichever side holds the
+//! record copied from another device is refused. A device added in entries
+//! this side lacks is checked once the logs are level. Whichever side holds the
 //! newer key log sends the entries the other lacks; the acceptor's
 //! `net.ready` ends it.
 
@@ -89,6 +90,38 @@ where
     LinkError::Rejected(code)
 }
 
+/// Check the other side's record now, or, when this device does not know
+/// it yet but the other holds a newer log, after the logs are level
+/// (`None`): the device may be added in the entries it brings.
+fn check_or_defer(
+    membership: &dyn Membership,
+    peer: &TransportKey,
+    person: Option<&str>,
+    theirs: &Hello,
+) -> Result<Option<String>, RefuseCode> {
+    match membership.check(peer, person, &theirs.record) {
+        Ok(device) => Ok(Some(device)),
+        Err(RefuseCode::NotMember) if membership.compare(&theirs.tip) == TipOrder::WeAreBehind => {
+            Ok(None)
+        }
+        Err(code) => Err(code),
+    }
+}
+
+/// The device a deferred check finds, against the levelled log.
+fn recheck(
+    membership: &dyn Membership,
+    peer: &TransportKey,
+    person: Option<&str>,
+    theirs: &Hello,
+    checked: Option<String>,
+) -> Result<String, RefuseCode> {
+    match checked {
+        Some(device) => Ok(device),
+        None => membership.check(peer, person, &theirs.record),
+    }
+}
+
 /// Bring the two key logs level, once both tips are known. The side that
 /// is ahead sends; a fork refuses: the acceptor says so, the caller waits
 /// to hear it.
@@ -153,11 +186,16 @@ where
     let Some(version) = negotiate(LINK_VERSIONS, &theirs.versions) else {
         return Err(refuse(stream, RefuseCode::Version).await);
     };
-    let device = match membership.check(peer, None, &theirs.record) {
-        Ok(device) => device,
+    let checked = check_or_defer(membership, peer, None, &theirs);
+    let checked = match checked {
+        Ok(checked) => checked,
         Err(code) => return Err(refuse(stream, code).await),
     };
     level(stream, membership, &theirs, false, wait).await?;
+    let device = match recheck(membership, peer, None, &theirs, checked) {
+        Ok(device) => device,
+        Err(code) => return Err(refuse(stream, code).await),
+    };
     match next(stream, wait).await? {
         LinkFrame::Ready { roles } => Ok(Outcome {
             device,
@@ -199,15 +237,24 @@ where
     let Some(person) = theirs.person.as_deref() else {
         return Err(refuse(stream, RefuseCode::NotMember).await);
     };
-    let device = match membership.check(peer, Some(person), &theirs.record) {
-        Ok(device) => device,
+    let own = membership.hello();
+    // A device added in entries this host lacks is only known once it has
+    // sent them: then this host says who it is first, to a caller that
+    // names this host's person and holds a newer log.
+    let checked = match person == own.person {
+        true => check_or_defer(membership, peer, Some(person), &theirs),
+        false => membership.check(peer, Some(person), &theirs.record).map(Some),
+    };
+    let checked = match checked {
+        Ok(checked) => checked,
         Err(code) => return Err(refuse(stream, code).await),
     };
-    let roles = match access.roles(&device) {
-        Some(roles) if !full => roles,
-        _ => return Err(refuse(stream, RefuseCode::NotAllowed).await),
-    };
-    let own = membership.hello();
+    let allowed = |device: &str| access.roles(device).filter(|_| !full);
+    if let Some(device) = &checked {
+        if allowed(device).is_none() {
+            return Err(refuse(stream, RefuseCode::NotAllowed).await);
+        }
+    }
     let hello = Hello {
         versions: LINK_VERSIONS.to_vec(),
         kind: None,
@@ -217,6 +264,13 @@ where
     };
     send(stream, &LinkFrame::Hello(hello)).await?;
     level(stream, membership, &theirs, true, wait).await?;
+    let device = match recheck(membership, peer, Some(person), &theirs, checked) {
+        Ok(device) => device,
+        Err(code) => return Err(refuse(stream, code).await),
+    };
+    let Some(roles) = allowed(&device) else {
+        return Err(refuse(stream, RefuseCode::NotAllowed).await);
+    };
     send(
         stream,
         &LinkFrame::Ready {
