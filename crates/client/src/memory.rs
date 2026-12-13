@@ -149,6 +149,7 @@ impl Memory {
         let (_, events) = self.client.open(self.token.clone(), call).await?;
         Ok(MemoryStream {
             events,
+            behind: false,
             client: self.client.clone(),
             token: self.token.clone(),
         })
@@ -207,6 +208,8 @@ impl Memory {
 /// Live memory changes. Dropping it unsubscribes.
 pub struct MemoryStream {
     events: Subscription,
+    /// The engine said it dropped changes for this stream.
+    behind: bool,
     client: Client,
     token: Option<Token>,
 }
@@ -216,18 +219,27 @@ impl MemoryStream {
         self.events.id()
     }
 
-    /// Whether it ended because it was not read fast enough (see
-    /// [`crate::MAX_QUEUED`]); list again to catch up.
+    /// Whether it ended because changes were missed: it was not read fast
+    /// enough here (see [`crate::MAX_QUEUED`]), or the engine fell behind
+    /// and sent `memory_behind`. List again and subscribe again to catch
+    /// up.
     pub fn overflowed(&self) -> bool {
-        self.events.overflowed()
+        self.behind || self.events.overflowed()
     }
 
     /// The next change; `None` once the connection drops (subscribe and
     /// list again after reconnecting) or the stream overflowed.
     pub async fn next(&mut self) -> Option<MemoryChange> {
+        if self.behind {
+            return None;
+        }
         loop {
             match self.events.next().await? {
                 Event::MemoryChanged(change) => return Some(*change),
+                Event::MemoryBehind {} => {
+                    self.behind = true;
+                    return None;
+                }
                 _ => continue,
             }
         }

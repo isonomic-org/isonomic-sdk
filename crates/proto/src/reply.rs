@@ -218,6 +218,9 @@ pub enum Event {
     Connection(connections::Connection),
     /// A memory the subscriber reaches was created, revised or deleted.
     MemoryChanged(Box<memory::MemoryChange>),
+    /// A memory stream's last event: the engine dropped changes this
+    /// subscriber had not taken yet. List again and subscribe again.
+    MemoryBehind {},
 }
 
 impl Event {
@@ -226,7 +229,7 @@ impl Event {
         match self {
             Event::ModelChunk(chunk) => chunk.stop.is_some(),
             Event::DownloadProgress(progress) => progress.outcome.is_some(),
-            Event::SessionEnded(_) => true,
+            Event::SessionEnded(_) | Event::MemoryBehind {} => true,
             _ => false,
         }
     }

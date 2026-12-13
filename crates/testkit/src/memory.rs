@@ -17,9 +17,7 @@ use isonomic_proto::memory::{
     MemoryId, MemoryKind, MemoryOp, MemoryOrigin, MemoryPage, MemorySettings, MemorySource,
     Resolved, Revision, Scope, ScopeKind,
 };
-use isonomic_proto::{
-    Call, Capabilities, ErrorCode, Event, Reply, ServerMessage, Token, WireError,
-};
+use isonomic_proto::{Call, ErrorCode, Event, Reply, ServerMessage, Token, WireError};
 use tokio::sync::broadcast;
 
 use crate::conn::{failure, result, Conn};
@@ -227,7 +225,12 @@ impl MemoryState {
             .values()
             .find(|s| s.memory.scope == scope && normalized(&s.memory.text) == same);
         if let Some(existing) = existing {
-            return Ok(existing.memory.clone());
+            // The same words with another kind: the kind is revised.
+            let (id, was) = (existing.memory.id.clone(), existing.memory.kind);
+            if was == kind {
+                return Ok(existing.memory.clone());
+            }
+            return Ok(self.revise(&id, None, Some(kind), origin));
         }
         let now = self.tick();
         let salt = self.salt();
@@ -311,6 +314,18 @@ fn answer(state: &State, caller: Caller<'_>, call: Call) -> Result<Reply, WireEr
             let kind = edit.kind.filter(|k| *k != current.kind);
             if text.is_none() && kind.is_none() {
                 return Ok(Reply::Memory(Box::new(current)));
+            }
+            if let Some(text) = &text {
+                let same = normalized(text);
+                let taken = memory.store.values().any(|s| {
+                    s.memory.id != current.id
+                        && s.memory.scope == current.scope
+                        && normalized(&s.memory.text) == same
+                });
+                if taken {
+                    let message = "another memory in that scope already says this";
+                    return Err(error(ErrorCode::BadRequest, message));
+                }
             }
             let saved = memory.revise(&edit.id, text, kind, MemoryOrigin::Person);
             Ok(Reply::Memory(Box::new(saved)))
@@ -399,26 +414,45 @@ pub(crate) async fn dispatch(
                 Ok(scope) => scope,
                 Err(error) => return Some(failure(id, error)),
             };
+            let app = match caller {
+                Caller::Shell => None,
+                Caller::App { id, .. } => Some(id.to_string()),
+            };
             let mut changes = state.memory.lock().unwrap().changes.subscribe();
             let subscription = conn.open_subscription();
             let reply = result(id, Reply::MemoryStream { subscription });
             let _ = conn.out.send(reply).await;
-            // The caller as it was at subscribe time, owned by the task.
-            let who: Option<(String, Capabilities)> = match caller {
-                Caller::Shell => None,
-                Caller::App { id, capabilities } => Some((id.to_string(), capabilities.clone())),
-            };
             let out = conn.out.clone();
+            let state = Arc::clone(state);
+            let owner = token.clone();
             let task = tokio::spawn(async move {
                 loop {
                     let change = match changes.recv().await {
                         Ok(change) => change,
-                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            // Changes were dropped: say so and end, so the
+                            // subscriber lists again instead of going stale.
+                            let message = ServerMessage::Event {
+                                subscription,
+                                event: Event::MemoryBehind {},
+                            };
+                            let _ = out.send(message).await;
+                            return;
+                        }
                         Err(broadcast::error::RecvError::Closed) => return,
                     };
-                    let caller = match &who {
-                        None => Caller::Shell,
-                        Some((id, capabilities)) => Caller::App { id, capabilities },
+                    // The app's grant as it is now: `apps.grant` may have
+                    // narrowed it since the subscription opened.
+                    let grant = match &owner {
+                        None => None,
+                        Some(token) => match state.grants.lock().unwrap().get(token) {
+                            Some(grant) => Some(grant.manifest.capabilities.clone()),
+                            None => return,
+                        },
+                    };
+                    let caller = match (&grant, &app) {
+                        (Some(capabilities), Some(id)) => Caller::App { id, capabilities },
+                        _ => Caller::Shell,
                     };
                     let seen = memory_reaches(caller, &change.scope)
                         && scope.as_ref().is_none_or(|s| s.holds(&change.scope));

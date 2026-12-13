@@ -56,3 +56,6 @@
 {"type":"response","id":626,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not reach the person's memory"}}
 {"type":"request","id":627,"token":"tok-notes-1","method":"memory.list","params":{}}
 {"type":"response","id":627,"error":{"code":"capability_denied","message":"app com.isonomic.notes may not use memory"}}
+{"type":"event","subscription":41,"event":"memory_behind","data":{}}
+{"type":"request","id":629,"method":"memory.edit","params":{"id":"m-3","text":"is vegetarian"}}
+{"type":"response","id":629,"error":{"code":"bad_request","message":"another memory in that scope already says this"}}
