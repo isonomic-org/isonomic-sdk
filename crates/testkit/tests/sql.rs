@@ -186,6 +186,27 @@ async fn schemas_own_listed_and_foreign() {
     assert!(contacts.query("select * from people", vec![]).await.is_ok());
     let write = contacts.execute("delete from people", vec![]).await;
     assert_eq!(code(write), ErrorCode::CapabilityDenied);
+    // Reads only, whichever method carries the statement.
+    let query = contacts
+        .query("delete from people returning *", vec![])
+        .await;
+    assert_eq!(code(query), ErrorCode::CapabilityDenied);
+    let live = contacts.live("select 1; delete from people", vec![]).await;
+    assert_eq!(code(live), ErrorCode::CapabilityDenied);
+    let locked = contacts.query("select * from people for update", vec![]);
+    assert_eq!(code(locked.await), ErrorCode::CapabilityDenied);
+    let ran: Vec<String> = engine
+        .sql()
+        .statements()
+        .into_iter()
+        .map(|c| c.sql)
+        .collect();
+    assert!(ran
+        .iter()
+        .all(|s| !s.contains("delete from people") && !s.contains("for update")));
+    // Its own schema takes any statement through a query.
+    let own = sql.query("delete from t returning id", vec![]).await;
+    assert!(own.is_ok());
     // Anyone else's: nothing.
     let notes = sql.in_schema("notes");
     assert_eq!(
