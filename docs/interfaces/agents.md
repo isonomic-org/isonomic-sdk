@@ -105,30 +105,16 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | --- | --- |
 | `capability_denied` | No `agents` capability; an app token called `sessions.purge` or `approvals.user_action`; an app named another app on `approvals.list`; or `sessions.create` named a model outside the manifest (see Rules) |
 | `not_found` | No such session, approval, question, preset or artifact for this caller (another app's ids too) |
-| `invalid_preset` | `presets.put` text did not validate; the message lists why |
+| `invalid_preset` | `presets.put` text did not validate, or it (or the prompt it composes) is over 8 MiB; the message lists why |
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
 | `not_at_turn_boundary` | A fork point inside a turn |
 | `continue_refused` | Nothing to continue, or the model cannot continue it |
 | `not_allowed_to_decide` / `missing_user_action` / `already_decided` | `approvals.decide` refused; `not_allowed_to_decide` also for `questions.answer` from a caller that may not decide (a View or third-party code), and nothing is written |
 | `session_failed` | The session failed and takes no more input |
-| `invalid_tools` | Specs that are not client tools, names already taken, or names kept for computer control |
-| `bad_request` | `sessions.send` with nothing in it (blank text, no attachment or mention); a title on `sessions.create` or `sessions.rename` over 200 bytes or holding a control character |
+| `invalid_tools` | Specs that are not client tools, names already taken, names kept for computer control, or a tool list over 8 MiB as JSON |
+| `bad_request` | `sessions.send` with nothing in it (blank text, no attachment or mention); a title on `sessions.create` or `sessions.rename` over 200 bytes or holding a control character; a message, an answer, a worded decision or a client tool's error over 8 MiB as JSON |
 | `unknown_subscription` | Unsubscribing from a stream that ended or is not the caller's |
 
 ## Testing
 
-The testkit serves every agents call with harness-host's `MemoryHost` (at the commit the workspace pins), behind the same client API, so apps test sessions without the engine. The token check comes first, through `proto::auth`; the host then keeps apps apart exactly as the engine's does. Every granted app is first-party.
-
-`TestEngine::agents()` scripts the engine side:
-
-- `reply(text)` queues the model's next reply. With nothing queued it answers "OK.". `with(|host| ..)` reaches the rest of the host: `host.model.calls(..)` for tool calls, `host.model.push(..)` for any model events.
-- Each call runs what it started to completion before it answers, so a scripted turn has ended by the time `sessions.send` replies. The clock moves only with `advance(ms)`, which also runs timers, timeouts and the watchdog.
-- `user_action(app, session, approval)` mints the token the window would when the person acts; pass it to `decide`.
-- `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back. A dropped connection does the same: after `TestEngine::go_offline()` every app that had called on it is gone for the host (an open client tool call leaves its session `awaiting_client`) before the client sees the connection end, and it is back with its first call on a new connection.
-- `log(session)` reads the events the host stored.
-
-A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
-
-The host keys approvals, questions and client tool calls by (session, id), so equal ids in two sessions never meet; a call naming the wrong session answers `not_found`. `proto::auth` refuses an app's `sessions.purge`, and another app's name on `approvals.list`, before the host sees the call. The shell's purge acts for the app it names: `engine.client().agents().purge(Some(app))`. The shell's purge deletes the sessions and what they own, clears the app's record and restarts its usage meter. `engine.agents().set_app_token_limit(Some(n))` gives each app a token limit to try that with (`crates/testkit/tests/agents_budget.rs`).
-
-The conformance suite's `agents.` group runs against this host and the engine's (`docs/conformance.md`).
+How the test engine serves this interface, and what it scripts: `docs/interfaces/agents-testing.md`.
