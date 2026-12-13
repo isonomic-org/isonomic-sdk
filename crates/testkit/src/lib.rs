@@ -15,6 +15,7 @@
 
 mod agents;
 mod agents_map;
+mod agents_restart;
 mod blobs;
 mod catalogue;
 mod conn;
@@ -31,6 +32,9 @@ mod permissions;
 mod presence;
 mod providers;
 mod recovery;
+mod skills;
+mod skills_actions;
+mod skills_store;
 mod sql;
 mod system;
 mod user_actions;
@@ -48,6 +52,7 @@ pub use models::{FakeModels, Gate, Step};
 pub use oversize::Unsent;
 pub use permissions::FakePermissions;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
+pub use skills::FakeSkills;
 pub use sql::{FakeSql, SqlCall};
 
 use std::collections::HashMap;
@@ -108,6 +113,8 @@ pub(crate) struct State {
     /// Lock `grants`, then `agents`, then `permissions`, when more than
     /// one is held.
     pub(crate) permissions: Mutex<permissions::PermissionsState>,
+    /// The skills the host offers and the window lists. Locked last.
+    pub(crate) skills: Arc<skills_store::Store>,
     /// Lock it last, after `permissions`.
     pub(crate) files: Mutex<files::FilesState>,
     /// Changes in linked folders, for every shell status subscription.
@@ -168,6 +175,13 @@ impl State {
         // Narrow before `grants` is let go: a permission granted meanwhile
         // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
+        let asked = manifest.capabilities.agents.as_ref();
+        let skills = asked.and_then(|a| a.skills.as_ref()).map(|s| s.save);
+        self.skills.allow(&manifest.id, skills);
+        // The host offers `skill_save` only to sessions of an app that may
+        // save; one already open keeps the tool but is refused at the call.
+        let save = skills == Some(true);
+        self.agents.lock().unwrap().allow_skill_save(&app, save);
         drop(grants);
         // A dropped folder's changes can no longer be undone.
         files::sync(self);
@@ -206,6 +220,7 @@ impl TestEngine {
             services: vec![healthy("postgres", 1)],
             cold_start_ms: Some(150),
         };
+        let skills = Arc::new(skills_store::Store::default());
         Self {
             state: Arc::new(State {
                 system: Mutex::new(system),
@@ -228,7 +243,8 @@ impl TestEngine {
                 downloads: Mutex::new(downloads::DownloadsState::default()),
                 identity: Mutex::new(identity::IdentityState::default()),
                 faults: Mutex::new(HashMap::new()),
-                agents: Mutex::new(agents::AgentsState::default()),
+                agents: Mutex::new(agents::AgentsState::with_skills(skills.clone())),
+                skills,
                 connections: Mutex::new(connections::ConnectionsState::default()),
                 permissions: Mutex::new(permissions::PermissionsState::default()),
                 connection_changes: broadcast::channel(64).0,
@@ -340,6 +356,14 @@ impl TestEngine {
     /// to show.
     pub fn permissions(&self) -> FakePermissions {
         FakePermissions {
+            state: Arc::clone(&self.state),
+        }
+    }
+
+    /// The skills the engine keeps: add bundled, app and personal skills,
+    /// and mint the person's user-action tokens.
+    pub fn skills(&self) -> FakeSkills {
+        FakeSkills {
             state: Arc::clone(&self.state),
         }
     }

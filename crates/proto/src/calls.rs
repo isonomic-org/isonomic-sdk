@@ -80,6 +80,14 @@ impl Call {
         "models.providers",
         "models.provider_add",
         "models.provider_remove",
+        "skills.list",
+        "skills.get",
+        "skills.put",
+        "skills.approve",
+        "skills.enable",
+        "skills.pin",
+        "skills.remove",
+        "skills.user_action",
         "files.changes",
         "files.undo",
     ];
@@ -159,6 +167,14 @@ impl Call {
             Call::ModelsProviders(_) => "models.providers",
             Call::ModelsProviderAdd(_) => "models.provider_add",
             Call::ModelsProviderRemove(_) => "models.provider_remove",
+            Call::SkillsList(_) => "skills.list",
+            Call::SkillsGet(_) => "skills.get",
+            Call::SkillsPut(_) => "skills.put",
+            Call::SkillsApprove(_) => "skills.approve",
+            Call::SkillsEnable(_) => "skills.enable",
+            Call::SkillsPin(_) => "skills.pin",
+            Call::SkillsRemove(_) => "skills.remove",
+            Call::SkillsUserAction(_) => "skills.user_action",
             Call::FilesChanges(_) => "files.changes",
             Call::FilesUndo(_) => "files.undo",
         }
@@ -239,15 +255,24 @@ impl Call {
             | Call::PermissionsList(_)
             | Call::PermissionsRevoke(_)
             | Call::PermissionsRequest(_) => Interface::Permissions,
+            Call::SkillsList(_)
+            | Call::SkillsGet(_)
+            | Call::SkillsPut(_)
+            | Call::SkillsApprove(_)
+            | Call::SkillsEnable(_)
+            | Call::SkillsPin(_)
+            | Call::SkillsRemove(_)
+            | Call::SkillsUserAction(_) => Interface::Skills,
             Call::FilesChanges(_) | Call::FilesUndo(_) => Interface::Files,
         }
     }
 
     /// Calls only the window makes, whatever an app's capabilities: the
     /// model install calls, minting a person's user-action token, granting
-    /// or revoking a permission, undoing a change in a linked folder, and
-    /// purging an app's sessions (which also clears the app's usage meter
-    /// and the record of what it did).
+    /// or revoking a permission, undoing a change in a linked folder,
+    /// approving, switching, pinning or removing a skill or minting its
+    /// token, and purging an app's sessions (which also clears the app's
+    /// usage meter and the record of what it did).
     pub fn window_only(&self) -> bool {
         self.installs_models()
             || matches!(
@@ -256,6 +281,11 @@ impl Call {
                     | Call::SessionsPurge(_)
                     | Call::PermissionsGrant(_)
                     | Call::PermissionsRevoke(_)
+                    | Call::SkillsApprove(_)
+                    | Call::SkillsEnable(_)
+                    | Call::SkillsPin(_)
+                    | Call::SkillsRemove(_)
+                    | Call::SkillsUserAction(_)
                     | Call::FilesUndo(_)
             )
     }
