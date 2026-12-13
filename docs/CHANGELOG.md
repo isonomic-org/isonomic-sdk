@@ -9,6 +9,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - **Engine:** map built-in connections to `Server::Builtin { connector }`. On `connections.add`, refuse with `bad_request` a `connector` that is no catalogue key or that the catalogue does not hold; otherwise add it like any other connection (`needs_sign_in` when the service wants a browser sign-in, `connections.sign_in` then works as for a remote server). Run the conformance suite.
 - **Window:** offer built-in connectors from the catalogue, sending the key as `connector` (and as `key`, for the logo), and show such a connection by name and logo with no address or command. `Server` is `#[non_exhaustive]`, so Rust code that matches on it builds as before. **Apps:** nothing to do.
 
+## Unreleased: `context_exceeded` for input over a model's context
+
+**Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
+
+- **Engine:** answer input over a model's context with `context_exceeded`, not `model_unavailable`: before the stream when it can tell, as the error chunk otherwise. **Window, apps:** treat `context_exceeded` as final for that input: shorten it (drop old turns, split the text) or offer a model with a larger context; do not retry as for `model_unavailable`.
+
 ## Unreleased: user-action tokens no longer appear in `Debug` output
 
 **No wire change**: a user-action token is still a plain string, and every fixture line reads and writes as before. In Rust every user-action token is now one type, `agents::UserActionToken`, whose `Debug` prints `UserActionToken(..)`, so a logged reply, request or frame never shows one. Its `==` compares two tokens of one length without stopping at the first differing byte.
@@ -97,4 +103,4 @@ What to do:
 
 - **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
 
-Earlier entries: from models that always reason, on a machine where reasoning is off in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from models that always reason, on a machine where reasoning is off (docs) in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
