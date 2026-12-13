@@ -43,6 +43,8 @@ pub(crate) struct AgentsState {
     pub(crate) known: HashSet<String>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
+    /// Each session's components text, as its model is given it.
+    pub(crate) components: crate::components::Texts,
 }
 
 impl AgentsState {
@@ -54,6 +56,7 @@ impl AgentsState {
             cfg,
             known: HashSet::new(),
             actions: UserActions::default(),
+            components: Default::default(),
         }
     }
 }
@@ -192,8 +195,11 @@ pub(crate) fn answer(
             .map(|list| Reply::Presets(list.into_iter().map(map::preset_summary).collect())),
         Call::PresetsGet(r) => run(memory, host.get_preset(caller, &r.preset))
             .map(|p| Reply::Preset(Box::new(map::preset(p)))),
-        Call::PresetsPut(r) => run(memory, host.put_preset(caller, r.text))
-            .map(|reference| Reply::PresetSaved { reference }),
+        Call::PresetsPut(r) => {
+            crate::components::reserved_sections(&r.text)?;
+            run(memory, host.put_preset(caller, r.text))
+                .map(|reference| Reply::PresetSaved { reference })
+        }
         Call::ArtifactsGet(r) => {
             let found = run(memory, host.get_artifact(caller, &r.artifact, r.version));
             let chunk = map::artifact(found.map_err(map::error)?, r.offset, r.length)?;
