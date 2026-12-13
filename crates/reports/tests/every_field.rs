@@ -140,7 +140,9 @@ fn filled(component: Component) -> Report {
 }
 
 fn write(report: &Report) -> Value {
-    report.to_json(&build(), &system(), Some(HOME), 1_700_000_000)
+    report
+        .document(&build(), &system(), Some(HOME), 1_700_000_000)
+        .to_value()
 }
 
 fn survivors(doc: &Value) -> Vec<&'static str> {

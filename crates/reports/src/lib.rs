@@ -7,7 +7,8 @@
 //! with the same scrubbing, from this crate; neither sends anything. This
 //! crate builds without Isonomic UI.
 //!
-//! - [`Report`]: the document, with the build and system it came from.
+//! - [`Report`]: the document, with the build and system it came from;
+//!   [`Report::document`] writes it with its fields in a fixed order.
 //! - [`scrub`]: what never goes in a report (home paths and user names,
 //!   quoted text, secrets by name and by shape, URLs' credentials and
 //!   queries, emails, IDs, overlong messages), applied to every field.
@@ -26,6 +27,9 @@ mod patterns;
 pub mod scrub;
 pub mod secrets;
 
+use std::collections::HashMap;
+
+use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{json, Map, Value};
 
 /// The report format this crate writes.
@@ -148,17 +152,19 @@ impl Report {
         }
     }
 
-    /// The document as written: every field but `format`, `id` and the
-    /// build pins scrubbed against `home` ([`scrub::value`]), `extra`
-    /// included.
-    pub fn to_json(
+    /// The document as written, its fields in the order of
+    /// `docs/reports.md` in every build: every field but `format`, `id` and
+    /// the build pins scrubbed against `home` ([`scrub::value`]), `extra`
+    /// included. Serialize it, or use [`Document::to_string`] or
+    /// [`Document::to_pretty`], to write the file.
+    pub fn document(
         &self,
         build: &Build,
         system: &System,
         home: Option<&str>,
         unix_secs: u64,
-    ) -> Value {
-        let mut extra = Map::new();
+    ) -> Document {
+        let mut owned = Vec::new();
         let component = match &self.component {
             Component::Window => json!({ "id": "window" }),
             Component::App { id, version } => json!({ "id": id, "version": version }),
@@ -169,11 +175,11 @@ impl Report {
                 restarts,
                 last_exit,
             } => {
-                extra.insert(
-                    "service".into(),
+                owned.push((
+                    "service".to_string(),
                     json!({ "name": name, "version": version, "restarts": restarts,
                             "last_exit": last_exit }),
-                );
+                ));
                 json!({ "id": format!("engine/{name}"), "version": version })
             }
             Component::ModelServer {
@@ -183,60 +189,207 @@ impl Report {
                 restarts,
                 last_exit,
             } => {
-                extra.insert(
-                    "model".into(),
+                owned.push((
+                    "model".to_string(),
                     json!({ "id": model, "runtime": runtime, "restarts": restarts,
                             "last_exit": last_exit }),
-                );
+                ));
                 json!({ "id": format!("engine/{runtime}"), "version": version })
             }
         };
-        let mut doc = json!({
-            "format": FORMAT,
-            "kind": self.kind.as_str(),
-            "component": component,
-            "product": {
-                "version": build.version,
-                "build": build.build,
-                "arch": build.arch,
-                "pins": { "sdk": build.sdk, "chat": build.chat, "engine": build.engine },
-            },
-            "system": {
-                "macos": system.os_version,
-                "profile": system.profile,
-                "memory_gb": system.memory_gb,
-                "capsule_format": system.capsule_format,
-            },
-            "when": { "unix_secs": unix_secs, "uptime_secs": self.uptime_secs },
-            "message": scrub::message(&self.message, home),
-            "backtrace": self.backtrace,
-            "log_tail": self.log_tail,
-            "tab": self.tab,
-        });
-        if let Value::Object(map) = &mut doc {
-            if let Some(id) = &self.id {
-                map.insert("id".into(), Value::String(id.clone()));
+        let mut fields: Vec<(String, Value)> = vec![
+            ("format".into(), json!(FORMAT)),
+            ("kind".into(), json!(self.kind.as_str())),
+            ("component".into(), component),
+            (
+                "product".into(),
+                json!({
+                    "version": build.version,
+                    "build": build.build,
+                    "arch": build.arch,
+                    "pins": { "sdk": build.sdk, "chat": build.chat, "engine": build.engine },
+                }),
+            ),
+            (
+                "system".into(),
+                json!({
+                    "macos": system.os_version,
+                    "profile": system.profile,
+                    "memory_gb": system.memory_gb,
+                    "capsule_format": system.capsule_format,
+                }),
+            ),
+            (
+                "when".into(),
+                json!({ "unix_secs": unix_secs, "uptime_secs": self.uptime_secs }),
+            ),
+            ("message".into(), json!(scrub::message(&self.message, home))),
+            ("backtrace".into(), json!(self.backtrace)),
+            ("log_tail".into(), json!(self.log_tail)),
+            ("tab".into(), json!(self.tab)),
+        ];
+        if let Some(id) = &self.id {
+            fields.push(("id".into(), Value::String(id.clone())));
+        }
+        fields.extend(owned);
+        let own_id = self.id.is_some();
+        let mut at: HashMap<String, usize> = (fields.iter().enumerate())
+            .map(|(i, (name, _))| (name.clone(), i))
+            .collect();
+        for (key, value) in &self.extra {
+            if key == "format" || (own_id && key == "id") {
+                continue;
             }
-            map.extend(extra);
-            let own_id = self.id.is_some();
-            for (key, value) in &self.extra {
-                if key != "format" && !(own_id && key == "id") {
-                    map.insert(key.clone(), value.clone());
+            // A field already there keeps its place and takes the new value.
+            match at.get(key) {
+                Some(&i) => fields[i].1 = value.clone(),
+                None => {
+                    at.insert(key.clone(), fields.len());
+                    fields.push((key.clone(), value.clone()));
                 }
             }
-            let keep: &[&str] = if own_id {
-                &["format", "id"]
-            } else {
-                &["format"]
-            };
-            scrub::object(map, home, keep);
-            let pins = json!({ "sdk": pin(&build.sdk, home), "chat": pin(&build.chat, home),
-                               "engine": pin(&build.engine, home) });
-            if let Some(Value::Object(product)) = map.get_mut("product") {
-                product.insert("pins".into(), pins);
+        }
+        let keep: &[&str] = if own_id {
+            &["format", "id"]
+        } else {
+            &["format"]
+        };
+        let mut fields = scrub::fields_in_order(fields, home, keep);
+        let pins = json!({ "sdk": pin(&build.sdk, home), "chat": pin(&build.chat, home),
+                           "engine": pin(&build.engine, home) });
+        if let Some((_, Value::Object(product))) =
+            fields.iter_mut().find(|(name, _)| name == "product")
+        {
+            product.insert("pins".into(), pins);
+        }
+        Document { fields }
+    }
+
+    /// The document as a [`Value`]. Its fields' order follows
+    /// `serde_json`'s map type, sorted unless `preserve_order` is on; write
+    /// [`Report::document`] instead.
+    #[deprecated(note = "write `Report::document`, whose field order is fixed")]
+    pub fn to_json(
+        &self,
+        build: &Build,
+        system: &System,
+        home: Option<&str>,
+        unix_secs: u64,
+    ) -> Value {
+        self.document(build, system, home, unix_secs).to_value()
+    }
+}
+
+/// A report as written ([`Report::document`]): top-level fields in a fixed
+/// order, `format` first, `id` after `tab`, then `service` or `model`, then
+/// `extra` in its own order. The objects the report builds (`component`,
+/// `product` and its `pins`, `system`, `when`, `service`, `model`) keep
+/// their documented order too; any other nested object, as in `extra`,
+/// follows `serde_json`'s map type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Document {
+    fields: Vec<(String, Value)>,
+}
+
+impl Document {
+    /// The top-level fields, in order.
+    pub fn fields(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.fields
+            .iter()
+            .map(|(name, value)| (name.as_str(), value))
+    }
+
+    /// One top-level field.
+    pub fn get(&self, name: &str) -> Option<&Value> {
+        self.fields().find(|(n, _)| *n == name).map(|(_, v)| v)
+    }
+
+    /// The document as a [`Value`], to read; its order follows the map type.
+    pub fn to_value(&self) -> Value {
+        Value::Object(self.fields.iter().cloned().collect())
+    }
+
+    /// The document as indented JSON text, as report files are written.
+    pub fn to_pretty(&self) -> String {
+        serde_json::to_string_pretty(self).expect("a report serializes")
+    }
+}
+
+/// Compact JSON text.
+impl std::fmt::Display for Document {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = serde_json::to_string(self).map_err(|_| std::fmt::Error)?;
+        f.write_str(&text)
+    }
+}
+
+impl Serialize for Document {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.fields.len()))?;
+        for (name, value) in &self.fields {
+            map.serialize_entry(
+                name,
+                &Ordered {
+                    value,
+                    top: name,
+                    nested: None,
+                },
+            )?;
+        }
+        map.end()
+    }
+}
+
+/// The documented order of an object the report builds: a top-level
+/// field, or one nested in it.
+fn order_of(top: &str, nested: Option<&str>) -> &'static [&'static str] {
+    match (top, nested) {
+        ("component", None) => &["id", "version"],
+        ("product", None) => &["version", "build", "arch", "pins"],
+        ("product", Some("pins")) => &["sdk", "chat", "engine"],
+        ("system", None) => &["macos", "profile", "memory_gb", "capsule_format"],
+        ("when", None) => &["unix_secs", "uptime_secs"],
+        ("service", None) => &["name", "version", "restarts", "last_exit"],
+        ("model", None) => &["id", "runtime", "restarts", "last_exit"],
+        _ => &[],
+    }
+}
+
+/// A value in top-level field `top` (in its field `nested`, if any),
+/// written with the names of [`order_of`] first, in that order, then the
+/// rest as the map gives them.
+struct Ordered<'a> {
+    value: &'a Value,
+    top: &'a str,
+    nested: Option<&'a str>,
+}
+
+impl Serialize for Ordered<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let order = order_of(self.top, self.nested);
+        let Value::Object(object) = self.value else {
+            return self.value.serialize(serializer);
+        };
+        if order.is_empty() {
+            return self.value.serialize(serializer);
+        }
+        let mut map = serializer.serialize_map(Some(object.len()))?;
+        let first = order.iter().filter_map(|n| object.get_key_value(*n));
+        let rest = object.iter().filter(|(n, _)| !order.contains(&n.as_str()));
+        for (name, value) in first.chain(rest) {
+            match self.nested {
+                None => map.serialize_entry(
+                    name,
+                    &Ordered {
+                        value,
+                        top: self.top,
+                        nested: Some(name),
+                    },
+                )?,
+                Some(_) => map.serialize_entry(name, value)?,
             }
         }
-        doc
+        map.end()
     }
 }
 
@@ -286,7 +439,9 @@ mod tests {
             "build failed at /Users/omar/Library/x",
         );
         report.tab = Some("com.isonomic.chat".into());
-        let doc = report.to_json(&build(), &system(), Some("/Users/omar"), 1_700_000_000);
+        let doc = report
+            .document(&build(), &system(), Some("/Users/omar"), 1_700_000_000)
+            .to_value();
         assert_eq!(doc["format"], FORMAT);
         assert_eq!(doc["kind"], "app_failed");
         assert_eq!(doc["component"]["id"], "com.isonomic.chat");
@@ -310,7 +465,9 @@ mod tests {
             service,
             "database stopped at /Users/omar/x",
         );
-        let doc = report.to_json(&build(), &system(), Some("/Users/omar"), 1_700_000_000);
+        let doc = report
+            .document(&build(), &system(), Some("/Users/omar"), 1_700_000_000)
+            .to_value();
         assert_eq!(doc["kind"], "service_failed");
         assert_eq!(doc["component"]["id"], "engine/database");
         assert_eq!(doc["service"]["restarts"], 6);
@@ -328,12 +485,13 @@ mod tests {
             restarts: 5,
             last_exit: Some("signal 9".into()),
         };
-        let doc = Report::new(Kind::ModelServerFailed, worker, "stopped").to_json(
+        let doc = Report::new(Kind::ModelServerFailed, worker, "stopped").document(
             &build(),
             &system(),
             None,
             1,
         );
+        let doc = doc.to_value();
         assert_eq!(doc["component"]["id"], "engine/model-server");
         assert_eq!(doc["model"]["id"], "chat-small");
         assert_eq!(doc["model"]["last_exit"], "signal 9");
@@ -344,13 +502,15 @@ mod tests {
         let report = Report::new(Kind::Panic, Component::Window, "fell over");
         let id = report.id.clone().expect("an id");
         assert!(id::is_id(&id));
-        let doc = report.to_json(&build(), &system(), Some("/Users/omar"), 1);
+        let doc = report
+            .document(&build(), &system(), Some("/Users/omar"), 1)
+            .to_value();
         assert_eq!(doc["id"], id.as_str(), "not [key removed]");
         assert_eq!(id::report_id(&doc, "1-panic.json", "capsule-1"), id);
         let mut older = report.clone();
         older.id = None;
         assert!(older
-            .to_json(&build(), &system(), None, 1)
+            .document(&build(), &system(), None, 1)
             .get("id")
             .is_none());
     }

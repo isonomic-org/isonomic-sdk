@@ -240,7 +240,10 @@ impl DownloadStream {
                 Some(_) => continue,
                 None => {
                     self.done = true;
-                    return Some(Err(ClientError::Disconnected));
+                    return Some(Err(match self.events.overflowed() {
+                        true => ClientError::Overflowed,
+                        false => ClientError::Disconnected,
+                    }));
                 }
             }
         }
@@ -267,9 +270,10 @@ impl ModelStream {
     }
 
     /// The next chunk. The last one has `stop` set; after it, `None`. A
-    /// dropped connection ends the stream with `Disconnected`, and the
-    /// engine ending it without a last chunk (`subscription_ended`) with
-    /// `ClientError::Ended`.
+    /// dropped connection ends the stream with `Disconnected`; one left
+    /// unread for more than [`crate::MAX_QUEUED`] chunks is cancelled and
+    /// ends with `Overflowed`; the engine ending it without a last chunk
+    /// (`subscription_ended`) ends it with `ClientError::Ended`.
     pub async fn next(&mut self) -> Option<Result<ModelChunk, ClientError>> {
         if self.done {
             return None;
@@ -287,7 +291,10 @@ impl ModelStream {
                 Some(_) => continue,
                 None => {
                     self.done = true;
-                    return Some(Err(ClientError::Disconnected));
+                    return Some(Err(match self.events.overflowed() {
+                        true => ClientError::Overflowed,
+                        false => ClientError::Disconnected,
+                    }));
                 }
             }
         }
@@ -330,7 +337,8 @@ impl ModelStream {
 
 impl Drop for ModelStream {
     fn drop(&mut self) {
-        if !self.done {
+        // Closed already if it overflowed.
+        if self.events.release() && !self.done {
             let call = Call::ModelsCancel {
                 subscription: self.events.id(),
             };

@@ -2,7 +2,7 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
-## Unreleased: `subscription_ended`, and more `session_ended` reasons (needs-master)
+## Unreleased: `subscription_ended`, and more `session_ended` reasons
 
 **Additive.** The engine had no way to tell a client it stopped a stream, so after a revoke an `events` subscription, a live query or a download simply went quiet. New event `subscription_ended { reason }`, the last on any subscription the engine ends; `reason` is `revoked`, `access_lost` (an approved manifest no longer lets the app read what it follows, such as a live query's schema), `engine_shutdown` or `other`, and a reason a client does not know decodes as `other`. A model stream the engine stops still ends with its last chunk, `stop: cancelled`. A session stream ends with `session_ended`, whose `EndReason` gains `revoked` and `access_lost`; on shutdown it ends with `subscription_ended` (`engine_shutdown`), which the client reports as the new `EndReason::EngineShutdown`. A client from before this skips `subscription_ended` as an unknown event and reads the new session reasons as `unrecognized`. New `docs/interfaces/subscriptions.md` (every way a stream ends, and when to open it again); fixture lines on subscriptions 41 to 45 and 47 (`sql.jsonl`, `events.jsonl`, `system.jsonl`, `agents-2.jsonl`).
 
@@ -10,54 +10,66 @@ Client: `Subscription::ended()`, `LiveQuery::ended()` and `EventStream::ended()`
 
 - **Breaking for Rust:** `agents::EndReason` is now `#[non_exhaustive]` with new variants; add a `_` arm where it is matched. `SubscriptionEnded` is `#[non_exhaustive]`: build it with `SubscriptionEnded::new(reason)`.
 - **Engine:** send `subscription_ended` when it ends a subscription for a revoked token, a manifest change that takes away read access, a shutdown (before connections drop) or a stream it can no longer serve (`other`); `session_ended` (`revoked`, `access_lost`) for a session stream, but `subscription_ended` (`engine_shutdown`) on shutdown. **Window, apps:** handle `LiveQuery::ended`, `EventStream::ended`, `ClientError::Ended` and the new `EndReason`s; open the stream again when the reason allows (after reconnecting for `engine_shutdown`, never under the same token for `revoked`); treat an `unrecognized` session end as a dropped connection. A window from before this reads `session_ended` with `revoked` or `access_lost` as `unrecognized` and does not subscribe again, which a revoke already meant; it skips `subscription_ended` and resumes after the connection drops.
+## Unreleased: harness at 25a19d8
+
+**No wire change.** The harness pin moves from ffbc903 to 25a19d8. `FileSystem::undo_with(app, by, overwrite)` (by default `undo`) is for an undo the person confirmed after `files.undo_conflict`: with `overwrite` the places are put back over what was changed outside the engine since. What is there now goes to the Trash, never away; a removed folder above what comes back is made again; and the service notes that the undo overwrote, with what it moved. All or nothing: every place, both ends of a move and every folder above, is checked before anything changes. `files.changed_since`, every permission check, and the refusal for a folder above a place that is now a file all stay.
+
+- **Engine:** build on harness 25a19d8, the same commit; its file service must pass the files contract's overwrite row and pass `overwrite` on if it wraps another service. **Window, apps:** nothing beyond moving `SDK_REF`.
+
+## Unreleased: harness at ffbc903
+
+**No wire change.** The harness pin moves from 2a3109c to ffbc903. Each file change is now told its own call's answer on whether it can be undone (`FileSystem::write_with`, `rename_with`, `trash_with` with `keep`; their defaults call `write`, `rename` and `trash`). `FileSystem::undo` is refused with the new kit error `files.undo_conflict` (`files_errors::UNDO_CONFLICT`), changing nothing, while a place the change touched no longer holds what it left there, or a folder above it is no longer a folder; the in-memory host does this, and keeps a folder a change made when a later change emptied it.
+
+- **Engine:** build on harness ffbc903, the same commit; its file service must pass the files contract's new undo-conflict row, and may take `keep` through the `_with` methods. **Window, apps:** nothing beyond moving `SDK_REF`.
+
+## Unreleased: more conformance checks (#153)
+
+**No wire change.** Eleven new checks in `isonomic-conformance`: `wire.oversize_reply` (a reply over one frame is `too_large` under its request's id, and the connection goes on), `wire.in_flight` (24 requests in flight on one connection, each answered once under its own id), `system.subscribe`, `models.embed`, `blobs.wrong_offset`, `blobs.resume` (a blob's `written` after its writer's connection is gone, and the rest taken from another), `blobs.incomplete`, `events.ordered`, `agents.rename_archive`, `agents.fork` (its refusals) and `agents.presets_put`. `docs/conformance.md` lists each, and the parts still without a check (a fork that succeeds, the order of `system.subscribe` events).
+
+- **Engine:** run the new checks with a default embeddings model the engine can run; `models.embed` is called without naming one. **Window, apps:** nothing beyond moving `SDK_REF`.
+
+## Unreleased: harness at 2a3109c
+
+**No wire change.** The harness pin moves from 9de6d7e to 2a3109c. The files tools now ask whether a change can be undone at each place it touches, so a change the file service cannot undo there asks as one that cannot be undone instead of being refused. The in-memory host can withhold `skill_save` per app (`MemoryScopes::allow_skill_save`); the test engine does not set it yet.
+
+- **Engine:** build on harness 2a3109c, the same commit; its file service may answer `FileSystem::reversible_at(place)` (a default gives the folder's answer). **Window, apps:** nothing beyond moving `SDK_REF`.
+
+## Unreleased: harness at 9de6d7e
+
+**No wire change.** The harness pin moves from 78b8f36 to 9de6d7e. In the test engine: a message, an answer, a worded decision or a client tool's error over 8 MiB of JSON answers `bad_request`; a client tool list over that bound answers `invalid_tools`, and preset text (or the prompt it composes) over it `invalid_preset`; an engine tool call stops when its turn is cancelled, a budget stops it, or the session fails or shuts down, and one that passes the watchdog's hang time is given up with a `tool.timeout` error while the session goes on; a fork whose point is missing from its parent's log no longer loads (`internal`) instead of taking the whole parent; an attachment's owner is checked without reading its bytes. The test engine's notes moved to `docs/interfaces/agents-testing.md`.
+
+- **Engine:** build on harness 9de6d7e, the same commit. Its blob store may implement `BlobStore::meta` (a default reads the blob); a store that only reads can run the files contract's reading rows (`contract::run_reads`); `ScopeResolver::may_save_skills(app)` decides whether an app's sessions are offered `skill_save` (default true): answer it from the app's manifest once skills are on the wire. **Window, apps:** nothing beyond moving `SDK_REF`.
+
+## Unreleased: shared UI QA workflow (CI)
+
+**No code or wire change.** New reusable workflow `.github/workflows/ui-qa-shared.yml` runs a caller-given UI QA command on Linux, and on macOS and Windows when the caller sets `macos` or `windows` (runner labels are inputs, for runners of a repository's own), optionally under `xvfb-run`, and uploads a caller-given path as `ui-qa-<os>` whatever the result. An optional `QA_EXTRA_KEY` secret turns on one extra command, the only step it is given to (code from the commit under test can still reach it, so pass it only from trusted triggers); without it that step is skipped with a notice. Checks read `ui-qa / linux` and so on. `docs/ci-ui-qa.md` has the caller and every input.
+
+- **Window, apps:** to use it, add a `ci-ui-qa.yml` from the template. **Engine:** nothing to do.
+
+## Unreleased: reports fix, the same field order in every build (#139)
+
+**No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
+
+- **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
+
+## Unreleased: models that always reason, on a machine where reasoning is off (docs)
+
+**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
+
+- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
+
+## Unreleased: client fix, an unread stream holds a bounded amount (#81)
+
+**No wire change.** Every subscription's events waited in an unbounded queue, so a stream nobody read (a thread in a background tab) held every event of its session. Each stream now holds at most `MAX_QUEUED` (4,096) unread events and `MAX_QUEUED_BYTES` (4 MiB) of their frames, a bound per stream. When one more does not fit: a newer `rows_changed` or download progress replaces the unread ones that are not final; a `live_delta` is dropped; any other event first drops queued deltas, rows and progress. A stream's last event (a `stop` chunk, a download's outcome, `session_ended`) is then kept even over the bound; any other event that still does not fit makes the client close the subscription on the engine. A `SessionStream` then delivers what it holds, the new `SessionUpdate::Behind { after }` with `after` equal to `last_seq()`, and `None`; subscribing again from `after` reads on with nothing durable lost. `Gap` keeps its meaning. An `EventStream` ends with `overflowed()` true; a `ModelStream` is cancelled and ends with the new `ClientError::Overflowed`. New: `Subscription::overflowed`, `queued` and `queued_bytes`, and `SessionStream::queued` and `queued_bytes`.
+
+- **Window, apps:** answer `SessionUpdate::Behind { after }` by subscribing again from `after`. A `match` on `ClientError` gains `Overflowed` (the enum is non-exhaustive).
+- **Breaking for Rust:** `SessionUpdate` is now non-exhaustive: a `match` on it needs a `_` arm, and should handle `Behind { after }`.
+- **Engine:** nothing to do beyond moving `SDK_REF`.
+
 ## Unreleased: client fix, every dropped stream is closed (#80)
 
 **No wire change.** Dropping a `SessionStream`, `EventStream`, `LiveQuery` or unfinished `ModelStream` queued its close on the client's 64-place request queue and lost it when the queue was full, so of 300 streams dropped at once only about a hundred were closed on the engine; the rest went on sending events nobody read. A drop's close now goes on a queue of its own that never fills and never blocks the drop, and it is sent before any call made after the drop, so 2,000 streams dropped together send 2,000 unsubscribes. Closes go out even when the dropped streams held the last client handle. In the test engine, `TestEngine::wait_for_calls(method, count)` waits until that many calls of a method have arrived.
 
 - **Engine, window, apps:** nothing to do beyond moving `SDK_REF`.
 
-## Unreleased: a message over the frame limit no longer stops the connection
-
-**No wire change.** In the test engine, one message over the frame limit (`MAX_FRAME_BYTES`, 1 MiB) used to stop the connection's writer for good: nothing more arrived, and no later call was answered. Now nothing over the limit is written and the frames after it still go (#78, in part). A reply that does not fit is answered with `too_large` and the request's id. A model chunk that does not fit ends its stream with a `stop: error` chunk whose error is `too_large`. A durable session event that does not fit (a 1.1 MB `assistant` reply) is left out, for now: the reader sees `SessionUpdate::Gap` at its seq and the stream goes on to the turn's end; every call after it is answered. Any other event that does not fit is dropped (deltas are lossy; a `rows_changed` is replaced by the next; the rest go stale until one fits). `sessions.list` ends a page before it would pass one frame, and `next` goes on from there, so no `limit` makes it `too_large`. `TestEngine::unsent()` (new, with `isonomic_testkit::Unsent`) lists each message left out or answered in its place. `docs/versioning.md` gains "Messages over the frame limit", what every engine must do; leaving out events is marked there as interim.
-
-**Client behaviour change.** `SessionStream::next` used to stop at a gap: after `Gap { after, next }`, every later event came out as another gap, and subscribing again from `last_seq()` met the same gap for ever. Now the event at `next` follows the `Gap`, the stream goes on, and `last_seq()` moves past the gap. To try the missing events again, open a second stream from `after`.
-
-- **Engine:** do the same in the connection writer: never end it on one message; answer a reply that does not fit with `too_large`; end a model stream with an error chunk; leave out a session event so the next shows a gap; page `sessions.list` by bytes as well as by count; log each. **Window, apps:** expect `too_large` from any call whose answer could be large. Show a session `Gap` as an event too large to show, and carry on reading; a code that resubscribed from `last_seq()` on a gap no longer re-reads the missing events (use `after`).
-
-## Unreleased: test engine fix, slow calls, dropped apps and revoked streams
-
-**No wire change.** Three places where the test engine behaved unlike an engine. A call on an interface slowed with `TestEngine::slow` is answered from a task of its own, so it holds only the calls behind it on the same interface; calls on one interface stay in order, and with nothing slowed every call on a connection is answered in the order sent. `go_offline` tells the agent host that each app on a dropped connection went, so an open client tool call leaves its session `awaiting_client`; the app is back with its first call on a new connection. `revoke_all` stops every stream its tokens opened: a model stream with a last chunk `stop: cancelled`, any other by sending no more events (the client sees no end for those today). `docs/interfaces/apps.md` and `docs/conformance.md` now say an engine stops a revoked token's streams, and that an app should treat a revoke as the end of what it opened.
-
-- **Engine:** stop a token's streams when it is revoked, as above, and tell the session host an app went when its last connection drops. **Window, apps:** a test that slows one interface no longer waits on it for calls to others.
-
-## Unreleased: reports scrub every field, secrets by name and shape
-
-**No wire change.** `Report::to_json` now scrubs the whole document, `extra` and its nested values included, along with the component, tab, product and system fields; only `format`, `id`, numbers and commit pins stay as given. `extra` can no longer replace `format`, and supplies `id` only when the report has none. Whatever sits under a secret's name (`password`, `apiKey`, `X-Api-Key`, `Authorization`, `Set-Cookie`, `access_token`, `PIN`, `card_number`, `database_url`, …: any case, matched by word, look-alike letters included; `key`, `session`, `seed` and the like only as the whole name) becomes `[key removed]`, and a number or list there becomes that string. Every string also loses: PEM blocks (across lines of a list too), URL credentials and query values, the value after a secret's name in text, the rest of an `Authorization` or `Cookie` line, bearer keys, JWTs, app tokens (`tok-…`), user actions (`ua-…`), access key ids, long hex and mixed-case keys, emails (`[email removed]`), other home folders (`/home`, `/var/home`, `/root`, `C:\Users`), and the person's user name (`[name removed]`). Model names and token counts (`max_tokens`, `prompt_tokens`, …) stay readable; header lists (`["Cookie", "…"]`) and name-value objects lose secret values; `--password …`, `pin=…` and `mysql -p…` lose theirs; a home folder under a longer path (`/mnt/c/Users/<name>`, `\\?\C:\Users\<name>`) loses the user name. Field order is unchanged, and two names that scrub alike are both kept; a name is judged as written and once scrubbed, never by a marker. The rules repeat until nothing changes, so scrubbing is idempotent; text in any script is handled and time grows linearly. New public items: `secrets::{secret_key, token_count, digits, pairs, key_char, token_shaped, SECRET_WORDS, SECRET_PARTS, WHOLE_NAMES}`, `scrub::{value, object, PASSES, EMAIL_REMOVED, NAME_REMOVED}`, and the feature `preserve-order`. The rules are in `docs/reports.md`.
-
-- **Window, engine:** nothing to do beyond moving `SDK_REF`; a report written before shows fewer values after. Code that put a value into `extra` expecting it written as given gets it scrubbed, and a number under a secret's name comes out as the string `[key removed]`.
-
-## Unreleased: a named model no longer skips the preset's title model check
-
-**No wire change; a call the rules already refused is now refused.** `sessions.create { model }` on a preset the app stored itself now also checks that preset's `title_model` against the manifest (a remote one only with `remote`; it must run too), as `sessions.create` without `model` always did. A named model replaces the preset's `[model] id`, which then never runs and is not checked, but the title step still runs on `title_model`; before, naming a model skipped that check, and the title step could run on a title model the manifest does not allow. A `title_model` is checked even on a hardware profile where the title step would not use it, since the profile can change. New: `proto::auth::session_models` lists every model a session may run on (the named model, or else the preset's `[model] id`, then its `title_model`), for the engine to check each with `authorize_model`. One new fixture pair, id 218 in `agents-2.jsonl`.
-
-- **Engine:** before creating the session, check every model `session_models` lists with `authorize_model` (and that each runs), and refuse with `capability_denied`. Read the models from the same preset version the session is created on, so a `presets.put` in between cannot bring in an unchecked `title_model`. **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-## Unreleased: calls time out, and an oversized call fails alone (client fix)
-
-**Client only, no wire change.** A call over the frame limit (`MAX_FRAME_BYTES`, 1 MiB once encoded) used to close the connection: every stream ended, every call in flight failed `Disconnected`, and the client reconnected. It now fails alone with the new `ClientError::TooLarge { bytes, limit }`; nothing is written and the connection stays up (#83). A call whose reply never came used to wait for as long as the connection lasted. It now fails with the new `ClientError::TimedOut` after `Options::call_timeout`, 30 seconds by default (`DEFAULT_CALL_TIMEOUT`); `None` waits as before. Calls that may rightly take longer wait with no limit by default (`waits_long`): `models.stream`, `models.embed`, `models.download`, `models.provider_add`, `connections.add`, `identity.kit_export` and `identity.kit_restore`. `Client::with_call_timeout` and `AppClient::with_call_timeout` give a handle a timeout for every call through it, those included. A reply that arrives after the timeout is dropped; one that opens a subscription is closed again, as for a caller that gave up, if it comes within ten timeouts; after that the call is forgotten. Only the reply is timed: subscriptions never time out (#79). `Options` is now `#[non_exhaustive]`, with setters `with_reconnect_min`, `with_reconnect_max` and `with_call_timeout`.
-
-- **Engine:** nothing to do; a reply that takes longer than 30 seconds now reaches a client with the default options as `TimedOut`. **Window, apps:** build `Options` with `Options::new(name)` and the setters; a struct literal no longer compiles. Expect `TooLarge` and `TimedOut` where `ClientError` is matched; make a call known to take long, such as a large query, through `with_call_timeout`.
-
-## Unreleased: harness at 78b8f36
-
-**No wire change.** The harness pin moves from 5418771 to 78b8f36. The host now refuses `questions.answer` from a caller that may not decide (a View or third-party code) with `not_allowed_to_decide` and writes nothing (the test engine treats every app as first-party, so it does not produce this); in the test engine an "allow for this session" answer covers the same tool acting the same way on the same place only, and never comes back after its grant is revoked; a cancelled model stream ends even if it never yields.
-
-- **Engine:** build on harness 78b8f36, the same commit; its grants service must pass the grants contract, where the empty session id answers from the standing grants alone. **Window, apps:** an app that answers questions keeps working; a View or third-party caller gets `not_allowed_to_decide`.
-
-## Unreleased: a grant is judged under the current manifest
-
-**No wire change.** The `permissions` contract now states that a grant's kit check and what it records happen together, under the manifest that is current all the while, and that approving a new manifest and dropping what it no longer names happen together too. In the test engine a `permissions.grant` (a folder link or the `web` switch) made while the shell approves a manifest without that kit no longer leaves the app holding a folder, a switch or host grants for the dropped kit: the grant either lands first and is dropped with the kit, or comes after and answers `capability_denied`. Two approvals of one app at the same time also drop kits in the order they were approved.
-
-- **Engine:** make the kit check and the link or switch one step with respect to a manifest's replacement and narrowing (one lock, or re-check under the lock that records the grant). **Window, apps:** nothing to do beyond moving `SDK_REF`.
-
-Earlier entries: from the harness at 5418771 back to a stream from before a reconnect in `docs/CHANGELOG-archive-4.md`; older ones in `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from a message over the frame limit no longer stops the connection in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.

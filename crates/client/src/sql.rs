@@ -117,7 +117,8 @@ impl LiveQuery {
     /// Wait for the next result. `None` once the connection drops (open the
     /// query again after reconnecting) or the engine ended the query
     /// (`ended` says why: the token was revoked, or the app may no longer
-    /// read the schema).
+    /// read the schema). Results not read in time are replaced by newer
+    /// ones, so a slow reader gets the newest.
     pub async fn changed(&mut self) -> Option<&Rows> {
         loop {
             match self.events.next().await? {
@@ -152,8 +153,10 @@ impl std::fmt::Debug for LiveQuery {
 
 impl Drop for LiveQuery {
     fn drop(&mut self) {
-        // The engine ended it; there is nothing to unsubscribe from.
-        if self.events.ended().is_some() {
+        // Closed already if it overflowed, and the engine ended it after a
+        // `subscription_ended`: either way there is nothing to unsubscribe
+        // from.
+        if !self.events.release() || self.events.ended().is_some() {
             return;
         }
         let call = Call::SqlUnsubscribe {

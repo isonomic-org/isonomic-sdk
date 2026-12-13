@@ -23,17 +23,20 @@
 //! output or a query's rows, stays in the testkit's own tests.
 //!
 //! Run them against a test engine, never a user's: the checks store and
-//! delete small blobs, publish events, create and purge agent sessions,
-//! add and remove a tool server connection, link and unlink one empty
-//! folder they make under the temporary directory, and grant test apps, and
-//! the last one asks the engine to shut down with an app's token, which it
+//! delete small blobs, publish events, store presets, create and purge
+//! agent sessions, add and remove a tool server connection, link and
+//! unlink one empty folder they make under the temporary directory, and
+//! grant test apps, and the last one asks the engine to shut down with an app's token, which it
 //! must refuse.
 
 mod agents;
+mod blobs;
 mod connections;
+mod frames;
 mod interfaces;
 mod permissions;
 mod recovery;
+mod sessions;
 mod tokens;
 mod wire;
 
@@ -78,6 +81,9 @@ pub const CHECKS: &[Check] = &[
     check!("wire.unknown_method", wire::unknown_method),
     check!("wire.unknown_fields", wire::unknown_fields),
     check!("wire.bad_frame", wire::bad_frame),
+    check!("wire.oversize_reply", frames::oversize_reply),
+    check!("wire.in_flight", frames::in_flight),
+    check!("system.subscribe", frames::system_subscribe),
     check!("identity.stable", wire::identity_stable),
     check!("identity.kit_apps_refused", recovery::apps_refused),
     check!(
@@ -89,6 +95,7 @@ pub const CHECKS: &[Check] = &[
     check!("models.catalogue_local", connections::catalogue_local),
     check!("models.remove_unknown", connections::remove_unknown),
     check!("models.provider_unknown", connections::provider_unknown),
+    check!("models.embed", frames::models_embed),
     check!("tokens.grant", tokens::grant),
     check!("tokens.unknown_token", tokens::unknown_token),
     check!("tokens.shell_only", tokens::shell_only),
@@ -99,8 +106,12 @@ pub const CHECKS: &[Check] = &[
     check!("blobs.chunked", interfaces::blobs_chunked),
     check!("blobs.private", interfaces::blobs_private),
     check!("blobs.max_bytes", interfaces::blobs_max_bytes),
+    check!("blobs.wrong_offset", blobs::wrong_offset),
+    check!("blobs.resume", blobs::resume),
+    check!("blobs.incomplete", blobs::incomplete),
     check!("events.round_trip", interfaces::events_round_trip),
     check!("events.scoped", interfaces::events_scoped),
+    check!("events.ordered", interfaces::events_ordered),
     check!(
         "events.shell_reaches_app",
         interfaces::events_shell_reaches_app
@@ -109,6 +120,9 @@ pub const CHECKS: &[Check] = &[
     check!("sql.schemas", interfaces::sql_schemas),
     check!("agents.presets", agents::presets),
     check!("agents.registry", agents::registry),
+    check!("agents.rename_archive", sessions::rename_archive),
+    check!("agents.fork", sessions::fork),
+    check!("agents.presets_put", sessions::presets_put),
     check!("agents.replay", agents::replay),
     check!("agents.isolated", agents::isolated),
     check!("agents.purge_shell_only", agents::purge_shell_only),
