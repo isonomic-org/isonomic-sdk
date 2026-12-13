@@ -154,9 +154,10 @@ impl AgentsState {
 pub(crate) fn answer(
     agents: &mut AgentsState,
     caller: Caller<'_>,
+    remote_app: Option<&str>,
     call: Call,
 ) -> Result<Reply, WireError> {
-    let host = agents.caller(caller);
+    let host = agents.caller(caller, remote_app);
     let Call::ApprovalsDecide(mut decide) = call else {
         return agents::answer(&agents.memory, &host, call);
     };

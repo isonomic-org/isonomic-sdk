@@ -43,8 +43,6 @@ pub(crate) struct AgentsState {
     pub(crate) known: HashSet<String>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
-    /// The app whose sessions each remote device drives, by device.
-    pub(crate) remote_apps: std::collections::HashMap<String, String>,
 }
 
 impl AgentsState {
@@ -56,7 +54,6 @@ impl AgentsState {
             cfg,
             known: HashSet::new(),
             actions: UserActions::default(),
-            remote_apps: Default::default(),
         }
     }
 }
@@ -69,15 +66,15 @@ impl Default for AgentsState {
 
 impl AgentsState {
     /// The host's caller for an SDK caller. An app is introduced to the
-    /// host (and counted as connected) the first time it calls.
-    pub(crate) fn caller(&mut self, caller: Caller<'_>) -> HostCaller {
+    /// host (and counted as connected) the first time it calls. A remote
+    /// caller acts as `remote_app`, the app in the scope of its own
+    /// connection: two connections from one device may drive different
+    /// apps.
+    pub(crate) fn caller(&mut self, caller: Caller<'_>, remote_app: Option<&str>) -> HostCaller {
         match caller {
             Caller::Shell => HostCaller::shell(),
             Caller::App { id, .. } => self.app(id),
-            Caller::Remote { device, .. } => {
-                let app = self.remote_apps.get(device).cloned().unwrap_or_default();
-                self.app(&app)
-            }
+            Caller::Remote { .. } => self.app(remote_app.unwrap_or_default()),
         }
     }
 
@@ -237,7 +234,7 @@ fn own_preset_models(
         return None;
     }
     let mut agents = state.agents.lock().unwrap();
-    let host_caller = agents.caller(caller);
+    let host_caller = agents.caller(caller, None);
     let memory = &agents.memory;
     let stored = run(memory, memory.host.get_preset(&host_caller, preset)).ok()?;
     match (&stored.owner, stored.preset) {
@@ -280,6 +277,8 @@ pub(crate) async fn dispatch(
     token: Option<Token>,
     call: Call,
 ) -> Option<ServerMessage> {
+    let remote_app = conn.remote.as_ref().and_then(|peer| peer.app.clone());
+    let remote_app = remote_app.as_deref();
     let call = match call {
         Call::SessionsCreate(mut create) => match create_models(state, caller, &mut create) {
             Ok(()) => Call::SessionsCreate(create),
@@ -291,7 +290,7 @@ pub(crate) async fn dispatch(
         Call::SessionsSubscribe(r) => {
             let opened = {
                 let mut agents = state.agents.lock().unwrap();
-                let caller = agents.caller(caller);
+                let caller = agents.caller(caller, remote_app);
                 let host = &agents.memory.host;
                 agents
                     .memory
@@ -355,7 +354,7 @@ pub(crate) async fn dispatch(
         }
         call => {
             let mut agents = state.agents.lock().unwrap();
-            Some(match user_actions::answer(&mut agents, caller, call) {
+            Some(match user_actions::answer(&mut agents, caller, remote_app, call) {
                 Ok(reply) => result(id, reply),
                 Err(error) => failure(id, error),
             })

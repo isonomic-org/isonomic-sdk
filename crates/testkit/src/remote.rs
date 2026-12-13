@@ -55,10 +55,6 @@ impl TestEngine {
         S: AsyncRead + AsyncWrite + Send + 'static,
     {
         let state = Arc::clone(&self.state);
-        if let Some(app) = &peer.app {
-            let mut agents = state.agents.lock().unwrap();
-            agents.remote_apps.insert(peer.device.clone(), app.clone());
-        }
         tokio::spawn(conn::serve(stream, state, Some(Arc::new(peer))));
     }
 

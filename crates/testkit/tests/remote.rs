@@ -162,3 +162,30 @@ async fn a_device_reaches_only_the_blobs_of_its_app() {
         ErrorCode::DeviceNotAllowed
     );
 }
+
+#[tokio::test]
+async fn two_connections_from_one_device_each_keep_their_own_app() {
+    const NOTES: &str = "com.isonomic.notes";
+    let engine = TestEngine::new();
+    let notes = Manifest {
+        id: NOTES.into(),
+        name: "Notes".into(),
+        ..chat()
+    };
+    let window = engine.client().scoped(engine.grant(&chat())).agents();
+    engine.grant(&notes);
+    let first = device(&engine, RemotePeer::control(LAPTOP, CHAT));
+    assert!(first.status().await.is_ok());
+    let second = device(&engine, RemotePeer::control(LAPTOP, NOTES));
+    assert!(second.status().await.is_ok());
+    let created = first.agents().create("test").await.unwrap();
+    let snapshot = window.open(&created).await.unwrap();
+    assert_eq!(
+        snapshot.summary.app.to_string(),
+        CHAT,
+        "the first connection still acts as its own app"
+    );
+    let other = second.agents().create("test").await.unwrap();
+    let (seen, _) = first.agents().list(Default::default()).await.unwrap();
+    assert!(!seen.iter().any(|s| s.id == other), "{seen:?}");
+}
