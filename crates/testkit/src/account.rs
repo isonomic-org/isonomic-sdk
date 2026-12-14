@@ -137,6 +137,7 @@ fn network_on(state: &State) -> bool {
 
 /// Answer an `account.*` call.
 pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
+    isonomic_proto::account::check(&call)?;
     let online = network_on(state);
     if needs_network(&call) && !online {
         let message = "Only this device is on. Turn it off for this step.";

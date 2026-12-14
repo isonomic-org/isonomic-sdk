@@ -391,6 +391,25 @@ pub fn check_device_name(name: &str) -> Result<(), WireError> {
     }
 }
 
+/// Check what an account call carries (an email, a code, a name) before
+/// anything else, the switch included: a malformed call is `bad_request`
+/// whatever the account's state.
+pub fn check(call: &Call) -> Result<(), WireError> {
+    match call {
+        Call::AccountEmailBegin(begin) | Call::AccountEmailChangeBegin(begin) => {
+            check_email(&begin.email)
+        }
+        Call::AccountEmailVerify(verify) => check_code(&verify.code),
+        Call::AccountEmailChangeFinish(finish) => {
+            check_code(&finish.code).and_then(|()| check_code(&finish.old_code))
+        }
+        Call::AccountAddDeviceFinish(finish) => check_code(&finish.code),
+        Call::AccountCloseFinish(close) => close.code.as_ref().map_or(Ok(()), check_code),
+        Call::AccountRenameDevice(rename) => check_device_name(&rename.name),
+        _ => Ok(()),
+    }
+}
+
 /// The account calls that reach the network: refused with
 /// `remote_disabled` while "Only this device" is on. Reading the account,
 /// its computers and its methods, renaming or removing a computer, signing
