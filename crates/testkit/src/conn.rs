@@ -253,6 +253,16 @@ async fn dispatch(
                 Err(error) => failure(id, error),
             });
         }
+        Interface::Settings => {
+            let app = app.map(str::to_string);
+            return crate::settings::dispatch(state, conn, id, app.as_deref(), token, call).await;
+        }
+        Interface::Account => {
+            return Some(match crate::account::answer(state, call) {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            })
+        }
         Interface::Files => {
             let reply = files::answer(state, app, call);
             files::sync(state);
@@ -269,6 +279,8 @@ async fn dispatch(
             let mut changes = state.changes.subscribe();
             let mut connection_changes = state.connection_changes.subscribe();
             let mut file_changes = state.file_changes.subscribe();
+            let mut account_changes = state.account_changes.subscribe();
+            let mut remote_changes = state.remote_changes.subscribe();
             let snapshot = state.system.lock().unwrap().clone();
             let _ = conn
                 .out
@@ -300,6 +312,16 @@ async fn dispatch(
                         },
                         change = file_changes.recv() => match change {
                             Ok(change) => Event::FileChange(change),
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => return,
+                        },
+                        change = account_changes.recv() => match change {
+                            Ok(change) => Event::AccountChange(Box::new(change)),
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => return,
+                        },
+                        change = remote_changes.recv() => match change {
+                            Ok(on) => Event::RemoteState { on },
                             Err(broadcast::error::RecvError::Lagged(_)) => continue,
                             Err(_) => return,
                         },

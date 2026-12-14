@@ -86,6 +86,11 @@ pub(crate) struct ModelsState {
 }
 
 impl ModelsState {
+    /// The remote switch: on unless "Only this device" is.
+    pub(crate) fn remote_on(&self) -> bool {
+        self.remote_enabled
+    }
+
     /// A connected provider's model; connecting one turns remote on.
     pub(crate) fn add_remote(&mut self, info: ModelInfo) {
         self.remote_enabled = true;
@@ -214,9 +219,15 @@ impl FakeModels {
         self.with_model(id, |model| model.failure = None);
     }
 
-    /// The user's global switch for remote models. Off by default.
+    /// The user's global switch for remote models, the other side of
+    /// "Only this device": off by default. A change is told to the shell's
+    /// status subscriptions as `remote_state`; the account's network side
+    /// follows it too.
     pub fn set_remote_enabled(&self, enabled: bool) {
-        self.with(|m| m.remote_enabled = enabled);
+        let was = self.with(|m| std::mem::replace(&mut m.remote_enabled, enabled));
+        if was != enabled {
+            let _ = self.state.remote_changes.send(enabled);
+        }
     }
 
     pub fn set_default_chat(&self, id: Option<&str>) {
