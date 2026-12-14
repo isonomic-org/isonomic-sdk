@@ -115,8 +115,8 @@ Answer `account.get` from the local identity until the person signs in; reach th
 
 ## Not on the wire yet
 
-- Connecting a wallet, linking and unlinking one, and a wallet account's flows.
-- `account.sign` (a signature verifiable against the account, with the person present) and `account.sponsorship` (what the network paid for).
+- Connecting a wallet, linking and unlinking one, and a wallet account's flows (#169).
+- `account.sign` (a signature verifiable against the account, with the person present) and `account.sponsorship` (what the network paid for) (#170).
 - Self-custody: leaving the managed key with the recovery kit.
 - Joining an account from a computer that holds data under its own identity.
 - What happens to grants signed under an account when a computer signs out.
