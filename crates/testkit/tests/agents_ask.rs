@@ -6,13 +6,13 @@
 //! four it lists, a malformed call never reaches the app, and the app's
 //! answer is the call's result.
 
-use isonomic_client::AppClient;
+use isonomic_client::{AppClient, ClientError};
 use isonomic_proto::agents::ask::{ask_spec, ask_tool_spec, validate_answer, ASK_SPECS};
 use isonomic_proto::agents::schema::{Block, ErrorInfo, Event, ToolCall, ToolKind, ToolOutcome};
 use isonomic_proto::agents::schema::{ToolResult, Value};
 use isonomic_proto::agents::{ClientToolResult, SessionId};
 use isonomic_proto::manifest::AgentsAccess;
-use isonomic_proto::{Capabilities, Manifest};
+use isonomic_proto::{Capabilities, ErrorCode, Manifest};
 use isonomic_testkit::TestEngine;
 
 const FORM: &str =
@@ -21,9 +21,11 @@ const BAD_FORM: &str = r#"{"title": "Book the table", "fields": []}"#;
 const ANSWER: &str = r#"{"answered":true,"values":{"name":"Ana"}}"#;
 const LISTED: [&str; 4] = ["ask_form", "ask_decisions", "ask_time_slot", "ask_period"];
 
+const CHAT: &str = "com.isonomic.chat";
+
 fn chat(engine: &TestEngine) -> AppClient {
     let manifest = Manifest {
-        id: "com.isonomic.chat".into(),
+        id: CHAT.into(),
         name: "Chat".into(),
         version: "0.1.0".into(),
         icon: "chat".into(),
@@ -110,12 +112,28 @@ async fn the_chat_preset_keeps_its_four_asks_and_the_answer_is_the_result() {
     // The app shows the form and returns what the person filled in.
     let answer: Value = serde_json::from_str(ANSWER).unwrap();
     assert_eq!(validate_answer("ask_form", &answer), Ok(()));
-    let result = ClientToolResult {
+    let mut result = ClientToolResult {
         session: session.clone(),
         call: asked[0].call.clone(),
         content: vec![Block::text(ANSWER)],
         error: None,
+        user_action: None,
     };
+    // An answer with values is the person's: without their token it is
+    // refused, and the ask stays open.
+    let refused = agents.tool_result(result.clone()).await.unwrap_err();
+    let ClientError::Engine(refused) = refused else {
+        panic!("not an engine error: {refused:?}");
+    };
+    assert_eq!(refused.code, ErrorCode::MissingUserAction);
+    assert!(
+        results(&engine, &session).is_empty(),
+        "the ask is still open"
+    );
+    // The window mints the token when the person answers the card.
+    let shell = engine.client().agents();
+    let token = shell.result_action(&session, &asked[0].call, Some(CHAT));
+    result.user_action = Some(token.await.unwrap());
     agents.tool_result(result).await.unwrap();
     let done = results(&engine, &session);
     assert_eq!(done.len(), 1);
@@ -159,6 +177,7 @@ async fn a_malformed_ask_never_reaches_the_app_and_an_unreadable_answer_is_an_er
         call: open.call,
         content: vec![Block::text(said)],
         error: Some(ErrorInfo::new("ask.unreadable", said)),
+        user_action: None,
     };
     agents.tool_result(result).await.unwrap();
     let last = results(&engine, &session).pop().unwrap();

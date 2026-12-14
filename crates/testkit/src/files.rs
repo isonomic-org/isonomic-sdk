@@ -266,6 +266,7 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
             error(ErrorCode::ChangedSince, message)
         }
         files_errors::UNDO_CONFLICT => error(ErrorCode::UndoConflict, e.message),
+        files_errors::READ_ONLY => error(ErrorCode::CapabilityDenied, e.message),
         _ => error(ErrorCode::Internal, e.message),
     })?;
     files.undone.insert((by.session, by.call));

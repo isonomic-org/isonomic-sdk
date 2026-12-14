@@ -175,7 +175,9 @@ pub(crate) fn answer(
         }
         Call::QuestionsAnswer(r) => {
             let (session, question) = (r.session.clone(), r.question.clone());
-            let answer = host.answer_question(caller, &session, &question, map::answer(r));
+            // The SDK's answer carries no token yet: the person's is minted here.
+            let token = Some(memory.answer_action(caller, &session, &question));
+            let answer = host.answer_question(caller, &session, &question, map::answer(r), token);
             done(run(memory, answer))
         }
         Call::ToolsRegisterClient(r) => done(run(
@@ -188,7 +190,11 @@ pub(crate) fn answer(
         }
         Call::ToolsResult(r) => {
             let (session, call) = (r.session.clone(), r.call.clone());
-            let result = host.client_tool_result(caller, &session, &call, map::outcome(r));
+            let token = r
+                .user_action
+                .clone()
+                .map(|t| HostUserAction(t.into_string()));
+            let result = host.client_tool_result(caller, &session, &call, map::outcome(r), token);
             done(run(memory, result))
         }
         Call::PresetsList(_) => run(memory, host.list_presets(caller))

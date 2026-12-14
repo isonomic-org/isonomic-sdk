@@ -169,7 +169,9 @@ const fn count(min: u32, max: Option<u32>, of: &'static str) -> Option<Count> {
     Some(Count { min, max, of })
 }
 
-/// Every show and ask component this build knows, show first.
+/// Every core show and ask component this build knows, show first. The
+/// widgets of the found tier are offered one at a time once the model
+/// finds them, never told in the catalog, so they have no entry.
 pub const ENTRIES: &[Entry] = &[
     Entry {
         name: "show_table",
@@ -323,7 +325,9 @@ pub fn offered<'a>(
 
 /// Whether a set of always-offered tools keeps within the caps: at most
 /// [`MAX_SHOW_TOOLS`] show tools and [`MAX_ASK_TOOLS`] ask widgets, each a
-/// known one, none twice.
+/// known one of the core tier, none twice. A widget of the found tier
+/// (`display::Tier::Found`) is offered only once the model finds it with
+/// `find_widget`, so it is never in this set.
 pub fn within_caps(shows: &[&str], asks: &[&str]) -> Result<(), String> {
     let mut seen = std::collections::HashSet::new();
     for name in shows.iter().chain(asks) {
@@ -336,6 +340,18 @@ pub fn within_caps(shows: &[&str], asks: &[&str]) -> Result<(), String> {
     }
     if let Some(name) = asks.iter().find(|n| ask::ask_spec(n).is_none()) {
         return Err(format!("{name} is not an ask widget"));
+    }
+    let found = |tier: Option<display::Tier>| tier == Some(display::Tier::Found);
+    let shown_tier = |n: &&&str| found(display::display_spec(n).map(|s| s.tier));
+    let asked_tier = |n: &&&str| found(ask::ask_spec(n).map(|s| s.tier));
+    if let Some(name) = shows
+        .iter()
+        .find(shown_tier)
+        .or(asks.iter().find(asked_tier))
+    {
+        return Err(format!(
+            "{name} is found with find_widget, never always offered"
+        ));
     }
     if shows.len() > MAX_SHOW_TOOLS {
         return Err(format!("at most {MAX_SHOW_TOOLS} show tools"));

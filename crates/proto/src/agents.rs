@@ -25,8 +25,8 @@ pub use harness_core::{
 /// with `tools.result`. One source of truth: harness-core's specs.
 pub mod display {
     pub use harness_core::display::{
-        display_capable, display_spec, display_tool_spec, validate, DisplayError, DisplaySpec,
-        DISPLAY_SPECS, QUOTE_MAX, SMALLEST_MODEL,
+        display_capable, display_spec, display_tool_spec, validate, validate_action, ActionSpec,
+        DisplayError, DisplaySpec, Tier, DISPLAY_SPECS, QUOTE_MAX, SMALLEST_MODEL,
     };
     pub use harness_core::DisplayOutcome;
 }
@@ -60,6 +60,9 @@ pub mod kits {
 }
 
 pub mod components;
+
+mod call_actions;
+pub use call_actions::MintCallAction;
 
 /// The session event schema an engine writes. A client reading a newer
 /// revision of the same version renders unknown events generically.
@@ -139,6 +142,11 @@ pub struct CreateSession {
     /// [`components::MAX_COMPONENTS_BYTES`]; see [`components`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub components: Option<String>,
+    /// The app draws one approval over several calls of a step (a
+    /// confirmation card), so the engine may ask for such calls once, as a
+    /// batch: the request's `calls` lists them.
+    #[serde(default, skip_serializing_if = "no")]
+    pub batch: bool,
 }
 
 impl CreateSession {
@@ -150,6 +158,7 @@ impl CreateSession {
             location_opt_in: false,
             model: None,
             components: None,
+            batch: false,
         }
     }
 }
@@ -231,6 +240,8 @@ pub struct RenameSession {
 }
 
 /// `sessions.send`: text, attachments (blobs the app owns) and mentions.
+/// A component action (a `json` block naming a shown call) is the person's
+/// and carries the token the window minted for it (`sessions.user_action`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SendInput {
     pub session: SessionId,
@@ -238,6 +249,8 @@ pub struct SendInput {
     /// The app's own reference, echoed in the audit record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_action: Option<UserActionToken>,
 }
 
 /// `sessions.subscribe`: durable events after `from_seq`, then live ones.
@@ -345,6 +358,8 @@ pub struct RegisterClientTools {
 }
 
 /// `tools.result`: what a client tool returned. `error` means it failed.
+/// An ask call's answer with values is the person's and carries the token
+/// the window minted for it (`tools.user_action`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClientToolResult {
     pub session: SessionId,
@@ -353,6 +368,8 @@ pub struct ClientToolResult {
     pub content: Vec<Block>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<ErrorInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_action: Option<UserActionToken>,
 }
 
 /// `presets.get`.

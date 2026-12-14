@@ -17,6 +17,7 @@ use isonomic_proto::auth::Caller;
 use isonomic_proto::{Call, ErrorCode, Reply, WireError};
 
 use crate::agents::{self, AgentsState};
+use crate::call_actions::{Act, CallActions};
 
 /// What a token the testkit handed out is good for.
 struct Minted {
@@ -41,6 +42,8 @@ pub(crate) struct UserActions {
     minted: HashMap<String, Minted>,
     next: u64,
     seed: RandomState,
+    /// Tokens for an ask call's answer or a component action.
+    calls: CallActions,
 }
 
 fn not_found() -> WireError {
@@ -162,16 +165,60 @@ pub(crate) fn answer(
     if matches!(call, Call::SessionsCreate(_) | Call::SessionsFork(_)) {
         return crate::components::answer(agents, &host, call);
     }
-    let Call::ApprovalsDecide(mut decide) = call else {
-        return agents::answer(&agents.memory, &host, call);
-    };
     let decider = match caller {
         Caller::Shell => None,
         Caller::App { id, .. } => Some(id),
     };
+    let (act, mint) = match call {
+        Call::ToolsUserAction(r) => (Act::Answer, r),
+        Call::SessionsUserAction(r) => (Act::Action, r),
+        call => return decide(agents, &host, decider, call),
+    };
+    let who = match &mint.app {
+        None => HostCaller::shell(),
+        Some(app) => agents.app(app.as_str()),
+    };
+    let app = mint.app.as_ref().map(|a| a.as_str());
+    let token = (agents.actions.calls).mint(&agents.memory, &who, app, &mint, act)?;
+    Ok(Reply::UserAction {
+        token: UserActionToken::new(token),
+    })
+}
+
+/// Answer the rest, swapping the person's token a call carries for the
+/// host's on the way in.
+fn decide(
+    agents: &mut AgentsState,
+    host: &HostCaller,
+    decider: Option<&str>,
+    call: Call,
+) -> Result<Reply, WireError> {
+    let calls = &mut agents.actions.calls;
+    let call = match call {
+        Call::ToolsResult(mut r) => {
+            let (session, id) = (r.session.clone(), r.call.clone());
+            calls.redeem(
+                decider,
+                &session,
+                Some(&id),
+                Act::Answer,
+                &mut r.user_action,
+            );
+            Call::ToolsResult(r)
+        }
+        Call::SessionsSend(mut r) => {
+            let session = r.session.clone();
+            calls.redeem(decider, &session, None, Act::Action, &mut r.user_action);
+            Call::SessionsSend(r)
+        }
+        call => call,
+    };
+    let Call::ApprovalsDecide(mut decide) = call else {
+        return agents::answer(&agents.memory, host, call);
+    };
     agents.actions.redeem(&agents.memory, decider, &mut decide);
     let (session, approval) = (decide.session.clone(), decide.approval.clone());
-    let reply = agents::answer(&agents.memory, &host, Call::ApprovalsDecide(decide))?;
+    let reply = agents::answer(&agents.memory, host, Call::ApprovalsDecide(decide))?;
     agents.actions.decided(&session, &approval);
     Ok(reply)
 }

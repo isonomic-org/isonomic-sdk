@@ -58,7 +58,9 @@ async fn one_turn(engine: &TestEngine) -> (SessionId, Vec<SessionEvent>) {
 #[test]
 fn the_sdk_lists_exactly_the_specs_of_the_pinned_harness() {
     let names: Vec<&str> = DISPLAY_SPECS.iter().map(|s| s.name).collect();
-    assert_eq!(names, WIDGETS);
+    assert_eq!(names[..4], WIDGETS);
+    // The found tier, offered only once the model finds a widget.
+    assert_eq!(names[4..], ["show_cards", "show_recommendation"]);
     assert!(WIDGETS.iter().all(|n| display_spec(n).is_some()));
     assert!(display_spec("show_map").is_none());
 }
@@ -110,6 +112,7 @@ async fn an_app_cannot_answer_a_display_call() {
         call,
         content: vec![],
         error: None,
+        user_action: None,
     };
     match agents.tool_result(result).await {
         Err(ClientError::Engine(e)) => assert_eq!(e.code, ErrorCode::NotFound),

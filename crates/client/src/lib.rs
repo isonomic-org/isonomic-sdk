@@ -29,6 +29,7 @@
 
 mod actor;
 mod agents;
+mod agents_actions;
 mod blobs;
 mod connections;
 mod events;

@@ -29,15 +29,15 @@ sha2 = "0.10"
 # Session event types, re-exported by the proto. Pinned: change only with a
 # changelog entry. Every repository that builds with this one must spell the
 # URL and `rev` exactly the same, or cargo builds two copies.
-harness-core = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }
+harness-core = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "beefcdaa307e5efe2dd3bc5c8de37084f3010b19" }
 # The host the testkit runs agent sessions on, at the same commit.
-harness-host = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }
+harness-host = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "beefcdaa307e5efe2dd3bc5c8de37084f3010b19" }
 # The preset parser, at the same commit: the testkit reads a preset's
 # prompt section ids on `presets.put`.
-harness-preset = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }
+harness-preset = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "beefcdaa307e5efe2dd3bc5c8de37084f3010b19" }
 isonomic-app = { path = "crates/app" }
 # The in-memory grants the testkit's host checks, at the same commit.
-harness-toolkit = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }
+harness-toolkit = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "beefcdaa307e5efe2dd3bc5c8de37084f3010b19" }
 # Isonomic UI is a sibling checkout pinned to the commit in UI_REF, the same
 # way the engine and the window pin this repo. Only the app crate (and apps)
 # depend on it.

@@ -9,7 +9,7 @@ use isonomic_proto::agents::components::{
     CatalogError, Lane, Place, TurnLimits, ASK_IN_WORDS, ASK_LIMIT, ENTRIES, MAX_ASKS_PER_TURN,
     MAX_ASK_TOOLS, MAX_COMPONENTS_BYTES, MAX_SHOWS_PER_TURN, RULES, SHOW_LIMIT,
 };
-use isonomic_proto::agents::display::{DISPLAY_SPECS, SMALLEST_MODEL};
+use isonomic_proto::agents::display::{Tier, DISPLAY_SPECS, SMALLEST_MODEL};
 use isonomic_proto::agents::schema::Profile;
 use isonomic_proto::agents::{ask::ASK_SPECS, CreateSession};
 use isonomic_proto::{Call, ErrorCode};
@@ -26,11 +26,16 @@ fn the_caps_are_five_shows_and_four_asks_and_the_limits_three_shows_and_two_asks
 
 #[test]
 fn every_spec_has_an_entry_and_every_entry_a_tool() {
-    for spec in DISPLAY_SPECS {
+    for spec in DISPLAY_SPECS.iter().filter(|s| s.tier == Tier::Core) {
         assert_eq!(entry(spec.name).map(|e| e.lane), Some(Lane::Show));
     }
-    for spec in ASK_SPECS {
+    for spec in ASK_SPECS.iter().filter(|s| s.tier == Tier::Core) {
         assert_eq!(entry(spec.name).map(|e| e.lane), Some(Lane::Ask));
+    }
+    // The found tier has no entry, but its lane is known.
+    for name in ["show_cards", "show_recommendation", "ask_review"] {
+        assert_eq!(entry(name), None);
+        assert!(lane(name).is_some(), "{name}");
     }
     assert_eq!(entry("ask_user").map(|e| e.lane), Some(Lane::Ask));
     for e in ENTRIES {
@@ -40,7 +45,12 @@ fn every_spec_has_an_entry_and_every_entry_a_tool() {
             assert!(count.max.is_none_or(|max| max >= count.min), "{}", e.name);
         }
     }
-    assert_eq!(ENTRIES.len(), DISPLAY_SPECS.len() + ASK_SPECS.len() + 1);
+    let core = DISPLAY_SPECS
+        .iter()
+        .filter(|s| s.tier == Tier::Core)
+        .count()
+        + ASK_SPECS.iter().filter(|s| s.tier == Tier::Core).count();
+    assert_eq!(ENTRIES.len(), core + 1);
     assert_eq!(lane("read_file"), None);
 }
 
@@ -132,8 +142,13 @@ fn the_text_is_offered_only_where_display_tools_are() {
 
 #[test]
 fn the_always_offered_set_keeps_within_the_caps() {
-    let shows: Vec<&str> = DISPLAY_SPECS.iter().map(|s| s.name).collect();
-    let asks: Vec<&str> = ASK_SPECS.iter().map(|s| s.name).collect();
+    let core = |tier: Tier| tier == Tier::Core;
+    let shows: Vec<&str> = (DISPLAY_SPECS.iter().filter(|s| core(s.tier)))
+        .map(|s| s.name)
+        .collect();
+    let asks: Vec<&str> = (ASK_SPECS.iter().filter(|s| core(s.tier)))
+        .map(|s| s.name)
+        .collect();
     // Every ask widget is known, but at most four are always offered.
     assert_eq!(asks.len(), MAX_ASK_TOOLS + 1);
     assert!(within_caps(&shows, &asks).is_err());
@@ -144,6 +159,13 @@ fn the_always_offered_set_keeps_within_the_caps() {
     assert!(within_caps(&[], &["ask_user"]).is_err());
     let many = ["show_table"; 6];
     assert!(within_caps(&many, &[]).is_err());
+    // A widget of the found tier is never always offered.
+    let found = within_caps(&["show_cards"], &[]).unwrap_err();
+    assert_eq!(
+        found,
+        "show_cards is found with find_widget, never always offered"
+    );
+    assert!(within_caps(&[], &["ask_review"]).is_err());
 }
 
 #[test]
