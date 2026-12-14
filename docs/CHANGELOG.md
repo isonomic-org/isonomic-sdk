@@ -2,6 +2,24 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: settings kept by the engine (#122)
+
+**Wire, additive.** New `settings` interface (`docs/interfaces/settings.md`): `settings.get`, `list`, `set`, `remove`, `subscribe` and `unsubscribe`, with the `setting_changed` event. Each scope holds keys with JSON values: the window's own (the shell naming no app) and each app's own, which needs no capability. Only the shell names another app's scope; `proto::auth` refuses the rest with `capability_denied`. Keys and values are checked by `proto::settings` (`check_key`, `check_value`). New fixture file `settings.jsonl` (ids 700 to 716). Client: `Client::settings()`, `Settings::of(app)`, `AppClient::settings()`, `SettingsStream`. Test engine: `TestEngine::settings()`. Conformance: `settings.round_trip`, `settings.scoped`, `settings.subscribe`.
+
+- **Engine:** serve the interface, keeping every scope with the person's other data, and tell subscribers once a change is stored. **Window:** keep Settings, each app's settings, the window's size and the setup marker through `settings.*` instead of files in the Capsule directory, and draw from `settings.subscribe`. **Apps:** keep preferences through `AppClient::settings()`.
+
+## Unreleased: the account, its computers and email sign-in
+
+**Wire, additive.** New shell-only `account` interface (`docs/interfaces/account.md`): `account.get`, `devices`, `rename_device`, `remove_device`, `add_device_begin`, `add_device_finish`, `methods`, `email_begin`, `email_verify`, `email_create`, `email_join`, `email_change_begin`, `email_change_finish`, `email_remove`, `email_strict`, `sign_out`, `close_begin`, `close_finish` and `export`. Changes arrive as `account_change` events on the shell's status subscription. New error codes `code_wrong`, `code_expired`, `rate_limited`, `service_unreachable` and `account_refused`; an older client decodes them as `unrecognized`. `proto::account` gains `check` (run first on every call), `needs_network`, `check_email`, `check_code` and `check_device_name`; a typed code is a `OneTimeCode`, whose `Debug` is redacted. New fixture file `account.jsonl` (ids 730 to 759). Client: `Client::account()` (`AccountCalls`, with `changes()`); the identity calls moved to `crates/client/src/identity.rs`, unchanged. Test engine: `TestEngine::account()` (`FakeAccount`) with a scripted sign-in service. Conformance: `account.local`, `account.checked`; `tokens.shell_only` and `tokens.every_interface` cover the new calls from their fixtures.
+
+- **Engine:** answer `account.get` from the local identity until the person signs in; serve the email calls through the sign-in service's client, only while "Only this device" is off; keep device names in the account's records; send `account_change`. **Window:** build Account and Devices on these calls; an engine without them answers `unknown_method`, so show sign-in as not available yet there.
+
+## Unreleased: "Only this device" is announced
+
+**Wire, additive.** New event `remote_state { on }` on the shell's status subscription each time the person turns the remote switch ("Only this device" on is `on: false`). The client keeps the latest in `Client::remote_state()`. The test engine sends it from `FakeModels::set_remote_enabled`, and its account follows the same switch. One fixture line in `account.jsonl`.
+
+- **Engine:** send `remote_state` each time the switch turns. **Window:** draw "Only this device" from `Client::remote_state()` once announced; pause the account's checks while only this device is used.
+
 ## Unreleased: `context_exceeded` for input over a model's context
 
 **Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
@@ -72,34 +90,4 @@ What to do:
 
 - **Engine:** run the new checks with a default embeddings model the engine can run; `models.embed` is called without naming one. **Window, apps:** nothing beyond moving `SDK_REF`.
 
-## Unreleased: harness at 2a3109c
-
-**No wire change.** The harness pin moves from 9de6d7e to 2a3109c. The files tools now ask whether a change can be undone at each place it touches, so a change the file service cannot undo there asks as one that cannot be undone instead of being refused. The in-memory host can withhold `skill_save` per app (`MemoryScopes::allow_skill_save`); the test engine does not set it yet.
-
-- **Engine:** build on harness 2a3109c, the same commit; its file service may answer `FileSystem::reversible_at(place)` (a default gives the folder's answer). **Window, apps:** nothing beyond moving `SDK_REF`.
-
-## Unreleased: harness at 9de6d7e
-
-**No wire change.** The harness pin moves from 78b8f36 to 9de6d7e. In the test engine: a message, an answer, a worded decision or a client tool's error over 8 MiB of JSON answers `bad_request`; a client tool list over that bound answers `invalid_tools`, and preset text (or the prompt it composes) over it `invalid_preset`; an engine tool call stops when its turn is cancelled, a budget stops it, or the session fails or shuts down, and one that passes the watchdog's hang time is given up with a `tool.timeout` error while the session goes on; a fork whose point is missing from its parent's log no longer loads (`internal`) instead of taking the whole parent; an attachment's owner is checked without reading its bytes. The test engine's notes moved to `docs/interfaces/agents-testing.md`.
-
-- **Engine:** build on harness 9de6d7e, the same commit. Its blob store may implement `BlobStore::meta` (a default reads the blob); a store that only reads can run the files contract's reading rows (`contract::run_reads`); `ScopeResolver::may_save_skills(app)` decides whether an app's sessions are offered `skill_save` (default true): answer it from the app's manifest once skills are on the wire. **Window, apps:** nothing beyond moving `SDK_REF`.
-
-## Unreleased: shared UI QA workflow (CI)
-
-**No code or wire change.** New reusable workflow `.github/workflows/ui-qa-shared.yml` runs a caller-given UI QA command on Linux, and on macOS and Windows when the caller sets `macos` or `windows` (runner labels are inputs, for runners of a repository's own), optionally under `xvfb-run`, and uploads a caller-given path as `ui-qa-<os>` whatever the result. An optional `QA_EXTRA_KEY` secret turns on one extra command, the only step it is given to (code from the commit under test can still reach it, so pass it only from trusted triggers); without it that step is skipped with a notice. Checks read `ui-qa / linux` and so on. `docs/ci-ui-qa.md` has the caller and every input.
-
-- **Window, apps:** to use it, add a `ci-ui-qa.yml` from the template. **Engine:** nothing to do.
-
-## Unreleased: reports fix, the same field order in every build (#139)
-
-**No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
-
-- **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
-
-## Unreleased: models that always reason, on a machine where reasoning is off (docs)
-
-**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
-
-- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
-
-Earlier entries: from client fix, an unread stream holds a bounded amount in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from harness at 2a3109c in `docs/CHANGELOG-archive-6.md`, then `docs/CHANGELOG-archive-5.md`, `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
