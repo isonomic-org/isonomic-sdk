@@ -208,7 +208,9 @@ fn decide(
         }
         Call::SessionsSend(mut r) => {
             let session = r.session.clone();
-            calls.redeem(decider, &session, None, Act::Action, &mut r.user_action);
+            let acted = crate::call_actions::acted_on(&r.content);
+            let on = acted.as_ref();
+            calls.redeem(decider, &session, on, Act::Action, &mut r.user_action);
             Call::SessionsSend(r)
         }
         call => call,

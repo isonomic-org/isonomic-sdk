@@ -33,7 +33,7 @@ pub(crate) fn error(e: host::HostError) -> WireError {
         ),
         E::MissingUserAction => (
             ErrorCode::MissingUserAction,
-            "a decision needs the person's user-action token".into(),
+            "this needs the person's user-action token".into(),
         ),
         E::AlreadyDecided => (ErrorCode::AlreadyDecided, "already decided".into()),
         E::SessionFailed => (ErrorCode::SessionFailed, "the session failed".into()),

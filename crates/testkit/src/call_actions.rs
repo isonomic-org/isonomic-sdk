@@ -16,7 +16,9 @@ use std::hash::BuildHasher;
 
 use harness_host::{Caller as HostCaller, MemoryHost, UserActionToken as HostUserAction};
 use isonomic_proto::agents::schema::Event as Event_;
-use isonomic_proto::agents::{ask, CallId, MintCallAction, SessionId, ToolKind, UserActionToken};
+use isonomic_proto::agents::{
+    ask, Block, CallId, MintCallAction, SessionId, ToolKind, UserActionToken,
+};
 use isonomic_proto::{ErrorCode, WireError};
 
 use crate::user_actions::VOID;
@@ -74,6 +76,17 @@ fn takes(memory: &MemoryHost, session: &SessionId, call: &CallId, act: Act) -> b
             c.kind == ToolKind::Client && ask::ask_spec(&c.tool).is_some() && !answered
         }
     }
+}
+
+/// The call a component action names: the `call` of the first `json`
+/// block that holds an `action`. `None` when the content holds no action.
+pub(crate) fn acted_on(content: &[Block]) -> Option<CallId> {
+    content.iter().find_map(|b| match b {
+        Block::Json { value } if value.get("action").is_some() => {
+            value.get("call")?.as_str().map(CallId::from)
+        }
+        _ => None,
+    })
 }
 
 impl CallActions {
