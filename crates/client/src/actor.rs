@@ -28,6 +28,7 @@ pub(crate) struct Watches {
     /// The newest state of each connection, from `connection` events.
     pub(crate) connections: std::sync::Arc<watch::Sender<ConnectionStates>>,
     pub(crate) files: std::sync::Arc<watch::Sender<crate::FileChangeStates>>,
+    pub(crate) shell: std::sync::Arc<crate::account::ShellWatches>,
 }
 
 #[path = "writer.rs"]
@@ -303,6 +304,12 @@ fn route(
                     Event::FileChange(change) => watches.files.send_modify(|states| {
                         states.insert(change.id.clone(), change);
                     }),
+                    Event::AccountChange(change) => {
+                        watches.shell.account.send_replace(Some(*change));
+                    }
+                    Event::RemoteState { on } => {
+                        watches.shell.remote.send_replace(Some(on));
+                    }
                     _ => {}
                 }
                 None
@@ -467,6 +474,7 @@ pub(crate) async fn run(
                 states.clear();
                 had
             });
+            watches.shell.clear();
         }
         // Wait before the next attempt. Requests made meanwhile fail fast
         // instead of queueing behind an engine that is not there.

@@ -7,7 +7,7 @@
 //! A call made without a token comes from the shell (the window itself) on
 //! its own connection. A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
-//! (`system`, `apps`, `identity`, `connections`) are refused to every app
+//! (`system`, `apps`, `identity`, `connections`, `account`) are refused to every app
 //! token, and so are `sessions.purge`, `permissions.grant`,
 //! `permissions.revoke` and `files.undo`.
 
@@ -35,6 +35,10 @@ pub enum Interface {
     Permissions,
     /// The changes sessions made in linked folders, and their undo.
     Files,
+    /// Values the window and each app keep through the engine.
+    Settings,
+    /// The person's Isonomic Account, its computers and its sign-in.
+    Account,
 }
 
 impl Interface {
@@ -51,6 +55,8 @@ impl Interface {
             Interface::Connections => "connections",
             Interface::Permissions => "permissions",
             Interface::Files => "files",
+            Interface::Settings => "settings",
+            Interface::Account => "account",
         }
     }
 
@@ -58,7 +64,11 @@ impl Interface {
     pub fn shell_only(self) -> bool {
         matches!(
             self,
-            Interface::System | Interface::Apps | Interface::Identity | Interface::Connections
+            Interface::System
+                | Interface::Apps
+                | Interface::Identity
+                | Interface::Connections
+                | Interface::Account
         )
     }
 }
@@ -220,7 +230,27 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // An app's own settings need no capability; another app's are the
+        // shell's alone.
+        Interface::Settings => match settings_app(call) {
+            Some(app) if app.as_str() != id => {
+                Err(denied(id, format_args!("reach the settings of {app}")))
+            }
+            _ => Ok(()),
+        },
         _ => Ok(()),
+    }
+}
+
+/// The app a settings call names, if it names one.
+fn settings_app(call: &Call) -> Option<&agents::AppId> {
+    match call {
+        Call::SettingsGet(c) => c.app.as_ref(),
+        Call::SettingsList(c) => c.app.as_ref(),
+        Call::SettingsSet(c) => c.app.as_ref(),
+        Call::SettingsRemove(c) => c.app.as_ref(),
+        Call::SettingsSubscribe(c) => c.app.as_ref(),
+        _ => None,
     }
 }
 

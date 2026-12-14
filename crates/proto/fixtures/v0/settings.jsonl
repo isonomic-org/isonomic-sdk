@@ -1,0 +1,36 @@
+{"type":"request","id":700,"method":"settings.set","params":{"key":"general.confirm_quit","value":true}}
+{"type":"response","id":700,"result":{"done":{}}}
+{"type":"request","id":701,"method":"settings.get","params":{"key":"general.confirm_quit"}}
+{"type":"response","id":701,"result":{"setting":{"key":"general.confirm_quit","value":true}}}
+{"type":"request","id":702,"method":"settings.get","params":{"key":"appearance.theme"}}
+{"type":"response","id":702,"result":{"setting":{"key":"appearance.theme"}}}
+{"type":"request","id":703,"method":"settings.list","params":{}}
+{"type":"response","id":703,"result":{"settings":[{"key":"general.confirm_quit","value":true},{"key":"window.size","value":{"height":800,"width":1280}}]}}
+{"type":"request","id":704,"token":"tok-chat-1","method":"settings.set","params":{"key":"composer.send_on_enter","value":false}}
+{"type":"response","id":704,"result":{"done":{}}}
+{"type":"request","id":705,"token":"tok-chat-1","method":"settings.list","params":{}}
+{"type":"response","id":705,"result":{"settings":[{"key":"composer.send_on_enter","value":false}]}}
+{"type":"request","id":706,"method":"settings.list","params":{"app":"com.isonomic.chat"}}
+{"type":"response","id":706,"result":{"settings":[{"key":"composer.send_on_enter","value":false}]}}
+{"type":"request","id":707,"token":"tok-chat-1","method":"settings.get","params":{"app":"com.isonomic.notes","key":"editor.font"}}
+{"type":"response","id":707,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not reach the settings of com.isonomic.notes"}}
+{"type":"request","id":708,"method":"settings.subscribe","params":{}}
+{"type":"response","id":708,"result":{"settings_stream":{"subscription":9,"items":[{"key":"general.confirm_quit","value":true}]}}}
+{"type":"request","id":709,"method":"settings.set","params":{"key":"general.confirm_quit","value":false}}
+{"type":"response","id":709,"result":{"done":{}}}
+{"type":"event","subscription":9,"event":"setting_changed","data":{"key":"general.confirm_quit","value":false}}
+{"type":"request","id":710,"method":"settings.remove","params":{"key":"general.confirm_quit"}}
+{"type":"response","id":710,"result":{"done":{}}}
+{"type":"event","subscription":9,"event":"setting_changed","data":{"key":"general.confirm_quit"}}
+{"type":"request","id":711,"method":"settings.unsubscribe","params":{"subscription":9}}
+{"type":"response","id":711,"result":{"unsubscribed":{}}}
+{"type":"request","id":712,"method":"settings.subscribe","params":{"app":"com.isonomic.chat"}}
+{"type":"response","id":712,"result":{"settings_stream":{"subscription":10,"items":[{"key":"composer.send_on_enter","value":false}]}}}
+{"type":"request","id":713,"method":"settings.set","params":{"app":"com.isonomic.chat","key":"composer.send_on_enter","value":true}}
+{"type":"response","id":713,"result":{"done":{}}}
+{"type":"event","subscription":10,"event":"setting_changed","data":{"app":"com.isonomic.chat","key":"composer.send_on_enter","value":true}}
+{"type":"request","id":714,"method":"settings.set","params":{"key":"general.confirm_quit","value":null}}
+{"type":"response","id":714,"error":{"code":"bad_request","message":"a setting's value must not be null: remove the key"}}
+{"type":"request","id":715,"method":"settings.set","params":{"key":"General","value":1}}
+{"type":"response","id":715,"error":{"code":"bad_request","message":"a setting's key is lower-case letters, digits, '.', '_' and '-', starting with a letter"}}
+{"type":"response","id":716,"error":{"code":"too_large","message":"70000 bytes is over the limit of 65536"}}
