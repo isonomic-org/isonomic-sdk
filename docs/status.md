@@ -10,6 +10,13 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-14 · Typed confirmation, batch approvals, streamed calls, the person's token on answers and actions (needs-master)
+
+- **Built:** the harness pin at beefcda, with `confirm` and `calls` on approvals and `call`, `tool` and `tool_output` on live deltas (re-exported types); `sessions.create { batch }`; `user_action` on `tools.result` and `sessions.send`; the shell-only `tools.user_action` and `sessions.user_action`, with `Agents::result_action`, `Agents::component_action` and `Agents::send_with`. The test engine mints and checks these tokens through the host (`testkit/src/call_actions.rs`), and passes `batch` to the host's session. Fixtures in `agents-3.jsonl`, docs in `docs/interfaces/agents-actions.md`.
+- **Decided:** `batch` is a field of `sessions.create` beside the components text, since the SDK's `components` is that text. Widgets of the found tier have no catalog entry, and `within_caps` refuses them.
+- **Deviations:** `questions.answer` carries no token on the wire yet, but the host now asks for one, so the test engine supplies it until the call carries the window's token. An undo in a folder narrowed to `read` is now refused (`capability_denied`), as the host's file service does, and the files docs say so.
+- Builds on the components work of 13 Dec. Labelled needs-master: it adds to the wire.
+
 ## 2026-12-13 · Components on `sessions.create`, the rules for choosing them, a selection set (needs-master)
 
 - **Built:** `sessions.create { components? }` (at most 4,096 bytes, else `invalid_preset`), `isonomic_proto::agents::components` (rules, entries with countable bounds, the catalog builder, the caps of 5 show and 4 ask tools always offered, the reserved section id `components` refused on `presets.put`, the per-turn limits of 3 shows and 2 asks), the selection set with its checks and score, `FakeAgents::components`, the conformance check `agents.components`, fixture lines 232 to 234.
