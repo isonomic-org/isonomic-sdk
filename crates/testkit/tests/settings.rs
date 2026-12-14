@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use isonomic_client::ClientError;
-use isonomic_proto::settings::MAX_VALUE_BYTES;
+use isonomic_proto::settings::{MAX_KEYS, MAX_VALUE_BYTES};
 use isonomic_proto::{Capabilities, ErrorCode, Json, Manifest};
 use isonomic_testkit::TestEngine;
 use serde_json::json;
@@ -155,4 +155,32 @@ async fn a_revoked_token_ends_its_live_scope() {
     );
     let refused = chat.get("theme").await;
     assert_eq!(code(refused), ErrorCode::UnknownToken);
+}
+
+#[tokio::test]
+async fn a_full_scope_refuses_a_new_key_but_keeps_its_own() {
+    let engine = TestEngine::new();
+    for n in 0..MAX_KEYS {
+        engine
+            .settings()
+            .set(None, &format!("filled.key_{n}"), Json(json!(n)));
+    }
+    let settings = engine.client().settings();
+    let over = settings.set("filled.one_more", Json(json!(true))).await;
+    assert_eq!(code(over), ErrorCode::TooLarge);
+    assert_eq!(settings.get("filled.one_more").await.unwrap(), None);
+    // A key it holds can still change, and removing one makes room.
+    settings
+        .set("filled.key_0", Json(json!("again")))
+        .await
+        .unwrap();
+    settings.remove("filled.key_1").await.unwrap();
+    settings
+        .set("filled.one_more", Json(json!(true)))
+        .await
+        .unwrap();
+    assert_eq!(settings.list().await.unwrap().len(), MAX_KEYS);
+    // Another scope has its own room.
+    let app = engine.app_client(&app("com.isonomic.chat")).settings();
+    app.set("filled.one_more", Json(json!(true))).await.unwrap();
 }

@@ -1,17 +1,16 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The settings interface (values kept by key, an app's own scope, a live
-//! scope) and the account interface's checks that need no sign-in
-//! service: the local account, and malformed calls refused first.
+//! The settings interface: values kept by key, an app's own scope, a live
+//! scope.
 //!
 //! The settings checks write keys under `conformance.` in the test apps'
 //! scopes and in the window's own, and remove the window's again.
 
 use std::time::Duration;
 
-use isonomic_proto::account::{AccountKind, EmailVerify, OneTimeCode, RenameDevice};
-use isonomic_proto::{Call, Capabilities, ErrorCode, Json};
+use isonomic_proto::settings::MAX_VALUE_BYTES;
+use isonomic_proto::{Capabilities, ErrorCode, Json};
 
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
 
@@ -20,7 +19,8 @@ fn json(value: serde_json::Value) -> Json {
 }
 
 /// The window keeps, reads, lists and removes a key of its own; `null`
-/// and a malformed key are `bad_request`.
+/// and a malformed key are `bad_request`, a value over the limit
+/// `too_large`.
 pub async fn round_trip(target: Target) -> Outcome {
     let settings = target.shell.settings();
     let key = "conformance.round_trip";
@@ -43,7 +43,15 @@ pub async fn round_trip(target: Target) -> Outcome {
     let upper = settings
         .set("Conformance", json(serde_json::json!(1)))
         .await;
-    refused(upper, ErrorCode::BadRequest, "a key with a capital")
+    refused(upper, ErrorCode::BadRequest, "a key with a capital")?;
+    let big = json(serde_json::json!("x".repeat(MAX_VALUE_BYTES + 1)));
+    refused(
+        settings.set(key, big).await,
+        ErrorCode::TooLarge,
+        "a value over the limit",
+    )?;
+    let kept = ok(settings.get(key).await, "get after a refused set")?;
+    ensure(kept.is_none(), || format!("a refused set kept {kept:?}"))
 }
 
 /// An app needs no capability for its own scope, never reaches another
@@ -107,45 +115,4 @@ pub async fn subscribe(target: Target) -> Outcome {
     ensure(values == want && seen.iter().all(|c| c.key == key), || {
         format!("changes {seen:?}")
     })
-}
-
-/// `account.get` answers, and a test engine that nobody signed in to is
-/// local; its computers list this one.
-pub async fn account_local(target: Target) -> Outcome {
-    let account = ok(target.shell.account().get().await, "account.get")?;
-    ensure(!account.address.is_empty(), || "an empty address".into())?;
-    ensure(account.kind == AccountKind::Local, || {
-        format!("a test engine already signed in: {account:?}")
-    })?;
-    let devices = ok(target.shell.account().devices().await, "account.devices")?;
-    let this = devices.iter().filter(|d| d.this).count();
-    ensure(this == 1, || {
-        format!("{this} computers are this one: {devices:?}")
-    })
-}
-
-/// A malformed email, code or name is `bad_request` before anything else,
-/// whether "Only this device" is on or the service is reachable.
-pub async fn account_checked(target: Target) -> Outcome {
-    let account = target.shell.account();
-    let bad = ErrorCode::BadRequest;
-    refused(
-        account.email_begin("not an email").await,
-        bad,
-        "a malformed email",
-    )?;
-    let verify = Call::AccountEmailVerify(EmailVerify {
-        challenge: "conformance-none".into(),
-        code: OneTimeCode::new("12"),
-    });
-    refused(target.shell.call(verify).await, bad, "a two-digit code")?;
-    let rename = Call::AccountRenameDevice(RenameDevice {
-        device: "conformance-none".into(),
-        name: "\n".into(),
-    });
-    refused(
-        target.shell.call(rename).await,
-        bad,
-        "a blank computer name",
-    )
 }

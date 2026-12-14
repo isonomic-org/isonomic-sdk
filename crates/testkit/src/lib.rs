@@ -35,6 +35,7 @@ mod providers;
 mod recovery;
 mod settings;
 mod sql;
+mod status;
 mod system;
 mod user_actions;
 

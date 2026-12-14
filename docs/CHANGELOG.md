@@ -4,7 +4,7 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: settings kept by the engine (#122)
 
-**Wire, additive.** New `settings` interface (`docs/interfaces/settings.md`): `settings.get`, `list`, `set`, `remove`, `subscribe` and `unsubscribe`, with the `setting_changed` event. Each scope holds keys with JSON values: the window's own (the shell naming no app) and each app's own, which needs no capability. Only the shell names another app's scope; `proto::auth` refuses the rest with `capability_denied`. Keys and values are checked by `proto::settings` (`check_key`, `check_value`). New fixture file `settings.jsonl` (ids 700 to 716). Client: `Client::settings()`, `Settings::of(app)`, `AppClient::settings()`, `SettingsStream`. Test engine: `TestEngine::settings()`. Conformance: `settings.round_trip`, `settings.scoped`, `settings.subscribe`.
+**Wire, additive.** New `settings` interface (`docs/interfaces/settings.md`): `settings.get`, `list`, `set`, `remove`, `subscribe` and `unsubscribe`, with the `setting_changed` event. Each scope holds keys with JSON values: the window's own (the shell naming no app) and each app's own, which needs no capability. Only the shell names another app's scope; `proto::auth` refuses the rest with `capability_denied`. Keys and values are checked by `proto::settings` (`check_key`, `check_value`). New fixture file `settings.jsonl` (ids 700 to 716). Client: `Client::settings()`, `Settings::of(app)`, `AppClient::settings()`, `SettingsStream`. Test engine: `TestEngine::settings()`. Conformance: `settings.round_trip` (including `too_large` for a value over `MAX_VALUE_BYTES`), `settings.scoped`, `settings.subscribe`.
 
 - **Engine:** serve the interface, keeping every scope with the person's other data, and tell subscribers once a change is stored. **Window:** keep Settings, each app's settings, the window's size and the setup marker through `settings.*` instead of files in the Capsule directory, and draw from `settings.subscribe`. **Apps:** keep preferences through `AppClient::settings()`.
 
@@ -16,9 +16,9 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: "Only this device" is announced
 
-**Wire, additive.** New event `remote_state { on }` on the shell's status subscription each time the person turns the remote switch ("Only this device" on is `on: false`). The client keeps the latest in `Client::remote_state()`. The test engine sends it from `FakeModels::set_remote_enabled`, and its account follows the same switch. One fixture line in `account.jsonl`.
+**Wire, additive.** New event `remote_state { on }` on the shell's status subscription each time the person turns the remote switch ("Only this device" on is `on: false`). The client keeps the latest in `Client::remote_state()`. The test engine sends it from `FakeModels::set_remote_enabled` and when `models.add_provider` turns the switch on, and its account follows the same switch. One fixture line in `account.jsonl`.
 
-- **Engine:** send `remote_state` each time the switch turns. **Window:** draw "Only this device" from `Client::remote_state()` once announced; pause the account's checks while only this device is used.
+- **Engine:** send `remote_state` each time the switch turns, including when connecting a provider turns it on. **Window:** draw "Only this device" from `Client::remote_state()` once announced; pause the account's checks while only this device is used.
 
 ## Unreleased: `context_exceeded` for input over a model's context
 

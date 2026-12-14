@@ -92,8 +92,11 @@ impl ModelsState {
     }
 
     /// A connected provider's model; connecting one turns remote on.
-    pub(crate) fn add_remote(&mut self, info: ModelInfo) {
-        self.remote_enabled = true;
+    /// `true` when that turned the switch, so the caller tells
+    /// `remote_state` once the lock is let go.
+    #[must_use]
+    pub(crate) fn add_remote(&mut self, info: ModelInfo) -> bool {
+        let turned = !std::mem::replace(&mut self.remote_enabled, true);
         self.models.push(FakeModel {
             info,
             size_bytes: None,
@@ -105,6 +108,7 @@ impl ModelsState {
             about: None,
             publisher: None,
         });
+        turned
     }
 }
 
