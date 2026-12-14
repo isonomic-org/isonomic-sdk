@@ -2,6 +2,26 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: typed confirmation, batch approvals, streamed calls, and the person's token on ask answers and component actions; harness at beefcda
+
+**Wire, additive (needs-master).** The harness pin moves from 25a19d8 to beefcda. Every new field is optional and left out when unused, so every older line reads and writes as before. `docs/interfaces/agents-actions.md` has the details.
+
+- **Approvals:** `approval.request` gains `confirm` (`click` or `typed`; typed when a call cannot be undone and no grant allows it without asking) and `calls` (a batch of 2 to 16 calls, one decision for all). `sessions.create` gains `batch`: the app draws one approval over several calls.
+- **Deltas:** `live_delta` gains `call` and `tool`, and the kind `tool_output` beside `tool_input`, so an app draws a call while the model writes it and while it runs.
+- **Tokens:** `tools.result` and `sessions.send` gain `user_action`. An ask answer with values, and a component action (a `json` block `{action, call, component, values}`), need the person's token, or they are `missing_user_action`. The new calls `tools.user_action` and `sessions.user_action` (`{ session, call, app? }`, shell only) mint it.
+- **Widget tier:** `show_cards`, `show_recommendation` and `ask_review` are in the specs, found with `find_widget` and never always offered. `display` re-exports `Tier`, `ActionSpec` and `validate_action`. The files kit has eight tools (`undo_change`).
+- **Behaviour from the pin:** an undo in a folder narrowed to `read` is refused (`capability_denied`, "Design is linked for reading only."). `questions.answer` needs the person's token in the host; the SDK's call carries none yet, so the test engine supplies it.
+- **Engine:** build on harness beefcda. Pass `batch` into the session's components. Take `user_action` on `tools.result` and `sessions.send` and pass it to the host. Serve `tools.user_action` and `sessions.user_action` to the shell only, implement `verify_action` in the resolver, and emit `ModelEvent::ToolInput` where it streams a model. **Window, Chat:** set `batch` where it draws the confirmation card, draw `confirm: typed` as the typed confirm dialog, draw partial input from deltas, and mint and pass the tokens when the person answers an ask card or acts on a component.
+- **Breaking for Rust:** `CreateSession` has `batch`, and `SendInput` and `ClientToolResult` have `user_action`. Code that builds one by hand adds `batch: false` or `user_action: None` (or starts from `CreateSession::new`).
+
+## Unreleased: components on `sessions.create`, the rules for choosing them, and a selection set
+
+**Wire, additive (needs-master).** `sessions.create` gains the optional `components`: the app's catalog text for the model, at most 4,096 bytes; longer is `invalid_preset` with `components: too long`. The engine adds it to the session's system text as the section `components`, only where display tools are offered. `presets.put` refuses a preset with a `[[prompt]]` section of the id `components` with `invalid_preset` (`prompt[i].id: components is reserved`, `components::check_sections`). New fixture lines 232 to 234 in `agents-2.jsonl`. New module `isonomic_proto::agents::components`: the seven rules (`RULES`, by `Place`), when each show and ask component fits (`ENTRIES`, with countable bounds), `catalog(names)` to build the text, `check`, `offered`, the caps on what is always offered (5 show tools, 4 ask widgets, the engine's own ask cap: `within_caps`), and the per-turn limits (3 shows, 2 asks: `TurnLimits`, with `display.limit` and `ask.limit`). `components::selection` holds the selection set (`crates/proto/selection/cases.jsonl`, 34 cases, 14 words only) and its `Score`. The test engine checks and keeps the text (`FakeAgents::components`); the test engine refuses the reserved section id on `presets.put`; the conformance check `agents.components` refuses text over the limit and the reserved section id. `selection::Case::check` refuses a `count` with no bound to hold it to. `docs/interfaces/agents-components.md` has the whole contract.
+
+- **Engine:** take `components` on `sessions.create`, refuse it over 4,096 bytes with `invalid_preset` before making a session, and pass it to the host's session creation once the harness takes it; until then, keep it and add it to the system text as the section `components` where `display_capable` holds. Refuse a preset with a `components` prompt section on `presets.put` (`components::check_sections`) before storing it. Hold every turn to `TurnLimits` once the harness loop has them. Run `agents.components`.
+- **Window, Chat:** build the text with `components::catalog` for the show and ask components the session is offered (or write it within the limit), and pass it on `sessions.create`. Put `components::tools_rules()` in the tools section of the presets the app stores. Run the selection set against each supported model when the catalog or a spec changes.
+- **Breaking for Rust:** `CreateSession` has the new field `components`. Code that builds one by hand adds `components: None`, or starts from `CreateSession::new(preset)`.
+
 ## Unreleased: `context_exceeded` for input over a model's context
 
 **Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
@@ -66,40 +86,3 @@ What to do:
 
 - **Engine:** build on harness ffbc903, the same commit; its file service must pass the files contract's new undo-conflict row, and may take `keep` through the `_with` methods. **Window, apps:** nothing beyond moving `SDK_REF`.
 
-## Unreleased: more conformance checks (#153)
-
-**No wire change.** Eleven new checks in `isonomic-conformance`: `wire.oversize_reply` (a reply over one frame is `too_large` under its request's id, and the connection goes on), `wire.in_flight` (24 requests in flight on one connection, each answered once under its own id), `system.subscribe`, `models.embed`, `blobs.wrong_offset`, `blobs.resume` (a blob's `written` after its writer's connection is gone, and the rest taken from another), `blobs.incomplete`, `events.ordered`, `agents.rename_archive`, `agents.fork` (its refusals) and `agents.presets_put`. `docs/conformance.md` lists each, and the parts still without a check (a fork that succeeds, the order of `system.subscribe` events).
-
-- **Engine:** run the new checks with a default embeddings model the engine can run; `models.embed` is called without naming one. **Window, apps:** nothing beyond moving `SDK_REF`.
-
-## Unreleased: harness at 2a3109c
-
-**No wire change.** The harness pin moves from 9de6d7e to 2a3109c. The files tools now ask whether a change can be undone at each place it touches, so a change the file service cannot undo there asks as one that cannot be undone instead of being refused. The in-memory host can withhold `skill_save` per app (`MemoryScopes::allow_skill_save`); the test engine does not set it yet.
-
-- **Engine:** build on harness 2a3109c, the same commit; its file service may answer `FileSystem::reversible_at(place)` (a default gives the folder's answer). **Window, apps:** nothing beyond moving `SDK_REF`.
-
-## Unreleased: harness at 9de6d7e
-
-**No wire change.** The harness pin moves from 78b8f36 to 9de6d7e. In the test engine: a message, an answer, a worded decision or a client tool's error over 8 MiB of JSON answers `bad_request`; a client tool list over that bound answers `invalid_tools`, and preset text (or the prompt it composes) over it `invalid_preset`; an engine tool call stops when its turn is cancelled, a budget stops it, or the session fails or shuts down, and one that passes the watchdog's hang time is given up with a `tool.timeout` error while the session goes on; a fork whose point is missing from its parent's log no longer loads (`internal`) instead of taking the whole parent; an attachment's owner is checked without reading its bytes. The test engine's notes moved to `docs/interfaces/agents-testing.md`.
-
-- **Engine:** build on harness 9de6d7e, the same commit. Its blob store may implement `BlobStore::meta` (a default reads the blob); a store that only reads can run the files contract's reading rows (`contract::run_reads`); `ScopeResolver::may_save_skills(app)` decides whether an app's sessions are offered `skill_save` (default true): answer it from the app's manifest once skills are on the wire. **Window, apps:** nothing beyond moving `SDK_REF`.
-
-## Unreleased: shared UI QA workflow (CI)
-
-**No code or wire change.** New reusable workflow `.github/workflows/ui-qa-shared.yml` runs a caller-given UI QA command on Linux, and on macOS and Windows when the caller sets `macos` or `windows` (runner labels are inputs, for runners of a repository's own), optionally under `xvfb-run`, and uploads a caller-given path as `ui-qa-<os>` whatever the result. An optional `QA_EXTRA_KEY` secret turns on one extra command, the only step it is given to (code from the commit under test can still reach it, so pass it only from trusted triggers); without it that step is skipped with a notice. Checks read `ui-qa / linux` and so on. `docs/ci-ui-qa.md` has the caller and every input.
-
-- **Window, apps:** to use it, add a `ci-ui-qa.yml` from the template. **Engine:** nothing to do.
-
-## Unreleased: reports fix, the same field order in every build (#139)
-
-**No wire change.** A report's fields came out in the documented order (`format`, `kind`, `component`, …) only when `serde_json`'s `preserve_order` was on somewhere in the build; the reports crate built on its own wrote them sorted. `Report::document(&build, &system, home, unix_secs)` now returns a `Document` that writes its top-level fields in a fixed order in every build: `format`, `kind`, `component`, `product`, `system`, `when`, `message`, `backtrace`, `log_tail`, `tab`, `id`, then `service` or `model`, then `extra` in its own order (sorted unless `preserve_order` is on). `component`, `product` and its `pins`, `system`, `when`, `service` and `model` keep their documented order too; other nested objects follow `serde_json`'s map type. A field `extra` sets again keeps the report's place for it. What is scrubbed, and how, is unchanged; two top-level names that scrub alike are now numbered in the written order in every build. `Document` serializes with serde (any `serde_json` writer), and has `to_string()` (compact), `to_pretty()`, `fields()`, `get(name)` and `to_value()`. The feature `preserve-order` is gone.
-
-- **Window, engine:** write reports with `Report::document(…)` (`to_pretty()`, or `serde_json::to_writer_pretty(file, &doc)`) instead of serializing `Report::to_json`'s `Value`. `Report::to_json` still returns the same `Value` but is deprecated, which fails a build that treats warnings as errors (`-D warnings`): switch to `document` when you move `SDK_REF`. Drop `isonomic-reports/preserve-order` from any feature list.
-
-## Unreleased: models that always reason, on a machine where reasoning is off (docs)
-
-**No code or wire change.** `docs/interfaces/models.md` gains a section on models that always reason, on a machine where the engine never runs reasoning: they are never picked as a default, `models.list` leaves them out, `models.catalogue` lists only an installed one (with `fits: false` and a `fit_reason`), and `models.download`, `models.stream`, `models.embed` and `sessions.create` refuse them with `unsupported` (before `model_unavailable`). The test engine does not model this.
-
-- **Engine:** as documented. **Window:** nothing new beyond showing `unsupported` and `fit_reason` messages as given.
-
-Earlier entries: from client fix, an unread stream holds a bounded amount in `docs/CHANGELOG-archive-5.md`, then `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.

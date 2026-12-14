@@ -281,11 +281,18 @@ async fn a_move_and_a_trash_are_listed_and_come_back() {
     assert_eq!(moved.path, "Design/notes.md");
     assert_eq!(moved.to.as_deref(), Some("Design/archive/notes.md"));
     assert_eq!(engine.files().read(&folder, "icons/home.svg"), None);
-    // Narrowed to reading, the folder still takes the person's undo.
+    // Narrowed to reading, the folder takes no undo until it is widened.
     let narrowed = link_as(&engine, CHAT, "Design", FolderAccess::Read).await;
     assert_eq!(narrowed, folder);
     assert!(listed(&engine, CHAT).await.iter().all(FileChange::can_undo));
     let files = engine.client().files();
+    let refused = files.undo(CHAT, &changes[0].id).await.unwrap_err();
+    let ClientError::Engine(refused) = refused else {
+        panic!("not an engine error: {refused:?}");
+    };
+    assert_eq!(refused.code, ErrorCode::CapabilityDenied);
+    assert_eq!(refused.message, "Design is linked for reading only.");
+    link_as(&engine, CHAT, "Design", FolderAccess::ReadWrite).await;
     for change in &changes {
         files.undo(CHAT, &change.id).await.unwrap();
     }

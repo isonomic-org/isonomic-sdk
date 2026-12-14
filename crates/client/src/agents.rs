@@ -22,7 +22,7 @@ impl Agents {
         Self { client, token }
     }
 
-    async fn call(&self, call: Call) -> Result<Reply, ClientError> {
+    pub(crate) async fn call(&self, call: Call) -> Result<Reply, ClientError> {
         self.client.send(self.token.clone(), call, None).await
     }
 
@@ -42,13 +42,7 @@ impl Agents {
 
     /// A new session from a preset; its class comes from the preset.
     pub async fn create(&self, preset: &str) -> Result<SessionId, ClientError> {
-        self.create_with(CreateSession {
-            preset: PresetId::new(preset),
-            title: None,
-            location_opt_in: false,
-            model: None,
-        })
-        .await
+        self.create_with(CreateSession::new(preset)).await
     }
 
     pub async fn create_with(&self, request: CreateSession) -> Result<SessionId, ClientError> {
@@ -112,12 +106,19 @@ impl Agents {
         session: &SessionId,
         content: Vec<Block>,
     ) -> Result<bool, ClientError> {
-        let call = Call::SessionsSend(SendInput {
+        self.send_with(SendInput {
             session: session.clone(),
             content,
             client_ref: None,
-        });
-        match self.call(call).await? {
+            user_action: None,
+        })
+        .await
+    }
+
+    /// Send input with every field: a component action carries its
+    /// `user_action` token ([`Agents::component_action`]).
+    pub async fn send_with(&self, input: SendInput) -> Result<bool, ClientError> {
+        match self.call(Call::SessionsSend(input)).await? {
             Reply::Accepted { queued } => Ok(queued),
             _ => Err(ClientError::UnexpectedReply),
         }

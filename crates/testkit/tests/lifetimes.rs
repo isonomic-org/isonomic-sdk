@@ -166,6 +166,7 @@ async fn a_dropped_connection_leaves_a_client_call_awaiting_the_app() {
         call: call.as_str().into(),
         content: vec![Block::text(r#"{"answered":false}"#)],
         error: None,
+        user_action: None,
     };
     agents.tool_result(result).await.unwrap();
     let outcome = engine

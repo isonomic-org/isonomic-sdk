@@ -33,7 +33,7 @@ pub(crate) fn error(e: host::HostError) -> WireError {
         ),
         E::MissingUserAction => (
             ErrorCode::MissingUserAction,
-            "a decision needs the person's user-action token".into(),
+            "this needs the person's user-action token".into(),
         ),
         E::AlreadyDecided => (ErrorCode::AlreadyDecided, "already decided".into()),
         E::SessionFailed => (ErrorCode::SessionFailed, "the session failed".into()),
@@ -41,6 +41,8 @@ pub(crate) fn error(e: host::HostError) -> WireError {
         E::InvalidInput(why) => (ErrorCode::BadRequest, why),
         E::Store(e) => (ErrorCode::Internal, format!("store: {e:?}")),
         E::Model(e) => (ErrorCode::ModelUnavailable, e.message),
+        E::PresetMissing(p) => (ErrorCode::NotFound, format!("preset {} is not kept", p.id)),
+        E::Memory { code, message } => (ErrorCode::BadRequest, format!("{code}: {message}")),
     };
     WireError::new(code, message)
 }
@@ -51,8 +53,24 @@ pub(crate) fn create(r: sdk::CreateSession) -> (sdk::PresetId, host::CreateOptio
         location_opt_in: r.location_opt_in,
         limits: None,
         model: r.model,
+        components: r.batch.then(batch),
     };
     (r.preset, options)
+}
+
+/// The set a batch-drawing app offers: every known show and ask component,
+/// so the session still offers what its preset lists, and `batch`.
+fn batch() -> sdk::schema::components::Components {
+    let show = sdk::display::DISPLAY_SPECS
+        .iter()
+        .map(|s| s.name.to_string());
+    let ask = sdk::ask::ASK_SPECS.iter().map(|s| s.name.to_string());
+    sdk::schema::components::Components {
+        show: show.collect(),
+        ask: ask.collect(),
+        catalog: None,
+        batch: true,
+    }
 }
 
 pub(crate) fn filter(f: sdk::ListSessions) -> host::SessionFilter {
@@ -105,6 +123,9 @@ pub(crate) fn input(i: sdk::SendInput) -> host::Input {
     host::Input {
         content: i.content,
         client_ref: i.client_ref,
+        user_action: i
+            .user_action
+            .map(|t| host::UserActionToken(t.into_string())),
     }
 }
 

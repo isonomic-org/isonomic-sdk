@@ -24,6 +24,7 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/sql.jsonl"),
     include_str!("../../proto/fixtures/v0/agents.jsonl"),
     include_str!("../../proto/fixtures/v0/agents-2.jsonl"),
+    include_str!("../../proto/fixtures/v0/agents-3.jsonl"),
     include_str!("../../proto/fixtures/v0/identity.jsonl"),
     include_str!("../../proto/fixtures/v0/connections.jsonl"),
     include_str!("../../proto/fixtures/v0/permissions.jsonl"),

@@ -10,6 +10,21 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-14 · Typed confirmation, batch approvals, streamed calls, the person's token on answers and actions (needs-master)
+
+- **Built:** the harness pin at beefcda, with `confirm` and `calls` on approvals and `call`, `tool` and `tool_output` on live deltas (re-exported types); `sessions.create { batch }`; `user_action` on `tools.result` and `sessions.send`; the shell-only `tools.user_action` and `sessions.user_action`, with `Agents::result_action`, `Agents::component_action` and `Agents::send_with`. The test engine mints and checks these tokens through the host (`testkit/src/call_actions.rs`), and passes `batch` to the host's session. Fixtures in `agents-3.jsonl`, docs in `docs/interfaces/agents-actions.md`.
+- **Decided:** `batch` is a field of `sessions.create` beside the components text, since the SDK's `components` is that text. Widgets of the found tier have no catalog entry, and `within_caps` refuses them.
+- **Deviations:** `questions.answer` carries no token on the wire yet, but the host now asks for one, so the test engine supplies it until the call carries the window's token. An undo in a folder narrowed to `read` is now refused (`capability_denied`), as the host's file service does, and the files docs say so.
+- Builds on the components work of 13 Dec. Labelled needs-master: it adds to the wire.
+
+## 2026-12-13 · Components on `sessions.create`, the rules for choosing them, a selection set (needs-master)
+
+- **Built:** `sessions.create { components? }` (at most 4,096 bytes, else `invalid_preset`), `isonomic_proto::agents::components` (rules, entries with countable bounds, the catalog builder, the caps of 5 show and 4 ask tools always offered, the reserved section id `components` refused on `presets.put`, the per-turn limits of 3 shows and 2 asks), the selection set with its checks and score, `FakeAgents::components`, the conformance check `agents.components`, fixture lines 232 to 234.
+- **Decided:** every app with a token is first-party, so no manifest capability gates the text; refusing a View or third-party caller's text with `capability_denied` is a rule for later, checked when the engine admits such a caller (no such caller kind exists yet). The test engine keeps the text beside the host, offered only where `display_capable` holds, and a fork inherits it. An ask past the per-turn limit ends with `ask.limit`.
+- **Open, for the harness:** the pinned host has no `CreateOptions.components`, does not reserve the `components` section id itself (the test engine checks it before the host), and holds no per-turn limits. When it adds them, move the pin, pass the text through, and replace the test engine's own bookkeeping.
+- **Next, each needing the harness first:** `confirm` and batch approval on `approval.request` (event schema, needs-master); `call` and `tool` on live deltas and the `tool_output` kind; `tier` and `actions` on the spec tables for the widget tier; the general user-action token on `tools.result` for asks, `questions.answer` and `sessions.send`.
+- Labelled needs-master: it adds to the wire.
+
 ## 2026-12-09 · Changes in linked folders, and their undo
 
 - New `files` interface: `files.changes` lists what sessions changed in linked folders, `files.undo` (the window's alone) takes one change back, and a `file_change` event keeps the window's list live. The test engine reads the list from the session logs and undoes through the files kit's in-memory store, so an undo out of order behaves as the kit's does; it also refuses an undo over a place changed since (`undo_conflict`) unless the window overwrites, which the store serves too, moving what is there to the Trash. Open: a field naming the change an undo waits for, and an undo started by an app (`docs/interfaces/files.md`).

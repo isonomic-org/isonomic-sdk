@@ -1,6 +1,6 @@
 # `agents` interface
 
-Agent sessions the engine's host runs for the app: Chat's conversations first, then every assistant panel. Each method maps one to one onto a harness-host call (isonomic-harness `docs/host-api.md`). Every example is a frozen fixture in `crates/proto/fixtures/v0/agents.jsonl` and `agents-2.jsonl`.
+Agent sessions the engine's host runs for the app: Chat's conversations first, then every assistant panel. Each method maps one to one onto a harness-host call (isonomic-harness `docs/host-api.md`). Every example is a frozen fixture in `crates/proto/fixtures/v0/agents.jsonl`, `agents-2.jsonl` and `agents-3.jsonl`.
 
 Needs the `agents` capability. The host decides what an app reaches: its own sessions, presets and artifacts only. Another app's ids answer `not_found`, exactly as if they did not exist. The shell reaches every app's.
 
@@ -14,13 +14,13 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 
 | Method | Params | Reply |
 | --- | --- | --- |
-| `sessions.create` | `{ preset, title?, location_opt_in?, model? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's |
+| `sessions.create` | `{ preset, title?, location_opt_in?, model?, components?, batch? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's; `components` is the app's catalog text for the model (`agents-components.md`); `batch: true` says the app draws one approval over several calls (`agents-actions.md`) |
 | `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }`. `limit` is the most a page holds (0 means 50); a page also stops before it would pass one frame, and `next` goes on from its last item, so a large `limit` is never `too_large` |
 | `sessions.open` | `{ session }` | `session_snapshot { summary, turn_open?, approvals, questions, awaiting_client }` |
 | `sessions.fork` | `{ session, at: {before_turn\|after_turn: turn}, reason? }` | `session_created { session }` |
 | `sessions.archive` | `{ session, archived }` | `done {}` |
 | `sessions.rename` | `{ session, title }` | `done {}` |
-| `sessions.send` | `{ session, content: [Block], client_ref? }` | `accepted { queued }` |
+| `sessions.send` | `{ session, content: [Block], client_ref?, user_action? }` | `accepted { queued }`; a component action carries the person's token (`agents-actions.md`) |
 | `sessions.continue` | `{ session }` | `done {}`; extends the last sealed partial reply |
 | `sessions.cancel` | `{ session }` | `done {}`; safe to repeat |
 | `sessions.purge` | `{ app? }` | `purged { sessions, events, blobs }`: every session of the app the shell names. Shell only: an app token gets `capability_denied`, whichever app it names; the shell must name one |
@@ -31,7 +31,8 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 | `approvals.user_action` | `{ session, approval, app? }` | `user_action { token }`. Shell only: the window mints the token when the person acts and hands it to `app` (the shell's own when absent). An app asks for it with `AppContext::user_action` (`docs/guide/build-an-app.md`) |
 | `questions.answer` | `{ session, question, selected?, text?, skipped? }` | `done {}` |
 | `tools.register_client` | `{ session, specs: [ToolSpec] }` | `done {}`; replaces the app's client tools for that session |
-| `tools.result` | `{ session, call, content?, error? }` | `done {}` |
+| `tools.result` | `{ session, call, content?, error?, user_action? }` | `done {}`; an ask answer with values carries the person's token (`agents-actions.md`) |
+| `tools.user_action`, `sessions.user_action` | `{ session, call, app? }` | `user_action { token }`. Shell only: the token for the person's answer to an ask call, or their action on a shown component, handed to `app` (`agents-actions.md`) |
 | `presets.list` | `{}` | `presets [{ reference, owner?, name, diagnostics }]` |
 | `presets.get` | `{ preset }` | `preset { reference, owner?, text, diagnostics }` |
 | `presets.put` | `{ text }` (TOML) | `preset_saved { reference }` |
@@ -69,7 +70,7 @@ An ask widget is a tool the model calls to ask the person something through a co
 
 - **Register** the asks the app can show with `tools.register_client`, each from `ask_tool_spec`. A session is offered the ones its preset lists under `[ask]` (the `chat` preset: all but `ask_amount`), on the profiles and models that get display tools, and always with the spec's own description and schema.
 - **A call** arrives as a `tool.call` with `kind: client`, already validated: a malformed one is refused by the host with `ask.invalid` and never reaches the app. `ask_time_slot` carries `booked_minutes`, the starts already taken, in minutes after midnight.
-- **Answer** with `tools.result`, one JSON text block: `{"answered":true,"values":{...}}`, or `{"answered":false,"reason":"skipped"}` (the person chose Skip) or `"moved_on"` (the person sent a new message instead). `validate_answer` checks it. `ask_time_slot`, `ask_period` and `ask_amount` take either the typed answer (`start_minutes`; `start` and `end`; `value`) or, from a plain card, `text`: never neither and never both. An answer the app cannot read is an `error` with code `ask.unreadable`.
+- **Answer** with `tools.result`, one JSON text block: `{"answered":true,"values":{...}}`, or `{"answered":false,"reason":"skipped"}` (the person chose Skip) or `"moved_on"` (the person sent a new message instead). `validate_answer` checks it. `ask_time_slot`, `ask_period` and `ask_amount` take either the typed answer (`start_minutes`; `start` and `end`; `value`) or, from a plain card, `text`: never neither and never both. An answer the app cannot read is an `error` with code `ask.unreadable`. An answer with values carries the person's token (`agents-actions.md`); `answered: false` and an error need none.
 - An ask never decides an approval, and nothing answers for the person. `ask_user` is not an ask widget: it stays an engine tool answered with `questions.answer`. A reader that does not know an ask tool shows a generic block.
 
 ```json
@@ -77,9 +78,11 @@ An ask widget is a tool the model calls to ask the person something through a co
 {"type":"request","id":207,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-14","content":[{"type":"text","text":"The answer could not be read; ask in words."}],"error":{"code":"ask.unreadable","message":"The answer could not be read; ask in words."}}}
 ```
 
+What the model is told about the show and ask components, the rules for choosing them, the caps and per-turn limits, and the selection set: `docs/interfaces/agents-components.md`. Typed confirmation, batch approvals, streamed call input and output, and the person's token on ask answers and component actions: `docs/interfaces/agents-actions.md`.
+
 ### Tool kits
 
-Kit tools (files, commands, the web, the browser) run in the engine like any engine tool, and a session is offered one only while its app holds a grant the tool could use (`docs/interfaces/permissions.md`). The types and the tool specs are harness-core's, re-exported as `isonomic_proto::agents::kits`: `FILES_SPECS` and `kit_spec` for the files kit's seven tools (`list_dir`, `read_file`, `search_files`, `write_file`, `edit_file`, `move_path`, `trash_path`), and `files_errors` for the codes a files call fails with (`files.not_linked`, `files.read_only` and the rest).
+Kit tools (files, commands, the web, the browser) run in the engine like any engine tool, and a session is offered one only while its app holds a grant the tool could use (`docs/interfaces/permissions.md`). The types and the tool specs are harness-core's, re-exported as `isonomic_proto::agents::kits`: `FILES_SPECS` and `kit_spec` for the files kit's eight tools (`list_dir`, `read_file`, `search_files`, `write_file`, `edit_file`, `move_path`, `trash_path`, `undo_change`), and `files_errors` for the codes a files call fails with (`files.not_linked`, `files.read_only` and the rest).
 
 An approval for a kit call carries more than a summary: `scope` (what it touches: a kind, an id and a label), `preview` (labelled values the engine worked out, never cut short), `reversible`, and `remember`, the longest the person may be offered: `once`, `session` or `always`. Absent means once. Show the preview whole, and offer no longer choice than `remember`.
 
@@ -105,7 +108,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | --- | --- |
 | `capability_denied` | No `agents` capability; an app token called `sessions.purge` or `approvals.user_action`; an app named another app on `approvals.list`; or `sessions.create` named a model outside the manifest (see Rules) |
 | `not_found` | No such session, approval, question, preset or artifact for this caller (another app's ids too) |
-| `invalid_preset` | `presets.put` text did not validate, or it (or the prompt it composes) is over 8 MiB; the message lists why |
+| `invalid_preset` | `presets.put` text did not validate, or it (or the prompt it composes) is over 8 MiB; the message lists why. Also `sessions.create` with `components` over 4,096 bytes (`components: too long`), and a preset with a prompt section of the reserved id `components` (`prompt[i].id: components is reserved`) |
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
 | `not_at_turn_boundary` | A fork point inside a turn |
 | `continue_refused` | Nothing to continue, or the model cannot continue it |

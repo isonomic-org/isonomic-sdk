@@ -43,6 +43,8 @@ pub(crate) struct AgentsState {
     pub(crate) known: HashSet<String>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
+    /// Each session's components text, as its model is given it.
+    pub(crate) components: crate::components::Texts,
 }
 
 impl AgentsState {
@@ -54,6 +56,7 @@ impl AgentsState {
             cfg,
             known: HashSet::new(),
             actions: UserActions::default(),
+            components: Default::default(),
         }
     }
 }
@@ -172,7 +175,9 @@ pub(crate) fn answer(
         }
         Call::QuestionsAnswer(r) => {
             let (session, question) = (r.session.clone(), r.question.clone());
-            let answer = host.answer_question(caller, &session, &question, map::answer(r));
+            // The SDK's answer carries no token yet: the person's is minted here.
+            let token = Some(memory.answer_action(caller, &session, &question));
+            let answer = host.answer_question(caller, &session, &question, map::answer(r), token);
             done(run(memory, answer))
         }
         Call::ToolsRegisterClient(r) => done(run(
@@ -185,15 +190,22 @@ pub(crate) fn answer(
         }
         Call::ToolsResult(r) => {
             let (session, call) = (r.session.clone(), r.call.clone());
-            let result = host.client_tool_result(caller, &session, &call, map::outcome(r));
+            let token = r
+                .user_action
+                .clone()
+                .map(|t| HostUserAction(t.into_string()));
+            let result = host.client_tool_result(caller, &session, &call, map::outcome(r), token);
             done(run(memory, result))
         }
         Call::PresetsList(_) => run(memory, host.list_presets(caller))
             .map(|list| Reply::Presets(list.into_iter().map(map::preset_summary).collect())),
         Call::PresetsGet(r) => run(memory, host.get_preset(caller, &r.preset))
             .map(|p| Reply::Preset(Box::new(map::preset(p)))),
-        Call::PresetsPut(r) => run(memory, host.put_preset(caller, r.text))
-            .map(|reference| Reply::PresetSaved { reference }),
+        Call::PresetsPut(r) => {
+            crate::components::reserved_sections(&r.text)?;
+            run(memory, host.put_preset(caller, r.text))
+                .map(|reference| Reply::PresetSaved { reference })
+        }
         Call::ArtifactsGet(r) => {
             let found = run(memory, host.get_artifact(caller, &r.artifact, r.version));
             let chunk = map::artifact(found.map_err(map::error)?, r.offset, r.length)?;

@@ -381,6 +381,8 @@ fn a_session_on_a_named_model_needs_that_model() {
             title: None,
             location_opt_in: false,
             model: model.map(str::to_string),
+            components: None,
+            batch: false,
         })
     };
     let mut chat = hello();
