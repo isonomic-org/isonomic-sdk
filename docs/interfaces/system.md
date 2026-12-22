@@ -9,7 +9,7 @@ Shell only: the window's view of the engine. Every example is a frozen fixture i
 | `system.unsubscribe` | `{ subscription }` | `unsubscribed {}` |
 | `system.logs` | `{ service, limit? }` | `logs { service, lines }` (default 50 lines) |
 | `system.profile` | — | `profile` (a `HardwareProfile`) |
-| `system.shutdown` | — | `shutting_down {}`; the engine then stops in order |
+| `system.shutdown` | — | `shutting_down {}`; the engine then stops in order, ending every subscription with `subscription_ended` (`engine_shutdown`, `docs/interfaces/subscriptions.md`) before connections drop |
 | `system.retry` | `{ service }` | `retrying {}`; the engine clears the service's restart window and starts it again. The outcome (`starting`, then `healthy` or `degraded`) arrives as `service_status` events |
 
 ```json

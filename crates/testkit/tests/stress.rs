@@ -30,6 +30,13 @@ fn app(id: &str) -> Manifest {
     }
 }
 
+/// An app linked into the window, on the window's connection: its live
+/// view carries the status the window's connection subscribes to, so a
+/// reconnect is complete once that has arrived again.
+fn in_window(engine: &TestEngine, id: &str) -> AppClient {
+    engine.client().scoped(engine.grant(&app(id)))
+}
+
 fn data(n: u64) -> Json {
     Json::new(&json!({ "n": n })).unwrap()
 }
@@ -62,7 +69,7 @@ async fn bounce(engine: &TestEngine, client: &AppClient) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn many_tasks_share_one_connection_and_every_call_is_answered() {
     let engine = TestEngine::new();
-    let client = engine.app_client(&app("com.isonomic.stress"));
+    let client = in_window(&engine, "com.isonomic.stress");
     let mut listener = client.events().subscribe(&["load"]).await.unwrap();
     let mut tasks = Vec::new();
     for t in 0..32u64 {
@@ -93,7 +100,7 @@ async fn many_tasks_share_one_connection_and_every_call_is_answered() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn large_blobs_round_trip_byte_for_byte_while_other_calls_run() {
     let engine = TestEngine::new();
-    let client = engine.app_client(&app("com.isonomic.stress"));
+    let client = in_window(&engine, "com.isonomic.stress");
     let blobs = client.blobs();
     let original: Vec<u8> = (0..8 * 1024 * 1024u32)
         .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
@@ -117,7 +124,7 @@ async fn large_blobs_round_trip_byte_for_byte_while_other_calls_run() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_long_session_of_calls_survives_the_engine_going_away_many_times() {
     let engine = TestEngine::new();
-    let client = engine.app_client(&app("com.isonomic.stress"));
+    let client = in_window(&engine, "com.isonomic.stress");
     let events = client.events();
     for round in 0..20u64 {
         for i in 0..100 {
@@ -158,7 +165,7 @@ async fn calls_made_while_the_engine_is_away_fail_fast() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dropping_a_stream_from_before_a_reconnect_leaves_the_new_one_open() {
     let engine = TestEngine::new();
-    let client = engine.app_client(&app("com.isonomic.stress"));
+    let client = in_window(&engine, "com.isonomic.stress");
     let events = client.events();
     let old = events.subscribe(&["a"]).await.unwrap();
     bounce(&engine, &client).await;
@@ -176,7 +183,7 @@ async fn dropping_a_stream_from_before_a_reconnect_leaves_the_new_one_open() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_subscribe_given_up_on_is_closed_on_the_engine() {
     let engine = TestEngine::new();
-    let client = engine.app_client(&app("com.isonomic.stress"));
+    let client = in_window(&engine, "com.isonomic.stress");
     engine.slow(Interface::Events, Duration::from_millis(200));
     let events = client.events();
     let gave_up = tokio::time::timeout(Duration::from_millis(50), events.subscribe(&["a"])).await;

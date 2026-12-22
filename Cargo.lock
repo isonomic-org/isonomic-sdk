@@ -3798,6 +3798,8 @@ name = "isonomic-testkit"
 version = "0.0.1"
 dependencies = [
  "harness-host",
+ "harness-preset",
+ "harness-skills",
  "harness-toolkit",
  "isonomic-client",
  "isonomic-proto",

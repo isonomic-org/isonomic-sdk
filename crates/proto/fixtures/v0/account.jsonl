@@ -1,0 +1,59 @@
+{"type":"request","id":730,"method":"account.get","params":{}}
+{"type":"response","id":730,"result":{"account":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","kind":"local","deployed":false,"anchor":"not_anchored","created":1794850000}}}
+{"type":"request","id":731,"method":"account.methods","params":{}}
+{"type":"response","id":731,"result":{"sign_in_methods":{"managed":false,"strict":false}}}
+{"type":"request","id":732,"method":"account.email_begin","params":{"email":"name@example.com"}}
+{"type":"response","id":732,"result":{"challenge":{"challenge":"ch-1","email":"name@example.com","expires_at":1794850600,"resend_at":1794850030}}}
+{"type":"request","id":733,"method":"account.email_verify","params":{"challenge":"ch-1","code":"000000"}}
+{"type":"response","id":733,"error":{"code":"code_wrong","message":"That code is not right. 4 tries left."}}
+{"type":"request","id":734,"method":"account.email_verify","params":{"challenge":"ch-1","code":"482913"}}
+{"type":"response","id":734,"result":{"email_verified":{"challenge":"ch-1","outcome":"new"}}}
+{"type":"request","id":735,"method":"account.email_create","params":{"challenge":"ch-1"}}
+{"type":"response","id":735,"result":{"account":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","kind":"email","deployed":false,"anchor":"not_anchored","created":1794850000}}}
+{"type":"event","subscription":1,"event":"account_change","data":{"what":"signed_in","account":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","kind":"email","deployed":false,"anchor":"not_anchored","created":1794850000}}}
+{"type":"request","id":736,"method":"account.methods","params":{}}
+{"type":"response","id":736,"result":{"sign_in_methods":{"email":"name@example.com","managed":true,"strict":false}}}
+{"type":"request","id":737,"method":"account.email_verify","params":{"challenge":"ch-2","code":"482913"}}
+{"type":"response","id":737,"result":{"email_verified":{"challenge":"ch-2","outcome":"existing","address":"0x91c4e8b27d6a03f5e1b9c2d7a4f86e0b3c5d9a12"}}}
+{"type":"request","id":738,"method":"account.email_join","params":{"challenge":"ch-2"}}
+{"type":"response","id":738,"result":{"account":{"address":"0x91c4e8b27d6a03f5e1b9c2d7a4f86e0b3c5d9a12","kind":"email","deployed":true,"anchor":"checking","created":1794000000}}}
+{"type":"response","id":739,"error":{"code":"account_refused","message":"This account asks for approval from one of its computers, or its recovery kit."}}
+{"type":"response","id":740,"error":{"code":"code_expired","message":"That code has expired. Send a new one."}}
+{"type":"response","id":741,"error":{"code":"rate_limited","message":"A new code can be sent in 20 seconds."}}
+{"type":"response","id":742,"error":{"code":"service_unreachable","message":"Isonomic's sign-in service could not be reached. Nothing changed."}}
+{"type":"request","id":743,"method":"account.email_begin","params":{"email":"name@example.com"}}
+{"type":"response","id":743,"error":{"code":"remote_disabled","message":"Only this device is on. Turn it off to sign in."}}
+{"type":"request","id":744,"method":"account.devices","params":{}}
+{"type":"response","id":744,"result":{"devices":[{"id":"dev-1","name":"Work laptop","kind":"laptop","added":1794000000,"fingerprint":"7Q4K M2XD 9PLV 3HCA","key_store":"secure_chip","this":true,"pending":false},{"id":"dev-2","name":"Studio","kind":"desktop","added":1794600000,"fingerprint":"B2RT 8WQN 4KEZ 6MJS","this":false,"pending":true}]}}
+{"type":"event","subscription":1,"event":"account_change","data":{"what":"device_joined","device":{"id":"dev-2","name":"Studio","kind":"desktop","added":1794600000,"fingerprint":"B2RT 8WQN 4KEZ 6MJS","this":false,"pending":true},"account":{"address":"0x91c4e8b27d6a03f5e1b9c2d7a4f86e0b3c5d9a12","kind":"email","deployed":true,"anchor":"behind","created":1794000000}}}
+{"type":"request","id":745,"method":"account.rename_device","params":{"device":"dev-1","name":"Laptop"}}
+{"type":"response","id":745,"result":{"devices":[{"id":"dev-1","name":"Laptop","kind":"laptop","added":1794000000,"fingerprint":"7Q4K M2XD 9PLV 3HCA","key_store":"secure_chip","this":true,"pending":false}]}}
+{"type":"request","id":746,"method":"account.remove_device","params":{"device":"dev-2"}}
+{"type":"response","id":746,"result":{"devices":[{"id":"dev-1","name":"Laptop","kind":"laptop","added":1794000000,"fingerprint":"7Q4K M2XD 9PLV 3HCA","key_store":"secure_chip","this":true,"pending":false}]}}
+{"type":"request","id":747,"method":"account.remove_device","params":{"device":"dev-1"}}
+{"type":"response","id":747,"error":{"code":"bad_request","message":"this computer leaves the account with account.sign_out"}}
+{"type":"request","id":748,"method":"account.add_device_begin","params":{}}
+{"type":"response","id":748,"result":{"pairing":{"code":"350127","expires_at":1794850300}}}
+{"type":"request","id":749,"method":"account.add_device_finish","params":{"code":"350127"}}
+{"type":"response","id":749,"result":{"account":{"address":"0x91c4e8b27d6a03f5e1b9c2d7a4f86e0b3c5d9a12","kind":"email","deployed":true,"anchor":"checking","created":1794000000}}}
+{"type":"request","id":750,"method":"account.email_change_begin","params":{"email":"new@example.com"}}
+{"type":"response","id":750,"result":{"challenge":{"challenge":"ch-3","email":"new@example.com","expires_at":1794850600,"resend_at":1794850030}}}
+{"type":"request","id":751,"method":"account.email_change_finish","params":{"challenge":"ch-3","code":"482913","old_code":"771204"}}
+{"type":"response","id":751,"result":{"sign_in_methods":{"email":"new@example.com","managed":true,"strict":false}}}
+{"type":"request","id":752,"method":"account.email_strict","params":{"on":true}}
+{"type":"response","id":752,"result":{"sign_in_methods":{"email":"new@example.com","managed":true,"strict":true}}}
+{"type":"request","id":753,"method":"account.email_remove","params":{}}
+{"type":"response","id":753,"error":{"code":"account_refused","message":"The email is this account's only way to sign in. Link a wallet first."}}
+{"type":"request","id":754,"method":"account.export","params":{}}
+{"type":"response","id":754,"result":{"account_export":{"file":"{\"address\":\"0x91c4e8b27d6a03f5e1b9c2d7a4f86e0b3c5d9a12\",\"format\":1}"}}}
+{"type":"request","id":755,"method":"account.sign_out","params":{"keep_data":true}}
+{"type":"response","id":755,"result":{"account":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","kind":"local","deployed":false,"anchor":"not_anchored","created":1794850000}}}
+{"type":"response","id":756,"error":{"code":"account_refused","message":"This is the only computer in your account. Save your recovery kit first."}}
+{"type":"request","id":757,"method":"account.close_begin","params":{}}
+{"type":"response","id":757,"result":{"challenge":{"challenge":"ch-4","email":"name@example.com","expires_at":1794850600,"resend_at":1794850030}}}
+{"type":"request","id":758,"method":"account.close_finish","params":{"challenge":"ch-4","code":"482913","person_confirmed":true}}
+{"type":"response","id":758,"result":{"account":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","kind":"local","deployed":false,"anchor":"not_anchored","created":1794850000}}}
+{"type":"event","subscription":1,"event":"account_change","data":{"what":"closed","account":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","kind":"local","deployed":false,"anchor":"not_anchored","created":1794850000}}}
+{"type":"request","id":759,"token":"tok-chat-1","method":"account.get","params":{}}
+{"type":"response","id":759,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call account.get"}}
+{"type":"event","subscription":1,"event":"remote_state","data":{"on":false}}

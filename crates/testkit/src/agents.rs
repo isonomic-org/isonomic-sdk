@@ -11,7 +11,7 @@
 //! a scripted turn finished by the time `sessions.send` answers. Timers move
 //! only with [`FakeAgents::advance`].
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use harness_host::{
@@ -19,7 +19,7 @@ use harness_host::{
     MemoryHost, Update, UserActionToken as HostUserAction,
 };
 use harness_toolkit::files::MemoryFs;
-use isonomic_proto::agents::schema::{Event as Event_, Profile};
+use isonomic_proto::agents::schema::Event as Event_;
 use isonomic_proto::agents::{
     ApprovalId, CallId, CreateSession, EndReason, ForkReason, ListSessions, PresetId, SessionEnded,
     SessionEvent, SessionId, ToolKind, UserActionToken,
@@ -38,29 +38,43 @@ pub(crate) struct AgentsState {
     pub(crate) memory: MemoryHost,
     /// The linked folders the host's files kit works on, in memory.
     pub(crate) files: Arc<MemoryFs>,
+    /// The skills the host offers, kept across restarts.
+    pub(crate) skills: Arc<dyn harness_skills::SkillStore>,
     /// The settings the host was started with, kept for the next restart.
-    cfg: HostConfig,
+    pub(crate) cfg: HostConfig,
     pub(crate) known: HashSet<String>,
+    /// Whether each granted app may save skills, from its manifest's
+    /// `agents.skills.save`, given again to every fresh host.
+    pub(crate) skill_save: HashMap<String, bool>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
+    /// Each session's components text, as its model is given it.
+    pub(crate) components: crate::components::Texts,
 }
 
 impl AgentsState {
-    /// A fresh host over `files`, with the files kit registered.
-    fn over(cfg: HostConfig, files: Arc<MemoryFs>) -> Self {
+    /// A fresh host over `files` and `skills`, with the files kit and the
+    /// skill tools registered.
+    pub(crate) fn over(
+        cfg: HostConfig,
+        files: Arc<MemoryFs>,
+        skills: Arc<dyn harness_skills::SkillStore>,
+    ) -> Self {
+        let (f, s) = (Some(files.clone()), Some(skills.clone()));
         Self {
-            memory: MemoryHost::with_files(cfg.clone(), Some(files.clone())),
+            memory: MemoryHost::with_services(cfg.clone(), f, s),
             files,
+            skills,
             cfg,
             known: HashSet::new(),
+            skill_save: HashMap::new(),
             actions: UserActions::default(),
+            components: Default::default(),
         }
     }
-}
 
-impl Default for AgentsState {
-    fn default() -> Self {
-        Self::over(memory_config(), Arc::new(MemoryFs::new()))
+    pub(crate) fn with_skills(skills: Arc<dyn harness_skills::SkillStore>) -> Self {
+        Self::over(memory_config(), Arc::new(MemoryFs::new()), skills)
     }
 }
 
@@ -192,8 +206,11 @@ pub(crate) fn answer(
             .map(|list| Reply::Presets(list.into_iter().map(map::preset_summary).collect())),
         Call::PresetsGet(r) => run(memory, host.get_preset(caller, &r.preset))
             .map(|p| Reply::Preset(Box::new(map::preset(p)))),
-        Call::PresetsPut(r) => run(memory, host.put_preset(caller, r.text))
-            .map(|reference| Reply::PresetSaved { reference }),
+        Call::PresetsPut(r) => {
+            crate::components::reserved_sections(&r.text)?;
+            run(memory, host.put_preset(caller, r.text))
+                .map(|reference| Reply::PresetSaved { reference })
+        }
         Call::ArtifactsGet(r) => {
             let found = run(memory, host.get_artifact(caller, &r.artifact, r.version));
             let chunk = map::artifact(found.map_err(map::error)?, r.offset, r.length)?;
@@ -248,6 +265,8 @@ fn create_models(
     caller: Caller<'_>,
     create: &mut CreateSession,
 ) -> Result<(), WireError> {
+    // A bad project is refused before any model is chosen.
+    crate::remote::project_ok(create.project.as_deref())?;
     if let Some(named) = create.model.take() {
         create.model = Some(isonomic_proto::agents::model_name(&named)?.to_string());
     }
@@ -294,6 +313,7 @@ pub(crate) async fn dispatch(
                 Ok(feed) => feed,
                 Err(e) => return Some(failure(id, map::error(e))),
             };
+            let session = r.session.clone();
             let subscription = conn.open_subscription();
             let reply = result(id, Reply::SessionStream { subscription });
             let _ = conn.out.send(reply).await;
@@ -326,21 +346,12 @@ pub(crate) async fn dispatch(
                     })
                     .await;
             });
-            conn.track(subscription, task, None, token);
+            let kind = crate::ending::Kind::Session(session);
+            conn.track_kind(subscription, task, None, token, kind);
             None
         }
-        Call::ApprovalsUserAction(r) => {
-            let mut agents = state.agents.lock().unwrap();
-            let app = r.app.as_ref().map(|app| app.as_str());
-            Some(match agents.mint(app, &r.session, &r.approval) {
-                Ok(token) => result(
-                    id,
-                    Reply::UserAction {
-                        token: UserActionToken::new(token),
-                    },
-                ),
-                Err(error) => failure(id, error),
-            })
+        call @ (Call::ApprovalsUserAction(_) | Call::QuestionsUserAction(_)) => {
+            Some(user_actions::mint_reply(state, id, call))
         }
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {
@@ -352,9 +363,15 @@ pub(crate) async fn dispatch(
             })
         }
         call => {
+            let project = crate::remote::session_project(&call);
             let mut agents = state.agents.lock().unwrap();
-            Some(match user_actions::answer(&mut agents, caller, call) {
-                Ok(reply) => result(id, reply),
+            let answered = user_actions::answer(&mut agents, caller, call);
+            drop(agents);
+            Some(match answered {
+                Ok(reply) => {
+                    crate::remote::created(state, project, &reply);
+                    result(id, reply)
+                }
                 Err(error) => failure(id, error),
             })
         }
@@ -423,34 +440,6 @@ impl FakeAgents {
         agents.memory.reconnect(app);
     }
 
-    /// Run the host under this hardware profile (`standard` by default),
-    /// which decides, among other things, whether display tools are offered.
-    /// It starts a fresh host: call it before any session is created.
-    pub fn set_profile(&self, profile: Option<Profile>) {
-        self.restart(|cfg| cfg.profile = profile);
-    }
-
-    /// Let each app spend at most this many tokens across all its sessions
-    /// (no limit by default); a turn past it stops on the budget until the
-    /// shell purges the app. It starts a fresh host: call it before any
-    /// session is created.
-    pub fn set_app_token_limit(&self, tokens: Option<u64>) {
-        self.restart(|cfg| cfg.app_limits.tokens = tokens);
-    }
-
-    /// A fresh host with one setting changed and the others kept.
-    fn restart(&self, change: impl FnOnce(&mut HostConfig)) {
-        let mut agents = self.state.agents.lock().unwrap();
-        let mut cfg = agents.cfg.clone();
-        change(&mut cfg);
-        // The linked folders stay; the fresh host holds no grants: give it
-        // back what was granted.
-        let files = agents.files.clone();
-        *agents = AgentsState::over(cfg, files);
-        let permissions = self.state.permissions.lock().unwrap();
-        permissions.reissue(&agents.memory.grants);
-    }
-
     /// A session's events as the host stored them.
     pub fn log(&self, session: &SessionId) -> Vec<SessionEvent> {
         self.with(|memory| memory.log(session))
@@ -468,7 +457,8 @@ mod tests {
     /// nothing is purged.
     #[test]
     fn a_purge_naming_no_app_is_refused_past_auth() {
-        let mut state = AgentsState::default();
+        let skills = Arc::new(harness_skills::MemorySkills::new());
+        let mut state = AgentsState::with_skills(skills);
         let app = state.app("com.isonomic.chat");
         let memory = &state.memory;
         run(
