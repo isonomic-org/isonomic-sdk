@@ -81,7 +81,7 @@ The engine counts a remote model's reply to the app whose token made the call (f
 
 ## The switch
 
-**`models.remote { on }`** is the person's switch for every remote model, and **`models.remote_state {}`** reads it. It is on until the person turns it off; connecting a provider does not turn it back on. Each turn of the switch is also announced to the shell as `remote_state { on }` on its status subscription (`account.md`).
+**`models.remote { on }`** is the person's switch for every remote model, and **`models.remote_state {}`** reads it. Connecting a provider turns it on while the person has never set it; once they have, connecting a provider leaves it as it is, so it is never turned back on behind their back. Each turn of the switch is also announced to the shell as `remote_state { on }` on its status subscription (`account.md`).
 
 While it is off:
 
@@ -113,8 +113,9 @@ The test engine calls nothing. A provider added there is `ready` with one remote
 
 ## Open points
 
-- **A subscription the engine ends.** A model stream has an end of its own, so the switch needs no other signal: a remote stream it cuts ends with `stop: cancelled`, like one stopped for a revoked token. If the SDK gains an event for subscriptions the engine ends, this stays as it is and that event gets no reason for the switch; it would cover only kinds of subscription with no last event of their own, and the switch ends none of those.
+- **A subscription the engine ends.** A model stream has an end of its own, so the switch needs no other signal: a remote stream it cuts ends with `stop: cancelled`, like one stopped for a revoked token. A cut model stream gets no `subscription_ended`: that event is for kinds of subscription with no last event of their own, and the switch ends none of those.
 - **Sessions.** What a session on a remote model does while the switch is off (a refused `sessions.create`, a failed turn, a running turn cut short) is the agent host's to decide and is not specified here yet.
-- **No push when the switch turns.** Nothing tells a second window, or an app, that the switch changed; an app learns it from `remote_disabled` or a `cancelled` chunk. An event on the shell's status subscription can come later.
+- **Apps are not told when the switch turns.** The shell's status subscription gets `remote_state`; an app learns it from `remote_disabled` or a `cancelled` chunk.
+- **Forks.** Whether a fork keeps its parent's `project` is not decided; the test engine gives a fork none.
 - **Nothing clears usage.** No call resets a row, and whether `sessions.purge` clears an app's rows with its sessions is not decided; the test engine keeps them.
 - **Per-reply cached input.** A chunk's `usage` has no `cached_input_tokens`; only `models.usage` reports it.
