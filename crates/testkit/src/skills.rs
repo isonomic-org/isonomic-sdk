@@ -285,3 +285,24 @@ impl FakeSkills {
         inner.kept.iter().map(|k| k.wire(true)).collect()
     }
 }
+
+/// At a grant: which skills the app may use and save, for the store and
+/// the host. The host offers `skill_save` only to sessions of an app that
+/// may save; one already open keeps the tool but is refused at the call.
+pub(crate) fn on_grant(state: &State, app: &str, manifest: &isonomic_proto::Manifest) {
+    let asked = manifest.capabilities.agents.as_ref();
+    let skills = asked.and_then(|a| a.skills.as_ref()).map(|s| s.save);
+    state.skills.allow(&manifest.id, skills);
+    let save = skills == Some(true);
+    state.agents.lock().unwrap().allow_skill_save(app, save);
+}
+
+impl crate::TestEngine {
+    /// The skills the engine keeps: add bundled, app and personal skills,
+    /// and mint the person's user-action tokens.
+    pub fn skills(&self) -> FakeSkills {
+        FakeSkills {
+            state: Arc::clone(&self.state),
+        }
+    }
+}

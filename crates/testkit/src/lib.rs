@@ -192,13 +192,7 @@ impl State {
         // Narrow before `grants` is let go: a permission granted meanwhile
         // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
-        let asked = manifest.capabilities.agents.as_ref();
-        let skills = asked.and_then(|a| a.skills.as_ref()).map(|s| s.save);
-        self.skills.allow(&manifest.id, skills);
-        // The host offers `skill_save` only to sessions of an app that may
-        // save; one already open keeps the tool but is refused at the call.
-        let save = skills == Some(true);
-        self.agents.lock().unwrap().allow_skill_save(&app, save);
+        skills::on_grant(self, &app, &manifest);
         drop(grants);
         ending::end_unreadable(self, &manifest);
         // A dropped folder's changes can no longer be undone.
@@ -419,14 +413,6 @@ impl TestEngine {
     /// to show.
     pub fn permissions(&self) -> FakePermissions {
         FakePermissions {
-            state: Arc::clone(&self.state),
-        }
-    }
-
-    /// The skills the engine keeps: add bundled, app and personal skills,
-    /// and mint the person's user-action tokens.
-    pub fn skills(&self) -> FakeSkills {
-        FakeSkills {
             state: Arc::clone(&self.state),
         }
     }
