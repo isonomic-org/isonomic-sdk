@@ -134,6 +134,12 @@ pub struct CreateSession {
     /// model its `models` capability allows, as for `models.stream`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The caller's own id for the project this session belongs to, plain
+    /// text (`usage::check_project`). What the session's replies use of a
+    /// remote model is counted to the caller's app and, within it, to
+    /// this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// The app's components text, added to the session's system text where
     /// display tools are offered. At most
     /// [`components::MAX_COMPONENTS_BYTES`]; see [`components`].
@@ -150,6 +156,7 @@ impl CreateSession {
             location_opt_in: false,
             model: None,
             components: None,
+            project: None,
         }
     }
 }

@@ -78,7 +78,7 @@ The person's Isonomic Account: what it is, the computers in it, signing in with 
 
 While the person has "Only this device" on (the remote switch is off), the calls that reach the network answer `remote_disabled` and `anchor` reads `paused`. Those calls are `add_device_*`, `email_*` and `close_*` (`proto::account::needs_network`). Reading the account, its computers and its methods, renaming or removing a computer, signing out and exporting work offline. A malformed call is `bad_request` first, whatever the switch (`proto::account::check`). The window offers to turn the switch off for the one step.
 
-The engine announces each turn of the switch to the shell as a `remote_state { on }` event on its status subscription (`system.subscribe`): `on` is whether remote models and the account's network side may be used. The switch turns whichever way it is turned: from Settings, or on when the person connects a model provider (`models.add_provider`), which ends "Only this device" and is announced the same way. The client keeps the latest in `Client::remote_state()`.
+The engine announces each turn of the switch to the shell as a `remote_state { on }` event on its status subscription (`system.subscribe`): `on` is whether remote models and the account's network side may be used. The switch turns whichever way it is turned: from Settings (`models.remote`), or on when the person connects a model provider (`models.provider_add`) while the switch has never been set, which ends "Only this device" and is announced the same way. Once the person has set the switch, connecting a provider leaves it as it is (`models-remote.md`). The client keeps the latest in `Client::remote_state()`.
 
 ## Events
 

@@ -265,6 +265,8 @@ fn create_models(
     caller: Caller<'_>,
     create: &mut CreateSession,
 ) -> Result<(), WireError> {
+    // A bad project is refused before any model is chosen.
+    crate::remote::project_ok(create.project.as_deref())?;
     if let Some(named) = create.model.take() {
         create.model = Some(isonomic_proto::agents::model_name(&named)?.to_string());
     }
@@ -361,9 +363,15 @@ pub(crate) async fn dispatch(
             })
         }
         call => {
+            let project = crate::remote::session_project(&call);
             let mut agents = state.agents.lock().unwrap();
-            Some(match user_actions::answer(&mut agents, caller, call) {
-                Ok(reply) => result(id, reply),
+            let answered = user_actions::answer(&mut agents, caller, call);
+            drop(agents);
+            Some(match answered {
+                Ok(reply) => {
+                    crate::remote::created(state, project, &reply);
+                    result(id, reply)
+                }
                 Err(error) => failure(id, error),
             })
         }

@@ -14,7 +14,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 - New `settings` interface (#122): the window's own scope and each app's, kept by the engine, with a live view (`setting_changed`). An app's own scope needs no capability; only the shell reaches another app's.
 - New shell-only `account` interface: the account (local until the person signs in), its computers (list, rename, remove, pairing by code), email sign-in by one-time code (a new account from this identity, or joining an existing one; strict mode), changing and removing the email, signing out, closing and export. Changes arrive as `account_change` on the status subscription. The test engine scripts the sign-in service.
-- New `remote_state` event on the status subscription when "Only this device" turns; the account's network calls answer `remote_disabled` while it is on. The switch's own calls (`models.remote`, `models.remote_state`) are in #160; once both are in, the switch's setter also sends this event.
+- New `remote_state` event on the status subscription when "Only this device" turns; the account's network calls answer `remote_disabled` while it is on. The switch's own calls (`models.remote`, `models.remote_state`, #160) send it too.
 - Memory (#13) is #163.
 - **Open:** connecting and linking a wallet (#169); `account.sign`, `account.sponsorship`, self-custody, and joining an account from a computer that holds data under its own identity (#170). Issues for the other Settings pages' calls: backups (#171), storage (#172), models (#173), compute (#174), connectors (#175), keyboard shortcuts (#176), installed apps (#177). The engine (sign-in service client, account module) and the window (Account, Devices, Settings on `settings.*`) are still to do.
 
@@ -34,6 +34,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - `skills.user_action` (shell only) mints the person's token for one put or one approval of one skill, only for what the decider can act on; a token is void once its skill is acted on. Saving needs `agents.skills.save`: without it `skill_save` is offered to no session of the app.
 - The test engine tells its agent host, at every grant and after a fresh host, whether the app may save (`MemoryScopes::allow_skill_save`), so a session of an app without `save` is not offered `skill_save` at all.
 - The token is the shared `agents::UserActionToken` (a string on the wire, never shown in `Debug`): `Skills::user_action` returns one, `Skills::put` and `Skills::approve` take `Option<&UserActionToken>`.
+## 2026-12-09 · Provider test and edit, projects, remote usage and the remote switch (#159)
+
+- Five shell-only `models` calls (`provider_test`, `provider_edit`, `usage`, `remote`, `remote_state`) and an optional `project` on `models.stream` and `sessions.create`, with types, client methods, the test engine, fixtures, two conformance checks and `docs/interfaces/models-remote.md` (the remote providers section moved there from `models.md`).
+- Decisions: a failed provider test is an answer (`state: failed`), not an error. A provider edit is all or nothing and keeps `id`, `key` and `format`. A usage row's `app` is absent for the window's own replies. `project` is at most 128 bytes of plain text, checked before a model is chosen. The switch changes only whether remote models can be used: they stay in `models.list`, providers stay connected, and a remote stream it cuts ends with `stop: cancelled`, so the switch needs no other end-of-subscription signal.
+- Open: what a session on a remote model does while the switch is off, and whether anything clears usage (`models-remote.md`, Open points).
+
 ## 2026-12-09 · Changes in linked folders, and their undo
 
 - New `files` interface: `files.changes` lists what sessions changed in linked folders, `files.undo` (the window's alone) takes one change back, and a `file_change` event keeps the window's list live. The test engine reads the list from the session logs and undoes through the files kit's in-memory store, so an undo out of order behaves as the kit's does; it also refuses an undo over a place changed since (`undo_conflict`) unless the window overwrites, which the store serves too, moving what is there to the Trash. Open: a field naming the change an undo waits for, and an undo started by an app (`docs/interfaces/files.md`).
@@ -129,25 +135,3 @@ Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences fro
 - **Waiting on a decision:** the conformance checks `permissions.revoked`, `kits.remember` and `kits.offered`. Each needs a turn in a session, and no conformance check sends input today.
 - **Open, for the owner:** the design does not say how the window learns that an app called `permissions.request`, nor how the window mints the user-action token for it (`approvals.user_action` is bound to a session and an approval). Neither was invented here. The test engine records requests for tests to read and mints the token from its scripting handle.
 - Labelled needs-master: it adds to the wire and moves the pinned harness.
-
-## 2026-11-28 · Display widgets re-exported; harness at 982d9fa (#55)
-
-- Harness moves to 982d9fa (harness #58, display widgets, schema revision 1). `isonomic_proto::agents::display` is the one place apps read the specs. The test engine answers `tools.result` on a display call `not_found`, and `FakeAgents::set_profile` tests the profile gate.
-- Labelled needs-master: it moves the pinned session event schema.
-
-## 2026-11-28 · An app asks the window for the person's token (#64)
-
-- `AppContext::user_action(session, approval)` over a window-supplied `UserActionSource`; `ShellUserActions` for the window; the test host answers it and can refuse. Stable refusal codes `no_user_input`, `unavailable`, `engine` (with the engine's `ErrorCode`), `disconnected`. No wire change.
-- The window decides at the moment of the call, so an app must call it inside the input handler and await afterwards. A kit that calls it inside a future started later will be refused in the window.
-- Labelled needs-master: it is the approvals policy surface between app and window, though the wire is unchanged.
-
-## 2026-11-27 · Harness at d7d8ab6
-
-- Harness moves to d7d8ab6 (harness #56): a tool can decline a new session (`Tool::offered`), and the connected-app tools decline an app with nothing connected (`Connections::offered`, true by default). No harness-core change, no SDK type or wire change. Engines and windows must pin this same rev.
-
-## 2026-11-27 · Connections follow-ups from the independent review; harness at ef14f17
-
-- `connections().remove(id)` takes the id out of `changes()` on `done`.
-- The test engine's status stream survives a lagged receiver.
-- `docs/interfaces/connections.md`: credentials go only in `secret`.
-- Harness moves to ef14f17 (harness #55): the connected-app tools live in harness-toolkit, and the chat preset allows them instead of `app_read` and `app_act`, which the engine was to build itself against the plan. No SDK type changes.

@@ -133,10 +133,10 @@ pub enum ErrorCode {
     NotLinkable,
     /// No model provider with that id.
     ProviderNotFound,
-    /// `models.provider_add` the engine refused: a URL it will not call,
-    /// a provider it could not reach, or a key the provider turned down.
-    /// The message is plain words for the window to show; nothing was
-    /// kept.
+    /// `models.provider_add` or `models.provider_edit` the engine
+    /// refused: a URL it will not call, a provider it could not reach, or
+    /// a key the provider turned down. The message is plain words for the
+    /// window to show; nothing was kept or changed.
     ProviderRefused,
     /// `skills.put` of a name a kept skill already has, in any root, any
     /// state and any app; or `skills.approve` of a proposal whose name

@@ -37,6 +37,7 @@ pub mod settings;
 pub mod skills;
 pub mod sql;
 pub mod system;
+pub mod usage;
 
 use serde::{Deserialize, Serialize};
 
@@ -335,6 +336,23 @@ pub enum Call {
     /// Shell only: disconnect a provider and forget its key.
     #[serde(rename = "models.provider_remove")]
     ModelsProviderRemove(providers::RemoveProvider),
+    /// Shell only: list a connected provider's models again with its kept
+    /// key, and answer where it stands.
+    #[serde(rename = "models.provider_test")]
+    ModelsProviderTest(providers::TestProvider),
+    /// Shell only: change a provider's name, URL or key in place.
+    #[serde(rename = "models.provider_edit")]
+    ModelsProviderEdit(providers::EditProvider),
+    /// Shell only: what remote models used, per app, project and model.
+    #[serde(rename = "models.usage")]
+    ModelsUsage(usage::GetUsage),
+    /// Shell only: turn every remote model on or off. Turning them off
+    /// ends each remote stream with a last chunk, `stop: cancelled`.
+    #[serde(rename = "models.remote")]
+    ModelsRemote(usage::SetRemote),
+    /// Shell only: whether remote models are on.
+    #[serde(rename = "models.remote_state")]
+    ModelsRemoteState(usage::GetRemoteState),
     /// The skills enabled for an app; for the shell, every kept skill.
     #[serde(rename = "skills.list")]
     SkillsList(skills::ListSkills),

@@ -115,7 +115,8 @@ pub async fn unknown_token(target: Target) -> Outcome {
 /// Even an app with every capability never reaches `system`, `apps`,
 /// `identity`, `connections`, the model install calls (`models.download`,
 /// `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`,
-/// `provider_add`, `provider_remove`), `approvals.user_action`,
+/// `provider_add`, `provider_remove`, `provider_test`, `provider_edit`,
+/// `usage`, `remote`, `remote_state`), `approvals.user_action`,
 /// `questions.user_action`, `sessions.purge` (whichever app it names, its
 /// own included), `permissions.grant`, `permissions.revoke`, `files.undo`,
 /// `account`, or `skills.approve`, `enable`, `pin`, `remove` or

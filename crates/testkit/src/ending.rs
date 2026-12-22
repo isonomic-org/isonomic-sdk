@@ -38,6 +38,8 @@ pub(crate) struct Sub {
     pub(crate) out: mpsc::Sender<ServerMessage>,
     /// Where to wait for room in a full outbox, so the end is never lost.
     pub(crate) runtime: tokio::runtime::Handle,
+    /// A remote model's stream: the person's switch ends it.
+    pub(crate) remote: bool,
 }
 
 impl Sub {
@@ -92,6 +94,14 @@ fn live_streams(state: &State) -> Vec<Arc<Subs>> {
     let mut streams = state.streams.lock().unwrap();
     streams.retain(|subs| subs.strong_count() > 0);
     streams.iter().filter_map(Weak::upgrade).collect()
+}
+
+/// End every remote model's stream, on every open connection: each is a
+/// generation, so it ends with its last chunk, `stop: cancelled`.
+pub(crate) fn end_remote(state: &State) {
+    for subs in live_streams(state) {
+        end_where(&subs, SubscriptionEndReason::Other, |sub| sub.remote);
+    }
 }
 
 /// End every subscription opened under a token no app holds any more, on

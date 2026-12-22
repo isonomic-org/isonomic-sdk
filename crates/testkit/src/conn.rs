@@ -104,6 +104,7 @@ impl Conn {
                 id: subscription,
                 out: self.out.clone(),
                 runtime: tokio::runtime::Handle::current(),
+                remote: false,
             };
             subs.insert(subscription, sub);
         }
@@ -116,6 +117,18 @@ impl Conn {
             ends: reserved,
         };
         recheck(&self.state, &self.subs, open);
+    }
+
+    /// Mark a tracked stream as a remote model's. It ends at once if
+    /// remote models were switched off while the call was answered.
+    pub(crate) fn mark_remote(&self, subscription: u64) {
+        if let Some(sub) = self.subs.lock().unwrap().get_mut(&subscription) {
+            sub.remote = true;
+        }
+        if !self.state.models.lock().unwrap().remote_enabled {
+            let cancelled = isonomic_proto::SubscriptionEndReason::Other;
+            crate::ending::end_where(&self.subs, cancelled, |sub| sub.remote);
+        }
     }
 
     /// Abort a subscription's task. `false` if there was none or it had

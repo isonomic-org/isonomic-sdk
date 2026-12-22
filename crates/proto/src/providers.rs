@@ -104,6 +104,32 @@ pub struct RemoveProvider {
     pub id: String,
 }
 
+/// Params of `models.provider_test`: list a connected provider's models
+/// again with the key the engine keeps for it. The answer is the provider
+/// with the `state`, `error` and `models` the try left.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestProvider {
+    pub id: String,
+}
+
+/// Params of `models.provider_edit`: change a provider in place. A field
+/// left out stays as it is; `id`, `key` and `format` never change.
+///
+/// The secret's `Debug` is redacted; never log the call as JSON.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditProvider {
+    pub id: String,
+    /// Shown to the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The provider's base URL, under `AddProvider::url`'s rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The person's new key at the provider: it replaces the kept one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<ConnectionSecret>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +148,24 @@ mod tests {
         let text = format!("{add:?}");
         assert!(!text.contains(KEY), "{text}");
         assert!(text.contains("[secret]"), "{text}");
+    }
+
+    #[test]
+    fn an_edit_never_prints_or_quotes_the_key() {
+        let edit = EditProvider {
+            id: "example".into(),
+            name: None,
+            url: None,
+            secret: Some(ConnectionSecret::new(KEY)),
+        };
+        let text = format!("{edit:?}");
+        assert!(!text.contains(KEY), "{text}");
+        let json = format!(r#"{{"id":"example","secret":["{KEY}"]}}"#);
+        let error = serde_json::from_str::<EditProvider>(&json).unwrap_err();
+        assert!(!error.to_string().contains(KEY), "{error}");
+        // Only the id travels when nothing changes.
+        let bare: EditProvider = serde_json::from_str(r#"{"id":"example"}"#).unwrap();
+        assert_eq!(serde_json::to_string(&bare).unwrap(), r#"{"id":"example"}"#);
     }
 
     #[test]
