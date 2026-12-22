@@ -308,6 +308,9 @@ pub(crate) fn answer(
     call: Call,
 ) -> Result<Reply, WireError> {
     let host = agents.caller(caller);
+    if matches!(call, Call::SessionsCreate(_) | Call::SessionsFork(_)) {
+        return crate::components::answer(agents, &host, call);
+    }
     let decider = match caller {
         Caller::Shell => None,
         Caller::App { id, .. } => Some(id),

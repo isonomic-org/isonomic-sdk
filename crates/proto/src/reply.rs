@@ -165,6 +165,41 @@ pub enum Reply {
     /// `path` (and `to`, for a move) are the places put back as they were
     /// before it.
     Undone(Box<files::FileChange>),
+    /// Answer to `settings.get`. (`settings.set` and `settings.remove`
+    /// answer `done`.)
+    Setting(settings::Setting),
+    /// Answer to `settings.list`: every key of the scope, in key order.
+    Settings(Vec<settings::Setting>),
+    /// Answer to `settings.subscribe`: the scope now; `setting_changed`
+    /// events follow on `subscription`.
+    SettingsStream {
+        subscription: u64,
+        items: Vec<settings::Setting>,
+    },
+    /// Answer to `account.get`, `add_device_finish`, `email_create`,
+    /// `email_join`, `sign_out` and `close_finish`: the account now.
+    Account(account::Account),
+    /// Answer to `account.devices`, `remove_device` and `rename_device`.
+    Devices(Vec<account::Device>),
+    /// Answer to `account.add_device_begin`: the code to show, and when it
+    /// stops working (Unix seconds).
+    Pairing {
+        code: account::OneTimeCode,
+        expires_at: u64,
+    },
+    /// Answer to `account.email_begin`, `email_change_begin` and
+    /// `close_begin`.
+    Challenge(account::Challenge),
+    /// Answer to `account.email_verify`.
+    EmailVerified(account::EmailVerified),
+    /// Answer to `account.methods`, `email_change_finish`, `email_remove`
+    /// and `email_strict`.
+    SignInMethods(account::SignInMethods),
+    /// Answer to `account.export`: one file's text, the account record,
+    /// its key log and its sign-in methods. Opaque: save it as given.
+    AccountExport {
+        file: String,
+    },
 }
 
 impl Reply {
@@ -177,7 +212,8 @@ impl Reply {
             | Reply::Downloading { subscription, .. }
             | Reply::Listening { subscription }
             | Reply::LiveQuery { subscription, .. }
-            | Reply::SessionStream { subscription } => Some(*subscription),
+            | Reply::SessionStream { subscription }
+            | Reply::SettingsStream { subscription, .. } => Some(*subscription),
             _ => None,
         }
     }
@@ -210,6 +246,53 @@ pub enum Event {
     /// undone, or can no longer be). Sent to the shell on its status
     /// subscription (`system.subscribe`).
     FileChange(files::FileChange),
+    /// A key of a `settings.subscribe` scope changed or was removed.
+    SettingChanged(settings::SettingChange),
+    /// The account changed: a computer joined or left, a sign-in method
+    /// changed, the person signed in or out. Sent to the shell on its
+    /// status subscription (`system.subscribe`).
+    AccountChange(Box<account::AccountChange>),
+    /// "Only this device" was turned: `on` is whether remote models and
+    /// the account's network side may be used. Sent to the shell on its
+    /// status subscription (`system.subscribe`).
+    RemoteState { on: bool },
+
+    /// The engine ended the subscription; nothing follows. Any kind of
+    /// subscription may end this way (a session stream ends with
+    /// `session_ended` instead). An unsubscribe answers `unsubscribed` and
+    /// sends no `subscription_ended`.
+    SubscriptionEnded(SubscriptionEnded),
+}
+
+/// Why the engine ended a subscription.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SubscriptionEnded {
+    pub reason: SubscriptionEndReason,
+}
+
+impl SubscriptionEnded {
+    pub fn new(reason: SubscriptionEndReason) -> Self {
+        Self { reason }
+    }
+}
+
+/// Why a subscription ended. A reason this build does not know decodes as
+/// `Other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum SubscriptionEndReason {
+    /// The token it was opened under was revoked.
+    Revoked,
+    /// The caller may no longer read what it follows: an approved manifest
+    /// no longer lists the schema a live query reads, say.
+    AccessLost,
+    /// The engine is shutting down.
+    EngineShutdown,
+    /// Any other reason, or one from a newer engine.
+    #[serde(other)]
+    Other,
 }
 
 impl Event {
@@ -218,7 +301,7 @@ impl Event {
         match self {
             Event::ModelChunk(chunk) => chunk.stop.is_some(),
             Event::DownloadProgress(progress) => progress.outcome.is_some(),
-            Event::SessionEnded(_) => true,
+            Event::SessionEnded(_) | Event::SubscriptionEnded(_) => true,
             _ => false,
         }
     }

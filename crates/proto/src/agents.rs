@@ -59,6 +59,8 @@ pub mod kits {
     pub use harness_core::{ApprovalRule, Effect, Remember, ScopeKind};
 }
 
+pub mod components;
+
 /// The session event schema an engine writes. A client reading a newer
 /// revision of the same version renders unknown events generically.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +134,24 @@ pub struct CreateSession {
     /// model its `models` capability allows, as for `models.stream`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The app's components text, added to the session's system text where
+    /// display tools are offered. At most
+    /// [`components::MAX_COMPONENTS_BYTES`]; see [`components`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub components: Option<String>,
+}
+
+impl CreateSession {
+    /// A session from `preset`, with nothing else set.
+    pub fn new(preset: impl Into<PresetId>) -> Self {
+        Self {
+            preset: preset.into(),
+            title: None,
+            location_opt_in: false,
+            model: None,
+            components: None,
+        }
+    }
 }
 
 /// `sessions.list`. Every field narrows; none means all of the caller's.
@@ -487,12 +507,25 @@ pub struct MintAnswerAction {
     pub app: Option<AppId>,
 }
 
-/// Why a session stream ended.
+/// Why a session stream ended. A reason this build does not know decodes
+/// as `Unrecognized`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum EndReason {
     /// The session was purged.
     Purged,
+    /// The token the stream was opened under was revoked. The session is
+    /// still there for a caller that may read it.
+    Revoked,
+    /// The caller may no longer read the session (an approved manifest
+    /// took the access away). The session is still there.
+    AccessLost,
+    /// The engine is shutting down. Subscribe again from `last_seq()`
+    /// after reconnecting. An engine sends this as `subscription_ended`
+    /// (`engine_shutdown`), never as `session_ended`, so older clients
+    /// resume; the client reports it with this reason.
+    EngineShutdown,
     #[serde(other)]
     Unrecognized,
 }

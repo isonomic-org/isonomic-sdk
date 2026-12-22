@@ -14,7 +14,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 
 | Method | Params | Reply |
 | --- | --- | --- |
-| `sessions.create` | `{ preset, title?, location_opt_in?, model? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's |
+| `sessions.create` | `{ preset, title?, location_opt_in?, model?, components? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's; `components` is the app's catalog text for the model (`agents-components.md`) |
 | `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }`. `limit` is the most a page holds (0 means 50); a page also stops before it would pass one frame, and `next` goes on from its last item, so a large `limit` is never `too_large` |
 | `sessions.open` | `{ session }` | `session_snapshot { summary, turn_open?, approvals, questions, awaiting_client }` |
 | `sessions.fork` | `{ session, at: {before_turn\|after_turn: turn}, reason? }` | `session_created { session }` |
@@ -49,7 +49,7 @@ Approval, question and call ids are minted per session, so two sessions can each
 
 ## Events
 
-A stream's last event is `session_ended { session, reason }` (`reason: purged`): `SessionStream::next` returns `SessionUpdate::Ended(reason)`, then `None`. A `None` with no `Ended` before it means the connection dropped, so subscribe again from `last_seq()`; after `Ended`, do not, since the session is gone. If a sequence number is ever skipped (a malformed event the client could not read, or one too large for a frame), `next` returns `SessionUpdate::Gap { after, next }`, then the event at `next`, and goes on; `last_seq()` moves past the gap. A gap may be permanent. To try the missing events again, open a second stream from `after`: it re-reads what is still there and meets the same gap for the rest.
+A stream's last event is `session_ended { session, reason }`: `SessionStream::next` returns `SessionUpdate::Ended(reason)`, then `None`. The reasons, and when to subscribe again (never after `purged`), are in `docs/interfaces/subscriptions.md`. A `None` with no `Ended` before it means the connection dropped, so subscribe again from `last_seq()`. If a sequence number is ever skipped (a malformed event the client could not read, or one too large for a frame), `next` returns `SessionUpdate::Gap { after, next }`, then the event at `next`, and goes on; `last_seq()` moves past the gap. A gap may be permanent. To try the missing events again, open a second stream from `after`: it re-reads what is still there and meets the same gap for the rest.
 
 
 A subscription first replays the durable events after `from_seq`, then sends new ones as they are written, with no gap or duplicate at the seam. Each `session_event` is one `SessionEvent` (`session`, `seq`, `at`, `turn?`, `step?`, then `type` and its fields). To resume after a reconnect, subscribe from the last `seq` seen (`SessionStream::last_seq`).
@@ -77,6 +77,8 @@ An ask widget is a tool the model calls to ask the person something through a co
 {"type":"request","id":204,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-11","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}}"}]}}
 {"type":"request","id":207,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-14","content":[{"type":"text","text":"The answer could not be read; ask in words."}],"error":{"code":"ask.unreadable","message":"The answer could not be read; ask in words."}}}
 ```
+
+What the model is told about the show and ask components, the rules for choosing them, the caps and per-turn limits, and the selection set: `docs/interfaces/agents-components.md`.
 
 ### Tool kits
 
@@ -106,7 +108,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | --- | --- |
 | `capability_denied` | No `agents` capability; an app token called `sessions.purge`, `approvals.user_action` or `questions.user_action`; an app named another app on `approvals.list`; or `sessions.create` named a model outside the manifest (see Rules) |
 | `not_found` | No such session, approval, question, preset or artifact for this caller (another app's ids too) |
-| `invalid_preset` | `presets.put` text did not validate, or it (or the prompt it composes) is over 8 MiB; the message lists why |
+| `invalid_preset` | `presets.put` text did not validate, or it (or the prompt it composes) is over 8 MiB; the message lists why. Also `sessions.create` with `components` over 4,096 bytes (`components: too long`), and a preset with a prompt section of the reserved id `components` (`prompt[i].id: components is reserved`) |
 | `class_not_supported` | The preset's class is not run yet (autonomous and delegated, for now) |
 | `not_at_turn_boundary` | A fork point inside a turn |
 | `continue_refused` | Nothing to continue, or the model cannot continue it |

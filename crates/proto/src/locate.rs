@@ -5,6 +5,12 @@
 //!
 //! Pure functions, used by the engine to bind and by the window to connect,
 //! so the two always compute the same path. Nothing here touches the disk.
+//!
+//! The engine listens in two places. The engine socket (or pipe) is for
+//! apps: every call on it carries an app token. The window socket (or pipe)
+//! is the window's alone: only there is a call without a token the shell's
+//! (`docs/interfaces/apps.md`, "Who is the shell"). Both are the user's
+//! only, and the client checks who serves either before it sends a byte.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -21,6 +27,9 @@ pub const LONGEST_RUN_ENTRY: &str = "postgres/.s.PGSQL.5432.lock";
 
 /// File name of the engine socket inside the run directory.
 pub const ENGINE_SOCKET: &str = "engine.sock";
+
+/// File name of the window socket inside the run directory.
+pub const WINDOW_SOCKET: &str = "window.sock";
 
 /// The per-user default root.
 pub fn default_root(home: &Path) -> PathBuf {
@@ -52,9 +61,17 @@ pub fn run_dir(root: &Path, user_id: u32) -> PathBuf {
     }
 }
 
-/// The socket the engine's broker listens on.
+/// The socket the engine's broker listens on for apps: a call on it
+/// without a token is refused.
 pub fn engine_socket(root: &Path, user_id: u32) -> PathBuf {
     run_dir(root, user_id).join(ENGINE_SOCKET)
+}
+
+/// The socket the engine's broker listens on for the window, next to
+/// [`engine_socket`] and with the same permissions (the user's only). Only
+/// the window connects here; a call on it without a token is the shell's.
+pub fn window_socket(root: &Path, user_id: u32) -> PathBuf {
+    run_dir(root, user_id).join(WINDOW_SOCKET)
 }
 
 /// Prefix of every engine pipe name on Windows.
@@ -73,6 +90,23 @@ pub const ENGINE_PIPE_PREFIX: &str = r"\\.\pipe\com.isonomic.engine-";
 /// permissions do. Pure, like the rest of this module: it builds on every
 /// platform.
 pub fn engine_pipe(root: &Path) -> String {
+    format!("{ENGINE_PIPE_PREFIX}{:08x}", pipe_key(root))
+}
+
+/// Prefix of every window pipe name on Windows.
+pub const WINDOW_PIPE_PREFIX: &str = r"\\.\pipe\com.isonomic.window-";
+
+/// The named pipe the engine's broker listens on for the window, on
+/// Windows, where it takes the place of [`window_socket`]. Named from the
+/// root as [`engine_pipe`] is, and made the same way: first instance only,
+/// local clients only, the user's access only.
+pub fn window_pipe(root: &Path) -> String {
+    format!("{WINDOW_PIPE_PREFIX}{:08x}", pipe_key(root))
+}
+
+/// The hash of a root a pipe name carries, ignoring case, separator kind
+/// and trailing separators.
+fn pipe_key(root: &Path) -> u32 {
     let mut key: Vec<u8> = root
         .as_os_str()
         .as_encoded_bytes()
@@ -88,7 +122,7 @@ pub fn engine_pipe(root: &Path) -> String {
     while key.len() > 1 && key.last() == Some(&b'\\') {
         key.pop();
     }
-    format!("{ENGINE_PIPE_PREFIX}{:08x}", fnv1a_bytes(&key))
+    fnv1a_bytes(&key)
 }
 
 /// Stable hash of the root, so two Capsules never share a short run directory.
@@ -132,6 +166,40 @@ mod tests {
         assert_eq!(pipe, engine_pipe(Path::new(r"C:\Users\u\Capsule\\")));
         assert_eq!(pipe, r"\\.\pipe\com.isonomic.engine-efbc0708");
         assert_ne!(pipe, engine_pipe(Path::new(r"C:\Users\v\Capsule")));
+    }
+
+    #[test]
+    fn the_window_socket_sits_beside_the_engine_socket_and_fits() {
+        // The engine and the window must agree on these forever.
+        assert_eq!(
+            window_socket(Path::new("/c"), 501),
+            Path::new("/c/run/window.sock")
+        );
+        for depth in [1, 60, 150] {
+            let root = format!("/{}", "d".repeat(depth));
+            let (window, engine) = (
+                window_socket(Path::new(&root), 501),
+                engine_socket(Path::new(&root), 501),
+            );
+            assert_eq!(window.parent(), engine.parent());
+            assert_ne!(window, engine);
+            assert!(window.as_os_str().len() <= SOCKET_PATH_MAX);
+        }
+        assert!(WINDOW_SOCKET.len() <= LONGEST_RUN_ENTRY.len());
+        let deep = format!("/{}", "d".repeat(150));
+        assert_eq!(
+            window_socket(Path::new(&deep), 501),
+            Path::new("/tmp/isonomic-501-44e5f59e/window.sock")
+        );
+    }
+
+    #[test]
+    fn the_window_pipe_is_frozen_and_not_the_engines() {
+        let pipe = window_pipe(Path::new(r"C:\Users\u\Capsule"));
+        assert_eq!(pipe, window_pipe(Path::new("c:/users/U/capsule/")));
+        assert_eq!(pipe, r"\\.\pipe\com.isonomic.window-efbc0708");
+        assert_ne!(pipe, engine_pipe(Path::new(r"C:\Users\u\Capsule")));
+        assert_ne!(pipe, window_pipe(Path::new(r"C:\Users\v\Capsule")));
     }
 
     #[test]

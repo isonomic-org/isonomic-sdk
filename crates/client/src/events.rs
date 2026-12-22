@@ -4,7 +4,7 @@
 //! The `events` interface: publish to the app's own scope and listen to it,
 //! so an app's tabs and windows stay in step.
 
-use isonomic_proto::{AppEvent, Call, Event, Json, Reply, Token};
+use isonomic_proto::{AppEvent, Call, Event, Json, Reply, SubscriptionEndReason, Token};
 
 use crate::{Client, ClientError, Subscription};
 
@@ -75,8 +75,9 @@ impl EventStream {
     }
 
     /// The next event; `None` once the connection drops (subscribe again
-    /// after reconnecting), or after the events still queued when the
-    /// stream overflowed (see [`EventStream::overflowed`]).
+    /// after reconnecting), the engine ended the subscription (`ended` says
+    /// why), or after the events still queued when the stream overflowed
+    /// (see [`EventStream::overflowed`]).
     pub async fn next(&mut self) -> Option<AppEvent> {
         loop {
             match self.events.next().await? {
@@ -84,6 +85,12 @@ impl EventStream {
                 _ => continue,
             }
         }
+    }
+
+    /// Why the engine ended this subscription, once `next` returned
+    /// `None` for it. `None` while it runs and after a dropped connection.
+    pub fn ended(&self) -> Option<SubscriptionEndReason> {
+        self.events.ended()
     }
 }
 
@@ -95,8 +102,10 @@ impl std::fmt::Debug for EventStream {
 
 impl Drop for EventStream {
     fn drop(&mut self) {
-        // Closed already if it overflowed.
-        if !self.events.release() {
+        // Closed already if it overflowed, and the engine ended it after a
+        // `subscription_ended`: either way there is nothing to unsubscribe
+        // from.
+        if !self.events.release() || self.events.ended().is_some() {
             return;
         }
         let call = Call::EventsUnsubscribe {

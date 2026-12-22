@@ -11,6 +11,7 @@ The testkit serves every agents call with harness-host's `MemoryHost` (at the co
 - `user_action(app, session, approval)` and `answer_action(app, session, question)` mint the token the window would when the person acts; pass it to `decide`, or in `AnswerQuestion::user_action`. The rules are in `docs/interfaces/user-actions.md`.
 - `disconnect(app)` and `reconnect(app)` take an app's client tools away and bring them back. A dropped connection does the same: after `TestEngine::go_offline()` every app that had called on it is gone for the host (an open client tool call leaves its session `awaiting_client`) before the client sees the connection end, and it is back with its first call on a new connection.
 - `log(session)` reads the events the host stored.
+- `components(session)` gives the components text the session's model is given: what `sessions.create` passed, kept only where the session's model and profile get display tools, and inherited by a fork. The pinned host takes no components text yet, so the test engine keeps it beside the host.
 
 A purged session's stream ends with `session_ended { reason: purged }` and sends nothing more.
 

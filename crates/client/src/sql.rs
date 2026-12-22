@@ -5,7 +5,7 @@
 //! live query whose result the engine pushes whenever it changes.
 
 use isonomic_proto::sql::Statement;
-use isonomic_proto::{Call, Event, Reply, Rows, SqlValue, Token};
+use isonomic_proto::{Call, Event, Reply, Rows, SqlValue, SubscriptionEndReason, Token};
 
 use crate::{Client, ClientError, Subscription};
 
@@ -114,9 +114,11 @@ impl LiveQuery {
         self.events.id()
     }
 
-    /// Wait for the next result. `None` once the connection drops; open the
-    /// query again after reconnecting. Results not read in time are
-    /// replaced by newer ones, so a slow reader gets the newest.
+    /// Wait for the next result. `None` once the connection drops (open the
+    /// query again after reconnecting) or the engine ended the query
+    /// (`ended` says why: the token was revoked, or the app may no longer
+    /// read the schema). Results not read in time are replaced by newer
+    /// ones, so a slow reader gets the newest.
     pub async fn changed(&mut self) -> Option<&Rows> {
         loop {
             match self.events.next().await? {
@@ -127,6 +129,14 @@ impl LiveQuery {
                 _ => continue,
             }
         }
+    }
+}
+
+impl LiveQuery {
+    /// Why the engine ended this query, once `changed` returned `None`
+    /// for it. `None` while it runs and after a dropped connection.
+    pub fn ended(&self) -> Option<SubscriptionEndReason> {
+        self.events.ended()
     }
 }
 
@@ -143,8 +153,10 @@ impl std::fmt::Debug for LiveQuery {
 
 impl Drop for LiveQuery {
     fn drop(&mut self) {
-        // Closed already if it overflowed.
-        if !self.events.release() {
+        // Closed already if it overflowed, and the engine ended it after a
+        // `subscription_ended`: either way there is nothing to unsubscribe
+        // from.
+        if !self.events.release() || self.events.ended().is_some() {
             return;
         }
         let call = Call::SqlUnsubscribe {

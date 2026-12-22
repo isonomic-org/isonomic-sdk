@@ -13,13 +13,17 @@
 //! `isonomic_proto::auth`), so an app cannot pass its tests while calling
 //! something its manifest does not allow.
 
+mod account;
+mod account_email;
 mod agents;
 mod agents_map;
 mod blobs;
 mod catalogue;
+mod components;
 mod conn;
 mod connections;
 mod downloads;
+mod ending;
 mod events;
 mod faults;
 mod files;
@@ -31,10 +35,13 @@ mod permissions;
 mod presence;
 mod providers;
 mod recovery;
+mod settings;
 mod sql;
+mod status;
 mod system;
 mod user_actions;
 
+pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE};
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
@@ -48,6 +55,7 @@ pub use models::{FakeModels, Gate, Step};
 pub use oversize::Unsent;
 pub use permissions::FakePermissions;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
+pub use settings::FakeSettings;
 pub use sql::{FakeSql, SqlCall};
 
 use std::collections::HashMap;
@@ -115,7 +123,16 @@ pub(crate) struct State {
     /// Connection changes, for every shell status subscription.
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
     /// Every connection's subscriptions, to end a revoked token's.
-    pub(crate) streams: Mutex<Vec<std::sync::Weak<conn::Subs>>>,
+    pub(crate) streams: Mutex<Vec<std::sync::Weak<ending::Subs>>>,
+    /// How many times every subscription was ended, and the last reason.
+    pub(crate) ended_all: Mutex<(u64, Option<isonomic_proto::SubscriptionEndReason>)>,
+    pub(crate) settings: Mutex<settings::SettingsState>,
+    /// Lock it after `identity` and `models`.
+    pub(crate) account: Mutex<account::AccountState>,
+    /// Account changes and remote switch turns, for shell status
+    /// subscriptions.
+    pub(crate) account_changes: broadcast::Sender<isonomic_proto::account::AccountChange>,
+    pub(crate) remote_changes: broadcast::Sender<bool>,
     /// Which apps have a connection open.
     pub(crate) presence: Mutex<presence::Presence>,
     next_token: AtomicU64,
@@ -169,6 +186,7 @@ impl State {
         // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
         drop(grants);
+        ending::end_unreadable(self, &manifest);
         // A dropped folder's changes can no longer be undone.
         files::sync(self);
         Ok((app, token))
@@ -185,6 +203,13 @@ impl Default for TestEngine {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Client options with fast reconnects, for tests.
+fn fast_reconnects() -> Options {
+    Options::new("test")
+        .with_reconnect_min(Duration::from_millis(5))
+        .with_reconnect_max(Duration::from_millis(20))
 }
 
 /// A healthy service with no restarts.
@@ -235,14 +260,34 @@ impl TestEngine {
                 files: Mutex::new(files::FilesState::default()),
                 file_changes: broadcast::channel(256).0,
                 streams: Mutex::new(Vec::new()),
+                ended_all: Mutex::new((0, None)),
+                settings: Mutex::default(),
+                account: Mutex::default(),
+                account_changes: broadcast::channel(64).0,
+                remote_changes: broadcast::channel(64).0,
                 presence: Mutex::new(presence::Presence::default()),
                 next_token: AtomicU64::new(1),
             }),
         }
     }
 
-    /// How a client reaches this engine. Refused while it is offline.
+    /// How the window reaches this engine, as through the window endpoint
+    /// (`locate::window_socket`): the one way in whose calls without a token
+    /// are the shell's. Refused while it is offline.
     pub fn connector(&self) -> Connector {
+        self.open(conn::Opened::Window)
+    }
+
+    /// How an app that opens a connection of its own reaches this engine,
+    /// as through the engine endpoint (`locate::engine_socket`). Every call
+    /// on it must carry the app's token: one without is refused with
+    /// `capability_denied`, as the engine refuses it there. Refused while
+    /// the engine is offline.
+    pub fn app_connector(&self) -> Connector {
+        self.open(conn::Opened::App)
+    }
+
+    fn open(&self, opened: conn::Opened) -> Connector {
         let state = Arc::clone(&self.state);
         Arc::new(move || {
             let state = Arc::clone(&state);
@@ -254,7 +299,7 @@ impl TestEngine {
                     ));
                 }
                 let (client_side, engine_side) = tokio::io::duplex(256 * 1024);
-                tokio::spawn(conn::serve(engine_side, state));
+                tokio::spawn(conn::serve(engine_side, state, opened));
                 Ok(Box::new(client_side) as BoxedStream)
             })
         })
@@ -269,10 +314,7 @@ impl TestEngine {
     /// The same, with the background task on a given runtime. Use this from
     /// a UI test, whose own executor is not Tokio.
     pub fn client_on(&self, runtime: &tokio::runtime::Handle) -> Client {
-        let options = Options::new("test")
-            .with_reconnect_min(std::time::Duration::from_millis(5))
-            .with_reconnect_max(std::time::Duration::from_millis(20));
-        Client::start(runtime, self.connector(), options)
+        Client::start(runtime, self.connector(), fast_reconnects())
     }
 
     /// Approve a manifest and issue its token, as the shell would through
@@ -285,9 +327,30 @@ impl TestEngine {
         }
     }
 
-    /// A client scoped to a freshly granted token for `manifest`.
+    /// A client scoped to a freshly granted token for `manifest`, on a
+    /// connection of its own opened through [`app_connector`]: nothing on
+    /// it speaks for the shell, and it sends no call without the token,
+    /// not even the shell's status subscription ([`Options::for_app`]).
+    /// Must be called inside a Tokio runtime, as [`client`] must; from a UI
+    /// test, use [`app_client_on`].
+    ///
+    /// [`app_connector`]: TestEngine::app_connector
+    /// [`client`]: TestEngine::client
+    /// [`app_client_on`]: TestEngine::app_client_on
     pub fn app_client(&self, manifest: &Manifest) -> AppClient {
-        self.client().scoped(self.grant(manifest))
+        self.app_client_on(&tokio::runtime::Handle::current(), manifest)
+    }
+
+    /// The same, with the background task on a given runtime. Use this from
+    /// a UI test, whose own executor is not Tokio.
+    pub fn app_client_on(
+        &self,
+        runtime: &tokio::runtime::Handle,
+        manifest: &Manifest,
+    ) -> AppClient {
+        let options = fast_reconnects().with_shell_status(false);
+        let client = Client::start(runtime, self.app_connector(), options);
+        client.scoped(self.grant(manifest))
     }
 
     /// The fake models: add, script, refuse, fail.
@@ -373,15 +436,6 @@ impl TestEngine {
     /// Clear `slow` and `fail` for `interface`.
     pub fn recover(&self, interface: Interface) {
         self.state.faults.lock().unwrap().remove(&interface);
-    }
-
-    /// Withdraw every token, like an engine that lost its grants. Calls
-    /// under them answer `unknown_token` from then on, and every stream
-    /// they opened ends: a generation with its `cancelled` chunk, any other
-    /// stream by sending nothing more.
-    pub fn revoke_all(&self) {
-        self.state.grants.lock().unwrap().clear();
-        conn::end_revoked(&self.state);
     }
 
     /// Every call received so far, oldest first.
