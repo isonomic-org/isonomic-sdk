@@ -43,7 +43,7 @@ The answer to a `sessions.create` whose text is over the limit (line 233, a resp
 6. Never ask for permission or confirmation. If an action needs consent, the app asks.
 7. Something to keep or to work on over several turns is a view, not a show.
 
-**When each component fits** is `ENTRIES`: one per show tool, ask widget and `ask_user`, each with `use_when`, `avoid_when` and, where it has one, a countable bound (`Count`).:
+**When each component fits** is `ENTRIES`: one per show tool, ask widget and `ask_user`, each with `use_when`, `avoid_when` and, where it has one, a countable bound (`Count`):
 
 | Component | Use for | Bound |
 | --- | --- | --- |
