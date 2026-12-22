@@ -19,6 +19,7 @@ mod agents;
 mod agents_map;
 mod blobs;
 mod catalogue;
+mod components;
 mod conn;
 mod connections;
 mod downloads;

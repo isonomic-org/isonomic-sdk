@@ -125,6 +125,7 @@ pub const CHECKS: &[Check] = &[
     check!("agents.registry", agents::registry),
     check!("agents.rename_archive", sessions::rename_archive),
     check!("agents.fork", sessions::fork),
+    check!("agents.components", sessions::components),
     check!("agents.presets_put", sessions::presets_put),
     check!("agents.replay", agents::replay),
     check!("agents.isolated", agents::isolated),
