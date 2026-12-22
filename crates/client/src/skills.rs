@@ -20,7 +20,8 @@ use crate::{Client, ClientError};
 
 /// The newest state the engine announced for each skill, by root and name,
 /// since this client connected: a removed skill stays, with the state
-/// `removed`. Cleared when the connection to the engine drops.
+/// `removed`. Cleared when the connection to the engine drops or the
+/// engine ends the status subscription.
 pub type SkillStates = BTreeMap<(SkillRoot, String), Skill>;
 
 /// Skill calls, made as the shell or under an app's token.
