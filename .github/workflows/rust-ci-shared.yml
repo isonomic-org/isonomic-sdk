@@ -356,11 +356,14 @@ jobs:
           # licences. This check is about what comes in from outside.
           [licenses.private]
           ignore = true
+
+          # Shipped platforms only.
+          [graph]
+          targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
           TOML
 
-          # cargo deny reads deny.toml from the workspace root. The shared list
-          # is put there for this run only; a deny.toml the repository keeps is
-          # set aside and put back, so the shared list is always the one used.
+          # cargo deny reads deny.toml from the workspace root: the shared one
+          # stands in for the repository's own for this run only.
           own=""
           if [ -f deny.toml ]; then own="$RUNNER_TEMP/deny.repository.toml"; mv deny.toml "$own"; fi
           cp "$RUNNER_TEMP/deny-config/deny.toml" deny.toml

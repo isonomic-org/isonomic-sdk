@@ -27,6 +27,9 @@ pub(crate) struct Watches {
     pub(crate) live: watch::Sender<Live>,
     /// The newest state of each connection, from `connection` events.
     pub(crate) connections: std::sync::Arc<watch::Sender<ConnectionStates>>,
+    /// The newest state of each skill, from `skill` events.
+    pub(crate) skills: watch::Sender<crate::SkillStates>,
+    /// The changes in linked folders, from `file_change` events.
     pub(crate) files: std::sync::Arc<watch::Sender<crate::FileChangeStates>>,
     pub(crate) shell: std::sync::Arc<crate::account::ShellWatches>,
 }
@@ -290,8 +293,8 @@ fn route(
                     Pushed::Overflowed => routes.subscriptions.remove(&subscription)?.close,
                 }
             } else if routes.status == Some(subscription) {
-                // The status subscription: service, connection and file
-                // changes.
+                // The status subscription: service, connection, skill and
+                // file changes.
                 match event {
                     Event::ServiceStatus(change) => live.send_modify(|view| {
                         if let Some(system) = &mut view.system {
@@ -301,6 +304,9 @@ fn route(
                     Event::Connection(change) => watches.connections.send_modify(|states| {
                         states.insert(change.id.clone(), change);
                     }),
+                    Event::Skill(change) => watches.skills.send_modify(|states| {
+                        states.insert((change.root, change.name.clone()), change);
+                    }),
                     Event::FileChange(change) => watches.files.send_modify(|states| {
                         states.insert(change.id.clone(), change);
                     }),
@@ -309,6 +315,14 @@ fn route(
                     }
                     Event::RemoteState { on } => {
                         watches.shell.remote.send_replace(Some(on));
+                    }
+                    // The engine ended it (it is shutting down, say): no
+                    // more changes come on it, so no view claims to know
+                    // any more. The next connection subscribes again.
+                    Event::SubscriptionEnded(_) => {
+                        routes.status = None;
+                        live.send_modify(|view| view.system = None);
+                        watches.forget_status();
                     }
                     _ => {}
                 }
@@ -337,16 +351,21 @@ async fn serve(
     welcome: Welcome,
     inbox: &mut Inbox,
     watches: &Watches,
+    shell_status: bool,
 ) -> bool {
     let live = &watches.live;
     let (reader, mut writer) = tokio::io::split(stream);
-    let subscribe = ClientMessage::Request {
-        id: SUBSCRIBE_ID,
-        token: None,
-        call: Call::SystemSubscribe,
-    };
-    if write_message(&mut writer, &subscribe).await.is_err() {
-        return false;
+    // The shell's status, asked for without a token: only on the window's
+    // own connection, the one place such a call is the shell's.
+    if shell_status {
+        let subscribe = ClientMessage::Request {
+            id: SUBSCRIBE_ID,
+            token: None,
+            call: Call::SystemSubscribe,
+        };
+        if write_message(&mut writer, &subscribe).await.is_err() {
+            return false;
+        }
     }
     let (mut incoming, reader) = spawn_reader(reader);
     live.send_modify(|view| {
@@ -457,24 +476,23 @@ pub(crate) async fn run(
         if let Some((stream, welcome)) = open(&connector, &options.name).await {
             delay = options.reconnect_min;
             connection += 1;
-            if serve(connection, stream, welcome, &mut inbox, &watches).await {
+            if serve(
+                connection,
+                stream,
+                welcome,
+                &mut inbox,
+                &watches,
+                options.shell_status,
+            )
+            .await
+            {
                 return;
             }
             watches.live.send_modify(|view| {
                 view.connected = false;
                 view.system = None;
             });
-            watches.connections.send_if_modified(|states| {
-                let had = !states.is_empty();
-                states.clear();
-                had
-            });
-            watches.files.send_if_modified(|states| {
-                let had = !states.is_empty();
-                states.clear();
-                had
-            });
-            watches.shell.clear();
+            watches.forget_status();
         }
         // Wait before the next attempt. Requests made meanwhile fail fast
         // instead of queueing behind an engine that is not there.

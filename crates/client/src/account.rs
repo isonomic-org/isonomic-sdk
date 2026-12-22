@@ -213,3 +213,27 @@ impl Client {
         self.shell.remote.subscribe()
     }
 }
+
+impl crate::actor::Watches {
+    /// Forget what the shell's status subscription told: connection, skill
+    /// and file states, the account and the remote switch. Done when the
+    /// connection drops or the engine ends that subscription.
+    pub(crate) fn forget_status(&self) {
+        self.connections.send_if_modified(|states| {
+            let had = !states.is_empty();
+            states.clear();
+            had
+        });
+        self.skills.send_if_modified(|states| {
+            let had = !states.is_empty();
+            states.clear();
+            had
+        });
+        self.files.send_if_modified(|states| {
+            let had = !states.is_empty();
+            states.clear();
+            had
+        });
+        self.shell.clear();
+    }
+}

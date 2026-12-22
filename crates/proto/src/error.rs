@@ -133,11 +133,31 @@ pub enum ErrorCode {
     NotLinkable,
     /// No model provider with that id.
     ProviderNotFound,
-    /// `models.provider_add` the engine refused: a URL it will not call,
-    /// a provider it could not reach, or a key the provider turned down.
-    /// The message is plain words for the window to show; nothing was
-    /// kept.
+    /// `models.provider_add` or `models.provider_edit` the engine
+    /// refused: a URL it will not call, a provider it could not reach, or
+    /// a key the provider turned down. The message is plain words for the
+    /// window to show; nothing was kept or changed.
     ProviderRefused,
+    /// `memory.add` or `memory.edit` of text the engine never stores: a
+    /// password, a key, a card or account number, an id number, a recovery
+    /// phrase or a one-time code. The message names what it looked like,
+    /// never the text; nothing was kept.
+    MemoryRefused,
+    /// `skills.put` of a name a kept skill already has, in any root, any
+    /// state and any app; or `skills.approve` of a proposal whose name
+    /// another skill has taken since. Nothing was kept or changed.
+    SkillExists,
+    /// `skills.put` of a skill that breaks the format: its name, its
+    /// description, its text, or a character that does not show. The
+    /// message says which; nothing was kept.
+    InvalidSkill,
+    /// A call over the device link this host does not let that device
+    /// make: a call on no row of the allow-list, one whose role the host
+    /// did not give it, or any request carrying an app token.
+    DeviceNotAllowed,
+    /// A session another device drives would run on a model that is not
+    /// on this computer. Nothing was changed.
+    ModelNotLocal,
     /// `files.undo` of a change the engine holds nothing to undo with.
     NotUndoable,
     /// `files.undo` of a change that was already undone.

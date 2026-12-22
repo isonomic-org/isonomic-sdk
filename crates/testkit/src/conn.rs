@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 
 use isonomic_proto::auth::{authorize, Caller, Interface};
 use isonomic_proto::io::read_frame;
@@ -21,41 +21,24 @@ use isonomic_proto::{
     negotiate, Call, ClientMessage, ErrorCode, Outcome, Reply, ServerMessage, Token, WireError,
     PROTOCOL_VERSION,
 };
-use tokio::io::DuplexStream;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::oneshot::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 
+use crate::ending::{recheck, Kind, Sub, SubOpened, Subs};
 use crate::{
-    agents, blobs, connections, events, faults, files, models, oversize, permissions, presence,
-    sql, system, CallRecord, Grant, State,
+    agents, blobs, connections, events, faults, files, memory, models, oversize, permissions,
+    presence, sql, system, CallRecord, Grant, State,
 };
 
-/// One open subscription: the task feeding it, how to stop it gracefully,
-/// and the token it was opened under.
-pub(crate) struct Sub {
-    task: JoinHandle<()>,
-    stop: Option<oneshot::Sender<()>>,
-    owner: Option<Token>,
+/// How a connection was opened: by the window, which may speak for the
+/// shell, or for an app, every one of whose calls must carry its token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Opened {
+    Window,
+    App,
 }
-
-impl Sub {
-    /// End the subscription: a stream with an end of its own (a
-    /// generation) is stopped and sends it, any other stops sending.
-    fn end(self) {
-        match self.stop {
-            Some(stop) if !self.task.is_finished() => {
-                if stop.send(()).is_err() {
-                    self.task.abort();
-                }
-            }
-            _ => self.task.abort(),
-        }
-    }
-}
-
-/// A connection's open subscriptions, by id.
-pub(crate) type Subs = Mutex<HashMap<u64, Sub>>;
 
 /// What a connection owns: its outbox, its open subscriptions and the apps
 /// that have called on it. Clones share them: a delayed call is answered
@@ -63,18 +46,27 @@ pub(crate) type Subs = Mutex<HashMap<u64, Sub>>;
 #[derive(Clone)]
 pub(crate) struct Conn {
     pub(crate) out: mpsc::Sender<ServerMessage>,
+    opened: Opened,
     subs: Arc<Subs>,
     next_subscription: Arc<AtomicU64>,
+    /// Each reserved, not yet tracked subscription: how many times every
+    /// subscription had been ended when it was reserved.
+    reserved: Arc<Mutex<HashMap<u64, u64>>>,
     /// The apps that have called on this connection, told to the agent
     /// host as gone when it drops.
     apps: Arc<Mutex<HashSet<String>>>,
+    /// The device, on a connection that came over the device link.
+    pub(crate) remote: Option<Arc<crate::RemotePeer>>,
     state: Arc<State>,
 }
 
 impl Conn {
     /// Reserve the next subscription id.
     pub(crate) fn open_subscription(&mut self) -> u64 {
-        self.next_subscription.fetch_add(1, Ordering::SeqCst)
+        let id = self.next_subscription.fetch_add(1, Ordering::SeqCst);
+        let ends = self.state.ended_all.lock().unwrap().0;
+        self.reserved.lock().unwrap().insert(id, ends);
+        id
     }
 
     /// Keep the task that feeds a subscription, so it can be stopped.
@@ -85,18 +77,59 @@ impl Conn {
         stop: Option<oneshot::Sender<()>>,
         owner: Option<Token>,
     ) {
+        self.track_kind(subscription, task, stop, owner, Kind::Plain);
+    }
+
+    /// The same, for a subscription whose end depends on what it follows.
+    pub(crate) fn track_kind(
+        &mut self,
+        subscription: u64,
+        task: JoinHandle<()>,
+        stop: Option<oneshot::Sender<()>>,
+        owner: Option<Token>,
+        kind: Kind,
+    ) {
         let check = owner.clone();
+        let schema = match &kind {
+            Kind::LiveQuery { schema } => Some(schema.clone()),
+            _ => None,
+        };
+        let reserved = self.reserved.lock().unwrap().remove(&subscription);
         {
             let mut subs = self.subs.lock().unwrap();
             subs.retain(|_, sub| !sub.task.is_finished());
-            subs.insert(subscription, Sub { task, stop, owner });
+            let sub = Sub {
+                task,
+                stop,
+                owner,
+                kind,
+                id: subscription,
+                out: self.out.clone(),
+                runtime: tokio::runtime::Handle::current(),
+                remote: false,
+            };
+            subs.insert(subscription, sub);
         }
-        // A token revoked while this call was answered: `end_revoked` may
-        // have looked before the subscription was here.
-        if let Some(token) = check {
-            if !self.state.grants.lock().unwrap().contains_key(&token) {
-                end_where(&self.subs, |owner| owner == &token);
-            }
+        // The reply went out before the subscription was here, so an end
+        // in between may have missed it.
+        let open = SubOpened {
+            subscription,
+            owner: check.as_ref(),
+            schema: schema.as_deref(),
+            ends: reserved,
+        };
+        recheck(&self.state, &self.subs, open);
+    }
+
+    /// Mark a tracked stream as a remote model's. It ends at once if
+    /// remote models were switched off while the call was answered.
+    pub(crate) fn mark_remote(&self, subscription: u64) {
+        if let Some(sub) = self.subs.lock().unwrap().get_mut(&subscription) {
+            sub.remote = true;
+        }
+        if !self.state.models.lock().unwrap().remote_enabled {
+            let cancelled = isonomic_proto::SubscriptionEndReason::Other;
+            crate::ending::end_where(&self.subs, cancelled, |sub| sub.remote);
         }
     }
 
@@ -157,7 +190,13 @@ pub(crate) fn result(id: u64, reply: Reply) -> ServerMessage {
     }
 }
 
-fn caller_of(grant: &Option<Grant>) -> Caller<'_> {
+fn caller_of<'a>(remote: Option<&'a crate::RemotePeer>, grant: &'a Option<Grant>) -> Caller<'a> {
+    if let Some(peer) = remote {
+        return Caller::Remote {
+            device: &peer.device,
+            roles: &peer.roles,
+        };
+    }
     match grant {
         None => Caller::Shell,
         Some(grant) => Caller::App {
@@ -175,7 +214,17 @@ fn admit(
     token: Option<&Token>,
     call: &Call,
 ) -> Result<Option<Grant>, WireError> {
+    if let Some(peer) = &conn.remote {
+        crate::devices::admit(state, peer, token, call)?;
+        return Ok(None);
+    }
     let grant: Option<Grant> = match token {
+        // Only the window's own connection speaks for the shell: a call
+        // without a token anywhere else is nobody's.
+        None if conn.opened == Opened::App => {
+            let message = "a call on an app's connection must carry the app's token";
+            return Err(WireError::new(ErrorCode::CapabilityDenied, message));
+        }
         None => None,
         Some(token) => match state.grants.lock().unwrap().get(token).cloned() {
             Some(grant) => Some(grant),
@@ -196,7 +245,7 @@ fn admit(
         method: call.method().to_string(),
     });
     state.call_count.send_modify(|n| *n += 1);
-    authorize(caller_of(&grant), call)?;
+    authorize(caller_of(None, &grant), call)?;
     Ok(grant)
 }
 
@@ -210,11 +259,16 @@ async fn dispatch(
     token: Option<Token>,
     call: Call,
 ) -> Option<ServerMessage> {
-    let caller = caller_of(&grant);
+    let remote = conn.remote.clone();
+    let caller = caller_of(remote.as_deref(), &grant);
     if let Err(error) = faults::error(state, call.interface()) {
         return Some(failure(id, error));
     }
-    let app = grant.as_ref().map(|g| g.manifest.id.as_str());
+    // A device's blobs are those of the app whose sessions it drives.
+    let app = match remote.as_deref() {
+        Some(peer) => peer.app.as_deref(),
+        None => grant.as_ref().map(|g| g.manifest.id.as_str()),
+    };
     match call.interface() {
         Interface::Models => return models::dispatch(state, conn, id, caller, token, call).await,
         Interface::Identity => {
@@ -244,6 +298,7 @@ async fn dispatch(
             return reply;
         }
         Interface::Connections => return connections::dispatch(state, conn, id, call).await,
+        Interface::Memory => return memory::dispatch(state, conn, id, caller, token, call).await,
         Interface::Permissions => {
             // An unlinked folder's changes can no longer be undone.
             let reply = permissions::answer(state, app, call);
@@ -276,6 +331,12 @@ async fn dispatch(
                 Ok(reply) => result(id, reply),
                 Err(error) => failure(id, error),
             });
+        }
+        Interface::Skills => {
+            return Some(match crate::skills::answer(state, app, call) {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            })
         }
         _ => {}
     }
@@ -353,7 +414,14 @@ impl Lanes {
     }
 }
 
-pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
+pub(crate) async fn serve<S>(
+    stream: S,
+    state: Arc<State>,
+    opened: Opened,
+    remote: Option<Arc<crate::RemotePeer>>,
+) where
+    S: AsyncRead + AsyncWrite + Send + 'static,
+{
     let (mut reader, mut writer) = tokio::io::split(stream);
     let (out, mut outbox) = mpsc::channel::<ServerMessage>(256);
     // One message that does not fit never ends the writer: it is answered
@@ -371,9 +439,12 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     let mut online = state.online.subscribe();
     let mut conn = Conn {
         out,
+        opened,
         subs: Arc::new(Mutex::new(HashMap::new())),
         next_subscription: Arc::new(AtomicU64::new(1)),
+        reserved: Arc::default(),
         apps: Arc::default(),
+        remote,
         state: Arc::clone(&state),
     };
     {
@@ -441,33 +512,4 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     let apps = std::mem::take(&mut *conn.apps.lock().unwrap());
     presence::left(&state, apps);
     writing.abort();
-}
-
-/// End every subscription opened under a token no app holds any more, on
-/// every open connection, and forget connections that are gone.
-pub(crate) fn end_revoked(state: &State) {
-    let live: Vec<Arc<Subs>> = {
-        let mut streams = state.streams.lock().unwrap();
-        streams.retain(|subs| subs.strong_count() > 0);
-        streams.iter().filter_map(Weak::upgrade).collect()
-    };
-    let grants: HashSet<Token> = state.grants.lock().unwrap().keys().cloned().collect();
-    for subs in live {
-        end_where(&subs, |owner| !grants.contains(owner));
-    }
-}
-
-/// End every subscription opened under a token `revoked` names.
-fn end_where(subs: &Subs, revoked: impl Fn(&Token) -> bool) {
-    let mut subs = subs.lock().unwrap();
-    let ids: Vec<u64> = subs
-        .iter()
-        .filter(|(_, sub)| sub.owner.as_ref().is_some_and(&revoked))
-        .map(|(id, _)| *id)
-        .collect();
-    for id in ids {
-        if let Some(sub) = subs.remove(&id) {
-            sub.end();
-        }
-    }
 }

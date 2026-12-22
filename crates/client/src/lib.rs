@@ -36,12 +36,14 @@ mod connections;
 mod events;
 mod files;
 mod identity;
+mod memory;
 mod models;
 mod options;
 mod permissions;
 mod queue;
 mod scoped;
 mod settings;
+mod skills;
 mod sql;
 mod transport;
 
@@ -53,7 +55,8 @@ use std::time::Duration;
 
 use isonomic_proto::agents::SchemaVersion;
 use isonomic_proto::{
-    Call, Event, HardwareProfile, Manifest, Reply, SystemStatus, Token, WireError,
+    Call, Event, HardwareProfile, Manifest, Reply, SubscriptionEndReason, SystemStatus, Token,
+    WireError,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -73,7 +76,9 @@ pub struct Live {
     pub connected: bool,
     /// Engine version from the last `welcome`.
     pub engine: Option<String>,
-    /// `None` while disconnected or before the first snapshot arrives.
+    /// `None` while disconnected, before the first snapshot arrives, and
+    /// after the engine ended the status subscription (until the next
+    /// connection subscribes again).
     pub system: Option<SystemStatus>,
     /// The agent session event schema the engine writes, from `welcome`.
     /// A newer revision still renders: unknown events decode as unknown.
@@ -104,6 +109,11 @@ pub enum ClientError {
     /// it opens is closed again. The connection stays up.
     #[error("the engine did not answer in time")]
     TimedOut,
+    /// The engine ended the stream (`subscription_ended`), for this reason:
+    /// the token was revoked, access was lost, or the engine is shutting
+    /// down. Open it again if the reason allows.
+    #[error("the engine ended the stream ({0:?})")]
+    Ended(SubscriptionEndReason),
     /// A stream was not read fast enough: it held as many unread events
     /// as the client keeps for one, so it was closed. Start it again.
     #[error("the stream was not read fast enough and was closed")]
@@ -117,12 +127,14 @@ pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
 pub use files::{ChangesPage, FileChangeStates, Files};
+pub use memory::{Memory, MemoryStream};
 pub use models::{DownloadStream, ModelStream, Models};
 pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
 pub use permissions::Permissions;
 pub use queue::{MAX_QUEUED, MAX_QUEUED_BYTES};
 pub use scoped::AppClient;
 pub use settings::{Settings, SettingsStream};
+pub use skills::{SkillStates, Skills};
 pub use sql::{LiveQuery, Sql};
 #[cfg(windows)]
 pub use transport::pipe_connector;
@@ -148,13 +160,15 @@ pub(crate) struct Request {
 /// subscription's last event has arrived, the connection drops, or it
 /// overflowed: the client holds at most [`MAX_QUEUED`] unread events and
 /// [`MAX_QUEUED_BYTES`] of their frames for it, and closes it on the engine
-/// when a new event does not fit (see [`Subscription::overflowed`]).
+/// when a new event does not fit (see [`Subscription::overflowed`]). After a
+/// `subscription_ended`, [`Subscription::ended`] says why.
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
     /// The connection the subscription was opened on.
     connection: u64,
     events: queue::Receiver,
+    ended: Option<SubscriptionEndReason>,
 }
 
 impl Subscription {
@@ -168,8 +182,22 @@ impl Subscription {
         self.connection
     }
 
+    /// The next event. A `subscription_ended` is passed on, and is the
+    /// last.
     pub async fn next(&mut self) -> Option<Event> {
-        self.events.recv().await
+        let event = self.events.recv().await?;
+        if let Event::SubscriptionEnded(end) = &event {
+            self.ended = Some(end.reason);
+        }
+        Some(event)
+    }
+
+    /// Why the engine ended this subscription, once its
+    /// `subscription_ended` has been read. `None` while it runs, after a
+    /// dropped connection, and after an end of its own kind (a model
+    /// stream's last chunk, `session_ended`).
+    pub fn ended(&self) -> Option<SubscriptionEndReason> {
+        self.ended
     }
 
     /// Whether it ended because it was not read fast enough: events after
@@ -208,6 +236,7 @@ pub struct Client {
     connections_live: watch::Receiver<ConnectionStates>,
     /// The same watch's sender, so `connections().remove` can drop an id.
     connections_tx: std::sync::Arc<watch::Sender<ConnectionStates>>,
+    skills_live: watch::Receiver<SkillStates>,
     files_live: watch::Receiver<FileChangeStates>,
     /// The same watch's sender, so a purge can drop an app's changes.
     files_tx: std::sync::Arc<watch::Sender<FileChangeStates>>,
@@ -226,6 +255,7 @@ impl Client {
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
         let connections_tx = std::sync::Arc::new(connections_tx);
+        let (skills, skills_live) = watch::channel(SkillStates::new());
         let (files_tx, files_live) = watch::channel(FileChangeStates::new());
         let files_tx = std::sync::Arc::new(files_tx);
         let timeout = options::CallTimeout::Default(options.call_timeout);
@@ -234,6 +264,7 @@ impl Client {
             shell: std::sync::Arc::clone(&shell),
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
+            skills,
             files: std::sync::Arc::clone(&files_tx),
         };
         let inbox = actor::Inbox {
@@ -247,6 +278,7 @@ impl Client {
             live,
             connections_live,
             connections_tx,
+            skills_live,
             files_live,
             files_tx,
             shell,
@@ -313,6 +345,18 @@ impl Client {
     /// any app's linked folders, kit switches and remembered approvals.
     pub fn permissions(&self) -> Permissions {
         Permissions::new(self.clone(), None)
+    }
+
+    /// The `memory` interface, as the shell: every memory, the person's
+    /// export and switches.
+    pub fn memory(&self) -> Memory {
+        Memory::new(self.clone(), None)
+    }
+
+    /// The `skills` interface, as the shell: every kept skill, and the
+    /// calls that approve, switch, pin and remove one.
+    pub fn skills(&self) -> Skills {
+        Skills::new(self.clone(), None)
     }
 
     /// The `files` interface, as the shell: any app's changes in linked
@@ -412,6 +456,7 @@ impl Client {
             id,
             connection,
             events,
+            ended: None,
         };
         Ok((reply, subscription))
     }

@@ -67,6 +67,8 @@ pub async fn rename_archive(target: Target) -> Outcome {
         title: Some("Conformance".into()),
         location_opt_in: false,
         model: None,
+        project: None,
+        components: None,
     };
     let session = ok(owner.create_with(request).await, "sessions.create")?;
     let result = async {
@@ -173,4 +175,44 @@ pub async fn presets_put(target: Target) -> Outcome {
         theirs.iter().all(|p| p.reference.id.to_string() != ID),
         || format!("another app's presets.list shows {ID}"),
     )
+}
+
+/// Components text on `sessions.create`: over 4,096 bytes is
+/// `invalid_preset` ("components: too long") and makes no session; at the
+/// limit the session is created. `presets.put` refuses a preset with a
+/// prompt section of the reserved id `components` with `invalid_preset`.
+pub async fn components(target: Target) -> Outcome {
+    use isonomic_proto::agents::components::MAX_COMPONENTS_BYTES;
+    let owner = agents(&target, "agents-components").await?;
+    let result = async {
+        let with = |n: usize| {
+            let mut create = CreateSession::new(PRESET);
+            create.components = Some("a".repeat(n));
+            create
+        };
+        let over = owner.create_with(with(MAX_COMPONENTS_BYTES + 1)).await;
+        refused(
+            over,
+            ErrorCode::InvalidPreset,
+            "components over 4,096 bytes",
+        )?;
+        let (listed, _) = ok(owner.list(ListSessions::default()).await, "list")?;
+        ensure(listed.is_empty(), || {
+            format!("refused components left {} sessions", listed.len())
+        })?;
+        let at = owner.create_with(with(MAX_COMPONENTS_BYTES)).await;
+        ok(at, "sessions.create with 4,096 bytes of components")?;
+        let reserved = format!(
+            "{}\n[[prompt]]\nid = \"components\"\ntext = \"Use tables.\"\n",
+            preset("conformance-reserved", 1)
+        );
+        refused(
+            owner.put_preset(&reserved).await,
+            ErrorCode::InvalidPreset,
+            "a preset with a components section",
+        )
+    }
+    .await;
+    purge(&target, "agents-components").await?;
+    result
 }

@@ -14,3 +14,4 @@
 {"type":"response","id":65,"error":{"code":"bad_request","message":"topic \"Not A Topic\" must be lowercase letters, digits, dots, dashes and underscores"}}
 {"type":"request","id":66,"token":"tok-hello-1","method":"events.subscribe","params":{"app":"com.isonomic.notes"}}
 {"type":"response","id":66,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not reach the events of com.isonomic.notes"}}
+{"type":"event","subscription":42,"event":"subscription_ended","data":{"reason":"revoked"}}

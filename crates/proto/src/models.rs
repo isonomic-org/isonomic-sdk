@@ -166,6 +166,11 @@ pub struct StreamRequest {
     /// leaves it to the engine, which keeps it off on slow machines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<bool>,
+    /// The caller's own id for the project this reply belongs to, plain
+    /// text (`usage::check_project`). A remote model's usage is counted to
+    /// the caller's app and, within it, to this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 /// Part of one tool call, streamed. Deltas with the same `index` belong to
@@ -205,7 +210,8 @@ pub enum StopReason {
     MaxTokens,
     /// The model wants the caller to run the tools it called.
     ToolCalls,
-    /// The caller cancelled, or the user's remote toggle cut the stream.
+    /// The caller cancelled, or the person's remote switch
+    /// (`models.remote`) cut a remote model's stream.
     Cancelled,
     /// The model failed mid-stream; the chunk's `error` says why.
     Error,

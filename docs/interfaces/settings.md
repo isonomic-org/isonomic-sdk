@@ -40,7 +40,7 @@ A scope is a set of keys, each holding one JSON value.
 
 ## Live scopes
 
-`settings.subscribe` answers the scope as it is, then one `setting_changed` event for each later change to it, whoever made it: the window changing an app's key reaches the app's stream, and the other way round. A removal arrives with no `value`. `app` on the event names the scope as the subscriber named it: absent for a subscriber that named none.
+`settings.subscribe` answers the scope as it is, then one `setting_changed` event for each later change to it, whoever made it: the window changing an app's key reaches the app's stream, and the other way round. A removal arrives with no `value`. `app` on the event names the scope as the subscriber named it: absent for a subscriber that named none. The engine may end the stream with `subscription_ended` (`docs/interfaces/subscriptions.md`); subscribe again then.
 
 ```json
 {"type":"request","id":708,"method":"settings.subscribe","params":{}}
