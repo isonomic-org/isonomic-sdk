@@ -12,7 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 
 use isonomic_proto::auth::{authorize, Caller, Interface};
 use isonomic_proto::io::read_frame;
@@ -26,18 +26,11 @@ use tokio::sync::oneshot::error::TryRecvError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 
+use crate::ending::{recheck, Kind, Sub, SubOpened, Subs};
 use crate::{
     agents, blobs, connections, events, faults, files, models, oversize, permissions, presence,
     sql, system, CallRecord, Grant, State,
 };
-
-/// One open subscription: the task feeding it, how to stop it gracefully,
-/// and the token it was opened under.
-pub(crate) struct Sub {
-    task: JoinHandle<()>,
-    stop: Option<oneshot::Sender<()>>,
-    owner: Option<Token>,
-}
 
 /// How a connection was opened: by the window, which may speak for the
 /// shell, or for an app, every one of whose calls must carry its token.
@@ -46,24 +39,6 @@ pub(crate) enum Opened {
     Window,
     App,
 }
-
-impl Sub {
-    /// End the subscription: a stream with an end of its own (a
-    /// generation) is stopped and sends it, any other stops sending.
-    fn end(self) {
-        match self.stop {
-            Some(stop) if !self.task.is_finished() => {
-                if stop.send(()).is_err() {
-                    self.task.abort();
-                }
-            }
-            _ => self.task.abort(),
-        }
-    }
-}
-
-/// A connection's open subscriptions, by id.
-pub(crate) type Subs = Mutex<HashMap<u64, Sub>>;
 
 /// What a connection owns: its outbox, its open subscriptions and the apps
 /// that have called on it. Clones share them: a delayed call is answered
@@ -74,6 +49,9 @@ pub(crate) struct Conn {
     opened: Opened,
     subs: Arc<Subs>,
     next_subscription: Arc<AtomicU64>,
+    /// Each reserved, not yet tracked subscription: how many times every
+    /// subscription had been ended when it was reserved.
+    reserved: Arc<Mutex<HashMap<u64, u64>>>,
     /// The apps that have called on this connection, told to the agent
     /// host as gone when it drops.
     apps: Arc<Mutex<HashSet<String>>>,
@@ -83,7 +61,10 @@ pub(crate) struct Conn {
 impl Conn {
     /// Reserve the next subscription id.
     pub(crate) fn open_subscription(&mut self) -> u64 {
-        self.next_subscription.fetch_add(1, Ordering::SeqCst)
+        let id = self.next_subscription.fetch_add(1, Ordering::SeqCst);
+        let ends = self.state.ended_all.lock().unwrap().0;
+        self.reserved.lock().unwrap().insert(id, ends);
+        id
     }
 
     /// Keep the task that feeds a subscription, so it can be stopped.
@@ -94,19 +75,47 @@ impl Conn {
         stop: Option<oneshot::Sender<()>>,
         owner: Option<Token>,
     ) {
+        self.track_kind(subscription, task, stop, owner, Kind::Plain);
+    }
+
+    /// The same, for a subscription whose end depends on what it follows.
+    pub(crate) fn track_kind(
+        &mut self,
+        subscription: u64,
+        task: JoinHandle<()>,
+        stop: Option<oneshot::Sender<()>>,
+        owner: Option<Token>,
+        kind: Kind,
+    ) {
         let check = owner.clone();
+        let schema = match &kind {
+            Kind::LiveQuery { schema } => Some(schema.clone()),
+            _ => None,
+        };
+        let reserved = self.reserved.lock().unwrap().remove(&subscription);
         {
             let mut subs = self.subs.lock().unwrap();
             subs.retain(|_, sub| !sub.task.is_finished());
-            subs.insert(subscription, Sub { task, stop, owner });
+            let sub = Sub {
+                task,
+                stop,
+                owner,
+                kind,
+                id: subscription,
+                out: self.out.clone(),
+                runtime: tokio::runtime::Handle::current(),
+            };
+            subs.insert(subscription, sub);
         }
-        // A token revoked while this call was answered: `end_revoked` may
-        // have looked before the subscription was here.
-        if let Some(token) = check {
-            if !self.state.grants.lock().unwrap().contains_key(&token) {
-                end_where(&self.subs, |owner| owner == &token);
-            }
-        }
+        // The reply went out before the subscription was here, so an end
+        // in between may have missed it.
+        let open = SubOpened {
+            subscription,
+            owner: check.as_ref(),
+            schema: schema.as_deref(),
+            ends: reserved,
+        };
+        recheck(&self.state, &self.subs, open);
     }
 
     /// Abort a subscription's task. `false` if there was none or it had
@@ -383,6 +392,7 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>, opened: Opene
         opened,
         subs: Arc::new(Mutex::new(HashMap::new())),
         next_subscription: Arc::new(AtomicU64::new(1)),
+        reserved: Arc::default(),
         apps: Arc::default(),
         state: Arc::clone(&state),
     };
@@ -451,33 +461,4 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>, opened: Opene
     let apps = std::mem::take(&mut *conn.apps.lock().unwrap());
     presence::left(&state, apps);
     writing.abort();
-}
-
-/// End every subscription opened under a token no app holds any more, on
-/// every open connection, and forget connections that are gone.
-pub(crate) fn end_revoked(state: &State) {
-    let live: Vec<Arc<Subs>> = {
-        let mut streams = state.streams.lock().unwrap();
-        streams.retain(|subs| subs.strong_count() > 0);
-        streams.iter().filter_map(Weak::upgrade).collect()
-    };
-    let grants: HashSet<Token> = state.grants.lock().unwrap().keys().cloned().collect();
-    for subs in live {
-        end_where(&subs, |owner| !grants.contains(owner));
-    }
-}
-
-/// End every subscription opened under a token `revoked` names.
-fn end_where(subs: &Subs, revoked: impl Fn(&Token) -> bool) {
-    let mut subs = subs.lock().unwrap();
-    let ids: Vec<u64> = subs
-        .iter()
-        .filter(|(_, sub)| sub.owner.as_ref().is_some_and(&revoked))
-        .map(|(id, _)| *id)
-        .collect();
-    for id in ids {
-        if let Some(sub) = subs.remove(&id) {
-            sub.end();
-        }
-    }
 }

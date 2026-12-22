@@ -310,6 +310,14 @@ fn route(
                     Event::RemoteState { on } => {
                         watches.shell.remote.send_replace(Some(on));
                     }
+                    // The engine ended it (it is shutting down, say): no
+                    // more changes come on it, so no view claims to know
+                    // any more. The next connection subscribes again.
+                    Event::SubscriptionEnded(_) => {
+                        routes.status = None;
+                        live.send_modify(|view| view.system = None);
+                        watches.forget_status();
+                    }
                     _ => {}
                 }
                 None
@@ -478,17 +486,7 @@ pub(crate) async fn run(
                 view.connected = false;
                 view.system = None;
             });
-            watches.connections.send_if_modified(|states| {
-                let had = !states.is_empty();
-                states.clear();
-                had
-            });
-            watches.files.send_if_modified(|states| {
-                let had = !states.is_empty();
-                states.clear();
-                had
-            });
-            watches.shell.clear();
+            watches.forget_status();
         }
         // Wait before the next attempt. Requests made meanwhile fail fast
         // instead of queueing behind an engine that is not there.

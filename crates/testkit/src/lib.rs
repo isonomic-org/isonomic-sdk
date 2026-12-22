@@ -23,6 +23,7 @@ mod components;
 mod conn;
 mod connections;
 mod downloads;
+mod ending;
 mod events;
 mod faults;
 mod files;
@@ -122,7 +123,9 @@ pub(crate) struct State {
     /// Connection changes, for every shell status subscription.
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
     /// Every connection's subscriptions, to end a revoked token's.
-    pub(crate) streams: Mutex<Vec<std::sync::Weak<conn::Subs>>>,
+    pub(crate) streams: Mutex<Vec<std::sync::Weak<ending::Subs>>>,
+    /// How many times every subscription was ended, and the last reason.
+    pub(crate) ended_all: Mutex<(u64, Option<isonomic_proto::SubscriptionEndReason>)>,
     pub(crate) settings: Mutex<settings::SettingsState>,
     /// Lock it after `identity` and `models`.
     pub(crate) account: Mutex<account::AccountState>,
@@ -183,6 +186,7 @@ impl State {
         // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
         drop(grants);
+        ending::end_unreadable(self, &manifest);
         // A dropped folder's changes can no longer be undone.
         files::sync(self);
         Ok((app, token))
@@ -256,6 +260,7 @@ impl TestEngine {
                 files: Mutex::new(files::FilesState::default()),
                 file_changes: broadcast::channel(256).0,
                 streams: Mutex::new(Vec::new()),
+                ended_all: Mutex::new((0, None)),
                 settings: Mutex::default(),
                 account: Mutex::default(),
                 account_changes: broadcast::channel(64).0,
@@ -431,15 +436,6 @@ impl TestEngine {
     /// Clear `slow` and `fail` for `interface`.
     pub fn recover(&self, interface: Interface) {
         self.state.faults.lock().unwrap().remove(&interface);
-    }
-
-    /// Withdraw every token, like an engine that lost its grants. Calls
-    /// under them answer `unknown_token` from then on, and every stream
-    /// they opened ends: a generation with its `cancelled` chunk, any other
-    /// stream by sending nothing more.
-    pub fn revoke_all(&self) {
-        self.state.grants.lock().unwrap().clear();
-        conn::end_revoked(&self.state);
     }
 
     /// Every call received so far, oldest first.

@@ -131,8 +131,15 @@ impl SettingsStream {
         self.events.overflowed()
     }
 
+    /// Why the engine ended the stream with `subscription_ended`, once it
+    /// has.
+    pub fn ended(&self) -> Option<isonomic_proto::SubscriptionEndReason> {
+        self.events.ended()
+    }
+
     /// The next change: a key's new value, or `value: None` when it was
-    /// removed. `None` once the connection drops; subscribe again then.
+    /// removed. `None` once the connection drops or the engine ends the
+    /// stream (`ended` then says why); subscribe again then.
     pub async fn next(&mut self) -> Option<SettingChange> {
         loop {
             match self.events.next().await? {
@@ -151,7 +158,9 @@ impl std::fmt::Debug for SettingsStream {
 
 impl Drop for SettingsStream {
     fn drop(&mut self) {
-        if !self.events.release() {
+        // Nothing to unsubscribe from once it overflowed or the engine
+        // ended it.
+        if !self.events.release() || self.events.ended().is_some() {
             return;
         }
         let call = Call::SettingsUnsubscribe {
