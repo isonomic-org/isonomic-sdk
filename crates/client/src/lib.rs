@@ -27,17 +27,20 @@
 //! watch do not, so they can be awaited from any executor, including a UI
 //! framework's own.
 
+mod account;
 mod actor;
 mod agents;
 mod blobs;
 mod connections;
 mod events;
 mod files;
+mod identity;
 mod models;
 mod options;
 mod permissions;
 mod queue;
 mod scoped;
+mod settings;
 mod skills;
 mod sql;
 mod transport;
@@ -50,7 +53,8 @@ use std::time::Duration;
 
 use isonomic_proto::agents::SchemaVersion;
 use isonomic_proto::{
-    Call, Event, HardwareProfile, Manifest, Reply, SystemStatus, Token, WireError,
+    Call, Event, HardwareProfile, Manifest, Reply, SubscriptionEndReason, SystemStatus, Token,
+    WireError,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -70,7 +74,9 @@ pub struct Live {
     pub connected: bool,
     /// Engine version from the last `welcome`.
     pub engine: Option<String>,
-    /// `None` while disconnected or before the first snapshot arrives.
+    /// `None` while disconnected, before the first snapshot arrives, and
+    /// after the engine ended the status subscription (until the next
+    /// connection subscribes again).
     pub system: Option<SystemStatus>,
     /// The agent session event schema the engine writes, from `welcome`.
     /// A newer revision still renders: unknown events decode as unknown.
@@ -101,12 +107,18 @@ pub enum ClientError {
     /// it opens is closed again. The connection stays up.
     #[error("the engine did not answer in time")]
     TimedOut,
+    /// The engine ended the stream (`subscription_ended`), for this reason:
+    /// the token was revoked, access was lost, or the engine is shutting
+    /// down. Open it again if the reason allows.
+    #[error("the engine ended the stream ({0:?})")]
+    Ended(SubscriptionEndReason),
     /// A stream was not read fast enough: it held as many unread events
     /// as the client keeps for one, so it was closed. Start it again.
     #[error("the stream was not read fast enough and was closed")]
     Overflowed,
 }
 
+pub use account::AccountCalls;
 pub use agents::{Agents, SessionStream, SessionUpdate};
 pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
@@ -117,6 +129,7 @@ pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
 pub use permissions::Permissions;
 pub use queue::{MAX_QUEUED, MAX_QUEUED_BYTES};
 pub use scoped::AppClient;
+pub use settings::{Settings, SettingsStream};
 pub use skills::{SkillStates, Skills};
 pub use sql::{LiveQuery, Sql};
 #[cfg(windows)]
@@ -143,13 +156,15 @@ pub(crate) struct Request {
 /// subscription's last event has arrived, the connection drops, or it
 /// overflowed: the client holds at most [`MAX_QUEUED`] unread events and
 /// [`MAX_QUEUED_BYTES`] of their frames for it, and closes it on the engine
-/// when a new event does not fit (see [`Subscription::overflowed`]).
+/// when a new event does not fit (see [`Subscription::overflowed`]). After a
+/// `subscription_ended`, [`Subscription::ended`] says why.
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
     /// The connection the subscription was opened on.
     connection: u64,
     events: queue::Receiver,
+    ended: Option<SubscriptionEndReason>,
 }
 
 impl Subscription {
@@ -163,8 +178,22 @@ impl Subscription {
         self.connection
     }
 
+    /// The next event. A `subscription_ended` is passed on, and is the
+    /// last.
     pub async fn next(&mut self) -> Option<Event> {
-        self.events.recv().await
+        let event = self.events.recv().await?;
+        if let Event::SubscriptionEnded(end) = &event {
+            self.ended = Some(end.reason);
+        }
+        Some(event)
+    }
+
+    /// Why the engine ended this subscription, once its
+    /// `subscription_ended` has been read. `None` while it runs, after a
+    /// dropped connection, and after an end of its own kind (a model
+    /// stream's last chunk, `session_ended`).
+    pub fn ended(&self) -> Option<SubscriptionEndReason> {
+        self.ended
     }
 
     /// Whether it ended because it was not read fast enough: events after
@@ -207,6 +236,8 @@ pub struct Client {
     files_live: watch::Receiver<FileChangeStates>,
     /// The same watch's sender, so a purge can drop an app's changes.
     files_tx: std::sync::Arc<watch::Sender<FileChangeStates>>,
+    /// The account's and the remote switch's latest events.
+    shell: std::sync::Arc<account::ShellWatches>,
     /// How long this handle's calls wait for a reply.
     timeout: options::CallTimeout,
 }
@@ -224,7 +255,9 @@ impl Client {
         let (files_tx, files_live) = watch::channel(FileChangeStates::new());
         let files_tx = std::sync::Arc::new(files_tx);
         let timeout = options::CallTimeout::Default(options.call_timeout);
+        let shell = std::sync::Arc::new(account::ShellWatches::default());
         let watches = actor::Watches {
+            shell: std::sync::Arc::clone(&shell),
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
             skills,
@@ -244,6 +277,7 @@ impl Client {
             skills_live,
             files_live,
             files_tx,
+            shell,
             timeout,
         }
     }
@@ -319,6 +353,12 @@ impl Client {
     /// folders, and their undo.
     pub fn files(&self) -> Files {
         Files::new(self.clone(), None)
+    }
+
+    /// The `settings` interface, as the shell: the window's own settings,
+    /// or an app's with [`Settings::of`].
+    pub fn settings(&self) -> Settings {
+        Settings::new(self.clone(), None)
     }
 
     /// The agents interface, as the shell: every app's sessions.
@@ -400,6 +440,7 @@ impl Client {
             id,
             connection,
             events,
+            ended: None,
         };
         Ok((reply, subscription))
     }
@@ -423,66 +464,6 @@ impl Client {
     pub async fn status(&self) -> Result<SystemStatus, ClientError> {
         match self.call(Call::SystemStatus).await? {
             Reply::Status(status) => Ok(status),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// The person's Isonomic ID, made by the engine on first need. Shell
-    /// only. `identity_unavailable` carries a plain message to show as is.
-    pub async fn identity(&self) -> Result<isonomic_proto::identity::Identity, ClientError> {
-        let call = Call::IdentityGet(Default::default());
-        match self.call(call).await? {
-            Reply::Identity(identity) => Ok(identity),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// The recovery kit: the 24 words and the kit document. Shell only.
-    /// `person_asked` must be true, set only when the person asked for the
-    /// kit in the window; otherwise `recovery_refused`. The words'
-    /// `Debug` is redacted; never log `words.reveal()`.
-    pub async fn kit_export(
-        &self,
-        person_asked: bool,
-    ) -> Result<isonomic_proto::identity::RecoveryKit, ClientError> {
-        let call = Call::IdentityKitExport(isonomic_proto::identity::KitExport { person_asked });
-        match self.call(call).await? {
-            Reply::RecoveryKit(kit) => Ok(kit),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// Take the person's ID back from a saved kit and its words. The kit is
-    /// spent: the reply's new words and document replace it. Shell only;
-    /// refusals are `recovery_refused` with a plain message.
-    pub async fn kit_restore(
-        &self,
-        restore: isonomic_proto::identity::KitRestore,
-    ) -> Result<isonomic_proto::identity::KitRestored, ClientError> {
-        match self.call(Call::IdentityKitRestore(restore)).await? {
-            Reply::KitRestored(restored) => Ok(restored),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// The person confirmed they saved the current kit. Shell only.
-    pub async fn kit_saved(&self) -> Result<(), ClientError> {
-        match self
-            .call(Call::IdentityKitSaved(Default::default()))
-            .await?
-        {
-            Reply::Done {} => Ok(()),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// Whether the current kit was saved and exported, and when. Shell only.
-    pub async fn kit_status(&self) -> Result<isonomic_proto::identity::KitStatus, ClientError> {
-        match self
-            .call(Call::IdentityKitStatus(Default::default()))
-            .await?
-        {
-            Reply::KitStatus(status) => Ok(status),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

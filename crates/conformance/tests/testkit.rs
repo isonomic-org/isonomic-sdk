@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use isonomic_client::{BoxedStream, Connector};
-use isonomic_conformance::{run, run_only, CHECKS};
+use isonomic_conformance::{run, run_endpoints, run_only, CHECKS, ENDPOINT_CHECKS};
 use isonomic_proto::io::read_frame;
 use isonomic_testkit::TestEngine;
 use tokio::io::AsyncWriteExt;
@@ -145,4 +145,25 @@ async fn an_engine_that_ignores_tokens_fails() {
     ] {
         assert!(!failed.contains(name), "{name} failed:\n{report}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_testkit_passes_the_endpoint_checks() {
+    let engine = TestEngine::new();
+    let report = run_endpoints(engine.connector(), engine.app_connector()).await;
+    println!("{report}");
+    report.assert_passed();
+    assert_eq!(report.results.len(), CHECKS.len() + ENDPOINT_CHECKS.len());
+}
+
+/// An engine that takes a call without a token as the shell's wherever it
+/// arrives: both endpoints are the window's.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_engine_whose_endpoints_both_speak_for_the_shell_fails() {
+    let engine = TestEngine::new();
+    let report = run_endpoints(engine.connector(), engine.connector()).await;
+    let failed: HashSet<&str> = report.failures().into_iter().map(|(n, _)| n).collect();
+    assert!(failed.contains("endpoints.tokenless_refused"), "{report}");
+    assert!(!failed.contains("endpoints.token_carried"), "{report}");
+    assert_eq!(failed.len(), 1, "{report}");
 }

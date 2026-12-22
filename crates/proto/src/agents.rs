@@ -59,6 +59,8 @@ pub mod kits {
     pub use harness_core::{ApprovalRule, Effect, Remember, ScopeKind};
 }
 
+pub mod components;
+
 /// The session event schema an engine writes. A client reading a newer
 /// revision of the same version renders unknown events generically.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +134,24 @@ pub struct CreateSession {
     /// model its `models` capability allows, as for `models.stream`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The app's components text, added to the session's system text where
+    /// display tools are offered. At most
+    /// [`components::MAX_COMPONENTS_BYTES`]; see [`components`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub components: Option<String>,
+}
+
+impl CreateSession {
+    /// A session from `preset`, with nothing else set.
+    pub fn new(preset: impl Into<PresetId>) -> Self {
+        Self {
+            preset: preset.into(),
+            title: None,
+            location_opt_in: false,
+            model: None,
+            components: None,
+        }
+    }
 }
 
 /// `sessions.list`. Every field narrows; none means all of the caller's.
@@ -304,7 +324,9 @@ impl std::fmt::Debug for UserActionToken {
     }
 }
 
-/// `questions.answer`.
+/// `questions.answer`. Carries the user-action token the window minted
+/// when the person answered (`questions.user_action`). `Debug` never
+/// prints the token (`UserActionToken`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnswerQuestion {
     pub session: SessionId,
@@ -315,6 +337,8 @@ pub struct AnswerQuestion {
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "no")]
     pub skipped: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_action: Option<UserActionToken>,
 }
 
 /// `tools.register_client`: replaces the app's client tools for a session.
@@ -471,12 +495,37 @@ pub struct MintUserAction {
     pub app: Option<AppId>,
 }
 
-/// Why a session stream ended.
+/// `questions.user_action`, shell only: the window mints the token when the
+/// person answers an open question, and hands it to the app that will call
+/// `questions.answer`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MintAnswerAction {
+    pub session: SessionId,
+    pub question: QuestionId,
+    /// The app that will call `questions.answer`; absent for the shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<AppId>,
+}
+
+/// Why a session stream ended. A reason this build does not know decodes
+/// as `Unrecognized`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum EndReason {
     /// The session was purged.
     Purged,
+    /// The token the stream was opened under was revoked. The session is
+    /// still there for a caller that may read it.
+    Revoked,
+    /// The caller may no longer read the session (an approved manifest
+    /// took the access away). The session is still there.
+    AccessLost,
+    /// The engine is shutting down. Subscribe again from `last_seq()`
+    /// after reconnecting. An engine sends this as `subscription_ended`
+    /// (`engine_shutdown`), never as `session_ended`, so older clients
+    /// resume; the client reports it with this reason.
+    EngineShutdown,
     #[serde(other)]
     Unrecognized,
 }

@@ -35,3 +35,20 @@
 {"type":"response","id":218,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not use model chat-large"}}
 {"type":"request","id":231,"method":"approvals.user_action","params":{"session":"s-1","approval":"a-9","app":"com.isonomic.chat"}}
 {"type":"response","id":231,"error":{"code":"not_found","message":"no such pending approval for this decider"}}
+{"type":"request","id":232,"token":"tok-chat-1","method":"sessions.create","params":{"preset":"chat","components":"Components\n- Answer in words unless a component makes the answer easier to use.\n- show_table: use for comparing 3 or more items on shared columns; not for fewer than 3 items, or the details of one item.\n"}}
+{"type":"response","id":232,"result":{"session_created":{"session":"s-4"}}}
+{"type":"response","id":233,"error":{"code":"invalid_preset","message":"components: too long"}}
+{"type":"request","id":234,"token":"tok-chat-1","method":"presets.put","params":{"text":"id = \"own\"\nversion = 1\nname = \"Own\"\n\n[[prompt]]\nid = \"components\"\ntext = \"Use tables.\"\n\n[limits]\ntokens = 20000\nsteps = 8\nwall_ms = 60000\n"}}
+{"type":"response","id":234,"error":{"code":"invalid_preset","message":"prompt[0].id: components is reserved"}}
+{"type":"event","subscription":45,"event":"session_ended","data":{"session":"s-1","reason":"revoked"}}
+{"type":"event","subscription":47,"event":"session_ended","data":{"session":"s-1","reason":"access_lost"}}
+{"type":"request","id":250,"method":"questions.user_action","params":{"session":"s-1","question":"q-2","app":"com.isonomic.chat"}}
+{"type":"response","id":250,"result":{"user_action":{"token":"ua-91"}}}
+{"type":"request","id":251,"token":"tok-chat-1","method":"questions.answer","params":{"session":"s-1","question":"q-2","selected":["morning"],"user_action":"ua-91"}}
+{"type":"response","id":251,"result":{"done":{}}}
+{"type":"request","id":252,"token":"tok-chat-1","method":"questions.user_action","params":{"session":"s-1","question":"q-2"}}
+{"type":"response","id":252,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call questions.user_action"}}
+{"type":"request","id":253,"method":"questions.user_action","params":{"session":"s-1","question":"q-9","app":"com.isonomic.chat"}}
+{"type":"response","id":253,"error":{"code":"not_found","message":"no such open question for this decider"}}
+{"type":"request","id":254,"token":"tok-chat-1","method":"questions.answer","params":{"session":"s-1","question":"q-3","text":"Later","user_action":"ua-80"}}
+{"type":"response","id":254,"error":{"code":"missing_user_action","message":"Answering a question needs a user action."}}

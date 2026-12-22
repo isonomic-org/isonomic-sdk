@@ -160,6 +160,24 @@ pub enum ErrorCode {
     /// the change left: something else changed it since. Nothing was
     /// written; the message names the place.
     UndoConflict,
+    /// An account call's one-time code is not the one sent. The message
+    /// is plain words, and may say how many tries are left; the code is
+    /// never repeated.
+    CodeWrong,
+    /// The one-time code, or the challenge it belongs to, expired or was
+    /// given up on after too many wrong tries: start again.
+    CodeExpired,
+    /// The sign-in service refuses more of this for now (a code resent
+    /// too soon, too many emails). The message says when to try again.
+    RateLimited,
+    /// The sign-in service or the network could not be reached. Nothing
+    /// changed; try again.
+    ServiceUnreachable,
+    /// An account call the engine or the sign-in service refused: strict
+    /// mode, the last sign-in method, the only computer without a saved
+    /// recovery kit, a computer that may not join. The message is plain
+    /// words for the window to show; nothing was changed.
+    AccountRefused,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

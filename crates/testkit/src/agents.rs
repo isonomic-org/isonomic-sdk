@@ -48,6 +48,8 @@ pub(crate) struct AgentsState {
     pub(crate) skill_save: HashMap<String, bool>,
     /// The person's tokens the testkit handed out.
     pub(crate) actions: UserActions,
+    /// Each session's components text, as its model is given it.
+    pub(crate) components: crate::components::Texts,
 }
 
 impl AgentsState {
@@ -67,6 +69,7 @@ impl AgentsState {
             known: HashSet::new(),
             skill_save: HashMap::new(),
             actions: UserActions::default(),
+            components: Default::default(),
         }
     }
 
@@ -203,8 +206,11 @@ pub(crate) fn answer(
             .map(|list| Reply::Presets(list.into_iter().map(map::preset_summary).collect())),
         Call::PresetsGet(r) => run(memory, host.get_preset(caller, &r.preset))
             .map(|p| Reply::Preset(Box::new(map::preset(p)))),
-        Call::PresetsPut(r) => run(memory, host.put_preset(caller, r.text))
-            .map(|reference| Reply::PresetSaved { reference }),
+        Call::PresetsPut(r) => {
+            crate::components::reserved_sections(&r.text)?;
+            run(memory, host.put_preset(caller, r.text))
+                .map(|reference| Reply::PresetSaved { reference })
+        }
         Call::ArtifactsGet(r) => {
             let found = run(memory, host.get_artifact(caller, &r.artifact, r.version));
             let chunk = map::artifact(found.map_err(map::error)?, r.offset, r.length)?;
@@ -305,6 +311,7 @@ pub(crate) async fn dispatch(
                 Ok(feed) => feed,
                 Err(e) => return Some(failure(id, map::error(e))),
             };
+            let session = r.session.clone();
             let subscription = conn.open_subscription();
             let reply = result(id, Reply::SessionStream { subscription });
             let _ = conn.out.send(reply).await;
@@ -337,21 +344,12 @@ pub(crate) async fn dispatch(
                     })
                     .await;
             });
-            conn.track(subscription, task, None, token);
+            let kind = crate::ending::Kind::Session(session);
+            conn.track_kind(subscription, task, None, token, kind);
             None
         }
-        Call::ApprovalsUserAction(r) => {
-            let mut agents = state.agents.lock().unwrap();
-            let app = r.app.as_ref().map(|app| app.as_str());
-            Some(match agents.mint(app, &r.session, &r.approval) {
-                Ok(token) => result(
-                    id,
-                    Reply::UserAction {
-                        token: UserActionToken::new(token),
-                    },
-                ),
-                Err(error) => failure(id, error),
-            })
+        call @ (Call::ApprovalsUserAction(_) | Call::QuestionsUserAction(_)) => {
+            Some(user_actions::mint_reply(state, id, call))
         }
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {

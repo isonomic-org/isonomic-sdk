@@ -1,0 +1,420 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The test engine's sign-in service: email accounts, one-time codes,
+//! strict mode and closing. It keeps what the real service keeps (the
+//! email, the address it points to, the computers it let in) and sends
+//! every code as [`CODE`](crate::account::CODE). Five wrong codes end a
+//! challenge; a code lasts ten minutes and may be resent after thirty
+//! seconds.
+
+use std::collections::HashMap;
+
+use isonomic_proto::account::{
+    self as wire, check_code, check_email, Account, AccountKind, Anchor, ChangeKind, Device,
+    DeviceKind, EmailOutcome, EmailVerified, OneTimeCode, SignInMethods,
+};
+use isonomic_proto::{Call, ErrorCode, Reply, WireError};
+
+use crate::account::{refused, tell, AccountState, CODE};
+use crate::State;
+
+/// Wrong codes one challenge takes before it ends.
+const TRIES: u32 = 5;
+
+/// One email account the service knows.
+pub(crate) struct Remote {
+    address: String,
+    created: u64,
+    strict: bool,
+    /// The computers it let in.
+    devices: Vec<Device>,
+}
+
+pub(crate) struct Service {
+    pub(crate) reachable: bool,
+    accounts: HashMap<String, Remote>,
+    /// When each address may be sent a new code.
+    resend_at: HashMap<String, u64>,
+    /// `(to, what)`: `code` or `notice`.
+    pub(crate) sent: Vec<(String, String)>,
+}
+
+impl Default for Service {
+    fn default() -> Self {
+        Self {
+            reachable: true,
+            accounts: HashMap::new(),
+            resend_at: HashMap::new(),
+            sent: Vec::new(),
+        }
+    }
+}
+
+impl Service {
+    pub(crate) fn existing(&mut self, email: &str, address: &str, now: u64) {
+        let other = Device {
+            id: "dev-other".into(),
+            name: "Other computer".into(),
+            kind: DeviceKind::Desktop,
+            added: now.saturating_sub(86_400),
+            fingerprint: "C9XW 2LNE 7TQA 5RFD".into(),
+            key_store: None,
+            this: false,
+            pending: false,
+        };
+        let remote = Remote {
+            address: address.into(),
+            created: now.saturating_sub(86_400),
+            strict: false,
+            devices: vec![other],
+        };
+        self.accounts.insert(email.into(), remote);
+    }
+
+    pub(crate) fn set_strict(&mut self, email: &str, on: bool) {
+        if let Some(remote) = self.accounts.get_mut(email) {
+            remote.strict = on;
+        }
+    }
+
+    /// A computer left an email account: its admission closes.
+    pub(crate) fn forget_device(&mut self, methods: &SignInMethods, device: &str) {
+        let remote = methods
+            .email
+            .as_ref()
+            .and_then(|e| self.accounts.get_mut(e));
+        if let Some(remote) = remote {
+            remote.devices.retain(|d| d.id != device);
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    SignIn,
+    Change,
+    Close,
+}
+
+pub(crate) struct Challenge {
+    email: Option<String>,
+    purpose: Purpose,
+    expires_at: u64,
+    tries_left: u32,
+    verified: Option<EmailOutcome>,
+}
+
+fn expired() -> WireError {
+    let message = "That code has expired. Send a new one.";
+    WireError::new(ErrorCode::CodeExpired, message)
+}
+
+/// Send a code to `email` (none when `email` is absent) and open a
+/// challenge for it.
+fn begin(
+    account: &mut AccountState,
+    purpose: Purpose,
+    email: Option<String>,
+) -> Result<Reply, WireError> {
+    let now = account.now;
+    if let Some(to) = &email {
+        let wait = account
+            .service
+            .resend_at
+            .get(to)
+            .copied()
+            .unwrap_or_default();
+        if now < wait {
+            let message = format!("A new code can be sent in {} seconds.", wait - now);
+            return Err(WireError::new(ErrorCode::RateLimited, message));
+        }
+        account.service.resend_at.insert(to.clone(), now + 30);
+        account.service.sent.push((to.clone(), "code".into()));
+    }
+    let id = account.mint("ch");
+    let challenge = Challenge {
+        email: email.clone(),
+        purpose,
+        expires_at: now + 600,
+        tries_left: TRIES,
+        verified: None,
+    };
+    account.challenges.insert(id.clone(), challenge);
+    Ok(Reply::Challenge(wire::Challenge {
+        challenge: id,
+        email,
+        expires_at: now + 600,
+        resend_at: now + 30,
+    }))
+}
+
+/// Check a code against its challenge, counting a wrong one.
+fn check(
+    account: &mut AccountState,
+    id: &str,
+    purpose: Purpose,
+    code: &OneTimeCode,
+) -> Result<(), WireError> {
+    check_code(code)?;
+    let now = account.now;
+    let Some(challenge) = account.challenges.get_mut(id) else {
+        return Err(expired());
+    };
+    if challenge.purpose != purpose || now >= challenge.expires_at {
+        return Err(expired());
+    }
+    if code.reveal() == CODE {
+        return Ok(());
+    }
+    challenge.tries_left -= 1;
+    match challenge.tries_left {
+        0 => {
+            account.challenges.remove(id);
+            let message = "Too many wrong codes. Send a new one.";
+            Err(WireError::new(ErrorCode::CodeExpired, message))
+        }
+        left => {
+            let message = format!("That code is not right. {left} tries left.");
+            Err(WireError::new(ErrorCode::CodeWrong, message))
+        }
+    }
+}
+
+/// A verified sign-in challenge with this outcome, taken.
+fn take_verified(
+    account: &mut AccountState,
+    id: &str,
+    outcome: EmailOutcome,
+) -> Result<String, WireError> {
+    let found = account.challenges.get(id);
+    let found = found.filter(|c| c.purpose == Purpose::SignIn && c.expires_at > account.now);
+    let Some(challenge) = found else {
+        return Err(expired());
+    };
+    match challenge.verified {
+        Some(got) if got == outcome => {}
+        Some(_) => {
+            let why = match outcome {
+                EmailOutcome::New => "this email has an account: join it",
+                _ => "this email has no account: create one",
+            };
+            return Err(WireError::new(ErrorCode::BadRequest, why));
+        }
+        None => {
+            return Err(WireError::new(
+                ErrorCode::BadRequest,
+                "verify the code first",
+            ))
+        }
+    }
+    let challenge = account.challenges.remove(id).expect("found above");
+    Ok(challenge.email.unwrap_or_default())
+}
+
+/// This computer joins `email`'s account. Refused while its own identity
+/// holds apps and chats: where they would go is not settled yet.
+pub(crate) fn join(
+    state: &State,
+    account: &mut AccountState,
+    email: &str,
+    in_use: bool,
+) -> Result<Reply, WireError> {
+    if in_use {
+        return Err(refused(
+            "This computer has apps and chats under its own identity. Joining another account with them is not available yet.",
+        ));
+    }
+    let this = account.devices.iter().find(|d| d.this).cloned();
+    let Some(remote) = account.service.accounts.get_mut(email) else {
+        return Err(expired());
+    };
+    let mut devices: Vec<Device> = this.into_iter().collect();
+    devices.extend(remote.devices.iter().cloned());
+    remote
+        .devices
+        .extend(devices.iter().filter(|d| d.this).cloned());
+    account.account = Account {
+        address: remote.address.clone(),
+        kind: AccountKind::Email,
+        deployed: true,
+        anchor: Anchor::Checking,
+        created: remote.created,
+    };
+    account.methods = SignInMethods {
+        email: Some(email.into()),
+        wallet: None,
+        managed: true,
+        strict: remote.strict,
+    };
+    account.devices = devices;
+    // The service tells the person a new computer signed in.
+    account.service.sent.push((email.into(), "notice".into()));
+    tell(state, ChangeKind::SignedIn, None, &account.account);
+    Ok(Reply::Account(account.account.clone()))
+}
+
+/// Answer the calls that go through the sign-in service.
+pub(crate) fn answer(
+    state: &State,
+    account: &mut AccountState,
+    call: Call,
+    in_use: bool,
+) -> Result<Reply, WireError> {
+    if !account.service.reachable {
+        let message = "Isonomic's sign-in service could not be reached. Nothing changed.";
+        return Err(WireError::new(ErrorCode::ServiceUnreachable, message));
+    }
+    match call {
+        Call::AccountEmailBegin(begin_) => {
+            check_email(&begin_.email)?;
+            if account.account.signed_in() {
+                return Err(refused("This computer is already signed in."));
+            }
+            begin(account, Purpose::SignIn, Some(begin_.email))
+        }
+        Call::AccountEmailVerify(verify) => {
+            check(account, &verify.challenge, Purpose::SignIn, &verify.code)?;
+            let challenge = account.challenges.get_mut(&verify.challenge);
+            let challenge = challenge.expect("checked above");
+            let email = challenge.email.clone().unwrap_or_default();
+            let address = account
+                .service
+                .accounts
+                .get(&email)
+                .map(|r| r.address.clone());
+            let outcome = match address {
+                Some(_) => EmailOutcome::Existing,
+                None => EmailOutcome::New,
+            };
+            challenge.verified = Some(outcome);
+            Ok(Reply::EmailVerified(EmailVerified {
+                challenge: verify.challenge,
+                outcome,
+                address,
+            }))
+        }
+        Call::AccountEmailCreate(create) => {
+            let email = take_verified(account, &create.challenge, EmailOutcome::New)?;
+            let devices = account.devices.clone();
+            let remote = Remote {
+                address: account.account.address.clone(),
+                created: account.account.created,
+                strict: false,
+                devices,
+            };
+            account.service.accounts.insert(email.clone(), remote);
+            account.account.kind = AccountKind::Email;
+            account.methods = SignInMethods {
+                email: Some(email),
+                wallet: None,
+                managed: true,
+                strict: false,
+            };
+            tell(state, ChangeKind::SignedIn, None, &account.account);
+            Ok(Reply::Account(account.account.clone()))
+        }
+        Call::AccountEmailJoin(join_) => {
+            let email = take_verified(account, &join_.challenge, EmailOutcome::Existing)?;
+            let strict = account
+                .service
+                .accounts
+                .get(&email)
+                .is_some_and(|r| r.strict);
+            if strict {
+                return Err(refused(
+                    "This account asks for approval from one of its computers, or its recovery kit.",
+                ));
+            }
+            join(state, account, &email, in_use)
+        }
+        Call::AccountEmailChangeBegin(change) => {
+            check_email(&change.email)?;
+            account.signed_in()?;
+            if account.methods.email.is_none() {
+                return Err(refused("This account has no email to change."));
+            }
+            begin(account, Purpose::Change, Some(change.email))
+        }
+        Call::AccountEmailChangeFinish(finish) => {
+            check_code(&finish.old_code)?;
+            check(account, &finish.challenge, Purpose::Change, &finish.code)?;
+            if finish.old_code.reveal() != CODE {
+                let message = "The code sent to your old address is not right.";
+                return Err(WireError::new(ErrorCode::CodeWrong, message));
+            }
+            let challenge = account.challenges.remove(&finish.challenge);
+            let new = challenge.and_then(|c| c.email).unwrap_or_default();
+            let old = account.methods.email.replace(new.clone());
+            if let Some(remote) = old.and_then(|old| account.service.accounts.remove(&old)) {
+                account.service.accounts.insert(new, remote);
+            }
+            tell(state, ChangeKind::MethodChanged, None, &account.account);
+            Ok(Reply::SignInMethods(account.methods.clone()))
+        }
+        Call::AccountEmailRemove(_) => {
+            account.signed_in()?;
+            let Some(email) = account.methods.email.clone() else {
+                return Err(refused("This account has no email."));
+            };
+            if account.methods.wallet.is_none() {
+                return Err(refused(
+                    "The email is this account's only way to sign in. Link a wallet first.",
+                ));
+            }
+            account.service.accounts.remove(&email);
+            account.methods.email = None;
+            account.methods.managed = false;
+            account.methods.strict = false;
+            tell(state, ChangeKind::MethodChanged, None, &account.account);
+            Ok(Reply::SignInMethods(account.methods.clone()))
+        }
+        Call::AccountEmailStrict(strict) => {
+            account.signed_in()?;
+            let Some(email) = account.methods.email.clone() else {
+                return Err(refused("Strict mode is for an account with an email."));
+            };
+            account.service.set_strict(&email, strict.on);
+            account.methods.strict = strict.on;
+            tell(state, ChangeKind::MethodChanged, None, &account.account);
+            Ok(Reply::SignInMethods(account.methods.clone()))
+        }
+        Call::AccountCloseBegin(_) => {
+            account.signed_in()?;
+            let email = account.methods.email.clone();
+            begin(account, Purpose::Close, email)
+        }
+        Call::AccountCloseFinish(close) => {
+            if !close.person_confirmed {
+                return Err(refused("Closing an account needs your typed confirmation."));
+            }
+            let email = account.methods.email.clone();
+            match (&email, &close.code) {
+                (Some(_), Some(code)) => check(account, &close.challenge, Purpose::Close, code)?,
+                (Some(_), None) => {
+                    return Err(WireError::new(
+                        ErrorCode::BadRequest,
+                        "closing an email account needs its code",
+                    ))
+                }
+                (None, _) => {
+                    let open = account.challenges.get(&close.challenge);
+                    if !open.is_some_and(|c| c.purpose == Purpose::Close) {
+                        return Err(expired());
+                    }
+                }
+            }
+            account.challenges.remove(&close.challenge);
+            if let Some(email) = email {
+                account.service.accounts.remove(&email);
+            }
+            account.go_local();
+            tell(state, ChangeKind::Closed, None, &account.account);
+            Ok(Reply::Account(account.account.clone()))
+        }
+        other => Err(WireError::new(
+            ErrorCode::UnknownMethod,
+            format!("{} is not an account method", other.method()),
+        )),
+    }
+}

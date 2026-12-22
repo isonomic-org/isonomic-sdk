@@ -4,10 +4,14 @@
 //! Capability checks, shared by the engine and the testkit so both refuse
 //! exactly the same calls.
 //!
-//! A call made without a token comes from the shell (the window itself) on
-//! its own connection. A call made with an app's token is checked against
+//! A call made without a token comes from the shell (the window itself),
+//! but only on the window's own endpoint (`locate::window_socket`, or
+//! `locate::window_pipe` on Windows). On the engine endpoint, where apps
+//! connect, the engine refuses a call without a token (`capability_denied`)
+//! before it gets here.
+//! A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
-//! (`system`, `apps`, `identity`, `connections`) are refused to every app
+//! (`system`, `apps`, `identity`, `connections`, `account`) are refused to every app
 //! token, and so are `sessions.purge`, `permissions.grant`,
 //! `permissions.revoke`, `files.undo` and the skill calls that change a
 //! kept skill.
@@ -38,6 +42,10 @@ pub enum Interface {
     Skills,
     /// The changes sessions made in linked folders, and their undo.
     Files,
+    /// Values the window and each app keep through the engine.
+    Settings,
+    /// The person's Isonomic Account, its computers and its sign-in.
+    Account,
 }
 
 impl Interface {
@@ -55,6 +63,8 @@ impl Interface {
             Interface::Permissions => "permissions",
             Interface::Skills => "skills",
             Interface::Files => "files",
+            Interface::Settings => "settings",
+            Interface::Account => "account",
         }
     }
 
@@ -62,7 +72,11 @@ impl Interface {
     pub fn shell_only(self) -> bool {
         matches!(
             self,
-            Interface::System | Interface::Apps | Interface::Identity | Interface::Connections
+            Interface::System
+                | Interface::Apps
+                | Interface::Identity
+                | Interface::Connections
+                | Interface::Account
         )
     }
 }
@@ -70,7 +84,8 @@ impl Interface {
 /// Who is making a call.
 #[derive(Debug, Clone, Copy)]
 pub enum Caller<'a> {
-    /// The window, on its own connection, with no token.
+    /// The window, on its own endpoint, with no token. Never a call
+    /// without a token on the engine endpoint.
     Shell,
     /// A first-party app, through the token issued for its manifest.
     App {
@@ -240,6 +255,14 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // An app's own settings need no capability; another app's are the
+        // shell's alone.
+        Interface::Settings => match settings_app(call) {
+            Some(app) if app.as_str() != id => {
+                Err(denied(id, format_args!("reach the settings of {app}")))
+            }
+            _ => Ok(()),
+        },
         _ => Ok(()),
     }
 }
@@ -267,6 +290,18 @@ pub fn authorize_skill_save(manifest: &Manifest) -> Result<(), WireError> {
     match skills_of(&manifest.capabilities) {
         Some(access) if access.save => Ok(()),
         _ => Err(denied(&manifest.id, "save skills")),
+    }
+}
+
+/// The app a settings call names, if it names one.
+fn settings_app(call: &Call) -> Option<&agents::AppId> {
+    match call {
+        Call::SettingsGet(c) => c.app.as_ref(),
+        Call::SettingsList(c) => c.app.as_ref(),
+        Call::SettingsSet(c) => c.app.as_ref(),
+        Call::SettingsRemove(c) => c.app.as_ref(),
+        Call::SettingsSubscribe(c) => c.app.as_ref(),
+        _ => None,
     }
 }
 
