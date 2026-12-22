@@ -2,6 +2,14 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: the assistant's places, read only (`agent`)
+
+**Wire, additive.** New `agent` interface (`docs/interfaces/agent.md`) for the personal assistant: `agent.channels`, `agent.threads` and `agent.messages`, with the replies `agent_channels`, `agent_threads` and `agent_messages`. The engine makes the person's one main channel on the first `agent.*` call. Messages read a page at a time from the newest, oldest first in each page, with `earlier` to go on; a page stops before it would pass one frame. Each message carries its `trust` (`principal`, `peer`, `relay`), set by the engine. New manifest capability `agent` (`manifest::AgentAccess`, empty for now); `auth::Interface::Agent` refuses an app without it. New fixture file `agent.jsonl` (ids 800 to 806) and one `apps.grant` line (807). Client: `Client::agent()`, `AppClient::agent()` (`Agent`). Test engine: `TestEngine::agent()` (`FakeAgent`, `MAIN_CHANNEL`). Conformance: `agent.main_channel`, `agent.messages`; `tokens.every_interface` covers the new calls.
+
+**Breaking for Rust:** `Capabilities` has a new field `agent`; a `Capabilities { .. }` built without `..Default::default()` needs `agent: None`.
+
+- **Engine:** host the agent service (its store, linked into the engine) and answer `agent.*` from it, making the main channel on first use; until then, `unknown_method` is the answer. **Window:** the Agent app reads its channel rail and main chat through `agent.*`. **Apps:** only the Agent app asks for the `agent` capability.
+
 ## Unreleased: settings kept by the engine (#122)
 
 **Wire, additive.** New `settings` interface (`docs/interfaces/settings.md`): `settings.get`, `list`, `set`, `remove`, `subscribe` and `unsubscribe`, with the `setting_changed` event. Each scope holds keys with JSON values: the window's own (the shell naming no app) and each app's own, which needs no capability. Only the shell names another app's scope; `proto::auth` refuses the rest with `capability_denied`. Keys and values are checked by `proto::settings` (`check_key`, `check_value`). New fixture file `settings.jsonl` (ids 700 to 716). Client: `Client::settings()`, `Settings::of(app)`, `AppClient::settings()`, `SettingsStream`. Test engine: `TestEngine::settings()`. Conformance: `settings.round_trip` (including `too_large` for a value over `MAX_VALUE_BYTES`), `settings.scoped`, `settings.subscribe`.

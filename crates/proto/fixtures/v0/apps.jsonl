@@ -8,3 +8,5 @@
 {"type":"response","id":202,"result":{"granted":{"app":"com.isonomic.chat","token":"tok-chat-1"}}}
 {"type":"request","id":15,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.notes","name":"Notes","version":"0.1.0","icon":"document","schemas":[{"name":"notes"},{"name":"chat"}]}}}
 {"type":"response","id":15,"error":{"code":"invalid_manifest","message":"schema \"chat\" already belongs to app com.isonomic.chat"}}
+{"type":"request","id":807,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.agent","name":"Agent","version":"0.1.0","icon":"sparkle","capabilities":{"agent":{}}}}}
+{"type":"response","id":807,"result":{"granted":{"app":"com.isonomic.agent","token":"tok-agent-1"}}}

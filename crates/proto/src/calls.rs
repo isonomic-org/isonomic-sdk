@@ -107,6 +107,9 @@ impl Call {
         "account.close_begin",
         "account.close_finish",
         "account.export",
+        "agent.channels",
+        "agent.threads",
+        "agent.messages",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -211,6 +214,9 @@ impl Call {
             Call::AccountCloseBegin(_) => "account.close_begin",
             Call::AccountCloseFinish(_) => "account.close_finish",
             Call::AccountExport(_) => "account.export",
+            Call::AgentChannels(_) => "agent.channels",
+            Call::AgentThreads(_) => "agent.threads",
+            Call::AgentMessages(_) => "agent.messages",
         }
     }
 
@@ -315,6 +321,9 @@ impl Call {
             | Call::AccountCloseBegin(_)
             | Call::AccountCloseFinish(_)
             | Call::AccountExport(_) => Interface::Account,
+            Call::AgentChannels(_) | Call::AgentThreads(_) | Call::AgentMessages(_) => {
+                Interface::Agent
+            }
         }
     }
 

@@ -15,6 +15,7 @@
 
 mod account;
 mod account_email;
+mod agent;
 mod agents;
 mod agents_map;
 mod blobs;
@@ -40,6 +41,7 @@ mod system;
 mod user_actions;
 
 pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE};
+pub use agent::{FakeAgent, MAIN_CHANNEL, MAIN_CREATED_AT};
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
@@ -123,6 +125,7 @@ pub(crate) struct State {
     /// Every connection's subscriptions, to end a revoked token's.
     pub(crate) streams: Mutex<Vec<std::sync::Weak<conn::Subs>>>,
     pub(crate) settings: Mutex<settings::SettingsState>,
+    pub(crate) agent: Mutex<agent::AgentState>,
     /// Lock it after `identity` and `models`.
     pub(crate) account: Mutex<account::AccountState>,
     /// Account changes and remote switch turns, for shell status
@@ -249,6 +252,7 @@ impl TestEngine {
                 file_changes: broadcast::channel(256).0,
                 streams: Mutex::new(Vec::new()),
                 settings: Mutex::default(),
+                agent: Mutex::default(),
                 account: Mutex::default(),
                 account_changes: broadcast::channel(64).0,
                 remote_changes: broadcast::channel(64).0,

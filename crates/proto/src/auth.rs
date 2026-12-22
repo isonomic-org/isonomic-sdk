@@ -39,6 +39,8 @@ pub enum Interface {
     Settings,
     /// The person's Isonomic Account, its computers and its sign-in.
     Account,
+    /// The personal assistant's channels, threads and messages.
+    Agent,
 }
 
 impl Interface {
@@ -57,6 +59,7 @@ impl Interface {
             Interface::Files => "files",
             Interface::Settings => "settings",
             Interface::Account => "account",
+            Interface::Agent => "agent",
         }
     }
 
@@ -175,6 +178,7 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         },
         Interface::Sql if capabilities.sql.is_none() => Err(denied(id, "use sql")),
         Interface::Agents if capabilities.agents.is_none() => Err(denied(id, "use agents")),
+        Interface::Agent if capabilities.agent.is_none() => Err(denied(id, "use the assistant")),
         // A session on a model of the app's choosing: the same rule as
         // `models.stream`. Whether it is remote is checked by the engine.
         Interface::Agents if session_model(call).is_some() => {

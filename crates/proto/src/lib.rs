@@ -13,6 +13,7 @@
 //! `welcome` with the version both sides will speak.
 
 pub mod account;
+pub mod agent;
 pub mod agents;
 pub mod auth;
 pub mod blobs;
@@ -389,6 +390,16 @@ pub enum Call {
     AccountCloseFinish(account::CloseFinish),
     #[serde(rename = "account.export")]
     AccountExport(account::ExportAccount),
+    // The agent interface: the personal assistant's places, read only.
+    /// The person's channels; the main one is made on the first call.
+    #[serde(rename = "agent.channels")]
+    AgentChannels(agent::ListChannels),
+    /// The threads of one channel.
+    #[serde(rename = "agent.threads")]
+    AgentThreads(agent::ListThreads),
+    /// One page of a channel's or a thread's messages.
+    #[serde(rename = "agent.messages")]
+    AgentMessages(agent::ListMessages),
 }
 
 /// What the engine sends.

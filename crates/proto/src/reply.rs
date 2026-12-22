@@ -199,6 +199,13 @@ pub enum Reply {
     AccountExport {
         file: String,
     },
+    /// Answer to `agent.channels`: main first, then the rest by when they
+    /// were made.
+    AgentChannels(Vec<agent::Channel>),
+    /// Answer to `agent.threads`: oldest first.
+    AgentThreads(Vec<agent::Thread>),
+    /// Answer to `agent.messages`.
+    AgentMessages(agent::MessagePage),
 }
 
 impl Reply {
