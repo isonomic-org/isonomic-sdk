@@ -10,6 +10,9 @@ use isonomic_proto::{Call, Event, Reply, Token};
 
 use crate::{Client, ClientError, Subscription};
 
+#[path = "user_actions.rs"]
+mod user_actions;
+
 /// Agent session calls, made as the shell or under an app's token.
 #[derive(Clone)]
 pub struct Agents {
@@ -234,6 +237,10 @@ impl Agents {
         self.done(Call::ApprovalsDecide(decision)).await
     }
 
+    /// Answer an open question. `answer.user_action` is the token the
+    /// window minted when the person answered (`question_user_action`);
+    /// an engine that checks answers refuses one without it
+    /// (`missing_user_action`).
     pub async fn answer(&self, answer: AnswerQuestion) -> Result<(), ClientError> {
         self.done(Call::QuestionsAnswer(answer)).await
     }
@@ -334,26 +341,6 @@ impl Agents {
             if empty {
                 return Err(ClientError::UnexpectedReply);
             }
-        }
-    }
-
-    /// Shell only: the user-action token for a person's decision on
-    /// `approval` in `session`, for `app` to pass to `decide` (the shell's
-    /// own when `None`). The window calls this when the person acts.
-    pub async fn user_action(
-        &self,
-        session: &SessionId,
-        approval: &ApprovalId,
-        app: Option<&str>,
-    ) -> Result<UserActionToken, ClientError> {
-        let call = Call::ApprovalsUserAction(MintUserAction {
-            session: session.clone(),
-            approval: approval.clone(),
-            app: app.map(AppId::from),
-        });
-        match self.call(call).await? {
-            Reply::UserAction { token } => Ok(token),
-            _ => Err(ClientError::UnexpectedReply),
         }
     }
 

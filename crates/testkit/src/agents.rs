@@ -337,18 +337,8 @@ pub(crate) async fn dispatch(
             conn.track_kind(subscription, task, None, token, kind);
             None
         }
-        Call::ApprovalsUserAction(r) => {
-            let mut agents = state.agents.lock().unwrap();
-            let app = r.app.as_ref().map(|app| app.as_str());
-            Some(match agents.mint(app, &r.session, &r.approval) {
-                Ok(token) => result(
-                    id,
-                    Reply::UserAction {
-                        token: UserActionToken::new(token),
-                    },
-                ),
-                Err(error) => failure(id, error),
-            })
+        call @ (Call::ApprovalsUserAction(_) | Call::QuestionsUserAction(_)) => {
+            Some(user_actions::mint_reply(state, id, call))
         }
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {

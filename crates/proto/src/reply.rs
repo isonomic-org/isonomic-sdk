@@ -130,7 +130,8 @@ pub enum Reply {
     /// Answer to `identity.kit_status`. (`identity.kit_saved` answers
     /// `done`.)
     KitStatus(identity::KitStatus),
-    /// Answer to `approvals.user_action`. `Debug` never prints the token.
+    /// Answer to `approvals.user_action` and `questions.user_action`. `Debug`
+    /// never prints the token.
     UserAction {
         token: agents::UserActionToken,
     },
