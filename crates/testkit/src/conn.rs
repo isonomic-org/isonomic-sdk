@@ -18,12 +18,12 @@ use isonomic_proto::auth::{authorize, Caller, Interface};
 use isonomic_proto::io::read_frame;
 use isonomic_proto::lenient::{decode_client, FromClient};
 use isonomic_proto::{
-    negotiate, Call, ClientMessage, ErrorCode, Event, Outcome, Reply, ServerMessage, Token,
-    WireError, PROTOCOL_VERSION,
+    negotiate, Call, ClientMessage, ErrorCode, Outcome, Reply, ServerMessage, Token, WireError,
+    PROTOCOL_VERSION,
 };
 use tokio::io::DuplexStream;
 use tokio::sync::oneshot::error::TryRecvError;
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::{
@@ -268,6 +268,16 @@ async fn dispatch(
                 Err(error) => failure(id, error),
             });
         }
+        Interface::Settings => {
+            let app = app.map(str::to_string);
+            return crate::settings::dispatch(state, conn, id, app.as_deref(), token, call).await;
+        }
+        Interface::Account => {
+            return Some(match crate::account::answer(state, call) {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            })
+        }
         Interface::Files => {
             let reply = files::answer(state, app, call);
             files::sync(state);
@@ -280,55 +290,7 @@ async fn dispatch(
     }
     Some(match call {
         Call::SystemSubscribe => {
-            let subscription = conn.open_subscription();
-            let mut changes = state.changes.subscribe();
-            let mut connection_changes = state.connection_changes.subscribe();
-            let mut file_changes = state.file_changes.subscribe();
-            let snapshot = state.system.lock().unwrap().clone();
-            let _ = conn
-                .out
-                .send(result(
-                    id,
-                    Reply::Subscribed {
-                        subscription,
-                        snapshot,
-                    },
-                ))
-                .await;
-            let events = conn.out.clone();
-            // Service changes, and connection and file changes for the
-            // shell.
-            let task = tokio::spawn(async move {
-                loop {
-                    let event = tokio::select! {
-                        // A lagged receiver skips what it missed and
-                        // goes on; only a closed one ends the stream.
-                        change = changes.recv() => match change {
-                            Ok(change) => Event::ServiceStatus(change),
-                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                            Err(_) => return,
-                        },
-                        change = connection_changes.recv() => match change {
-                            Ok(change) => Event::Connection(change),
-                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                            Err(_) => return,
-                        },
-                        change = file_changes.recv() => match change {
-                            Ok(change) => Event::FileChange(change),
-                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                            Err(_) => return,
-                        },
-                    };
-                    let event = ServerMessage::Event {
-                        subscription,
-                        event,
-                    };
-                    if events.send(event).await.is_err() {
-                        return;
-                    }
-                }
-            });
-            conn.track(subscription, task, None, token);
+            crate::status::subscribe(state, conn, id, token).await;
             return None;
         }
         Call::SystemUnsubscribe { subscription } => match conn.close(subscription) {

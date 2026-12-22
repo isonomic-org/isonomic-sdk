@@ -13,10 +13,13 @@
 //! `isonomic_proto::auth`), so an app cannot pass its tests while calling
 //! something its manifest does not allow.
 
+mod account;
+mod account_email;
 mod agents;
 mod agents_map;
 mod blobs;
 mod catalogue;
+mod components;
 mod conn;
 mod connections;
 mod downloads;
@@ -31,10 +34,13 @@ mod permissions;
 mod presence;
 mod providers;
 mod recovery;
+mod settings;
 mod sql;
+mod status;
 mod system;
 mod user_actions;
 
+pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE};
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
@@ -48,6 +54,7 @@ pub use models::{FakeModels, Gate, Step};
 pub use oversize::Unsent;
 pub use permissions::FakePermissions;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
+pub use settings::FakeSettings;
 pub use sql::{FakeSql, SqlCall};
 
 use std::collections::HashMap;
@@ -116,6 +123,13 @@ pub(crate) struct State {
     pub(crate) connection_changes: broadcast::Sender<isonomic_proto::connections::Connection>,
     /// Every connection's subscriptions, to end a revoked token's.
     pub(crate) streams: Mutex<Vec<std::sync::Weak<conn::Subs>>>,
+    pub(crate) settings: Mutex<settings::SettingsState>,
+    /// Lock it after `identity` and `models`.
+    pub(crate) account: Mutex<account::AccountState>,
+    /// Account changes and remote switch turns, for shell status
+    /// subscriptions.
+    pub(crate) account_changes: broadcast::Sender<isonomic_proto::account::AccountChange>,
+    pub(crate) remote_changes: broadcast::Sender<bool>,
     /// Which apps have a connection open.
     pub(crate) presence: Mutex<presence::Presence>,
     next_token: AtomicU64,
@@ -242,6 +256,10 @@ impl TestEngine {
                 files: Mutex::new(files::FilesState::default()),
                 file_changes: broadcast::channel(256).0,
                 streams: Mutex::new(Vec::new()),
+                settings: Mutex::default(),
+                account: Mutex::default(),
+                account_changes: broadcast::channel(64).0,
+                remote_changes: broadcast::channel(64).0,
                 presence: Mutex::new(presence::Presence::default()),
                 next_token: AtomicU64::new(1),
             }),
