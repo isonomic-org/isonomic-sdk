@@ -445,7 +445,9 @@ pub(crate) async fn dispatch(
                         None => None,
                         Some(token) => match state.grants.lock().unwrap().get(token) {
                             Some(grant) => Some(grant.manifest.capabilities.clone()),
-                            None => return,
+                            // Revoked: the stream's end comes from
+                            // `ending`, with `subscription_ended`.
+                            None => continue,
                         },
                     };
                     let caller = match (&grant, &app) {

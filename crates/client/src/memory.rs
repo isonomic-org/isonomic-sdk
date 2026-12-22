@@ -232,8 +232,15 @@ impl MemoryStream {
         self.behind || self.events.overflowed()
     }
 
-    /// The next change; `None` once the connection drops (subscribe and
-    /// list again after reconnecting) or the stream overflowed.
+    /// Why the engine ended the stream with `subscription_ended`, once it
+    /// has (a revoked token, an engine shutting down).
+    pub fn ended(&self) -> Option<isonomic_proto::SubscriptionEndReason> {
+        self.events.ended()
+    }
+
+    /// The next change; `None` once the connection drops, the engine ends
+    /// the stream (`ended` then says why) or the stream overflowed. List
+    /// and subscribe again then.
     pub async fn next(&mut self) -> Option<MemoryChange> {
         if self.behind {
             return None;

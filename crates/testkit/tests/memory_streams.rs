@@ -11,7 +11,7 @@ use std::time::Duration;
 use isonomic_client::{AppClient, ClientError, MemoryStream};
 use isonomic_proto::manifest::MemoryAccess;
 use isonomic_proto::memory::{MemoryChange, MemoryId, MemoryKind, MemoryOp, Scope};
-use isonomic_proto::{Capabilities, ErrorCode, Manifest};
+use isonomic_proto::{Capabilities, ErrorCode, Manifest, SubscriptionEndReason};
 use isonomic_testkit::TestEngine;
 
 const CHAT: &str = "com.isonomic.chat";
@@ -205,4 +205,16 @@ async fn one_text_is_one_memory_on_edit_as_on_add() {
     let revised = next(&mut stream).await;
     assert_eq!((revised.op, revised.id), (MemoryOp::Revised, vegetarian.id));
     assert_eq!(engine.memory().all().len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_token_ends_its_memory_streams() {
+    let engine = TestEngine::new();
+    let chat = chat(&engine, true);
+    let mut stream = chat.memory().subscribe(None).await.unwrap();
+    assert_eq!(stream.ended(), None);
+    engine.revoke_all();
+    let end = tokio::time::timeout(Duration::from_secs(5), stream.next()).await;
+    assert!(end.expect("the stream ends in time").is_none());
+    assert_eq!(stream.ended(), Some(SubscriptionEndReason::Revoked));
 }
