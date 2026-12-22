@@ -29,6 +29,7 @@
 //! grant test apps, and the last one asks the engine to shut down with an app's token, which it
 //! must refuse.
 
+mod account;
 mod agents;
 mod blobs;
 mod connections;
@@ -38,6 +39,7 @@ mod interfaces;
 mod permissions;
 mod recovery;
 mod sessions;
+mod settings;
 mod tokens;
 mod wire;
 
@@ -139,6 +141,11 @@ pub const CHECKS: &[Check] = &[
         permissions::request_needs_person
     ),
     check!("files.scoped", files::scoped),
+    check!("settings.round_trip", settings::round_trip),
+    check!("settings.scoped", settings::scoped),
+    check!("settings.subscribe", settings::subscribe),
+    check!("account.local", account::local),
+    check!("account.checked", account::checked),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

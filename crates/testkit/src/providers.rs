@@ -128,7 +128,7 @@ fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
         models: 1,
     };
     models.providers.push(provider.clone());
-    models.add_remote(ModelInfo {
+    let turned = models.add_remote(ModelInfo {
         id: format!("{id}/chat-remote"),
         name: "Chat Remote".into(),
         context_length: Some(8192),
@@ -136,6 +136,10 @@ fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
         remote: true,
         recommended: false,
     });
+    drop(models);
+    if turned {
+        let _ = state.remote_changes.send(true);
+    }
     Ok(Reply::Provider(provider))
 }
 

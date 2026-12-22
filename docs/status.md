@@ -10,6 +10,14 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-14 · Settings, the account and email sign-in, and "Only this device" announced
+
+- New `settings` interface (#122): the window's own scope and each app's, kept by the engine, with a live view (`setting_changed`). An app's own scope needs no capability; only the shell reaches another app's.
+- New shell-only `account` interface: the account (local until the person signs in), its computers (list, rename, remove, pairing by code), email sign-in by one-time code (a new account from this identity, or joining an existing one; strict mode), changing and removing the email, signing out, closing and export. Changes arrive as `account_change` on the status subscription. The test engine scripts the sign-in service.
+- New `remote_state` event on the status subscription when "Only this device" turns; the account's network calls answer `remote_disabled` while it is on. The switch's own calls (`models.remote`, `models.remote_state`) are in #160; once both are in, the switch's setter also sends this event.
+- Memory (#13) is #163.
+- **Open:** connecting and linking a wallet (#169); `account.sign`, `account.sponsorship`, self-custody, and joining an account from a computer that holds data under its own identity (#170). Issues for the other Settings pages' calls: backups (#171), storage (#172), models (#173), compute (#174), connectors (#175), keyboard shortcuts (#176), installed apps (#177). The engine (sign-in service client, account module) and the window (Account, Devices, Settings on `settings.*`) are still to do.
+
 ## 2026-12-13 · Components on `sessions.create`, the rules for choosing them, a selection set (needs-master)
 
 - **Built:** `sessions.create { components? }` (at most 4,096 bytes, else `invalid_preset`), `isonomic_proto::agents::components` (rules, entries with countable bounds, the catalog builder, the caps of 5 show and 4 ask tools always offered, the reserved section id `components` refused on `presets.put`, the per-turn limits of 3 shows and 2 asks), the selection set with its checks and score, `FakeAgents::components`, the conformance check `agents.components`, fixture lines 232 to 234.
