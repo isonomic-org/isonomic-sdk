@@ -12,6 +12,7 @@
 //! The first message on a connection is `hello`; the engine answers
 //! `welcome` with the version both sides will speak.
 
+pub mod account;
 pub mod agents;
 pub mod auth;
 pub mod blobs;
@@ -32,6 +33,8 @@ pub mod models;
 pub mod permissions;
 pub mod providers;
 mod reply;
+pub mod settings;
+pub mod skills;
 pub mod sql;
 pub mod system;
 pub mod usage;
@@ -46,7 +49,7 @@ pub use manifest::{Capabilities, Manifest, Token};
 pub use models::{
     MemoryRefusal, Message, ModelChunk, ModelDetail, ModelInfo, StopReason, StreamRequest,
 };
-pub use reply::{Event, Reply};
+pub use reply::{Event, Reply, SubscriptionEndReason, SubscriptionEnded};
 pub use sql::{Rows, SqlValue};
 pub use system::{HardwareProfile, ServiceState, ServiceStatus, SystemStatus};
 
@@ -64,7 +67,8 @@ pub enum ClientMessage {
     Hello { versions: Vec<u32>, client: String },
     /// One call. `id` is chosen by the client and echoed in the response.
     /// `token` is the calling app's capability token; a call without one
-    /// comes from the shell.
+    /// comes from the shell, and only on the window endpoint: the engine
+    /// endpoint answers it with `capability_denied`.
     Request {
         id: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -282,6 +286,10 @@ pub enum Call {
     /// Shell only: the user-action token for a person's decision.
     #[serde(rename = "approvals.user_action")]
     ApprovalsUserAction(agents::MintUserAction),
+    /// Shell only: the user-action token for a person's answer to an open
+    /// question.
+    #[serde(rename = "questions.user_action")]
+    QuestionsUserAction(agents::MintAnswerAction),
     /// Shell only: every local model this machine could install or has
     /// installed, with its state and whether it fits.
     #[serde(rename = "models.catalogue")]
@@ -345,6 +353,33 @@ pub enum Call {
     /// Shell only: whether remote models are on.
     #[serde(rename = "models.remote_state")]
     ModelsRemoteState(usage::GetRemoteState),
+    /// The skills enabled for an app; for the shell, every kept skill.
+    #[serde(rename = "skills.list")]
+    SkillsList(skills::ListSkills),
+    /// One skill with its text.
+    #[serde(rename = "skills.get")]
+    SkillsGet(skills::GetSkill),
+    /// Propose a new personal skill. It is off until the person approves
+    /// it. An app's call needs a user-action token.
+    #[serde(rename = "skills.put")]
+    SkillsPut(skills::PutSkill),
+    /// Shell only: the person approved a proposed skill. Needs a
+    /// user-action token.
+    #[serde(rename = "skills.approve")]
+    SkillsApprove(skills::ApproveSkill),
+    /// Shell only: switch a skill on or off.
+    #[serde(rename = "skills.enable")]
+    SkillsEnable(skills::EnableSkill),
+    /// Shell only: pin or unpin a skill.
+    #[serde(rename = "skills.pin")]
+    SkillsPin(skills::PinSkill),
+    /// Shell only: delete a personal skill.
+    #[serde(rename = "skills.remove")]
+    SkillsRemove(skills::RemoveSkill),
+    /// Shell only: the user-action token for a person's put or approval
+    /// of a skill.
+    #[serde(rename = "skills.user_action")]
+    SkillsUserAction(skills::MintSkillAction),
     /// The changes sessions made in linked folders, newest first: an app's
     /// own for an app, any app's for the shell.
     #[serde(rename = "files.changes")]
@@ -352,6 +387,59 @@ pub enum Call {
     /// Shell only: put back what one change replaced.
     #[serde(rename = "files.undo")]
     FilesUndo(files::UndoChange),
+    /// The caller's own settings, or (the shell's alone) an app's.
+    #[serde(rename = "settings.get")]
+    SettingsGet(settings::GetSetting),
+    #[serde(rename = "settings.list")]
+    SettingsList(settings::ListSettings),
+    #[serde(rename = "settings.set")]
+    SettingsSet(settings::SetSetting),
+    #[serde(rename = "settings.remove")]
+    SettingsRemove(settings::RemoveSetting),
+    /// The scope now, then a `setting_changed` event for every change.
+    #[serde(rename = "settings.subscribe")]
+    SettingsSubscribe(settings::SubscribeSettings),
+    #[serde(rename = "settings.unsubscribe")]
+    SettingsUnsubscribe { subscription: u64 },
+    // The account interface, shell only.
+    #[serde(rename = "account.get")]
+    AccountGet(account::GetAccount),
+    #[serde(rename = "account.devices")]
+    AccountDevices(account::ListDevices),
+    #[serde(rename = "account.remove_device")]
+    AccountRemoveDevice(account::RemoveDevice),
+    #[serde(rename = "account.rename_device")]
+    AccountRenameDevice(account::RenameDevice),
+    #[serde(rename = "account.add_device_begin")]
+    AccountAddDeviceBegin(account::AddDeviceBegin),
+    #[serde(rename = "account.add_device_finish")]
+    AccountAddDeviceFinish(account::AddDeviceFinish),
+    #[serde(rename = "account.methods")]
+    AccountMethods(account::GetMethods),
+    #[serde(rename = "account.email_begin")]
+    AccountEmailBegin(account::EmailBegin),
+    #[serde(rename = "account.email_verify")]
+    AccountEmailVerify(account::EmailVerify),
+    #[serde(rename = "account.email_create")]
+    AccountEmailCreate(account::EmailFinish),
+    #[serde(rename = "account.email_join")]
+    AccountEmailJoin(account::EmailFinish),
+    #[serde(rename = "account.email_change_begin")]
+    AccountEmailChangeBegin(account::EmailBegin),
+    #[serde(rename = "account.email_change_finish")]
+    AccountEmailChangeFinish(account::EmailChangeFinish),
+    #[serde(rename = "account.email_remove")]
+    AccountEmailRemove(account::EmailRemove),
+    #[serde(rename = "account.email_strict")]
+    AccountEmailStrict(account::EmailStrict),
+    #[serde(rename = "account.sign_out")]
+    AccountSignOut(account::SignOut),
+    #[serde(rename = "account.close_begin")]
+    AccountCloseBegin(account::CloseBegin),
+    #[serde(rename = "account.close_finish")]
+    AccountCloseFinish(account::CloseFinish),
+    #[serde(rename = "account.export")]
+    AccountExport(account::ExportAccount),
 }
 
 /// What the engine sends.

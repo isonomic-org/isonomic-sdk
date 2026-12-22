@@ -81,7 +81,7 @@ The engine counts a remote model's reply to the app whose token made the call (f
 
 ## The switch
 
-**`models.remote { on }`** is the person's switch for every remote model, and **`models.remote_state {}`** reads it. It is on until the person turns it off; connecting a provider does not turn it back on.
+**`models.remote { on }`** is the person's switch for every remote model, and **`models.remote_state {}`** reads it. It is on until the person turns it off; connecting a provider does not turn it back on. Each turn of the switch is also announced to the shell as `remote_state { on }` on its status subscription (`account.md`).
 
 While it is off:
 

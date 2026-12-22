@@ -4,7 +4,7 @@ The person's Isonomic ID, which the window shows. The engine creates it the firs
 
 **Shell only.** `proto::auth` refuses it to every app token with `capability_denied`, whatever the app's capabilities. Apps never see the ID.
 
-The recovery kit (`identity.kit_*`, below) lets the person take the ID to another computer. Grants, activity logs and keys are not on the wire.
+The recovery kit (`identity.kit_*`, below) lets the person take the ID to another computer. Signing in, and the computers in an account, are the `account` interface (`docs/interfaces/account.md`), which starts from this ID. Grants, activity logs and keys are not on the wire.
 
 ## Methods
 

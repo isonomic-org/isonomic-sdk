@@ -4,15 +4,20 @@
 //! Capability checks, shared by the engine and the testkit so both refuse
 //! exactly the same calls.
 //!
-//! A call made without a token comes from the shell (the window itself) on
-//! its own connection. A call made with an app's token is checked against
+//! A call made without a token comes from the shell (the window itself),
+//! but only on the window's own endpoint (`locate::window_socket`, or
+//! `locate::window_pipe` on Windows). On the engine endpoint, where apps
+//! connect, the engine refuses a call without a token (`capability_denied`)
+//! before it gets here.
+//! A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
-//! (`system`, `apps`, `identity`, `connections`) are refused to every app
+//! (`system`, `apps`, `identity`, `connections`, `account`) are refused to every app
 //! token, and so are `sessions.purge`, `permissions.grant`,
-//! `permissions.revoke` and `files.undo`.
+//! `permissions.revoke`, `files.undo` and the skill calls that change a
+//! kept skill.
 
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
-use crate::{agents, files, permissions, Call, ErrorCode, WireError};
+use crate::{agents, files, permissions, skills, Call, ErrorCode, WireError};
 
 /// The namespace a method belongs to: the part of its name before the dot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -33,8 +38,14 @@ pub enum Interface {
     Connections,
     /// Linked folders, kit switches and remembered approvals.
     Permissions,
+    /// The skills agent sessions are offered.
+    Skills,
     /// The changes sessions made in linked folders, and their undo.
     Files,
+    /// Values the window and each app keep through the engine.
+    Settings,
+    /// The person's Isonomic Account, its computers and its sign-in.
+    Account,
 }
 
 impl Interface {
@@ -50,7 +61,10 @@ impl Interface {
             Interface::Identity => "identity",
             Interface::Connections => "connections",
             Interface::Permissions => "permissions",
+            Interface::Skills => "skills",
             Interface::Files => "files",
+            Interface::Settings => "settings",
+            Interface::Account => "account",
         }
     }
 
@@ -58,7 +72,11 @@ impl Interface {
     pub fn shell_only(self) -> bool {
         matches!(
             self,
-            Interface::System | Interface::Apps | Interface::Identity | Interface::Connections
+            Interface::System
+                | Interface::Apps
+                | Interface::Identity
+                | Interface::Connections
+                | Interface::Account
         )
     }
 }
@@ -66,7 +84,8 @@ impl Interface {
 /// Who is making a call.
 #[derive(Debug, Clone, Copy)]
 pub enum Caller<'a> {
-    /// The window, on its own connection, with no token.
+    /// The window, on its own endpoint, with no token. Never a call
+    /// without a token on the engine endpoint.
     Shell,
     /// A first-party app, through the token issued for its manifest.
     App {
@@ -203,6 +222,22 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // Skills belong to the agents capability too: an app reads what is
+        // enabled for it, and proposes only when its manifest says so.
+        // Approve, enable, pin, remove and the token mint were refused
+        // above.
+        Interface::Skills => {
+            let Some(access) = skills_of(capabilities) else {
+                return Err(denied(id, "use skills"));
+            };
+            match call {
+                Call::SkillsList(skills::ListSkills { app: Some(app) }) if app.as_str() != id => {
+                    Err(denied(id, format_args!("reach the skills of {app}")))
+                }
+                Call::SkillsPut(_) if !access.save => Err(denied(id, "save skills")),
+                _ => Ok(()),
+            }
+        }
         // Changes in linked folders belong to the files kit: an app whose
         // manifest names it lists its own. The undo was refused above: it
         // is the window's alone, made after the person acts.
@@ -220,7 +255,53 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // An app's own settings need no capability; another app's are the
+        // shell's alone.
+        Interface::Settings => match settings_app(call) {
+            Some(app) if app.as_str() != id => {
+                Err(denied(id, format_args!("reach the settings of {app}")))
+            }
+            _ => Ok(()),
+        },
         _ => Ok(()),
+    }
+}
+
+fn skills_of(capabilities: &Capabilities) -> Option<&crate::manifest::SkillsAccess> {
+    capabilities.agents.as_ref()?.skills.as_ref()
+}
+
+/// May this app's sessions be offered skills, and may the app read the
+/// skills enabled for it? Only when its manifest has `agents.skills`. The
+/// engine's skill store asks for every app it answers for: to an app
+/// without it, no skill is enabled and none can be proposed.
+pub fn authorize_skills(manifest: &Manifest) -> Result<(), WireError> {
+    match skills_of(&manifest.capabilities) {
+        Some(_) => Ok(()),
+        None => Err(denied(&manifest.id, "use skills")),
+    }
+}
+
+/// May a session of this app be offered the `skill_save` tool, and may
+/// the app call `skills.put`? Only when its manifest has `agents.skills`
+/// with `save`. The engine asks before it offers the tool to a session,
+/// whatever the session's preset says.
+pub fn authorize_skill_save(manifest: &Manifest) -> Result<(), WireError> {
+    match skills_of(&manifest.capabilities) {
+        Some(access) if access.save => Ok(()),
+        _ => Err(denied(&manifest.id, "save skills")),
+    }
+}
+
+/// The app a settings call names, if it names one.
+fn settings_app(call: &Call) -> Option<&agents::AppId> {
+    match call {
+        Call::SettingsGet(c) => c.app.as_ref(),
+        Call::SettingsList(c) => c.app.as_ref(),
+        Call::SettingsSet(c) => c.app.as_ref(),
+        Call::SettingsRemove(c) => c.app.as_ref(),
+        Call::SettingsSubscribe(c) => c.app.as_ref(),
+        _ => None,
     }
 }
 

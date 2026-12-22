@@ -88,10 +88,18 @@ pub(crate) struct ModelsState {
 }
 
 impl ModelsState {
+    /// The remote switch: on unless "Only this device" is.
+    pub(crate) fn remote_on(&self) -> bool {
+        self.remote_enabled
+    }
+
     /// A connected provider's model; connecting one turns remote on,
-    /// unless the switch was set before.
-    pub(crate) fn add_remote(&mut self, info: ModelInfo) {
-        self.remote_enabled |= !self.remote_chosen;
+    /// unless the switch was set before. `true` when that turned the
+    /// switch, so the caller tells `remote_state` once the lock is let go.
+    #[must_use]
+    pub(crate) fn add_remote(&mut self, info: ModelInfo) -> bool {
+        let turned = !self.remote_enabled && !self.remote_chosen;
+        self.remote_enabled |= turned;
         self.models.push(FakeModel {
             info,
             size_bytes: None,
@@ -103,6 +111,7 @@ impl ModelsState {
             about: None,
             publisher: None,
         });
+        turned
     }
 }
 

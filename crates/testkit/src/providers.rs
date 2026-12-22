@@ -189,7 +189,7 @@ fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
     let mut remote = state.remote.lock().unwrap();
     remote.keys.insert(id.clone(), secret.to_string());
     drop(remote);
-    models.add_remote(ModelInfo {
+    let turned = models.add_remote(ModelInfo {
         id: format!("{id}/chat-remote"),
         name: "Chat Remote".into(),
         context_length: Some(8192),
@@ -197,6 +197,10 @@ fn add(state: &State, request: AddProvider) -> Result<Reply, WireError> {
         remote: true,
         recommended: false,
     });
+    drop(models);
+    if turned {
+        let _ = state.remote_changes.send(true);
+    }
     Ok(Reply::Provider(provider))
 }
 

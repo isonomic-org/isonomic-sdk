@@ -61,6 +61,7 @@ impl Call {
         "artifacts.get",
         "artifacts.list",
         "approvals.user_action",
+        "questions.user_action",
         "identity.get",
         "identity.kit_export",
         "identity.kit_restore",
@@ -85,8 +86,41 @@ impl Call {
         "models.usage",
         "models.remote",
         "models.remote_state",
+        "skills.list",
+        "skills.get",
+        "skills.put",
+        "skills.approve",
+        "skills.enable",
+        "skills.pin",
+        "skills.remove",
+        "skills.user_action",
         "files.changes",
         "files.undo",
+        "settings.get",
+        "settings.list",
+        "settings.set",
+        "settings.remove",
+        "settings.subscribe",
+        "settings.unsubscribe",
+        "account.get",
+        "account.devices",
+        "account.remove_device",
+        "account.rename_device",
+        "account.add_device_begin",
+        "account.add_device_finish",
+        "account.methods",
+        "account.email_begin",
+        "account.email_verify",
+        "account.email_create",
+        "account.email_join",
+        "account.email_change_begin",
+        "account.email_change_finish",
+        "account.email_remove",
+        "account.email_strict",
+        "account.sign_out",
+        "account.close_begin",
+        "account.close_finish",
+        "account.export",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -145,6 +179,7 @@ impl Call {
             Call::ArtifactsGet(_) => "artifacts.get",
             Call::ArtifactsList(_) => "artifacts.list",
             Call::ApprovalsUserAction(_) => "approvals.user_action",
+            Call::QuestionsUserAction(_) => "questions.user_action",
             Call::IdentityGet(_) => "identity.get",
             Call::IdentityKitExport(_) => "identity.kit_export",
             Call::IdentityKitRestore(_) => "identity.kit_restore",
@@ -169,8 +204,41 @@ impl Call {
             Call::ModelsUsage(_) => "models.usage",
             Call::ModelsRemote(_) => "models.remote",
             Call::ModelsRemoteState(_) => "models.remote_state",
+            Call::SkillsList(_) => "skills.list",
+            Call::SkillsGet(_) => "skills.get",
+            Call::SkillsPut(_) => "skills.put",
+            Call::SkillsApprove(_) => "skills.approve",
+            Call::SkillsEnable(_) => "skills.enable",
+            Call::SkillsPin(_) => "skills.pin",
+            Call::SkillsRemove(_) => "skills.remove",
+            Call::SkillsUserAction(_) => "skills.user_action",
             Call::FilesChanges(_) => "files.changes",
             Call::FilesUndo(_) => "files.undo",
+            Call::SettingsGet(_) => "settings.get",
+            Call::SettingsList(_) => "settings.list",
+            Call::SettingsSet(_) => "settings.set",
+            Call::SettingsRemove(_) => "settings.remove",
+            Call::SettingsSubscribe(_) => "settings.subscribe",
+            Call::SettingsUnsubscribe { .. } => "settings.unsubscribe",
+            Call::AccountGet(_) => "account.get",
+            Call::AccountDevices(_) => "account.devices",
+            Call::AccountRemoveDevice(_) => "account.remove_device",
+            Call::AccountRenameDevice(_) => "account.rename_device",
+            Call::AccountAddDeviceBegin(_) => "account.add_device_begin",
+            Call::AccountAddDeviceFinish(_) => "account.add_device_finish",
+            Call::AccountMethods(_) => "account.methods",
+            Call::AccountEmailBegin(_) => "account.email_begin",
+            Call::AccountEmailVerify(_) => "account.email_verify",
+            Call::AccountEmailCreate(_) => "account.email_create",
+            Call::AccountEmailJoin(_) => "account.email_join",
+            Call::AccountEmailChangeBegin(_) => "account.email_change_begin",
+            Call::AccountEmailChangeFinish(_) => "account.email_change_finish",
+            Call::AccountEmailRemove(_) => "account.email_remove",
+            Call::AccountEmailStrict(_) => "account.email_strict",
+            Call::AccountSignOut(_) => "account.sign_out",
+            Call::AccountCloseBegin(_) => "account.close_begin",
+            Call::AccountCloseFinish(_) => "account.close_finish",
+            Call::AccountExport(_) => "account.export",
         }
     }
 
@@ -239,7 +307,8 @@ impl Call {
             | Call::PresetsPut(_)
             | Call::ArtifactsGet(_)
             | Call::ArtifactsList(_)
-            | Call::ApprovalsUserAction(_) => Interface::Agents,
+            | Call::ApprovalsUserAction(_)
+            | Call::QuestionsUserAction(_) => Interface::Agents,
             Call::IdentityGet(_)
             | Call::IdentityKitExport(_)
             | Call::IdentityKitRestore(_)
@@ -254,23 +323,63 @@ impl Call {
             | Call::PermissionsList(_)
             | Call::PermissionsRevoke(_)
             | Call::PermissionsRequest(_) => Interface::Permissions,
+            Call::SkillsList(_)
+            | Call::SkillsGet(_)
+            | Call::SkillsPut(_)
+            | Call::SkillsApprove(_)
+            | Call::SkillsEnable(_)
+            | Call::SkillsPin(_)
+            | Call::SkillsRemove(_)
+            | Call::SkillsUserAction(_) => Interface::Skills,
             Call::FilesChanges(_) | Call::FilesUndo(_) => Interface::Files,
+            Call::SettingsGet(_)
+            | Call::SettingsList(_)
+            | Call::SettingsSet(_)
+            | Call::SettingsRemove(_)
+            | Call::SettingsSubscribe(_)
+            | Call::SettingsUnsubscribe { .. } => Interface::Settings,
+            Call::AccountGet(_)
+            | Call::AccountDevices(_)
+            | Call::AccountRemoveDevice(_)
+            | Call::AccountRenameDevice(_)
+            | Call::AccountAddDeviceBegin(_)
+            | Call::AccountAddDeviceFinish(_)
+            | Call::AccountMethods(_)
+            | Call::AccountEmailBegin(_)
+            | Call::AccountEmailVerify(_)
+            | Call::AccountEmailCreate(_)
+            | Call::AccountEmailJoin(_)
+            | Call::AccountEmailChangeBegin(_)
+            | Call::AccountEmailChangeFinish(_)
+            | Call::AccountEmailRemove(_)
+            | Call::AccountEmailStrict(_)
+            | Call::AccountSignOut(_)
+            | Call::AccountCloseBegin(_)
+            | Call::AccountCloseFinish(_)
+            | Call::AccountExport(_) => Interface::Account,
         }
     }
 
     /// Calls only the window makes, whatever an app's capabilities: the
     /// model install calls, minting a person's user-action token, granting
-    /// or revoking a permission, undoing a change in a linked folder, and
-    /// purging an app's sessions (which also clears the app's usage meter
-    /// and the record of what it did).
+    /// or revoking a permission, undoing a change in a linked folder,
+    /// approving, switching, pinning or removing a skill or minting its
+    /// token, and purging an app's sessions (which also clears the app's
+    /// usage meter and the record of what it did).
     pub fn window_only(&self) -> bool {
         self.installs_models()
             || matches!(
                 self,
                 Call::ApprovalsUserAction(_)
+                    | Call::QuestionsUserAction(_)
                     | Call::SessionsPurge(_)
                     | Call::PermissionsGrant(_)
                     | Call::PermissionsRevoke(_)
+                    | Call::SkillsApprove(_)
+                    | Call::SkillsEnable(_)
+                    | Call::SkillsPin(_)
+                    | Call::SkillsRemove(_)
+                    | Call::SkillsUserAction(_)
                     | Call::FilesUndo(_)
             )
     }

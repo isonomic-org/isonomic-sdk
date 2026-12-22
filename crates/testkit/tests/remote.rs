@@ -338,6 +338,7 @@ async fn a_project_is_short_plain_text() {
             location_opt_in: false,
             model: None,
             project: Some(bad.into()),
+            components: None,
         };
         let created = app.agents().create_with(create).await;
         assert_eq!(code(created), ErrorCode::BadRequest, "{bad:?}");
@@ -352,6 +353,7 @@ async fn a_project_is_short_plain_text() {
         location_opt_in: false,
         model: None,
         project: Some("trip".into()),
+        components: None,
     };
     let session = app.agents().create_with(create).await.unwrap();
     assert_eq!(engine.agents().project(&session).as_deref(), Some("trip"));
@@ -437,6 +439,25 @@ async fn the_switch_starts_off_in_the_test_engine() {
     shell.set_remote(false).await.unwrap();
     engine.models().set_remote_enabled(true);
     assert!(shell.remote().await.unwrap());
+}
+
+#[tokio::test]
+async fn the_switch_is_announced_as_remote_state() {
+    let engine = TestEngine::new();
+    let client = engine.client();
+    let mut announced = client.remote_state();
+    client.models().set_remote(true).await.unwrap();
+    let on = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        announced.wait_for(|on| *on == Some(true)),
+    );
+    on.await.expect("timed out").unwrap();
+    client.models().set_remote(false).await.unwrap();
+    let off = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        announced.wait_for(|on| *on == Some(false)),
+    );
+    off.await.expect("timed out").unwrap();
 }
 
 #[tokio::test]

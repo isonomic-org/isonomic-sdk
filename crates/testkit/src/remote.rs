@@ -123,13 +123,17 @@ pub(crate) fn created(state: &State, project: Option<String>, reply: &Reply) {
 /// The person's switch, as `models.remote` sets it: off ends every remote
 /// stream that is running.
 pub(crate) fn switch(state: &State, on: bool) {
-    {
+    let was = {
         let mut models = state.models.lock().unwrap();
-        models.remote_enabled = on;
         models.remote_chosen = true;
+        std::mem::replace(&mut models.remote_enabled, on)
+    };
+    if was != on {
+        // Told to the shell's status subscriptions; the account follows.
+        let _ = state.remote_changes.send(on);
     }
     if !on {
-        crate::conn::end_remote(state);
+        crate::ending::end_remote(state);
     }
 }
 
