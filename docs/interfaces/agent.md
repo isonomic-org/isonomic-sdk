@@ -44,6 +44,10 @@ All in `isonomic_proto::agent`. Ids (`ChannelId`, `ThreadId`, `MessageId`, `Pers
 
 `TestEngine::agent()` returns a `FakeAgent`: `main()` (made on first use, id `MAIN_CHANNEL`), `add_channel`, `add_thread`, `add_message` and `channels()`. Places must exist before what goes in them.
 
+## Other devices
+
+No `agent.*` call is allowed over the device link (`proto::remote::rule` answers `Never`): the assistant's places are read on this computer only, for now.
+
 ## Conformance
 
 `agent.main_channel` and `agent.messages` (`docs/conformance.md`). `tokens.every_interface` refuses every `agent.*` fixture call to an app with no capabilities.

@@ -6,6 +6,8 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 **Wire, additive.** New `agent` interface (`docs/interfaces/agent.md`) for the personal assistant: `agent.channels`, `agent.threads` and `agent.messages`, with the replies `agent_channels`, `agent_threads` and `agent_messages`. The engine makes the person's one main channel on the first `agent.*` call. Messages read a page at a time from the newest, oldest first in each page, with `earlier` to go on; a page stops before it would pass one frame. Each message carries its `trust` (`principal`, `peer`, `relay`), set by the engine. New manifest capability `agent` (`manifest::AgentAccess`, empty for now); `auth::Interface::Agent` refuses an app without it. New fixture file `agent.jsonl` (ids 800 to 806) and one `apps.grant` line (807). Client: `Client::agent()`, `AppClient::agent()` (`Agent`). Test engine: `TestEngine::agent()` (`FakeAgent`, `MAIN_CHANNEL`). Conformance: `agent.main_channel`, `agent.messages`; `tokens.every_interface` covers the new calls.
 
+No `agent.*` call is allowed over the device link.
+
 **Breaking for Rust:** `Capabilities` has a new field `agent`; a `Capabilities { .. }` built without `..Default::default()` needs `agent: None`.
 
 - **Engine:** host the agent service (its store, linked into the engine) and answer `agent.*` from it, making the main channel on first use; until then, `unknown_method` is the answer. **Window:** the Agent app reads its channel rail and main chat through `agent.*`. **Apps:** only the Agent app asks for the `agent` capability.
