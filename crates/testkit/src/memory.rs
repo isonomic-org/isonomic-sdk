@@ -532,3 +532,13 @@ impl FakeMemory {
         self.state.memory.lock().unwrap().now += ms;
     }
 }
+
+impl crate::TestEngine {
+    /// The memory store: save as a model would, read what is kept, mint
+    /// the person's user-action tokens for an app's writes.
+    pub fn memory(&self) -> FakeMemory {
+        FakeMemory {
+            state: Arc::clone(&self.state),
+        }
+    }
+}

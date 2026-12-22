@@ -4,18 +4,27 @@
 //! Capability checks, shared by the engine and the testkit so both refuse
 //! exactly the same calls.
 //!
-//! A call made without a token comes from the shell (the window itself) on
-//! its own connection. A call made with an app's token is checked against
+//! A call made without a token comes from the shell (the window itself),
+//! but only on the window's own endpoint (`locate::window_socket`, or
+//! `locate::window_pipe` on Windows). On the engine endpoint, where apps
+//! connect, the engine refuses a call without a token (`capability_denied`)
+//! before it gets here.
+//! A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
-//! (`system`, `apps`, `identity`, `connections`) are refused to every app
+//! (`system`, `apps`, `identity`, `connections`, `account`) are refused to every app
 //! token, and so are `sessions.purge`, `permissions.grant`,
-//! `permissions.revoke`, `files.undo` and the shell's memory calls
-//! (`memory.export`, `settings`, `configure`, `user_action`).
+//! `permissions.revoke`, `files.undo`, the skill calls that change a kept
+//! skill, and the shell's memory calls (`memory.export`, `settings`,
+//! `configure`, `user_action`).
 
-use crate::manifest::MemoryAccess;
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
-use crate::memory::{Scope, ScopeKind};
-use crate::{agents, files, permissions, Call, ErrorCode, WireError};
+use crate::memory::ScopeKind;
+use crate::{agents, files, permissions, skills, Call, ErrorCode, WireError};
+
+#[path = "auth_scopes.rs"]
+mod scopes;
+use scopes::{app_scope, named_scope, names_no_app, skills_of};
+pub use scopes::{authorize_skill_save, authorize_skills, memory_reaches, memory_scope};
 
 /// The namespace a method belongs to: the part of its name before the dot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,8 +47,14 @@ pub enum Interface {
     Permissions,
     /// The person's memories and each app's own.
     Memory,
+    /// The skills agent sessions are offered.
+    Skills,
     /// The changes sessions made in linked folders, and their undo.
     Files,
+    /// Values the window and each app keep through the engine.
+    Settings,
+    /// The person's Isonomic Account, its computers and its sign-in.
+    Account,
 }
 
 impl Interface {
@@ -56,7 +71,10 @@ impl Interface {
             Interface::Connections => "connections",
             Interface::Permissions => "permissions",
             Interface::Memory => "memory",
+            Interface::Skills => "skills",
             Interface::Files => "files",
+            Interface::Settings => "settings",
+            Interface::Account => "account",
         }
     }
 
@@ -64,7 +82,11 @@ impl Interface {
     pub fn shell_only(self) -> bool {
         matches!(
             self,
-            Interface::System | Interface::Apps | Interface::Identity | Interface::Connections
+            Interface::System
+                | Interface::Apps
+                | Interface::Identity
+                | Interface::Connections
+                | Interface::Account
         )
     }
 }
@@ -72,7 +94,8 @@ impl Interface {
 /// Who is making a call.
 #[derive(Debug, Clone, Copy)]
 pub enum Caller<'a> {
-    /// The window, on its own connection, with no token.
+    /// The window, on its own endpoint, with no token. Never a call
+    /// without a token on the engine endpoint.
     Shell,
     /// A first-party app, through the token issued for its manifest.
     App {
@@ -232,6 +255,22 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 },
             }
         }
+        // Skills belong to the agents capability too: an app reads what is
+        // enabled for it, and proposes only when its manifest says so.
+        // Approve, enable, pin, remove and the token mint were refused
+        // above.
+        Interface::Skills => {
+            let Some(access) = skills_of(capabilities) else {
+                return Err(denied(id, "use skills"));
+            };
+            match call {
+                Call::SkillsList(skills::ListSkills { app: Some(app) }) if app.as_str() != id => {
+                    Err(denied(id, format_args!("reach the skills of {app}")))
+                }
+                Call::SkillsPut(_) if !access.save => Err(denied(id, "save skills")),
+                _ => Ok(()),
+            }
+        }
         // Changes in linked folders belong to the files kit: an app whose
         // manifest names it lists its own. The undo was refused above: it
         // is the window's alone, made after the person acts.
@@ -249,73 +288,28 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // An app's own settings need no capability; another app's are the
+        // shell's alone.
+        Interface::Settings => match settings_app(call) {
+            Some(app) if app.as_str() != id => {
+                Err(denied(id, format_args!("reach the settings of {app}")))
+            }
+            _ => Ok(()),
+        },
         _ => Ok(()),
     }
 }
 
-/// An app scope that does not say whose.
-fn names_no_app(scope: &Scope) -> bool {
-    scope.kind == ScopeKind::App && scope.app.is_none()
-}
-
-/// The scope a memory call names, if it names one.
-fn named_scope(call: &Call) -> Option<&Scope> {
+/// The app a settings call names, if it names one.
+fn settings_app(call: &Call) -> Option<&agents::AppId> {
     match call {
-        Call::MemoryList(list) => list.scope.as_ref(),
-        Call::MemoryAdd(add) => Some(&add.scope),
-        Call::MemoryReset(reset) => Some(&reset.scope),
-        Call::MemorySubscribe(subscribe) => subscribe.scope.as_ref(),
-        Call::MemoryExport(export) => export.scope.as_ref(),
+        Call::SettingsGet(c) => c.app.as_ref(),
+        Call::SettingsList(c) => c.app.as_ref(),
+        Call::SettingsSet(c) => c.app.as_ref(),
+        Call::SettingsRemove(c) => c.app.as_ref(),
+        Call::SettingsSubscribe(c) => c.app.as_ref(),
         _ => None,
     }
-}
-
-fn app_scope(app: &str, memory: &MemoryAccess, scope: &Scope) -> Result<(), WireError> {
-    match &scope.kind {
-        ScopeKind::User if memory.user => Ok(()),
-        ScopeKind::User => Err(denied(app, "reach the person's memory")),
-        ScopeKind::App => match &scope.app {
-            Some(other) if other.as_str() != app => Err(denied(
-                app,
-                format_args!("reach the memory of {}", other.as_str()),
-            )),
-            _ => Ok(()),
-        },
-        ScopeKind::Agent | ScopeKind::Other(_) => Err(denied(app, "reach agent memory")),
-    }
-}
-
-/// Whether `caller` reaches a memory stored in `stored`, whose app scope
-/// always names its app. The engine asks before it answers any call that
-/// names a memory by id (`get`, `edit`, `forget`, `resolve`) and before it
-/// lists or streams one; a memory it does not reach answers `not_found`.
-/// The shell reaches every memory; an app its own scope, and the person's
-/// when its manifest asks for it.
-pub fn memory_reaches(caller: Caller<'_>, stored: &Scope) -> bool {
-    let Caller::App { id, capabilities } = caller else {
-        return true;
-    };
-    let Some(memory) = &capabilities.memory else {
-        return false;
-    };
-    match &stored.kind {
-        ScopeKind::User => memory.user,
-        ScopeKind::App => stored.app.as_ref().is_some_and(|app| app.as_str() == id),
-        _ => false,
-    }
-}
-
-/// The scope a call means by `named`, as the engine stores it: an app's
-/// own app scope names the app. `None` stays `None` (every scope the
-/// caller reaches).
-pub fn memory_scope(caller: Caller<'_>, named: Option<&Scope>) -> Option<Scope> {
-    let mut scope = named?.clone();
-    if let Caller::App { id, .. } = caller {
-        if scope.kind == ScopeKind::App && scope.app.is_none() {
-            scope.app = Some(agents::AppId::new(id));
-        }
-    }
-    Some(scope)
 }
 
 fn kit_named(

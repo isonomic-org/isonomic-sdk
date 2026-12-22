@@ -4,8 +4,9 @@
 //! The `connections` interface: tool servers the person connects, shell
 //! only.
 //!
-//! A connection is a remote tool server reached at a URL, or a local one
-//! the engine starts as a command. The engine owns them: it mints their
+//! A connection is a remote tool server reached at a URL, a local one the
+//! engine starts as a command, or a built-in one the engine runs itself
+//! over a service's own API. The engine owns them: it mints their
 //! ids, keeps their sign-ins, and says when one changes state with a
 //! `connection` event on the shell's status subscription
 //! (`system.subscribe`). Apps never reach this interface.
@@ -25,9 +26,25 @@ pub enum Server {
         #[serde(default)]
         args: Vec<String>,
     },
+    /// A server the engine runs itself over a service's own API, named by
+    /// its catalogue key: no address, no command. See [`is_connector_key`].
+    Builtin { connector: String },
     /// A kind from a newer engine.
     #[serde(other)]
     Unrecognized,
+}
+
+/// Whether `key` has the shape of a built-in connector's catalogue key:
+/// words of lowercase ASCII letters and digits joined by single dashes
+/// (`[a-z0-9]+(-[a-z0-9]+)*`). The shape only; the engine still refuses a
+/// key its catalogue does not hold.
+pub fn is_connector_key(key: &str) -> bool {
+    key.split('-').all(|word| {
+        !word.is_empty()
+            && word
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    })
 }
 
 /// Where a connection stands.
@@ -245,5 +262,91 @@ mod tests {
         assert_eq!(server, Server::Unrecognized);
         let state: ConnectionState = serde_json::from_str(r#""paused""#).unwrap();
         assert_eq!(state, ConnectionState::Unrecognized);
+    }
+
+    #[test]
+    fn a_builtin_server_has_its_own_shape() {
+        let server = Server::Builtin {
+            connector: "calendar".into(),
+        };
+        let json = r#"{"kind":"builtin","connector":"calendar"}"#;
+        assert_eq!(serde_json::to_string(&server).unwrap(), json);
+        assert_eq!(serde_json::from_str::<Server>(json).unwrap(), server);
+    }
+
+    #[test]
+    fn connector_keys_are_words_joined_by_single_dashes() {
+        for key in ["calendar", "mail-2", "a", "0-0", "team-mail-2"] {
+            assert!(is_connector_key(key), "{key}");
+        }
+        for key in [
+            "", "Calendar", "mail_2", "mail 2", "mail.2", "café", "mail/x", "-mail", "mail-",
+            "mail--2", "-",
+        ] {
+            assert!(!is_connector_key(key), "{key}");
+        }
+    }
+
+    /// `Server` as it was before `builtin`: what an older client holds.
+    #[derive(Debug, PartialEq, Deserialize)]
+    #[serde(tag = "kind", rename_all = "snake_case")]
+    enum OldServer {
+        Remote {
+            #[allow(dead_code)]
+            url: String,
+        },
+        Local {
+            #[allow(dead_code)]
+            command: String,
+            #[serde(default)]
+            #[allow(dead_code)]
+            args: Vec<String>,
+        },
+        #[serde(other)]
+        Unrecognized,
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct OldConnection {
+        id: String,
+        server: OldServer,
+        state: ConnectionState,
+    }
+
+    #[test]
+    fn an_older_client_reads_a_builtin_server_as_unrecognized() {
+        let fixtures = include_str!("../fixtures/v0/connections.jsonl");
+        let mut seen = 0;
+        for line in fixtures
+            .lines()
+            .filter(|l| l.contains(r#""kind":"builtin""#))
+        {
+            let value: serde_json::Value = serde_json::from_str(line).unwrap();
+            let held = match value["type"].as_str() {
+                Some("event") => vec![value["data"].clone()],
+                Some("response") => match &value["result"] {
+                    serde_json::Value::Object(result) => match result.iter().next() {
+                        Some((_, serde_json::Value::Array(all))) => all.clone(),
+                        Some((_, one)) => vec![one.clone()],
+                        None => continue,
+                    },
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            for data in held {
+                let old: OldConnection = serde_json::from_value(data.clone()).unwrap();
+                assert!(!old.id.is_empty() && old.state != ConnectionState::Unrecognized);
+                // The kinds it knows still decode as before, in the same list.
+                match data["server"]["kind"].as_str() {
+                    Some("builtin") => {
+                        assert_eq!(old.server, OldServer::Unrecognized, "{line}");
+                        seen += 1;
+                    }
+                    _ => assert_ne!(old.server, OldServer::Unrecognized, "{line}"),
+                }
+            }
+        }
+        assert!(seen >= 4, "too few builtin connections in the fixtures");
     }
 }

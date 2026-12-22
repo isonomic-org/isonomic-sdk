@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 
 use isonomic_proto::agents::PurgeSessions;
 use isonomic_proto::auth::Interface;
-use isonomic_proto::manifest::{AgentsAccess, BlobAccess, MemoryAccess, ModelAccess, SqlAccess};
+use isonomic_proto::manifest::{
+    AgentsAccess, BlobAccess, MemoryAccess, ModelAccess, SkillsAccess, SqlAccess,
+};
 use isonomic_proto::{Call, Capabilities, ClientMessage, ErrorCode, Json, Token};
 
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
@@ -28,7 +30,10 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/connections.jsonl"),
     include_str!("../../proto/fixtures/v0/permissions.jsonl"),
     include_str!("../../proto/fixtures/v0/memory.jsonl"),
+    include_str!("../../proto/fixtures/v0/skills.jsonl"),
     include_str!("../../proto/fixtures/v0/files.jsonl"),
+    include_str!("../../proto/fixtures/v0/settings.jsonl"),
+    include_str!("../../proto/fixtures/v0/account.jsonl"),
 ];
 
 /// Every call in the fixtures, in order.
@@ -114,14 +119,20 @@ pub async fn unknown_token(target: Target) -> Outcome {
 /// Even an app with every capability never reaches `system`, `apps`,
 /// `identity`, `connections`, the model install calls (`models.download`,
 /// `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`,
-/// `provider_add`, `provider_remove`), `approvals.user_action`,
-/// `sessions.purge` (whichever app it names, its own included),
-/// `permissions.grant`, `permissions.revoke`, `files.undo`, or the shell's
-/// memory calls (`memory.export`, `settings`, `configure`, `user_action`).
-/// (`system.shutdown` is checked last, on its own.)
+/// `provider_add`, `provider_remove`, `provider_test`, `provider_edit`,
+/// `usage`, `remote`, `remote_state`), `approvals.user_action`,
+/// `questions.user_action`, `sessions.purge` (whichever app it names, its
+/// own included), `permissions.grant`, `permissions.revoke`, `files.undo`,
+/// `account`, `skills.approve`, `enable`, `pin`, `remove` or
+/// `user_action`, or the shell's memory calls (`memory.export`,
+/// `settings`, `configure`, `user_action`). (`system.shutdown` is checked
+/// last, on its own.)
 pub async fn shell_only(target: Target) -> Outcome {
     let mut capabilities = everything();
-    capabilities.agents = Some(AgentsAccess::default());
+    capabilities.agents = Some(AgentsAccess {
+        skills: Some(SkillsAccess { save: true }),
+        ..Default::default()
+    });
     let app = target
         .app(manifest("shell-only", capabilities, &[]))
         .await?;
@@ -143,7 +154,7 @@ pub async fn shell_only(target: Target) -> Outcome {
 }
 
 /// An app with no capabilities is refused every method of every interface
-/// that needs one (all but `events`), and the fixtures cover every such
+/// that needs one (all but `events` and `settings`), and the fixtures cover every such
 /// method.
 pub async fn every_interface(target: Target) -> Outcome {
     let app = target
@@ -163,7 +174,9 @@ pub async fn every_interface(target: Target) -> Outcome {
                 | Interface::Agents
                 | Interface::Permissions
                 | Interface::Memory
+                | Interface::Skills
                 | Interface::Files
+                | Interface::Account
         );
         if !needs_one || matches!(call, Call::SystemShutdown) {
             continue;
@@ -174,7 +187,8 @@ pub async fn every_interface(target: Target) -> Outcome {
     }
     let missing: Vec<&str> = Call::METHODS
         .iter()
-        .filter(|m| !m.starts_with("events.") && **m != "system.shutdown")
+        .filter(|m| !m.starts_with("events.") && !m.starts_with("settings."))
+        .filter(|m| **m != "system.shutdown")
         .filter(|m| !covered.contains(*m))
         .copied()
         .collect();

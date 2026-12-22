@@ -67,7 +67,7 @@ fn manifest() -> Manifest {
 | `events` | none needed | Its own scope's events, always; never another app's |
 | `connections` | `vec![ConnectionAccess { provider: "calendar".into() }]` | Linked accounts of that kind |
 | `egress` | `vec!["example.com".into()]` | Outbound HTTP to those hosts, once the user approves |
-| `agents` | `AgentsAccess { kits }` | Its own agent sessions, presets and artifacts, and the tool kits it may be offered (`docs/interfaces/permissions.md`) |
+| `agents` | `AgentsAccess { kits, skills }` | Its own agent sessions, presets and artifacts, the tool kits it may be offered (`docs/interfaces/permissions.md`), and with `skills` the skills its sessions are offered and it may read, or with `save` also propose (`docs/interfaces/skills.md`) |
 | `memory` | `MemoryAccess { user: true }` | Its own memories, and the person's with `user`; writes need a user-action token (`docs/interfaces/memory.md`) |
 
 ## 3. The trait
@@ -240,9 +240,9 @@ fn it_streams_a_reply(cx: &mut TestAppContext) {
 - `blobs()` is an in-memory store: `stored(handle)`, `count()`, `set_limit(bytes)`. Events need no script; publish from a second client.
 - `agents()` is harness-host's `MemoryHost`: `reply(text)` scripts the model, `advance(ms)` moves the clock, `user_action(app, session, approval)` stands in for the person, and `log(session)` reads what was stored (`docs/interfaces/agents.md`).
 - `slow(interface, delay)`, `fail(interface, error)` and `recover(interface)` make any interface slow or failing, to test spinners and error states. A slowed call holds only the calls behind it on the same interface; the others on the connection go past it. Calls on one interface are always answered in the order they were sent, and with no interface slowed every call is, so an answered call is a fence for the calls sent before it.
-- `go_offline()` also tells the agent host each app on the dropped connection went, so an open client tool call says `awaiting_client`; the app is back with its first call after `go_online()`. `revoke_all()` refuses every token from then on and stops the streams they opened; only a model stream sends an end the client sees.
+- `go_offline()` also tells the agent host each app on the dropped connection went, so an open client tool call says `awaiting_client`; the app is back with its first call after `go_online()`. `revoke_all()` refuses every token from then on and ends the streams they opened with their last event (`subscription_ended`, `session_ended` or a model stream's last chunk; `docs/interfaces/subscriptions.md`). `end_subscriptions(reason)` ends every open subscription, to test what an app does when the engine shuts down.
 - `wait_until` wakes on the view's notifications; it never sleeps on a timer.
-- `cx.user_action(..)` is answered by the test host as the window would: only inside `host.user_input(|| ..)`, which stands for the app's click handler. Asked anywhere else, including in a future started there that runs later, it refuses with `no_user_input`. `set_user_input(true)` counts the person as acting until changed, and `host.user_actions_asked()` lists the apps that asked.
+- `cx.user_action(..)` is answered by the test host as the window would: only for the focused app, and only inside `host.user_input(|| ..)`, which stands for one click in its handler, so the first ask there gets a token and a second one is refused. Asked anywhere else, including in a future started there that runs later, it refuses with `no_user_input`. The app opened last has the focus; `host.focus(app_id)` moves it. `set_user_input(true)` counts the person as acting in the focused app until changed, each ask as its own input, and `host.user_actions_asked()` lists the apps that asked.
 - `open.attention` is what the rail would show; `open.sidebar` and `host.shell_headers()` are the shell header's side (above).
 - `host.open` initialises Isonomic UI as the window does, so components that need the theme draw.
 - No socket, no engine binary, no network: these tests run anywhere, including CI on Linux.
