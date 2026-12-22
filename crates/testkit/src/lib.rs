@@ -15,6 +15,7 @@
 
 mod account;
 mod account_email;
+mod agent;
 mod agents;
 mod agents_map;
 mod agents_restart;
@@ -49,6 +50,7 @@ mod system;
 mod user_actions;
 
 pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE};
+pub use agent::{FakeAgent, MAIN_CHANNEL, MAIN_CREATED_AT};
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
@@ -141,6 +143,7 @@ pub(crate) struct State {
     /// How many times every subscription was ended, and the last reason.
     pub(crate) ended_all: Mutex<(u64, Option<isonomic_proto::SubscriptionEndReason>)>,
     pub(crate) settings: Mutex<settings::SettingsState>,
+    pub(crate) agent: Mutex<agent::AgentState>,
     /// Lock it after `identity` and `models`.
     pub(crate) account: Mutex<account::AccountState>,
     /// Account changes and remote switch turns, for shell status
@@ -282,6 +285,7 @@ impl TestEngine {
                 streams: Mutex::new(Vec::new()),
                 ended_all: Mutex::new((0, None)),
                 settings: Mutex::default(),
+                agent: Mutex::default(),
                 account: Mutex::default(),
                 account_changes: broadcast::channel(64).0,
                 remote_changes: broadcast::channel(64).0,

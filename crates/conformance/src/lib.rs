@@ -38,6 +38,7 @@
 //! it must refuse.
 
 mod account;
+mod agent;
 mod agents;
 mod blobs;
 mod connections;
@@ -174,6 +175,8 @@ pub const CHECKS: &[Check] = &[
     check!("settings.subscribe", settings::subscribe),
     check!("account.local", account::local),
     check!("account.checked", account::checked),
+    check!("agent.main_channel", agent::main_channel),
+    check!("agent.messages", agent::messages),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

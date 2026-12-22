@@ -37,6 +37,7 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/files.jsonl"),
     include_str!("../../proto/fixtures/v0/settings.jsonl"),
     include_str!("../../proto/fixtures/v0/account.jsonl"),
+    include_str!("../../proto/fixtures/v0/agent.jsonl"),
 ];
 
 /// Every call in the fixtures, in order.
@@ -180,6 +181,7 @@ pub async fn every_interface(target: Target) -> Outcome {
                 | Interface::Skills
                 | Interface::Files
                 | Interface::Account
+                | Interface::Agent
         );
         if !needs_one || matches!(call, Call::SystemShutdown) {
             continue;

@@ -16,3 +16,5 @@
 {"type":"response","id":328,"result":{"granted":{"app":"com.isonomic.notes","token":"tok-notes-1"}}}
 {"type":"request","id":628,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.chat","name":"Chat","version":"0.1.0","icon":"chat","capabilities":{"models":{"any":true},"agents":{"kits":["files","web"]},"memory":{"user":true}}}}}
 {"type":"response","id":628,"result":{"granted":{"app":"com.isonomic.chat","token":"tok-chat-1"}}}
+{"type":"request","id":807,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.agent","name":"Agent","version":"0.1.0","icon":"sparkle","capabilities":{"agent":{}}}}}
+{"type":"response","id":807,"result":{"granted":{"app":"com.isonomic.agent","token":"tok-agent-1"}}}

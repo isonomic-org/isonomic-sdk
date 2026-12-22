@@ -2,6 +2,16 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: the assistant's places, read only (`agent`)
+
+**Wire, additive.** New `agent` interface (`docs/interfaces/agent.md`) for the personal assistant: `agent.channels`, `agent.threads` and `agent.messages`, with the replies `agent_channels`, `agent_threads` and `agent_messages`. The engine makes the person's one main channel on the first `agent.*` call. Messages read a page at a time from the newest, oldest first in each page, with `earlier` to go on; a page stops before it would pass one frame. Each message carries its `trust` (`principal`, `peer`, `relay`), set by the engine. New manifest capability `agent` (`manifest::AgentAccess`, empty for now); `auth::Interface::Agent` refuses an app without it. New fixture file `agent.jsonl` (ids 800 to 806) and one `apps.grant` line (807). Client: `Client::agent()`, `AppClient::agent()` (`Agent`). Test engine: `TestEngine::agent()` (`FakeAgent`, `MAIN_CHANNEL`). Conformance: `agent.main_channel`, `agent.messages`; `tokens.every_interface` covers the new calls.
+
+No `agent.*` call is allowed over the device link.
+
+**Breaking for Rust:** `Capabilities` has a new field `agent`; a `Capabilities { .. }` built without `..Default::default()` needs `agent: None`.
+
+- **Engine:** host the agent service (its store, linked into the engine) and answer `agent.*` from it, making the main channel on first use; until then, `unknown_method` is the answer. **Window:** the Agent app reads its channel rail and main chat through `agent.*`. **Apps:** only the Agent app asks for the `agent` capability.
+
 ## Unreleased: the licence check looks only at the platforms Isonomic builds for
 
 **CI only; no wire or Rust change.** The dependency licence check in `rust-ci-shared.yml` now resolves the dependency graph for Linux, macOS and Windows on x86_64 and aarch64. A crate that comes in only for another target, such as the browser WebSocket crates under the device link's QUIC transport, is never compiled into anything Isonomic ships and no longer fails the check. The allow-list itself is unchanged. Callers pick this up when they move their pinned commit; nothing for the engine or the window.

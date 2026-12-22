@@ -56,6 +56,9 @@ pub struct Capabilities {
     /// Agent sessions: the app's own sessions, presets and artifacts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents: Option<AgentsAccess>,
+    /// The personal assistant's channels, threads and messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentAccess>,
     /// The memory interface: the app's own memory scope, and the person's
     /// with `user`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -149,6 +152,10 @@ impl AgentsAccess {
     }
 }
 
+/// Access to the personal assistant's places (`agent.*`). Nothing narrows
+/// it yet; fields may come later.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentAccess {}
 /// What an app reaches of the memory store (`docs/interfaces/memory.md`).
 /// Its own scope comes with the capability.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

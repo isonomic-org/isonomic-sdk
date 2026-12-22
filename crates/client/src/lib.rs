@@ -29,6 +29,7 @@
 
 mod account;
 mod actor;
+mod agent;
 mod agents;
 mod blobs;
 mod connections;
@@ -120,6 +121,7 @@ pub enum ClientError {
 }
 
 pub use account::AccountCalls;
+pub use agent::Agent;
 pub use agents::{Agents, SessionStream, SessionUpdate};
 pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
@@ -367,6 +369,12 @@ impl Client {
     /// or an app's with [`Settings::of`].
     pub fn settings(&self) -> Settings {
         Settings::new(self.clone(), None)
+    }
+
+    /// The `agent` interface, as the shell: the personal assistant's
+    /// channels, threads and messages.
+    pub fn agent(&self) -> Agent {
+        Agent::new(self.clone(), None)
     }
 
     /// The agents interface, as the shell: every app's sessions.

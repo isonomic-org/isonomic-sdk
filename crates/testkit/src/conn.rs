@@ -312,6 +312,12 @@ async fn dispatch(
             let app = app.map(str::to_string);
             return crate::settings::dispatch(state, conn, id, app.as_deref(), token, call).await;
         }
+        Interface::Agent => {
+            return Some(match crate::agent::answer(state, call) {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            })
+        }
         Interface::Account => {
             return Some(match crate::account::answer(state, call) {
                 Ok(reply) => result(id, reply),

@@ -91,6 +91,8 @@ pub fn rule(call: &Call) -> RemoteRule {
         // approval, which this version does not carry: approvals are made
         // at the host.
         Call::ApprovalsDecide(_) => Never,
+        // The assistant's places are read on this computer only, for now.
+        Call::AgentChannels(_) | Call::AgentThreads(_) | Call::AgentMessages(_) => Never,
         Call::SystemSubscribe
         | Call::SystemUnsubscribe { .. }
         | Call::SystemLogs { .. }
