@@ -287,9 +287,34 @@ async fn an_ended_status_subscription_clears_the_system_view() {
     within(live.wait_for(|view| view.system.is_some()))
         .await
         .unwrap();
+    engine.models().set_remote_enabled(true);
+    let mut remote = client.remote_state();
+    within(remote.wait_for(|on| *on == Some(true)))
+        .await
+        .unwrap();
     engine.end_subscriptions(SubscriptionEndReason::EngineShutdown);
     within(live.wait_for(|view| view.system.is_none()))
         .await
         .unwrap();
     assert!(client.live().borrow().connected);
+    // What the status subscription told is forgotten with it.
+    within(remote.wait_for(|on| on.is_none())).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ended_settings_stream_says_why_and_is_not_unsubscribed() {
+    let engine = TestEngine::new();
+    let client = engine.client();
+    let mut stream = client.settings().subscribe().await.unwrap();
+    engine.end_subscriptions(SubscriptionEndReason::EngineShutdown);
+    assert!(within(stream.next()).await.is_none());
+    assert_eq!(stream.ended(), Some(SubscriptionEndReason::EngineShutdown));
+    drop(stream);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let unsubscribes = engine
+        .calls()
+        .iter()
+        .filter(|c| c.method == "settings.unsubscribe")
+        .count();
+    assert_eq!(unsubscribes, 0);
 }

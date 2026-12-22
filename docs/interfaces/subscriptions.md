@@ -1,6 +1,6 @@
 # How a subscription ends
 
-Every subscription (a live query, an `events` subscription, a model download, the shell's status subscription, a session stream, a model stream) ends in one of these ways. Every example is a frozen fixture in `crates/proto/fixtures/v0/`.
+Every subscription (a live query, an `events` subscription, a `settings` subscription, a model download, the shell's status subscription, a session stream, a model stream) ends in one of these ways. Every example is a frozen fixture in `crates/proto/fixtures/v0/`.
 
 - **Its own last event.** A model stream's chunk with `stop`, a download's event with `outcome`, a session stream's `session_ended`.
 - **The caller unsubscribes** (or cancels a model stream). The answer is `unsubscribed {}` (or `cancelled {}`); no other end is sent.
@@ -42,7 +42,7 @@ A client still reads `subscription_ended` on either kind as the end.
 
 ## The client
 
-`Subscription::ended()` gives the reason once the event has been read. `LiveQuery::changed()` and `EventStream::next()` return `None`, and their `ended()` gives the reason (`None` there after a dropped connection). `ModelStream::next()` and `DownloadStream::next()` return `Err(ClientError::Ended(reason))` and then `None`. `SessionStream::next()` returns `SessionUpdate::Ended(reason)` and then `None`; a `subscription_ended` on it with `revoked`, `access_lost` or `engine_shutdown` gives the same `Ended`, and with `other` a `None` with no `Ended`, read as a dropped connection (subscribe again from `last_seq()`). Dropping a `LiveQuery` or `EventStream` the engine ended sends no unsubscribe. When the shell's status subscription ends, `Live::system` becomes `None` until the next connection subscribes again.
+`Subscription::ended()` gives the reason once the event has been read. `LiveQuery::changed()`, `EventStream::next()` and `SettingsStream::next()` return `None`, and their `ended()` gives the reason (`None` there after a dropped connection). `ModelStream::next()` and `DownloadStream::next()` return `Err(ClientError::Ended(reason))` and then `None`. `SessionStream::next()` returns `SessionUpdate::Ended(reason)` and then `None`; a `subscription_ended` on it with `revoked`, `access_lost` or `engine_shutdown` gives the same `Ended`, and with `other` a `None` with no `Ended`, read as a dropped connection (subscribe again from `last_seq()`). Dropping a `LiveQuery`, `EventStream` or `SettingsStream` the engine ended sends no unsubscribe. When the shell's status subscription ends, `Live::system` becomes `None` and what it told is forgotten (connection and file states, `account_changes()`, `remote_state()`), as after a dropped connection, until the next connection subscribes again.
 
 ## Testing
 
@@ -50,6 +50,6 @@ The test engine sends these ends:
 
 - Purging a session (`sessions.purge`) ends its streams with `session_ended` (`purged`); nothing more is sent.
 - `TestEngine::revoke_all()`: every stream its tokens opened ends `revoked`; a model stream with `stop: cancelled`, a session stream with `session_ended` (`revoked`). Every end is sent, even into a full outbox.
-- Granting an app again with a manifest that no longer lets it read a schema (a listed schema dropped, or the `sql` capability gone): its live queries on that schema end `access_lost`; the others go on.
+- Granting an app again with a manifest that no longer lets it read a schema (a listed schema dropped, or the `sql` capability gone): its live queries on that schema end `access_lost`; the others go on. The test engine sends `access_lost` only for live queries.
 - `TestEngine::end_subscriptions(reason)`: every open subscription ends with `reason`, the shell's too; a model stream with `stop: cancelled`, a session stream with `session_ended` for `revoked` and `access_lost`, and with `subscription_ended` otherwise (`engine_shutdown` included). Use `EngineShutdown` and then `go_offline()` to play an engine shutting down. `system.shutdown` alone ends nothing in the test engine, and `go_offline()` drops connections with no end event, like a crash.
 - None of these ends is missed by a subscription answered just before it: the test engine checks again once it holds the subscription. An engine must do the same, or hold its subscriptions before it answers.
