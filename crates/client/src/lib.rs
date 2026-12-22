@@ -27,17 +27,20 @@
 //! watch do not, so they can be awaited from any executor, including a UI
 //! framework's own.
 
+mod account;
 mod actor;
 mod agents;
 mod blobs;
 mod connections;
 mod events;
 mod files;
+mod identity;
 mod models;
 mod options;
 mod permissions;
 mod queue;
 mod scoped;
+mod settings;
 mod sql;
 mod transport;
 
@@ -106,6 +109,7 @@ pub enum ClientError {
     Overflowed,
 }
 
+pub use account::AccountCalls;
 pub use agents::{Agents, SessionStream, SessionUpdate};
 pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
@@ -116,6 +120,7 @@ pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
 pub use permissions::Permissions;
 pub use queue::{MAX_QUEUED, MAX_QUEUED_BYTES};
 pub use scoped::AppClient;
+pub use settings::{Settings, SettingsStream};
 pub use sql::{LiveQuery, Sql};
 #[cfg(windows)]
 pub use transport::pipe_connector;
@@ -204,6 +209,8 @@ pub struct Client {
     files_live: watch::Receiver<FileChangeStates>,
     /// The same watch's sender, so a purge can drop an app's changes.
     files_tx: std::sync::Arc<watch::Sender<FileChangeStates>>,
+    /// The account's and the remote switch's latest events.
+    shell: std::sync::Arc<account::ShellWatches>,
     /// How long this handle's calls wait for a reply.
     timeout: options::CallTimeout,
 }
@@ -220,7 +227,9 @@ impl Client {
         let (files_tx, files_live) = watch::channel(FileChangeStates::new());
         let files_tx = std::sync::Arc::new(files_tx);
         let timeout = options::CallTimeout::Default(options.call_timeout);
+        let shell = std::sync::Arc::new(account::ShellWatches::default());
         let watches = actor::Watches {
+            shell: std::sync::Arc::clone(&shell),
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
             files: std::sync::Arc::clone(&files_tx),
@@ -238,6 +247,7 @@ impl Client {
             connections_tx,
             files_live,
             files_tx,
+            shell,
             timeout,
         }
     }
@@ -307,6 +317,12 @@ impl Client {
     /// folders, and their undo.
     pub fn files(&self) -> Files {
         Files::new(self.clone(), None)
+    }
+
+    /// The `settings` interface, as the shell: the window's own settings,
+    /// or an app's with [`Settings::of`].
+    pub fn settings(&self) -> Settings {
+        Settings::new(self.clone(), None)
     }
 
     /// The agents interface, as the shell: every app's sessions.
@@ -411,66 +427,6 @@ impl Client {
     pub async fn status(&self) -> Result<SystemStatus, ClientError> {
         match self.call(Call::SystemStatus).await? {
             Reply::Status(status) => Ok(status),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// The person's Isonomic ID, made by the engine on first need. Shell
-    /// only. `identity_unavailable` carries a plain message to show as is.
-    pub async fn identity(&self) -> Result<isonomic_proto::identity::Identity, ClientError> {
-        let call = Call::IdentityGet(Default::default());
-        match self.call(call).await? {
-            Reply::Identity(identity) => Ok(identity),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// The recovery kit: the 24 words and the kit document. Shell only.
-    /// `person_asked` must be true, set only when the person asked for the
-    /// kit in the window; otherwise `recovery_refused`. The words'
-    /// `Debug` is redacted; never log `words.reveal()`.
-    pub async fn kit_export(
-        &self,
-        person_asked: bool,
-    ) -> Result<isonomic_proto::identity::RecoveryKit, ClientError> {
-        let call = Call::IdentityKitExport(isonomic_proto::identity::KitExport { person_asked });
-        match self.call(call).await? {
-            Reply::RecoveryKit(kit) => Ok(kit),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// Take the person's ID back from a saved kit and its words. The kit is
-    /// spent: the reply's new words and document replace it. Shell only;
-    /// refusals are `recovery_refused` with a plain message.
-    pub async fn kit_restore(
-        &self,
-        restore: isonomic_proto::identity::KitRestore,
-    ) -> Result<isonomic_proto::identity::KitRestored, ClientError> {
-        match self.call(Call::IdentityKitRestore(restore)).await? {
-            Reply::KitRestored(restored) => Ok(restored),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// The person confirmed they saved the current kit. Shell only.
-    pub async fn kit_saved(&self) -> Result<(), ClientError> {
-        match self
-            .call(Call::IdentityKitSaved(Default::default()))
-            .await?
-        {
-            Reply::Done {} => Ok(()),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
-    /// Whether the current kit was saved and exported, and when. Shell only.
-    pub async fn kit_status(&self) -> Result<isonomic_proto::identity::KitStatus, ClientError> {
-        match self
-            .call(Call::IdentityKitStatus(Default::default()))
-            .await?
-        {
-            Reply::KitStatus(status) => Ok(status),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
