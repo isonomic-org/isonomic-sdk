@@ -18,6 +18,7 @@ pub(crate) async fn subscribe(state: &Arc<State>, conn: &mut Conn, id: u64, toke
     let subscription = conn.open_subscription();
     let mut changes = state.changes.subscribe();
     let mut connection_changes = state.connection_changes.subscribe();
+    let mut skill_changes = state.skills.changes.subscribe();
     let mut file_changes = state.file_changes.subscribe();
     let mut account_changes = state.account_changes.subscribe();
     let mut remote_changes = state.remote_changes.subscribe();
@@ -33,7 +34,7 @@ pub(crate) async fn subscribe(state: &Arc<State>, conn: &mut Conn, id: u64, toke
         ))
         .await;
     let events = conn.out.clone();
-    // Service changes, and connection and file changes for the
+    // Service changes, and connection, skill and file changes for the
     // shell.
     let task = tokio::spawn(async move {
         loop {
@@ -47,6 +48,11 @@ pub(crate) async fn subscribe(state: &Arc<State>, conn: &mut Conn, id: u64, toke
                 },
                 change = connection_changes.recv() => match change {
                     Ok(change) => Event::Connection(change),
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => return,
+                },
+                change = skill_changes.recv() => match change {
+                    Ok(change) => Event::Skill(change),
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(_) => return,
                 },

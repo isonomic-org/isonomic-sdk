@@ -408,7 +408,8 @@ mod tests {
 
     #[test]
     fn a_token_is_void_once_its_approval_ends_without_a_decision() {
-        let mut agents = AgentsState::default();
+        let mut agents =
+            AgentsState::with_skills(std::sync::Arc::new(harness_skills::MemorySkills::new()));
         let (app, session, approval) = waiting(&mut agents);
         agents.mint(Some(CHAT), &session, &approval).unwrap();
         assert_eq!(agents.actions.minted.len(), 1);
@@ -423,7 +424,8 @@ mod tests {
 
     #[test]
     fn a_checked_token_is_spent_only_by_an_answer_the_host_takes() {
-        let mut agents = AgentsState::default();
+        let mut agents =
+            AgentsState::with_skills(std::sync::Arc::new(harness_skills::MemorySkills::new()));
         let app = agents.app(CHAT);
         let created = agents::answer(
             &agents.memory,

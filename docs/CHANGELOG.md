@@ -2,6 +2,17 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: skills on the wire (#60)
+
+**Wire: additive, protocol version 0.** A new interface, `skills` (`docs/interfaces/skills.md`), for the skills the engine keeps and offers to agent sessions. Eight methods: `skills.list` and `skills.get` (an app for what is enabled for it; the shell for every kept skill), `skills.put` (propose a new personal skill, which is off until approved; the shell, or an app whose manifest allows it, with a user-action token), and for the shell alone `skills.approve` (with a user-action token), `skills.enable`, `skills.pin`, `skills.remove` and `skills.user_action`, which mints the person's token for one put or one approval of one skill and answers `user_action { token }`. Two replies, `skills` and `skill`; one event, `skill`, sent to the shell on its status subscription when a kept skill changes, a skill an agent saved with `skill_save` included; two error codes, `skill_exists` and `invalid_skill`. The manifest's `agents` capability gains an optional `skills` (`{}` or `{ "save": true }`): without it an app reaches no skill call and its sessions are offered no skill; without `save` it calls no `skills.put` and its sessions are not offered `skill_save`, whatever a preset says. `auth::Interface` gains `Skills`; `auth::authorize_skills(manifest)` and `auth::authorize_skill_save(manifest)` are the checks the engine makes. An older engine answers the new methods with `unknown_method`; an older client skips the event. Fixtures: `skills.jsonl`, and two manifests in `apps.jsonl`.
+
+New in the client: `Client::skills()` and `AppClient::skills()` (`Skills`), with `Skills::changes()`, a watch of every `skill` event folded by root and name, on the shell's handle only (`None` on an app's: an app lists again). New in the test engine: `TestEngine::skills()` (`FakeSkills`), backed by the harness's in-memory skill store, which the test engine's agent host now offers skills from; the host offers `skill_save` only to sessions of an app whose newest manifest has `agents.skills.save`, after a fresh host too. The testkit now also depends on `harness-skills`, at the harness commit the other harness crates are pinned to. New conformance checks: `skills.shell_only`, `skills.approve_needs_person`, `skills.scoped`, `skills.put_rules` and `skills.round_trip`; `tokens.shell_only` and `tokens.every_interface` cover the new methods.
+
+- **Engine:** serve `skills.*` from the skill store the agent host is given, as `docs/interfaces/skills.md`, "What the engine does", sets out: `skills.put` and `skill_save` end in the same proposal; the store answers nothing for an app whose manifest has no `agents.skills`; **`skill_save` is never offered to a session of an app whose manifest lacks `agents.skills.save`** (answer `ScopeResolver::may_save_skills` from `auth::authorize_skill_save`), and nothing such a session proposes is kept; each change sends a `skill` event to the shell; `skills.user_action` mints random, single-use tokens only for what the decider can act on, and they are verified for an app's `skills.put` and for `skills.approve`. Run the new conformance checks.
+- **Window:** list skills with `skills().list(None)`, keep the list current from `skills().changes()`, show a proposed skill's whole text (`skills().get`) before the person approves it, mint the person's token with `skills().user_action` when they act (handing an app the one for its put), and call `approve`, `enable`, `pin` and `remove` after the person acts. **Apps:** add `skills` to `AgentsAccess` to be offered skills, with `save: true` to propose them or to let sessions save them.
+- **Breaking for Rust:** `manifest::AgentsAccess` has a new field `skills`: code that builds it with a struct literal adds `..Default::default()` (or `skills: None`). A `match` on `auth::Interface` needs its `_` arm (the enum is non-exhaustive).
+- **Token type:** the skills token is the shared `agents::UserActionToken` (a plain string on the wire): `PutSkill.user_action` and `ApproveSkill.user_action` are `Option<UserActionToken>`, `Skills::user_action` and `FakeSkills::user_action` return one, and `Skills::put` and `Skills::approve` take `Option<&UserActionToken>`.
+
 ## Unreleased: answering a question carries the person's token (needs-master)
 
 **Additive wire change, protocol version unchanged.** `questions.answer` takes an optional `user_action`, as `approvals.decide` does, and the new shell-only `questions.user_action { session, question, app? }` answers `user_action { token }`: the person's token for one open question of one session, for one decider (the app named, or the shell). It is minted only while the question is open and the decider may answer it (`not_found` otherwise), spent by the first answer the engine takes with it, void once the question is answered or closed, opaque, and never good for an approval, nor an approval's for a question. `proto::auth` refuses `questions.user_action` to every app token. `Debug` on `AnswerQuestion` never prints the token (`user_action` is a `UserActionToken`). The rules for both kinds of token are now in `docs/interfaces/user-actions.md`. Fixture lines id 250 to 254 in `agents-2.jsonl`.
@@ -47,39 +58,4 @@ Client: `Subscription::ended()`, `LiveQuery::ended()`, `EventStream::ended()` an
 
 - **Engine:** serve the interface, keeping every scope with the person's other data, and tell subscribers once a change is stored. **Window:** keep Settings, each app's settings, the window's size and the setup marker through `settings.*` instead of files in the Capsule directory, and draw from `settings.subscribe`. **Apps:** keep preferences through `AppClient::settings()`.
 
-## Unreleased: the account, its computers and email sign-in
-
-**Wire, additive.** New shell-only `account` interface (`docs/interfaces/account.md`): `account.get`, `devices`, `rename_device`, `remove_device`, `add_device_begin`, `add_device_finish`, `methods`, `email_begin`, `email_verify`, `email_create`, `email_join`, `email_change_begin`, `email_change_finish`, `email_remove`, `email_strict`, `sign_out`, `close_begin`, `close_finish` and `export`. Changes arrive as `account_change` events on the shell's status subscription. New error codes `code_wrong`, `code_expired`, `rate_limited`, `service_unreachable` and `account_refused`; an older client decodes them as `unrecognized`. `proto::account` gains `check` (run first on every call), `needs_network`, `check_email`, `check_code` and `check_device_name`; a typed code is a `OneTimeCode`, whose `Debug` is redacted. New fixture file `account.jsonl` (ids 730 to 759). Client: `Client::account()` (`AccountCalls`, with `changes()`); the identity calls moved to `crates/client/src/identity.rs`, unchanged. Test engine: `TestEngine::account()` (`FakeAccount`) with a scripted sign-in service. Conformance: `account.local`, `account.checked`; `tokens.shell_only` and `tokens.every_interface` cover the new calls from their fixtures.
-
-- **Engine:** answer `account.get` from the local identity until the person signs in; serve the email calls through the sign-in service's client, only while "Only this device" is off; keep device names in the account's records; send `account_change`. **Window:** build Account and Devices on these calls; an engine without them answers `unknown_method`, so show sign-in as not available yet there.
-
-## Unreleased: "Only this device" is announced
-
-**Wire, additive.** New event `remote_state { on }` on the shell's status subscription each time the person turns the remote switch ("Only this device" on is `on: false`). The client keeps the latest in `Client::remote_state()`. The test engine sends it from `FakeModels::set_remote_enabled` and when `models.add_provider` turns the switch on, and its account follows the same switch. One fixture line in `account.jsonl`.
-
-- **Engine:** send `remote_state` each time the switch turns, including when connecting a provider turns it on. **Window:** draw "Only this device" from `Client::remote_state()` once announced; pause the account's checks while only this device is used.
-
-## Unreleased: `context_exceeded` for input over a model's context
-
-**Additive.** Input over what a model takes had no code of its own and came back as `model_unavailable`, which reads as transient. New error code `context_exceeded`: the input (or the reply so far) is over the model's context or input limit; not retryable as is. A `models.stream` whose messages are over the context and a `models.embed` input over its limit answer it; a reply that runs past the context ends with a last chunk `stop: error` whose `error` has it. `too_large` keeps its meaning for a reply or chunk that does not fit one frame. A client from before this decodes the code as `unrecognized`. Three new fixture lines in `models.jsonl` (ids 240 and 241, and the chunk on subscription 40). The test engine gains `FakeModels::limit_input(model, Some(max_chars))`. In the client, the refusal is `ClientError::Engine` with code `ContextExceeded`; mid-stream, `ModelStream::next` returns `Ok(chunk)` with `chunk.error` set, and `ModelStream::text` turns that into `ClientError::Engine`.
-
-- **Engine:** answer input over a model's context with `context_exceeded`, not `model_unavailable`: before the stream when it can tell, as the error chunk otherwise. **Window, apps:** treat `context_exceeded` as final for that input: shorten it (drop old turns, split the text) or offer a model with a larger context; do not retry as for `model_unavailable`.
-
-## Unreleased: user-action tokens no longer appear in `Debug` output
-
-**No wire change**: a user-action token is still a plain string, and every fixture line reads and writes as before. In Rust every user-action token is now one type, `agents::UserActionToken`, whose `Debug` prints `UserActionToken(..)`, so a logged reply, request or frame never shows one. Its `==` compares two tokens of one length without stopping at the first differing byte.
-
-**Breaking for Rust:** build a token with `UserActionToken::new`, read it with `.as_str()` (or `.into_string()`).
-
-- `Reply::UserAction { token }` holds a `UserActionToken`.
-- `DecideApproval.user_action` and `RequestPermission.user_action` are `Option<UserActionToken>`.
-- Client: `Agents::user_action` returns a `UserActionToken`; `Agents::decide` and `Permissions::request` take `Option<&UserActionToken>`.
-- App crate: `AppContext::user_action` (`UserActionFuture`) yields a `UserActionToken`.
-- Testkit: `FakeAgents::user_action` and `FakePermissions::user_action` return a `UserActionToken`.
-
-What to do:
-
-- **Engine (isonomic-capsule):** build `Reply::UserAction` with `UserActionToken::new(..)`; read incoming tokens with `.as_str()`.
-- **Window (isonomic-desktop) and apps:** pass the token from `user_action` straight to `decide` / `request` as `Some(&token)`; drop any `.as_str()` or `String` conversion in between.
-
-Earlier entries: from the memory a model that does not fit needs, in the catalogue (#147) in `docs/CHANGELOG-archive-6.md`, then `docs/CHANGELOG-archive-5.md`, `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.
+Earlier entries: from the account, its computers and email sign-in in `docs/CHANGELOG-archive-7.md`, then `docs/CHANGELOG-archive-6.md`, `docs/CHANGELOG-archive-5.md`, `docs/CHANGELOG-archive-4.md`, `docs/CHANGELOG-archive-3.md`, `docs/CHANGELOG-archive-2.md` and `docs/CHANGELOG-archive.md`.

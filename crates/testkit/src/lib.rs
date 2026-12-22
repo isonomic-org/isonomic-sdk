@@ -17,6 +17,7 @@ mod account;
 mod account_email;
 mod agents;
 mod agents_map;
+mod agents_restart;
 mod blobs;
 mod catalogue;
 mod components;
@@ -36,6 +37,9 @@ mod presence;
 mod providers;
 mod recovery;
 mod settings;
+mod skills;
+mod skills_actions;
+mod skills_store;
 mod sql;
 mod status;
 mod system;
@@ -56,6 +60,7 @@ pub use oversize::Unsent;
 pub use permissions::FakePermissions;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
 pub use settings::FakeSettings;
+pub use skills::FakeSkills;
 pub use sql::{FakeSql, SqlCall};
 
 use std::collections::HashMap;
@@ -116,6 +121,8 @@ pub(crate) struct State {
     /// Lock `grants`, then `agents`, then `permissions`, when more than
     /// one is held.
     pub(crate) permissions: Mutex<permissions::PermissionsState>,
+    /// The skills the host offers and the window lists. Locked last.
+    pub(crate) skills: Arc<skills_store::Store>,
     /// Lock it last, after `permissions`.
     pub(crate) files: Mutex<files::FilesState>,
     /// Changes in linked folders, for every shell status subscription.
@@ -185,6 +192,7 @@ impl State {
         // Narrow before `grants` is let go: a permission granted meanwhile
         // would be checked against the new manifest and kept.
         permissions::narrow(self, &manifest);
+        skills::on_grant(self, &app, &manifest);
         drop(grants);
         ending::end_unreadable(self, &manifest);
         // A dropped folder's changes can no longer be undone.
@@ -231,6 +239,7 @@ impl TestEngine {
             services: vec![healthy("postgres", 1)],
             cold_start_ms: Some(150),
         };
+        let skills = Arc::new(skills_store::Store::default());
         Self {
             state: Arc::new(State {
                 system: Mutex::new(system),
@@ -253,7 +262,8 @@ impl TestEngine {
                 downloads: Mutex::new(downloads::DownloadsState::default()),
                 identity: Mutex::new(identity::IdentityState::default()),
                 faults: Mutex::new(HashMap::new()),
-                agents: Mutex::new(agents::AgentsState::default()),
+                agents: Mutex::new(agents::AgentsState::with_skills(skills.clone())),
+                skills,
                 connections: Mutex::new(connections::ConnectionsState::default()),
                 permissions: Mutex::new(permissions::PermissionsState::default()),
                 connection_changes: broadcast::channel(64).0,

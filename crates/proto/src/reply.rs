@@ -130,7 +130,8 @@ pub enum Reply {
     /// Answer to `identity.kit_status`. (`identity.kit_saved` answers
     /// `done`.)
     KitStatus(identity::KitStatus),
-    /// Answer to `approvals.user_action` and `questions.user_action`. `Debug`
+    /// Answer to `approvals.user_action`, `questions.user_action` and
+    /// `skills.user_action`. `Debug`
     /// never prints the token.
     UserAction {
         token: agents::UserActionToken,
@@ -154,6 +155,11 @@ pub enum Reply {
     /// Answer to `models.provider_add`. (`models.provider_remove` answers
     /// `done`.)
     Provider(providers::ModelProvider),
+    /// Answer to `skills.list`.
+    Skills(Vec<skills::Skill>),
+    /// Answer to `skills.get`, `skills.put`, `skills.approve`,
+    /// `skills.enable` and `skills.pin`. (`skills.remove` answers `done`.)
+    Skill(Box<skills::SkillDetail>),
     /// Answer to `files.changes`: one page, newest first. `next` is the
     /// cursor of the page after it, absent on the last.
     FileChanges {
@@ -242,6 +248,10 @@ pub enum Event {
     /// A tool server connection changed state. Sent to the shell on its
     /// status subscription (`system.subscribe`).
     Connection(connections::Connection),
+    /// A kept skill changed: proposed, approved, switched, pinned or
+    /// removed. The skill as it now stands. Sent to the shell on its
+    /// status subscription (`system.subscribe`).
+    Skill(skills::Skill),
     /// A change was made in a linked folder, or one changed state (it was
     /// undone, or can no longer be). Sent to the shell on its status
     /// subscription (`system.subscribe`).

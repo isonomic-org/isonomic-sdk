@@ -41,6 +41,7 @@ mod permissions;
 mod queue;
 mod scoped;
 mod settings;
+mod skills;
 mod sql;
 mod transport;
 
@@ -129,6 +130,7 @@ pub use permissions::Permissions;
 pub use queue::{MAX_QUEUED, MAX_QUEUED_BYTES};
 pub use scoped::AppClient;
 pub use settings::{Settings, SettingsStream};
+pub use skills::{SkillStates, Skills};
 pub use sql::{LiveQuery, Sql};
 #[cfg(windows)]
 pub use transport::pipe_connector;
@@ -230,6 +232,7 @@ pub struct Client {
     connections_live: watch::Receiver<ConnectionStates>,
     /// The same watch's sender, so `connections().remove` can drop an id.
     connections_tx: std::sync::Arc<watch::Sender<ConnectionStates>>,
+    skills_live: watch::Receiver<SkillStates>,
     files_live: watch::Receiver<FileChangeStates>,
     /// The same watch's sender, so a purge can drop an app's changes.
     files_tx: std::sync::Arc<watch::Sender<FileChangeStates>>,
@@ -248,6 +251,7 @@ impl Client {
         let (live_tx, live) = watch::channel(Live::default());
         let (connections_tx, connections_live) = watch::channel(ConnectionStates::new());
         let connections_tx = std::sync::Arc::new(connections_tx);
+        let (skills, skills_live) = watch::channel(SkillStates::new());
         let (files_tx, files_live) = watch::channel(FileChangeStates::new());
         let files_tx = std::sync::Arc::new(files_tx);
         let timeout = options::CallTimeout::Default(options.call_timeout);
@@ -256,6 +260,7 @@ impl Client {
             shell: std::sync::Arc::clone(&shell),
             live: live_tx,
             connections: std::sync::Arc::clone(&connections_tx),
+            skills,
             files: std::sync::Arc::clone(&files_tx),
         };
         let inbox = actor::Inbox {
@@ -269,6 +274,7 @@ impl Client {
             live,
             connections_live,
             connections_tx,
+            skills_live,
             files_live,
             files_tx,
             shell,
@@ -335,6 +341,12 @@ impl Client {
     /// any app's linked folders, kit switches and remembered approvals.
     pub fn permissions(&self) -> Permissions {
         Permissions::new(self.clone(), None)
+    }
+
+    /// The `skills` interface, as the shell: every kept skill, and the
+    /// calls that approve, switch, pin and remove one.
+    pub fn skills(&self) -> Skills {
+        Skills::new(self.clone(), None)
     }
 
     /// The `files` interface, as the shell: any app's changes in linked

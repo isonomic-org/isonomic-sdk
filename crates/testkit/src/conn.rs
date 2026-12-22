@@ -295,6 +295,12 @@ async fn dispatch(
                 Err(error) => failure(id, error),
             });
         }
+        Interface::Skills => {
+            return Some(match crate::skills::answer(state, app, call) {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            })
+        }
         _ => {}
     }
     Some(match call {
