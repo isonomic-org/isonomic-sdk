@@ -39,6 +39,14 @@ pub(crate) struct Sub {
     owner: Option<Token>,
 }
 
+/// How a connection was opened: by the window, which may speak for the
+/// shell, or for an app, every one of whose calls must carry its token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Opened {
+    Window,
+    App,
+}
+
 impl Sub {
     /// End the subscription: a stream with an end of its own (a
     /// generation) is stopped and sends it, any other stops sending.
@@ -63,6 +71,7 @@ pub(crate) type Subs = Mutex<HashMap<u64, Sub>>;
 #[derive(Clone)]
 pub(crate) struct Conn {
     pub(crate) out: mpsc::Sender<ServerMessage>,
+    opened: Opened,
     subs: Arc<Subs>,
     next_subscription: Arc<AtomicU64>,
     /// The apps that have called on this connection, told to the agent
@@ -176,6 +185,12 @@ fn admit(
     call: &Call,
 ) -> Result<Option<Grant>, WireError> {
     let grant: Option<Grant> = match token {
+        // Only the window's own connection speaks for the shell: a call
+        // without a token anywhere else is nobody's.
+        None if conn.opened == Opened::App => {
+            let message = "a call on an app's connection must carry the app's token";
+            return Err(WireError::new(ErrorCode::CapabilityDenied, message));
+        }
         None => None,
         Some(token) => match state.grants.lock().unwrap().get(token).cloned() {
             Some(grant) => Some(grant),
@@ -347,7 +362,7 @@ impl Lanes {
     }
 }
 
-pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
+pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>, opened: Opened) {
     let (mut reader, mut writer) = tokio::io::split(stream);
     let (out, mut outbox) = mpsc::channel::<ServerMessage>(256);
     // One message that does not fit never ends the writer: it is answered
@@ -365,6 +380,7 @@ pub(crate) async fn serve(stream: DuplexStream, state: Arc<State>) {
     let mut online = state.online.subscribe();
     let mut conn = Conn {
         out,
+        opened,
         subs: Arc::new(Mutex::new(HashMap::new())),
         next_subscription: Arc::new(AtomicU64::new(1)),
         apps: Arc::default(),

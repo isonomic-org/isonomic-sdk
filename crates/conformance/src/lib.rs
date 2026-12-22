@@ -10,12 +10,16 @@
 //! ```no_run
 //! # #[cfg(unix)]
 //! # async fn demo() {
-//! let socket = isonomic_client::unix_connector("/tmp/isonomic-test/engine.sock");
+//! let socket = isonomic_client::unix_connector("/tmp/isonomic-test/window.sock");
 //! let report = isonomic_conformance::run(socket).await;
 //! println!("{report}");
 //! report.assert_passed();
 //! # }
 //! ```
+//!
+//! An engine that serves the window endpoint and the engine endpoint runs
+//! `run_endpoints(window, engine)` instead: every check on the window's,
+//! then the [`ENDPOINT_CHECKS`] on the engine endpoint.
 //!
 //! Every check speaks the wire alone. It grants its own test apps through
 //! `apps.grant` (ids under `com.isonomic.conformance`), so it needs no
@@ -33,6 +37,7 @@ mod account;
 mod agents;
 mod blobs;
 mod connections;
+mod endpoints;
 mod files;
 mod frames;
 mod interfaces;
@@ -213,6 +218,54 @@ pub async fn run(connector: Connector) -> Report {
 
 /// Run the checks whose names pass `filter`, such as `|n| n.starts_with("blobs.")`.
 pub async fn run_only(connector: Connector, filter: impl Fn(&str) -> bool) -> Report {
+    match connect(connector).await {
+        Ok(target) => run_checks(&target, filter).await,
+        Err(report) => report,
+    }
+}
+
+/// Every check, as [`run`], given the window endpoint (`window`), and then
+/// the [`ENDPOINT_CHECKS`] on the engine endpoint (`engine`), where apps
+/// connect: a call without a token is refused there, and an app's token
+/// still works. An engine runs this one when it serves both.
+pub async fn run_endpoints(window: Connector, engine: Connector) -> Report {
+    let target = match connect(window).await {
+        Ok(target) => target,
+        Err(report) => return report,
+    };
+    let mut report = run_checks(&target, |_| true).await;
+    for check in ENDPOINT_CHECKS {
+        let run = (check.run)(target.shell.clone(), engine.clone());
+        let outcome = tokio::time::timeout(CHECK_LIMIT, run)
+            .await
+            .unwrap_or_else(|_| Err(format!("no result within {CHECK_LIMIT:?}")));
+        report.results.push((check.name, outcome));
+    }
+    report
+}
+
+type EndpointRun = fn(Client, Connector) -> Pin<Box<dyn Future<Output = Outcome>>>;
+
+/// One named check on the engine endpoint.
+pub struct EndpointCheck {
+    pub name: &'static str,
+    run: EndpointRun,
+}
+
+/// The checks [`run_endpoints`] adds after [`CHECKS`].
+pub const ENDPOINT_CHECKS: &[EndpointCheck] = &[
+    EndpointCheck {
+        name: "endpoints.tokenless_refused",
+        run: |shell, engine| Box::pin(endpoints::tokenless_refused(shell, engine)),
+    },
+    EndpointCheck {
+        name: "endpoints.token_carried",
+        run: |shell, engine| Box::pin(endpoints::token_carried(shell, engine)),
+    },
+];
+
+/// The shell's connection, once it is up.
+async fn connect(connector: Connector) -> Result<Target, Report> {
     let options = Options::new("isonomic-conformance")
         .with_reconnect_min(Duration::from_millis(10))
         .with_reconnect_max(Duration::from_millis(200));
@@ -228,11 +281,14 @@ pub async fn run_only(connector: Connector, filter: impl Fn(&str) -> bool) -> Re
     let connected = matches!(waiting.await, Ok(Ok(_)));
     if !connected {
         let why = format!("no connection within {CHECK_LIMIT:?}");
-        return Report {
+        return Err(Report {
             results: vec![("connect", Err(why))],
-        };
+        });
     }
-    let target = Target { connector, shell };
+    Ok(Target { connector, shell })
+}
+
+async fn run_checks(target: &Target, filter: impl Fn(&str) -> bool) -> Report {
     let mut results = Vec::new();
     for check in CHECKS.iter().filter(|c| filter(c.name)) {
         let outcome = tokio::time::timeout(CHECK_LIMIT, (check.run)(target.clone()))
