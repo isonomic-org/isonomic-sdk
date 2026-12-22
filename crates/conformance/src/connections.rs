@@ -6,7 +6,8 @@
 //! the shell gets.
 //!
 //! The one connection added is a remote server at an unused local port,
-//! removed again at once. No check signs in or names a real server.
+//! removed again at once. No check signs in or names a real server; the
+//! built-in connectors named are ones no catalogue holds.
 
 use std::collections::HashSet;
 
@@ -49,6 +50,33 @@ pub async fn round_trip(target: Target) -> Outcome {
         ErrorCode::ConnectionNotFound,
         "remove twice",
     )
+}
+
+/// A built-in server naming a connector the engine's catalogue does not
+/// hold, or a connector that is no catalogue key at all: `bad_request`,
+/// and nothing is added.
+pub async fn builtin_unknown(target: Target) -> Outcome {
+    let connections = target.shell.connections();
+    for (connector, what) in [
+        ("conformance-no-such-connector", "an unknown connector"),
+        ("Conformance Connector", "a malformed connector"),
+    ] {
+        let add = AddConnection {
+            name: "Conformance".into(),
+            key: None,
+            server: Server::Builtin {
+                connector: connector.into(),
+            },
+            secret: None,
+        };
+        let answer = connections.add(add).await;
+        if let Ok(added) = &answer {
+            // Leave nothing behind for the checks after this one.
+            let _ = connections.remove(&added.id).await;
+        }
+        refused(answer, ErrorCode::BadRequest, what)?;
+    }
+    Ok(())
 }
 
 /// An id the engine never minted: `connection_not_found` everywhere.
