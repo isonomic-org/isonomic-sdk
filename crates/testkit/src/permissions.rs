@@ -469,3 +469,14 @@ impl FakePermissions {
 #[cfg(test)]
 #[path = "permissions_at_once.rs"]
 mod at_once;
+
+impl crate::TestEngine {
+    /// Linked folders, kit switches and the grants behind them: the scratch
+    /// root, the person's user-action tokens, and what the window was asked
+    /// to show.
+    pub fn permissions(&self) -> FakePermissions {
+        FakePermissions {
+            state: Arc::clone(&self.state),
+        }
+    }
+}

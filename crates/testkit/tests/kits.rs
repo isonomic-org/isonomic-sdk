@@ -28,6 +28,7 @@ fn manifest(kits: &[&str]) -> Manifest {
         capabilities: Capabilities {
             agents: Some(AgentsAccess {
                 kits: kits.iter().map(|k| k.to_string()).collect(),
+                ..Default::default()
             }),
             ..Default::default()
         },
@@ -225,4 +226,45 @@ async fn remember_for_the_session_covers_the_next_call_there_only() {
     let code = refused.map(|e| e.code.as_str());
     assert_eq!(code, Some(files_errors::NOT_LINKED));
     assert!(agents.approvals(None).await.unwrap().is_empty());
+}
+
+/// A session's remembered answer rests on the grant it was given under:
+/// granted again, even with the same access as before, the folder starts
+/// over and the next change in it is asked.
+#[tokio::test]
+async fn a_remembered_answer_does_not_outlive_its_grant() {
+    let engine = TestEngine::new();
+    let chat = app(&engine, &["files"]);
+    let agents = chat.agents();
+    link_design(&engine).await;
+    let session = agents.create("test").await.unwrap();
+    write(&engine, "a.md");
+    agents.send_text(&session, "Write a.").await.unwrap();
+    let approval = agents.approvals(None).await.unwrap()[0]
+        .request
+        .approval
+        .clone();
+    let person = engine.agents().user_action(Some(CHAT), &session, &approval);
+    let decide = DecideApproval {
+        session: session.clone(),
+        approval,
+        decision: DecisionInput::Allow,
+        user_action: Some(person),
+        remember: Some(Remember::Session),
+    };
+    agents.decide_with(decide).await.unwrap();
+    assert_eq!(remembered(&engine, &session), Some(Remember::Session));
+    // Read only, then read and write again: the same folder, the same id.
+    let shell = engine.client().permissions();
+    let path = engine.permissions().scratch_root().join("Design");
+    for access in [FolderAccess::Read, FolderAccess::ReadWrite] {
+        let path = path.to_string_lossy().into_owned();
+        let link = grant(Grantable::Folder(LinkFolder { path, access }));
+        shell.grant(link).await.unwrap();
+    }
+    write(&engine, "b.md");
+    agents.send_text(&session, "Write b.").await.unwrap();
+    let pending = agents.approvals(None).await.unwrap();
+    assert_eq!(pending.len(), 1, "the change is asked again");
+    assert_eq!(pending[0].session, session);
 }

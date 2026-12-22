@@ -3,7 +3,9 @@
 
 use isonomic_proto::agents::{LiveDelta, Seq, SessionEvent};
 use isonomic_proto::models::{DownloadOutcome, DownloadProgress};
-use isonomic_proto::{Event, ModelChunk, Rows, SqlValue, StopReason};
+use isonomic_proto::{
+    Event, ModelChunk, Rows, SqlValue, StopReason, SubscriptionEndReason, SubscriptionEnded,
+};
 
 use super::*;
 
@@ -166,6 +168,23 @@ async fn a_full_model_stream_still_gets_its_stop_chunk() {
         last = Some(event);
     }
     assert_eq!((read, last), (MAX_QUEUED + 1, Some(stop)));
+    assert!(!rx.overflowed());
+}
+
+#[tokio::test]
+async fn a_full_stream_still_gets_its_subscription_ended() {
+    let (tx, mut rx) = queue();
+    for seq in 1..=MAX_QUEUED as u64 {
+        assert_eq!(tx.push(session_event(seq), 10), Pushed::Kept);
+    }
+    let end = Event::SubscriptionEnded(SubscriptionEnded::new(SubscriptionEndReason::Revoked));
+    assert_eq!(tx.push(end.clone(), 10), Pushed::Kept);
+    drop(tx);
+    let mut last = None;
+    while let Some(event) = rx.recv().await {
+        last = Some(event);
+    }
+    assert_eq!(last, Some(end));
     assert!(!rx.overflowed());
 }
 

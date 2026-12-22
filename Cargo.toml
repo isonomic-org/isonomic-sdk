@@ -33,6 +33,12 @@ sha2 = "0.10"
 harness-core = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }
 # The host the testkit runs agent sessions on, at the same commit.
 harness-host = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }
+# The preset parser, at the same commit: the testkit reads a preset's
+# prompt section ids on `presets.put`.
+harness-preset = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }
+# The skill format, the in-memory skill store and its contract suite, which
+# the testkit's skills interface runs on, at the same commit.
+harness-skills = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }
 isonomic-app = { path = "crates/app" }
 # The in-memory grants the testkit's host checks, at the same commit.
 harness-toolkit = { git = "https://github.com/isonomic-org/isonomic-harness.git", rev = "25a19d8957bd171787e95c71a704c09173d62a73" }

@@ -10,6 +10,9 @@ use isonomic_proto::{Call, Event, Reply, Token};
 
 use crate::{Client, ClientError, Subscription};
 
+#[path = "user_actions.rs"]
+mod user_actions;
+
 /// Agent session calls, made as the shell or under an app's token.
 #[derive(Clone)]
 pub struct Agents {
@@ -47,6 +50,8 @@ impl Agents {
             title: None,
             location_opt_in: false,
             model: None,
+            project: None,
+            components: None,
         })
         .await
     }
@@ -233,6 +238,10 @@ impl Agents {
         self.done(Call::ApprovalsDecide(decision)).await
     }
 
+    /// Answer an open question. `answer.user_action` is the token the
+    /// window minted when the person answered (`question_user_action`);
+    /// an engine that checks answers refuses one without it
+    /// (`missing_user_action`).
     pub async fn answer(&self, answer: AnswerQuestion) -> Result<(), ClientError> {
         self.done(Call::QuestionsAnswer(answer)).await
     }
@@ -336,26 +345,6 @@ impl Agents {
         }
     }
 
-    /// Shell only: the user-action token for a person's decision on
-    /// `approval` in `session`, for `app` to pass to `decide` (the shell's
-    /// own when `None`). The window calls this when the person acts.
-    pub async fn user_action(
-        &self,
-        session: &SessionId,
-        approval: &ApprovalId,
-        app: Option<&str>,
-    ) -> Result<UserActionToken, ClientError> {
-        let call = Call::ApprovalsUserAction(MintUserAction {
-            session: session.clone(),
-            approval: approval.clone(),
-            app: app.map(AppId::from),
-        });
-        match self.call(call).await? {
-            Reply::UserAction { token } => Ok(token),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    }
-
     pub async fn artifacts(&self, session: &SessionId) -> Result<Vec<ArtifactEvent>, ClientError> {
         let session = session.clone();
         match self
@@ -379,8 +368,11 @@ pub enum SessionUpdate {
     /// Reply text as it streams. Drop deltas once the `assistant` event for
     /// their step arrives.
     Delta(LiveDelta),
-    /// The session is gone (purged): nothing more will come, and `next`
-    /// then returns `None`. Do not subscribe again. A `None` with no
+    /// The stream is over: nothing more will come, and `next` then
+    /// returns `None`. `Purged`: the session is gone; do not subscribe
+    /// again. `Revoked`: subscribe again only under a new token.
+    /// `AccessLost`: only once the manifest allows it again.
+    /// `EngineShutdown`: from `last_seq()` after reconnecting. A `None` with no
     /// `Ended` before it means the connection dropped: subscribe again from
     /// `last_seq()`.
     Ended(EndReason),
@@ -437,8 +429,10 @@ impl SessionStream {
         self.last_seq
     }
 
-    /// The next update. After a purge, `Ended` and then `None`; a `None`
-    /// without `Ended` means the connection dropped.
+    /// The next update. When the engine ends the stream, `Ended` with the
+    /// reason and then `None`; a `None` without `Ended` means the
+    /// connection dropped (or the engine ended it for a reason sessions do
+    /// not have): subscribe again from `last_seq()`.
     pub async fn next(&mut self) -> Option<SessionUpdate> {
         if self.ended {
             return None;
@@ -478,6 +472,21 @@ impl SessionStream {
                     self.ended = true;
                     return Some(SessionUpdate::Ended(end.reason));
                 }
+                // An engine ends a session stream with `session_ended`; a
+                // general end with a reason sessions have reads the same
+                // way. Any other ends it as a dropped connection does: no
+                // `Ended`, so the caller subscribes again from `last_seq()`.
+                Event::SubscriptionEnded(end) => {
+                    use isonomic_proto::SubscriptionEndReason as Why;
+                    self.ended = true;
+                    let reason = match end.reason {
+                        Why::Revoked => EndReason::Revoked,
+                        Why::AccessLost => EndReason::AccessLost,
+                        Why::EngineShutdown => EndReason::EngineShutdown,
+                        _ => return None,
+                    };
+                    return Some(SessionUpdate::Ended(reason));
+                }
                 _ => continue,
             }
         }
@@ -497,8 +506,10 @@ impl std::fmt::Debug for SessionStream {
 
 impl Drop for SessionStream {
     fn drop(&mut self) {
-        // Closed already if it overflowed.
-        if !self.events.release() {
+        // Closed already if it overflowed, and the engine ended it after
+        // a `session_ended` or `subscription_ended`: either way there is
+        // nothing to unsubscribe from.
+        if !self.events.release() || self.ended {
             return;
         }
         let call = Call::SessionsUnsubscribe {
