@@ -31,13 +31,16 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/permissions.jsonl"),
     include_str!("../../proto/fixtures/v0/memory.jsonl"),
     include_str!("../../proto/fixtures/v0/skills.jsonl"),
+    // The device link's frames and refusals: no requests, listed so the
+    // list stays whole.
+    include_str!("../../proto/fixtures/v0/link.jsonl"),
     include_str!("../../proto/fixtures/v0/files.jsonl"),
     include_str!("../../proto/fixtures/v0/settings.jsonl"),
     include_str!("../../proto/fixtures/v0/account.jsonl"),
 ];
 
 /// Every call in the fixtures, in order.
-fn fixture_calls() -> Result<Vec<Call>, String> {
+pub(crate) fn fixture_calls() -> Result<Vec<Call>, String> {
     let mut calls = Vec::new();
     for line in FIXTURES.iter().flat_map(|f| f.lines()) {
         if !line.contains(r#""type":"request""#) {

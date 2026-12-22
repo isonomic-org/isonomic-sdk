@@ -56,7 +56,9 @@ impl Remote {
 
 fn app_of(caller: Caller<'_>) -> Option<String> {
     match caller {
-        Caller::Shell => None,
+        // A device never streams a model itself (`models.stream` is not on
+        // its allow-list), so nothing of its is counted here.
+        Caller::Shell | Caller::Remote { .. } => None,
         Caller::App { id, .. } => Some(id.to_string()),
     }
 }

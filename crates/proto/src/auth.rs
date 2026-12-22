@@ -15,14 +15,19 @@
 //! token, and so are `sessions.purge`, `permissions.grant`,
 //! `permissions.revoke`, `files.undo`, the skill calls that change a kept
 //! skill, and the shell's memory calls (`memory.export`, `settings`,
-//! `configure`, `user_action`).
+//! `configure`, `user_action`). A call over the device link comes from a
+//! [`Caller::Remote`], checked against the allow-list in [`crate::remote`]
+//! and never against the shell's or an app's rules.
 
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
 use crate::memory::ScopeKind;
 use crate::{agents, files, permissions, skills, Call, ErrorCode, WireError};
 
+#[path = "auth_models.rs"]
+mod models;
 #[path = "auth_scopes.rs"]
 mod scopes;
+pub use models::{authorize_model, session_models};
 use scopes::{app_scope, named_scope, names_no_app, skills_of};
 pub use scopes::{authorize_skill_save, authorize_skills, memory_reaches, memory_scope};
 
@@ -102,6 +107,14 @@ pub enum Caller<'a> {
         id: &'a str,
         capabilities: &'a Capabilities,
     },
+    /// Another of the person's devices, over the device link. The link sets
+    /// it from the device key its handshake proved (`device`, the key's
+    /// fingerprint) and the roles this host gives that device; a client
+    /// cannot claim it or avoid it. Never the shell.
+    Remote {
+        device: &'a str,
+        roles: &'a [crate::remote::Role],
+    },
 }
 
 fn denied(app: &str, what: impl std::fmt::Display) -> WireError {
@@ -123,6 +136,9 @@ fn session_model(call: &Call) -> Option<&str> {
 /// call that leaves a choice to the engine (a default model, say) is
 /// checked again by the engine once it has chosen.
 pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
+    if let Caller::Remote { device, roles } = caller {
+        return crate::remote::authorize(device, roles, call);
+    }
     let Caller::App { id, capabilities } = caller else {
         let bad = |why: &str| Err(WireError::new(ErrorCode::BadRequest, why));
         return match call {
@@ -431,38 +447,4 @@ pub fn too_large(size: u64, max: u64) -> WireError {
         ErrorCode::TooLarge,
         format!("{size} bytes is over the limit of {max}"),
     )
-}
-
-/// The check the engine makes once it knows which model a call runs on:
-/// the default it chose, and whether that model is remote.
-pub fn authorize_model(caller: Caller<'_>, model: &str, remote: bool) -> Result<(), WireError> {
-    let Caller::App { id, capabilities } = caller else {
-        return Ok(());
-    };
-    match &capabilities.models {
-        Some(access) if access.permits(model, remote) => Ok(()),
-        Some(access) if access.names(model) => Err(denied(id, "use remote models")),
-        _ => Err(denied(id, format_args!("use model {model}"))),
-    }
-}
-
-/// Every model a session from `sessions.create` may run on, each for the
-/// engine to check with [`authorize_model`] once it knows where the model
-/// runs. The reply model is the one the call names (`named`) when it names
-/// one, else the `[model] id` of a preset of the app's own (`own`): a named
-/// model replaces the preset's, which then never runs. The preset's
-/// `title_model` is listed either way, since the title step runs on it
-/// whatever the call names. `own` is `None` for a built-in preset, which is
-/// the engine's choice. Each model is listed once, reply model first.
-pub fn session_models<'a>(
-    named: Option<&'a str>,
-    own: Option<(&'a str, Option<&'a str>)>,
-) -> Vec<&'a str> {
-    let reply = named.or(own.map(|(id, _)| id));
-    let title = own.and_then(|(_, title)| title);
-    let mut models: Vec<&str> = reply.into_iter().collect();
-    if let Some(title) = title.filter(|t| !models.contains(t)) {
-        models.push(title);
-    }
-    models
 }

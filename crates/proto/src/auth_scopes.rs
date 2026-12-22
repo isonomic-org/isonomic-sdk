@@ -71,10 +71,12 @@ pub(super) fn app_scope(app: &str, memory: &MemoryAccess, scope: &Scope) -> Resu
 /// names a memory by id (`get`, `edit`, `forget`, `resolve`) and before it
 /// lists or streams one; a memory it does not reach answers `not_found`.
 /// The shell reaches every memory; an app its own scope, and the person's
-/// when its manifest asks for it.
+/// when its manifest asks for it; another device none.
 pub fn memory_reaches(caller: Caller<'_>, stored: &Scope) -> bool {
-    let Caller::App { id, capabilities } = caller else {
-        return true;
+    let (id, capabilities) = match caller {
+        Caller::Shell => return true,
+        Caller::Remote { .. } => return false,
+        Caller::App { id, capabilities } => (id, capabilities),
     };
     let Some(memory) = &capabilities.memory else {
         return false;

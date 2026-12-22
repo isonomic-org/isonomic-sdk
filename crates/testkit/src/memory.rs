@@ -415,6 +415,8 @@ pub(crate) async fn dispatch(
             let app = match caller {
                 Caller::Shell => None,
                 Caller::App { id, .. } => Some(id.to_string()),
+                // Refused before here, by the allow-list.
+                Caller::Remote { .. } => unreachable!("memory stays at the host"),
             };
             let mut changes = state.memory.lock().unwrap().changes.subscribe();
             let subscription = conn.open_subscription();

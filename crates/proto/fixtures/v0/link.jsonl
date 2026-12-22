@@ -1,0 +1,16 @@
+{"type":"net.hello","versions":[0],"kind":"device","person":"id-7k3m9q","record":{"envelope":"device","payload":"cmVjb3Jk","signature":"c2ln"},"tip":{"position":3,"digest":"9c1d2e"}}
+{"type":"net.hello","versions":[0],"record":{"envelope":"device","payload":"aG9zdA","signature":"c2lnMg"},"tip":{"position":4,"digest":"a07b33"}}
+{"type":"net.log","entries":[{"envelope":"log","payload":"ZW50cnk","signature":"c2lnMw"}]}
+{"type":"net.ready","roles":["control"]}
+{"type":"net.ready","roles":[]}
+{"type":"net.refuse","code":"not_member"}
+{"type":"net.refuse","code":"expired_record"}
+{"type":"net.refuse","code":"fork"}
+{"type":"net.refuse","code":"removed"}
+{"type":"net.refuse","code":"not_allowed"}
+{"type":"net.refuse","code":"version"}
+{"type":"net.open","service":"wire"}
+{"type":"net.open","service":"roster"}
+{"type":"response","id":301,"error":{"code":"device_not_allowed","message":"device 4f2a91c7e0b3d5a8 may not call identity.get"}}
+{"type":"response","id":302,"error":{"code":"device_not_allowed","message":"device 4f2a91c7e0b3d5a8 may not send an app token"}}
+{"type":"response","id":303,"error":{"code":"model_not_local","message":"model hosted-large is not on this computer"}}

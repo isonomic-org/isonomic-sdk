@@ -23,6 +23,7 @@ mod catalogue;
 mod components;
 mod conn;
 mod connections;
+mod devices;
 mod downloads;
 mod ending;
 mod events;
@@ -51,6 +52,7 @@ pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
+pub use devices::RemotePeer;
 pub use downloads::{DownloadStep, MEMORY_FLOOR};
 pub use files::FakeFiles;
 /// harness-host, whose `MemoryHost` serves the agents interface here.
@@ -318,7 +320,7 @@ impl TestEngine {
                     ));
                 }
                 let (client_side, engine_side) = tokio::io::duplex(256 * 1024);
-                tokio::spawn(conn::serve(engine_side, state, opened));
+                tokio::spawn(conn::serve(engine_side, state, opened, None));
                 Ok(Box::new(client_side) as BoxedStream)
             })
         })

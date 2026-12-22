@@ -332,15 +332,20 @@ pub(crate) fn mint_reply(state: &crate::State, id: u64, call: Call) -> ServerMes
 pub(crate) fn answer(
     agents: &mut AgentsState,
     caller: Caller<'_>,
+    remote_app: Option<&str>,
     call: Call,
 ) -> Result<Reply, WireError> {
-    let host = agents.caller(caller);
+    let host = agents.caller(caller, remote_app);
     if matches!(call, Call::SessionsCreate(_) | Call::SessionsFork(_)) {
         return crate::components::answer(agents, &host, call);
     }
     let decider = match caller {
         Caller::Shell => None,
         Caller::App { id, .. } => Some(id),
+        // A device acts for the app in its connection's scope. It never
+        // decides an approval: `approvals.decide` is refused to it before
+        // here, by the allow-list.
+        Caller::Remote { .. } => remote_app,
     };
     let mut decide = match call {
         Call::ApprovalsDecide(decide) => decide,
@@ -465,7 +470,7 @@ mod tests {
             id: CHAT,
             capabilities: &capabilities,
         };
-        let answered = answer(&mut agents, chat, call("questions.answer", &params));
+        let answered = answer(&mut agents, chat, None, call("questions.answer", &params));
         assert_eq!(answered.unwrap(), Reply::Done {});
         assert!(agents.actions.answers.is_empty(), "spent once taken");
     }

@@ -5,6 +5,7 @@ members = [
     "crates/client",
     "crates/testkit",
     "crates/conformance",
+    "crates/device-link",
     "crates/reports",
     "crates/words",
     "crates/app",

@@ -1,0 +1,30 @@
+[package]
+name = "isonomic-device-link"
+description = "Encrypted connections between one person's Isonomic engines: discovery, the handshake and the services on a connection"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+
+[features]
+default = ["quic"]
+# The real transport: QUIC dialled by key, and discovery on the local
+# network. Without it the crate is the handshake, the services and the
+# in-process network only, and opens no socket.
+quic = ["dep:iroh", "dep:iroh-mdns-address-lookup", "dep:n0-future"]
+
+[dependencies]
+isonomic-client.workspace = true
+isonomic-proto.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+# Its own QUIC and TLS. Built with no port mapping: nothing here asks a
+# router to open a port.
+iroh = { version = "1.7", default-features = false, features = ["tls-ring"], optional = true }
+iroh-mdns-address-lookup = { version = "0.6.1", optional = true }
+n0-future = { version = "0.3", optional = true }
+
+[dev-dependencies]
+isonomic-testkit.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
