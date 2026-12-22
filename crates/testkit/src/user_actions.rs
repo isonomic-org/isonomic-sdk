@@ -19,7 +19,7 @@ use isonomic_proto::agents::{
     AnswerQuestion, ApprovalId, DecideApproval, QuestionId, SessionId, UserActionToken,
 };
 use isonomic_proto::auth::Caller;
-use isonomic_proto::{Call, ErrorCode, Reply, WireError};
+use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 
 use crate::agents::{self, AgentsState, FakeAgents};
 
@@ -297,6 +297,33 @@ impl FakeAgents {
         let mut agents = self.state.agents.lock().unwrap();
         let minted = agents.mint_answer(app, session, question);
         UserActionToken::new(minted.unwrap_or_else(|_| VOID.to_string()))
+    }
+}
+
+/// Mint a user-action token for `approvals.user_action` or
+/// `questions.user_action`, shell only, for the app named (the shell's own
+/// when none).
+pub(crate) fn mint_reply(state: &crate::State, id: u64, call: Call) -> ServerMessage {
+    let mut agents = state.agents.lock().unwrap();
+    let minted = match &call {
+        Call::ApprovalsUserAction(r) => {
+            let app = r.app.as_ref().map(|app| app.as_str());
+            agents.mint(app, &r.session, &r.approval)
+        }
+        Call::QuestionsUserAction(r) => {
+            let app = r.app.as_ref().map(|app| app.as_str());
+            agents.mint_answer(app, &r.session, &r.question)
+        }
+        _ => Err(WireError::new(ErrorCode::Internal, "not a mint call")),
+    };
+    match minted {
+        Ok(token) => crate::conn::result(
+            id,
+            Reply::UserAction {
+                token: isonomic_proto::agents::UserActionToken::new(token),
+            },
+        ),
+        Err(error) => crate::conn::failure(id, error),
     }
 }
 
