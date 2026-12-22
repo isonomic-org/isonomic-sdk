@@ -2,6 +2,17 @@
 
 Moved from `docs/status.md` to keep it under the size limit. Newest first. Older still: `docs/status-archive-2.md`.
 
+## 2026-11-28 · Permissions, remembered approvals and kits on the wire; harness at 67c2c14 (#59, needs-master)
+
+Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences from the design are in `docs/kits-deviations.md`.
+
+- **Built:** the `permissions` interface (grant, list, revoke, request), `remember` on `approvals.decide`, `kits` in the manifest's agents capability checked by `proto::auth`, the code `not_linkable`, `isonomic_proto::agents::kits` with the files kit specs, the client's `permissions()`, the test engine's in-memory grants with a scratch root, and three conformance checks with the token-stripping canary.
+- **After review:** a manifest approved again with fewer kits drops what the app held for them (test engine, and the rule in the interface doc for the engine); `remember: session` is shown reaching the host, covering the next call in that session only; the grant's end time is `expires_at`; `agents.kits` is validated; a remembered approval without `effect` or `scope` still decodes.
+- **Harness** moves to 67c2c14 (harness #61 and #62, the files kit). Schema revision stays 1. The test engine's host carries the files kit over an in-memory store: its tests show an app is offered the files tools only when its manifest names the kit and a folder is linked.
+- **Waiting on a decision:** the conformance checks `permissions.revoked`, `kits.remember` and `kits.offered`. Each needs a turn in a session, and no conformance check sends input today.
+- **Open, for the owner:** the design does not say how the window learns that an app called `permissions.request`, nor how the window mints the user-action token for it (`approvals.user_action` is bound to a session and an approval). Neither was invented here. The test engine records requests for tests to read and mints the token from its scripting handle.
+- Labelled needs-master: it adds to the wire and moves the pinned harness.
+
 ## 2026-11-28 · Display widgets re-exported; harness at 982d9fa (#55)
 
 - Harness moves to 982d9fa (harness #58, display widgets, schema revision 1). `isonomic_proto::agents::display` is the one place apps read the specs. The test engine answers `tools.result` on a display call `not_found`, and `FakeAgents::set_profile` tests the profile gate.

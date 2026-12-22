@@ -82,6 +82,12 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `permissions.shell_only` | Refuse `permissions.grant` and `permissions.revoke` to an app whose manifest names the kit, with `capability_denied`, and record nothing |
 | `permissions.scoped` | List a folder and a kit the shell granted one app in that app's list only; refuse an app naming another with `capability_denied`; answer a folder id under another app's name with `not_found` |
 | `permissions.request_needs_person` | Refuse `permissions.request` without a user-action token, or with one never minted, with `missing_user_action`, and leave the kit `not_asked` |
+| `memory.round_trip` | As the shell, in a test app's scope: add a memory (origin `person`, revision 1), answer the same text with the same memory, edit it to revision 2 with a new hash, find it by a query, resolve revision 1 as not current, forget it, then answer `get` and `resolve` with `not_found` |
+| `memory.scoped` | Show a memory in one test app's scope to that app only: another app does not list it, its `get` and `resolve` are `not_found`, and naming that scope, or the person's without `user`, is `capability_denied` |
+| `memory.needs_person` | Refuse an app's `memory.add` without a user-action token with `missing_user_action`; take it with one from `memory.user_action`; refuse the spent token; leave nothing behind |
+| `memory.subscribe` | Stream `created` for an add and `deleted` (with no memory) for a forget in the scope subscribed to |
+| `memory.never_store` | Refuse a card number with `memory_refused`, in a message that does not repeat it |
+| `memory.narrowed` | Grant a test app again without `memory` while its stream is open: a change in its scope does not reach the stream; granted `memory` back, the next change does |
 | `skills.shell_only` | Refuse `skills.approve`, `enable`, `pin` and `remove` to an app whose manifest has `agents.skills` with `save`, with `capability_denied`, and leave the skill as it was |
 | `skills.approve_needs_person` | Keep a skill the shell puts as `proposed`; refuse `skills.approve` without a user-action token, or with one never minted, with `missing_user_action`, and `skills.enable` of it with `bad_request`; list it for no app and answer an app's `skills.get` of it with `not_found`; refuse a second `skills.remove` with `not_found` |
 | `skills.scoped` | Refuse `skills.list` and `skills.get` to an app without `agents.skills`, an app naming another app, and `skills.put` from an app without `save`, with `capability_denied`; refuse an app's `skills.put` without a user-action token, or with one never minted, with `missing_user_action`; keep nothing |
@@ -101,6 +107,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 
 Three parts of the interface have no check of their own yet. A fork that succeeds needs a finished turn, which needs input, so `agents.fork` covers the refusals only. The order of `system.subscribe` events needs the engine to publish status or connection changes, which no wire call makes happen in a known order; `events.ordered` checks the same rule for app events. Resuming a blob is checked across connections, not across an engine restart.
 
+The `memory.` checks save only in the scopes of their own test apps, never in the person's, and forget what they saved. The host's memory tools need a turn in a session, so a model's save is covered by the test engine's own tests (`FakeMemory::save`), not here.
+
 `permissions.scoped` links one empty folder that it makes under the system's temporary directory and removes again; the engine under test must be able to link a folder there.
 
 An engine stops the streams a token opened when it revokes the token (`docs/interfaces/apps.md`); no check covers it yet, since the checks cannot revoke a token over the wire. The test engine's own tests do.
@@ -119,7 +127,7 @@ Three checks the tool kits design names are not here yet: `permissions.revoked` 
 
 ## How we know the checks bite
 
-`crates/conformance/tests/testkit.rs` also runs every check through a proxy that strips the token from each request, an engine that ignores tokens. The token, privacy, scope, permissions and skills checks (all but `skills.put_rules`) must fail there, and the wire checks must still pass.
+`crates/conformance/tests/testkit.rs` also runs every check through a proxy that strips the token from each request, an engine that ignores tokens. The token, privacy, scope, permissions, app-side memory and skills checks (all but `skills.put_rules`) must fail there, and the wire checks must still pass.
 
 ## Adding a check
 

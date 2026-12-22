@@ -396,3 +396,13 @@ impl FakeFiles {
         self.state.agents.lock().unwrap().files.irreversible(folder);
     }
 }
+
+impl crate::TestEngine {
+    /// The folders the files kit works on: put a file there, read one
+    /// back, or have a folder keep nothing for undo.
+    pub fn files(&self) -> FakeFiles {
+        FakeFiles {
+            state: Arc::clone(&self.state),
+        }
+    }
+}

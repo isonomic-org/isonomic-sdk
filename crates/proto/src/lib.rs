@@ -29,6 +29,8 @@ mod json;
 pub mod lenient;
 pub mod locate;
 pub mod manifest;
+pub mod memory;
+mod messages;
 pub mod models;
 pub mod permissions;
 pub mod providers;
@@ -46,6 +48,7 @@ pub use error::{ErrorCode, WireError};
 pub use events::AppEvent;
 pub use json::Json;
 pub use manifest::{Capabilities, Manifest, Token};
+pub use messages::{negotiate, ClientMessage, Outcome, ServerMessage};
 pub use models::{
     MemoryRefusal, Message, ModelChunk, ModelDetail, ModelInfo, StopReason, StreamRequest,
 };
@@ -58,25 +61,6 @@ pub const PROTOCOL_VERSION: u32 = 0;
 
 /// Largest frame either side accepts.
 pub const MAX_FRAME_BYTES: usize = 1 << 20;
-
-/// What a client sends.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum ClientMessage {
-    /// Must be first. Lists every protocol version the client can speak.
-    Hello { versions: Vec<u32>, client: String },
-    /// One call. `id` is chosen by the client and echoed in the response.
-    /// `token` is the calling app's capability token; a call without one
-    /// comes from the shell, and only on the window endpoint: the engine
-    /// endpoint answers it with `capability_denied`.
-    Request {
-        id: u64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        token: Option<Token>,
-        #[serde(flatten)]
-        call: Call,
-    },
-}
 
 /// Every method of every interface. Each method is named
 /// `<interface>.<verb>`; new methods are added, never changed.
@@ -336,6 +320,46 @@ pub enum Call {
     /// Shell only: disconnect a provider and forget its key.
     #[serde(rename = "models.provider_remove")]
     ModelsProviderRemove(providers::RemoveProvider),
+    /// Memories the caller reaches, a page at a time; `query` searches.
+    #[serde(rename = "memory.list")]
+    MemoryList(memory::ListMemories),
+    /// One memory with its kept revisions.
+    #[serde(rename = "memory.get")]
+    MemoryGet(memory::GetMemory),
+    /// Save the person's own words. An app needs a user-action token.
+    #[serde(rename = "memory.add")]
+    MemoryAdd(memory::AddMemory),
+    /// A new revision. An app needs a user-action token.
+    #[serde(rename = "memory.edit")]
+    MemoryEdit(memory::EditMemory),
+    /// Delete one memory, every revision and its salts. An app needs a
+    /// user-action token.
+    #[serde(rename = "memory.forget")]
+    MemoryForget(memory::ForgetMemory),
+    /// Forget every memory in one scope. An app resets only its own scope,
+    /// with a user-action token.
+    #[serde(rename = "memory.reset")]
+    MemoryReset(memory::ResetMemories),
+    /// The text a session's `memory_ref` names, within the caller's scopes.
+    #[serde(rename = "memory.resolve")]
+    MemoryResolve(memory::ResolveMemory),
+    /// A `memory_changed` event for every change the caller may see.
+    #[serde(rename = "memory.subscribe")]
+    MemorySubscribe(memory::SubscribeMemory),
+    #[serde(rename = "memory.unsubscribe")]
+    MemoryUnsubscribe { subscription: u64 },
+    /// Shell only: whole memories with their revisions, a page at a time.
+    #[serde(rename = "memory.export")]
+    MemoryExport(memory::ExportMemories),
+    /// Shell only: the person's memory switches.
+    #[serde(rename = "memory.settings")]
+    MemorySettings(memory::GetMemorySettings),
+    /// Shell only: change the person's memory switches.
+    #[serde(rename = "memory.configure")]
+    MemoryConfigure(memory::ConfigureMemory),
+    /// Shell only: the user-action token for one memory write by an app.
+    #[serde(rename = "memory.user_action")]
+    MemoryUserAction(memory::MintMemoryAction),
     /// Shell only: list a connected provider's models again with its kept
     /// key, and answer where it stands.
     #[serde(rename = "models.provider_test")]
@@ -440,46 +464,6 @@ pub enum Call {
     AccountCloseFinish(account::CloseFinish),
     #[serde(rename = "account.export")]
     AccountExport(account::ExportAccount),
-}
-
-/// What the engine sends.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum ServerMessage {
-    /// Answer to `hello`.
-    Welcome {
-        version: u32,
-        engine: String,
-        /// The agent session event schema the engine writes.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        schema: Option<agents::SchemaVersion>,
-    },
-    Response {
-        id: u64,
-        #[serde(flatten)]
-        outcome: Outcome,
-    },
-    Event {
-        subscription: u64,
-        #[serde(flatten)]
-        event: Event,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Outcome {
-    Result(Reply),
-    Error(WireError),
-}
-
-/// Pick the version to speak: the highest one both sides support.
-pub fn negotiate(client_versions: &[u32], engine_versions: &[u32]) -> Option<u32> {
-    client_versions
-        .iter()
-        .copied()
-        .filter(|v| engine_versions.contains(v))
-        .max()
 }
 
 #[cfg(test)]

@@ -56,6 +56,10 @@ pub struct Capabilities {
     /// Agent sessions: the app's own sessions, presets and artifacts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents: Option<AgentsAccess>,
+    /// The memory interface: the app's own memory scope, and the person's
+    /// with `user`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<MemoryAccess>,
 }
 
 impl Capabilities {
@@ -143,6 +147,16 @@ impl AgentsAccess {
     pub fn names_kit(&self, kit: &str) -> bool {
         self.kits.iter().any(|k| k == kit)
     }
+}
+
+/// What an app reaches of the memory store (`docs/interfaces/memory.md`).
+/// Its own scope comes with the capability.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryAccess {
+    /// The person's own memories, which every app granted them shares:
+    /// read them, and add, edit and forget one with a user-action token.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub user: bool,
 }
 
 /// A SQL schema an app creates. More fields (migrations) come later.

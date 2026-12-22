@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 
 use isonomic_proto::agents::PurgeSessions;
 use isonomic_proto::auth::Interface;
-use isonomic_proto::manifest::{AgentsAccess, BlobAccess, ModelAccess, SkillsAccess, SqlAccess};
+use isonomic_proto::manifest::{
+    AgentsAccess, BlobAccess, MemoryAccess, ModelAccess, SkillsAccess, SqlAccess,
+};
 use isonomic_proto::{Call, Capabilities, ClientMessage, ErrorCode, Json, Token};
 
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
@@ -27,6 +29,7 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/identity.jsonl"),
     include_str!("../../proto/fixtures/v0/connections.jsonl"),
     include_str!("../../proto/fixtures/v0/permissions.jsonl"),
+    include_str!("../../proto/fixtures/v0/memory.jsonl"),
     include_str!("../../proto/fixtures/v0/skills.jsonl"),
     include_str!("../../proto/fixtures/v0/files.jsonl"),
     include_str!("../../proto/fixtures/v0/settings.jsonl"),
@@ -59,6 +62,7 @@ pub(crate) fn everything() -> Capabilities {
         }),
         blobs: Some(BlobAccess::default()),
         sql: Some(SqlAccess::default()),
+        memory: Some(MemoryAccess::default()),
         ..Default::default()
     }
 }
@@ -119,8 +123,10 @@ pub async fn unknown_token(target: Target) -> Outcome {
 /// `usage`, `remote`, `remote_state`), `approvals.user_action`,
 /// `questions.user_action`, `sessions.purge` (whichever app it names, its
 /// own included), `permissions.grant`, `permissions.revoke`, `files.undo`,
-/// `account`, or `skills.approve`, `enable`, `pin`, `remove` or
-/// `user_action`. (`system.shutdown` is checked last, on its own.)
+/// `account`, `skills.approve`, `enable`, `pin`, `remove` or
+/// `user_action`, or the shell's memory calls (`memory.export`,
+/// `settings`, `configure`, `user_action`). (`system.shutdown` is checked
+/// last, on its own.)
 pub async fn shell_only(target: Target) -> Outcome {
     let mut capabilities = everything();
     capabilities.agents = Some(AgentsAccess {
@@ -167,6 +173,7 @@ pub async fn every_interface(target: Target) -> Outcome {
                 | Interface::Sql
                 | Interface::Agents
                 | Interface::Permissions
+                | Interface::Memory
                 | Interface::Skills
                 | Interface::Files
                 | Interface::Account

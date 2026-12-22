@@ -126,6 +126,8 @@ async fn an_engine_that_ignores_tokens_fails() {
         "permissions.shell_only",
         "permissions.scoped",
         "permissions.request_needs_person",
+        "memory.scoped",
+        "memory.needs_person",
         "skills.shell_only",
         "skills.approve_needs_person",
         "skills.scoped",
@@ -142,6 +144,9 @@ async fn an_engine_that_ignores_tokens_fails() {
         "wire.in_flight",
         "blobs.round_trip",
         "blobs.resume",
+        "memory.round_trip",
+        "memory.subscribe",
+        "memory.never_store",
     ] {
         assert!(!failed.contains(name), "{name} failed:\n{report}");
     }

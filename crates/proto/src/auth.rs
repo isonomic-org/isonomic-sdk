@@ -13,11 +13,18 @@
 //! the capabilities in that app's approved manifest. Shell-only interfaces
 //! (`system`, `apps`, `identity`, `connections`, `account`) are refused to every app
 //! token, and so are `sessions.purge`, `permissions.grant`,
-//! `permissions.revoke`, `files.undo` and the skill calls that change a
-//! kept skill.
+//! `permissions.revoke`, `files.undo`, the skill calls that change a kept
+//! skill, and the shell's memory calls (`memory.export`, `settings`,
+//! `configure`, `user_action`).
 
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
+use crate::memory::ScopeKind;
 use crate::{agents, files, permissions, skills, Call, ErrorCode, WireError};
+
+#[path = "auth_scopes.rs"]
+mod scopes;
+use scopes::{app_scope, named_scope, names_no_app, skills_of};
+pub use scopes::{authorize_skill_save, authorize_skills, memory_reaches, memory_scope};
 
 /// The namespace a method belongs to: the part of its name before the dot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,6 +45,8 @@ pub enum Interface {
     Connections,
     /// Linked folders, kit switches and remembered approvals.
     Permissions,
+    /// The person's memories and each app's own.
+    Memory,
     /// The skills agent sessions are offered.
     Skills,
     /// The changes sessions made in linked folders, and their undo.
@@ -61,6 +70,7 @@ impl Interface {
             Interface::Identity => "identity",
             Interface::Connections => "connections",
             Interface::Permissions => "permissions",
+            Interface::Memory => "memory",
             Interface::Skills => "skills",
             Interface::Files => "files",
             Interface::Settings => "settings",
@@ -127,6 +137,12 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
             }
             // The window is what an app asks; it has nobody to ask.
             Call::PermissionsRequest(_) => bad("only an app asks the window for a permission"),
+            Call::MemoryAdd(add) if names_no_app(&add.scope) => {
+                bad("the shell must name the app whose memory to add to")
+            }
+            Call::MemoryReset(reset) if names_no_app(&reset.scope) => {
+                bad("the shell must name the app whose memory to reset")
+            }
             _ => Ok(()),
         };
     };
@@ -222,6 +238,23 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // The app's own scope, and the person's when the manifest asks for
+        // it. Which memories an id reaches is `memory_reaches`: another
+        // scope's ids answer `not_found`.
+        Interface::Memory => {
+            let Some(memory) = &capabilities.memory else {
+                return Err(denied(id, "use memory"));
+            };
+            match call {
+                Call::MemoryReset(reset) if reset.scope.kind != ScopeKind::App => {
+                    Err(denied(id, "reset the person's memory"))
+                }
+                _ => match named_scope(call) {
+                    Some(scope) => app_scope(id, memory, scope),
+                    None => Ok(()),
+                },
+            }
+        }
         // Skills belong to the agents capability too: an app reads what is
         // enabled for it, and proposes only when its manifest says so.
         // Approve, enable, pin, remove and the token mint were refused
@@ -264,32 +297,6 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
             _ => Ok(()),
         },
         _ => Ok(()),
-    }
-}
-
-fn skills_of(capabilities: &Capabilities) -> Option<&crate::manifest::SkillsAccess> {
-    capabilities.agents.as_ref()?.skills.as_ref()
-}
-
-/// May this app's sessions be offered skills, and may the app read the
-/// skills enabled for it? Only when its manifest has `agents.skills`. The
-/// engine's skill store asks for every app it answers for: to an app
-/// without it, no skill is enabled and none can be proposed.
-pub fn authorize_skills(manifest: &Manifest) -> Result<(), WireError> {
-    match skills_of(&manifest.capabilities) {
-        Some(_) => Ok(()),
-        None => Err(denied(&manifest.id, "use skills")),
-    }
-}
-
-/// May a session of this app be offered the `skill_save` tool, and may
-/// the app call `skills.put`? Only when its manifest has `agents.skills`
-/// with `save`. The engine asks before it offers the tool to a session,
-/// whatever the session's preset says.
-pub fn authorize_skill_save(manifest: &Manifest) -> Result<(), WireError> {
-    match skills_of(&manifest.capabilities) {
-        Some(access) if access.save => Ok(()),
-        _ => Err(denied(&manifest.id, "save skills")),
     }
 }
 

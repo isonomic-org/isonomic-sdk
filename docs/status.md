@@ -32,6 +32,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - `Cargo.lock` is committed again: builds and CI resolve the dependencies it records. It is not size-checked (generated); a change that moves a pin updates it with `cargo update -p <crate>`.
 - A kits test checks that a session's remembered answer is gone once its folder is granted again; the pinned harness clears it on revoke.
 
+## 2026-12-13 · The memory interface
+
+- **Built:** the `memory` interface (#13): types, capability checks (`proto::auth::memory_reaches`, `memory_scope`), fixtures, the client's calls, the test engine's store (`FakeMemory`), the conformance group `memory.` and `docs/interfaces/memory.md`. The shell reaches every memory; an app its own scope, and the person's with `capabilities.memory.user`. An app's writes need a user-action token the window mints with `memory.user_action`. A stream checks the app's grant as it is at each change, and ends with `memory_behind` when the engine dropped changes for it.
+- **Decided:** a model's save never comes over this wire: the host's memory tools write the store, and their changes reach subscribers like any other. Search is one optional `query` on `memory.list`. Export is paged JSON, not a blob. `agent` scope, import and the sensitive classes wait.
+- **Open, for the engine:** the store and every call (changelog entry). **Open, for the harness:** the memory tools, the context block, the never-store detectors and the redaction of forgotten memories, writing through the engine's store; the test engine's never-store stand-in is replaced by the host's detectors once they exist. **Open, here:** `isonomic-app` has no way for an app to ask the window for a memory token yet (`AppContext::user_action` is for approvals).
+
 ## 2026-12-09 · Skills on the wire (#60)
 
 - A new `skills` interface: an app reads the skills enabled for it and may propose one; the window lists every kept skill and alone approves, switches, pins and removes. A proposed skill is off until the person approves it. A `skill` event tells the window of each change, a skill an agent saved included. The manifest's `agents.skills` gates it all, sessions too. Contract: `docs/interfaces/skills.md`.
@@ -129,14 +135,3 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 ## 2026-11-29 · Isonomic UI at cf92803 (#70)
 
 `UI_REF` moves to cf92803, asked for by Chat for its scoped approvals: the permission prompt gains a this-chat choice, a full preview with a diff slot and a deliberate allow key, the approval card reads its shortcut hints for the running platform, and `FormCard` and `RadialDotCycle` are new. Not purely additive on the permission prompt: `PermissionScope::Chat` is a new variant and one of the default choices, and a risky or destructive prompt is allowed only by the modified Enter (`docs/CHANGELOG.md`). Nothing in the SDK builds a permission prompt, so no SDK code changed, and every test passes on it. It rides on #59.
-
-## 2026-11-28 · Permissions, remembered approvals and kits on the wire; harness at 67c2c14 (#59, needs-master)
-
-Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences from the design are in `docs/kits-deviations.md`.
-
-- **Built:** the `permissions` interface (grant, list, revoke, request), `remember` on `approvals.decide`, `kits` in the manifest's agents capability checked by `proto::auth`, the code `not_linkable`, `isonomic_proto::agents::kits` with the files kit specs, the client's `permissions()`, the test engine's in-memory grants with a scratch root, and three conformance checks with the token-stripping canary.
-- **After review:** a manifest approved again with fewer kits drops what the app held for them (test engine, and the rule in the interface doc for the engine); `remember: session` is shown reaching the host, covering the next call in that session only; the grant's end time is `expires_at`; `agents.kits` is validated; a remembered approval without `effect` or `scope` still decodes.
-- **Harness** moves to 67c2c14 (harness #61 and #62, the files kit). Schema revision stays 1. The test engine's host carries the files kit over an in-memory store: its tests show an app is offered the files tools only when its manifest names the kit and a folder is linked.
-- **Waiting on a decision:** the conformance checks `permissions.revoked`, `kits.remember` and `kits.offered`. Each needs a turn in a session, and no conformance check sends input today.
-- **Open, for the owner:** the design does not say how the window learns that an app called `permissions.request`, nor how the window mints the user-action token for it (`approvals.user_action` is bound to a session and an approval). Neither was invented here. The test engine records requests for tests to read and mints the token from its scripting handle.
-- Labelled needs-master: it adds to the wire and moves the pinned harness.

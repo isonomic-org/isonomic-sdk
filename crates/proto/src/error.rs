@@ -138,6 +138,11 @@ pub enum ErrorCode {
     /// a key the provider turned down. The message is plain words for the
     /// window to show; nothing was kept or changed.
     ProviderRefused,
+    /// `memory.add` or `memory.edit` of text the engine never stores: a
+    /// password, a key, a card or account number, an id number, a recovery
+    /// phrase or a one-time code. The message names what it looked like,
+    /// never the text; nothing was kept.
+    MemoryRefused,
     /// `skills.put` of a name a kept skill already has, in any root, any
     /// state and any app; or `skills.approve` of a proposal whose name
     /// another skill has taken since. Nothing was kept or changed.

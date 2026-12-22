@@ -29,6 +29,7 @@ mod events;
 mod faults;
 mod files;
 mod identity;
+mod memory;
 mod model_limits;
 mod models;
 mod oversize;
@@ -56,6 +57,7 @@ pub use files::FakeFiles;
 pub use harness_host;
 pub use identity::{FakeIdentity, DEFAULT_ID as DEFAULT_IDENTITY};
 pub use isonomic_proto::auth::Interface;
+pub use memory::{FakeMemory, DEFAULT_NOW as DEFAULT_MEMORY_NOW};
 pub use models::{FakeModels, Gate, Step};
 pub use oversize::Unsent;
 pub use permissions::FakePermissions;
@@ -145,6 +147,8 @@ pub(crate) struct State {
     pub(crate) remote_changes: broadcast::Sender<bool>,
     /// Which apps have a connection open.
     pub(crate) presence: Mutex<presence::Presence>,
+    /// Lock `memory` before `owners`, when both.
+    pub(crate) memory: Mutex<memory::MemoryState>,
     next_token: AtomicU64,
 }
 
@@ -280,6 +284,7 @@ impl TestEngine {
                 account_changes: broadcast::channel(64).0,
                 remote_changes: broadcast::channel(64).0,
                 presence: Mutex::new(presence::Presence::default()),
+                memory: Mutex::new(memory::MemoryState::default()),
                 next_token: AtomicU64::new(1),
             }),
         }
@@ -408,23 +413,6 @@ impl TestEngine {
     /// secrets, and how sign-ins end.
     pub fn connections(&self) -> FakeConnections {
         FakeConnections {
-            state: Arc::clone(&self.state),
-        }
-    }
-
-    /// Linked folders, kit switches and the grants behind them: the scratch
-    /// root, the person's user-action tokens, and what the window was asked
-    /// to show.
-    pub fn permissions(&self) -> FakePermissions {
-        FakePermissions {
-            state: Arc::clone(&self.state),
-        }
-    }
-
-    /// The folders the files kit works on: put a file there, read one
-    /// back, or have a folder keep nothing for undo.
-    pub fn files(&self) -> FakeFiles {
-        FakeFiles {
             state: Arc::clone(&self.state),
         }
     }

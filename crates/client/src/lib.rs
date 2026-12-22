@@ -35,6 +35,7 @@ mod connections;
 mod events;
 mod files;
 mod identity;
+mod memory;
 mod models;
 mod options;
 mod permissions;
@@ -124,6 +125,7 @@ pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
 pub use files::{ChangesPage, FileChangeStates, Files};
+pub use memory::{Memory, MemoryStream};
 pub use models::{DownloadStream, ModelStream, Models};
 pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
 pub use permissions::Permissions;
@@ -341,6 +343,12 @@ impl Client {
     /// any app's linked folders, kit switches and remembered approvals.
     pub fn permissions(&self) -> Permissions {
         Permissions::new(self.clone(), None)
+    }
+
+    /// The `memory` interface, as the shell: every memory, the person's
+    /// export and switches.
+    pub fn memory(&self) -> Memory {
+        Memory::new(self.clone(), None)
     }
 
     /// The `skills` interface, as the shell: every kept skill, and the
