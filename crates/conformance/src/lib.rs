@@ -10,7 +10,7 @@
 //! ```no_run
 //! # #[cfg(unix)]
 //! # async fn demo() {
-//! let socket = isonomic_client::unix_connector("/tmp/isonomic-test/engine.sock");
+//! let socket = isonomic_client::unix_connector("/tmp/isonomic-test/window.sock");
 //! let report = isonomic_conformance::run(socket).await;
 //! println!("{report}");
 //! report.assert_passed();

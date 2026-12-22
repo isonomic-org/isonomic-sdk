@@ -1,6 +1,6 @@
 # Conformance
 
-`isonomic-conformance` is the SDK's contract as checks that run against any engine connection. The testkit passes them in this repo's CI; the engine runs the same checks against its own socket. When both pass, an app tested against the testkit behaves the same against the real engine.
+`isonomic-conformance` is the SDK's contract as checks that run against any engine connection. The testkit passes them in this repo's CI; the engine runs the same checks against its own window endpoint (`run`), and both endpoints with `run_endpoints`. When both pass, an app tested against the testkit behaves the same against the real engine.
 
 ## Running it
 
