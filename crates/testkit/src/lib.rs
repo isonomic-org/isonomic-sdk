@@ -438,24 +438,6 @@ impl TestEngine {
         self.state.faults.lock().unwrap().remove(&interface);
     }
 
-    /// Withdraw every token, like an engine that lost its grants. Calls
-    /// under them answer `unknown_token` from then on, and every stream
-    /// they opened ends: a generation with its `cancelled` chunk, a session
-    /// stream with `session_ended` (`revoked`), any other with
-    /// `subscription_ended` (`revoked`).
-    pub fn revoke_all(&self) {
-        self.state.grants.lock().unwrap().clear();
-        ending::end_revoked(&self.state);
-    }
-
-    /// End every open subscription, the shell's too, with
-    /// `subscription_ended` and `reason`, as an engine does before it shuts
-    /// down (`EngineShutdown`); follow with `go_offline` for the exit. A
-    /// generation ends with its `cancelled` chunk instead.
-    pub fn end_subscriptions(&self, reason: isonomic_proto::SubscriptionEndReason) {
-        ending::end_all(&self.state, reason);
-    }
-
     /// Every call received so far, oldest first.
     pub fn calls(&self) -> Vec<CallRecord> {
         self.state.calls.lock().unwrap().clone()
