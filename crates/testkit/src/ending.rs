@@ -141,7 +141,7 @@ fn readable(manifest: &isonomic_proto::Manifest, schema: &str) -> bool {
 }
 
 /// A subscription just tracked, whose reply went out before it was.
-pub(crate) struct Opened<'a> {
+pub(crate) struct SubOpened<'a> {
     pub(crate) subscription: u64,
     pub(crate) owner: Option<&'a Token>,
     /// The schema, for a live query.
@@ -155,7 +155,7 @@ pub(crate) struct Opened<'a> {
 /// sent: its token revoked, its schema no longer readable, or every
 /// subscription ended. Each end looks only after it changed what is
 /// checked here, so between the two nothing is missed.
-pub(crate) fn recheck(state: &State, subs: &Subs, open: Opened<'_>) {
+pub(crate) fn recheck(state: &State, subs: &Subs, open: SubOpened<'_>) {
     let this = |sub: &Sub| sub.id == open.subscription;
     if let Some(token) = open.owner {
         let grants = state.grants.lock().unwrap();

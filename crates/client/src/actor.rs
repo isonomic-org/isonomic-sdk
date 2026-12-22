@@ -28,6 +28,7 @@ pub(crate) struct Watches {
     /// The newest state of each connection, from `connection` events.
     pub(crate) connections: std::sync::Arc<watch::Sender<ConnectionStates>>,
     pub(crate) files: std::sync::Arc<watch::Sender<crate::FileChangeStates>>,
+    pub(crate) shell: std::sync::Arc<crate::account::ShellWatches>,
 }
 
 #[path = "writer.rs"]
@@ -303,6 +304,12 @@ fn route(
                     Event::FileChange(change) => watches.files.send_modify(|states| {
                         states.insert(change.id.clone(), change);
                     }),
+                    Event::AccountChange(change) => {
+                        watches.shell.account.send_replace(Some(*change));
+                    }
+                    Event::RemoteState { on } => {
+                        watches.shell.remote.send_replace(Some(on));
+                    }
                     // The engine ended it (it is shutting down, say): no
                     // more changes come on it, so the view stops claiming
                     // to know. The next connection subscribes again.
@@ -337,16 +344,21 @@ async fn serve(
     welcome: Welcome,
     inbox: &mut Inbox,
     watches: &Watches,
+    shell_status: bool,
 ) -> bool {
     let live = &watches.live;
     let (reader, mut writer) = tokio::io::split(stream);
-    let subscribe = ClientMessage::Request {
-        id: SUBSCRIBE_ID,
-        token: None,
-        call: Call::SystemSubscribe,
-    };
-    if write_message(&mut writer, &subscribe).await.is_err() {
-        return false;
+    // The shell's status, asked for without a token: only on the window's
+    // own connection, the one place such a call is the shell's.
+    if shell_status {
+        let subscribe = ClientMessage::Request {
+            id: SUBSCRIBE_ID,
+            token: None,
+            call: Call::SystemSubscribe,
+        };
+        if write_message(&mut writer, &subscribe).await.is_err() {
+            return false;
+        }
     }
     let (mut incoming, reader) = spawn_reader(reader);
     live.send_modify(|view| {
@@ -457,7 +469,16 @@ pub(crate) async fn run(
         if let Some((stream, welcome)) = open(&connector, &options.name).await {
             delay = options.reconnect_min;
             connection += 1;
-            if serve(connection, stream, welcome, &mut inbox, &watches).await {
+            if serve(
+                connection,
+                stream,
+                welcome,
+                &mut inbox,
+                &watches,
+                options.shell_status,
+            )
+            .await
+            {
                 return;
             }
             watches.live.send_modify(|view| {
@@ -474,6 +495,7 @@ pub(crate) async fn run(
                 states.clear();
                 had
             });
+            watches.shell.clear();
         }
         // Wait before the next attempt. Requests made meanwhile fail fast
         // instead of queueing behind an engine that is not there.

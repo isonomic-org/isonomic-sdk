@@ -25,6 +25,13 @@ pub struct Options {
     /// sets a timeout for every call through one handle.
     /// [`DEFAULT_CALL_TIMEOUT`] unless set.
     pub call_timeout: Option<Duration>,
+    /// Whether the client subscribes to the shell's system status on each
+    /// connection, which fills `live().system` and `connections().changes()`.
+    /// That call carries no token, so only the window's own connection
+    /// may make it: a client on the engine endpoint, an app's own
+    /// connection, sets this to `false` (see [`Options::for_app`]), and
+    /// sends nothing on connecting but `hello`. `true` unless set.
+    pub shell_status: bool,
 }
 
 /// The call timeout `Options::new` sets.
@@ -37,7 +44,20 @@ impl Options {
             reconnect_min: Duration::from_millis(100),
             reconnect_max: Duration::from_secs(2),
             call_timeout: Some(DEFAULT_CALL_TIMEOUT),
+            shell_status: true,
         }
+    }
+
+    /// Options for an app's own connection, on the engine endpoint: as
+    /// [`Options::new`], without the shell's status subscription, which the
+    /// engine refuses there.
+    pub fn for_app(name: impl Into<String>) -> Self {
+        Self::new(name).with_shell_status(false)
+    }
+
+    pub fn with_shell_status(mut self, subscribe: bool) -> Self {
+        self.shell_status = subscribe;
+        self
     }
 
     pub fn with_reconnect_min(mut self, wait: Duration) -> Self {

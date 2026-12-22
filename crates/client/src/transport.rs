@@ -14,7 +14,9 @@ use std::path::PathBuf;
 
 use crate::{BoxedStream, Connector};
 
-/// Connect to the engine's Unix socket.
+/// Connect to the engine's Unix socket. The window connects to its own,
+/// `locate::window_socket`, the only one on which a call without a token is
+/// the shell's; an app's own connection goes to `locate::engine_socket`.
 ///
 /// When the engine's root is too deep for a socket path, the socket lives
 /// in a shared temporary directory, where another user could create it
@@ -44,7 +46,7 @@ fn same_user(theirs: u32, ours: u32) -> std::io::Result<()> {
     } else {
         Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
-            "the engine socket is served by another user",
+            "the socket is served by another user",
         ))
     }
 }
@@ -61,6 +63,9 @@ mod unix_tests {
 
 /// Connect to the engine's named pipe, as `isonomic_proto::locate::engine_pipe`
 /// names it.
+///
+/// The window connects to its own pipe, `locate::window_pipe`, the only one
+/// on which a call without a token is the shell's.
 ///
 /// A pipe whose every instance is taken answers busy until the engine opens
 /// the next one; the connector waits briefly and tries again rather than
@@ -151,7 +156,7 @@ mod same_user {
         if unsafe { EqualSid(sid(&theirs), sid(&ours)) } == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "the engine pipe is served by another user",
+                "the pipe is served by another user",
             ));
         }
         Ok(())

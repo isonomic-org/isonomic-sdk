@@ -2,6 +2,31 @@
 
 Shell only. Records a first-party app's approved manifest and issues the capability token the app's calls carry. An app token calling `apps.*` is refused with `capability_denied`.
 
+## Who is the shell
+
+The shell is the window, and the engine knows it by where it connected, not by a missing token. The engine listens in two places (`proto::locate`):
+
+| Endpoint | Unix | Windows | Who connects | A call without a token |
+| --- | --- | --- | --- | --- |
+| Window | `window_socket(root, uid)` (`run/window.sock`) | `window_pipe(root)` | The window alone | The shell's |
+| Engine | `engine_socket(root, uid)` (`run/engine.sock`) | `engine_pipe(root)` | Apps that open a connection of their own | Refused with `capability_denied`, whatever it calls |
+
+On either one, a call with an app token is that app's. The apps linked into the window share the window's connection, each call under its own token.
+
+The window endpoint, like the engine socket, is reachable only by processes of the same user. It keeps apps that connect through the engine endpoint from acting as the window.
+
+- **Engine:** listen on both, each the user's only, made as the engine socket is (on Windows, first instance only and local clients only). Take a call without a token as the shell's only on the window endpoint, and answer one on the engine endpoint with `capability_denied`.
+- **Window:** connect to the window endpoint: `unix_connector(locate::window_socket(root, uid))`, or `pipe_connector(locate::window_pipe(root))` on Windows. The connector checks that the process serving it runs as this user before it sends a byte. There is no fallback to the engine endpoint: when the window endpoint is missing, the engine is away, and the client keeps retrying as it does for any engine that is away.
+
+```json
+{"type":"request","id":230,"method":"apps.grant","params":{"manifest":{"id":"com.isonomic.hello","name":"Hello","version":"0.1.0","icon":"sparkle"}}}
+{"type":"response","id":230,"error":{"code":"capability_denied","message":"a call on an app's connection must carry the app's token"}}
+```
+
+A client subscribes to the shell's status on every connection (`system.subscribe`, without a token), which fills `live().system` and `connections().changes()`. On the engine endpoint that call would be refused, so a client there starts with `Options::for_app(name)` (`shell_status: false`): it sends nothing on connecting but `hello`, and every call after carries its token. On it `live().system` stays `None` and `connections().changes()` stays empty; an app linked into the window (`client().scoped(token)`) sees the window's.
+
+In the testkit, `TestEngine::connector()` and `client()` connect as to the window endpoint; `app_connector()` connects as to the engine endpoint, and `app_client(manifest)` (`app_client_on(runtime, manifest)` from a UI test, whose executor is not Tokio) is a client scoped to a fresh token on one of those, started with `Options::for_app`.
+
 ## `apps.grant`
 
 Params: `{ manifest }`. Reply: `granted { app, token }`.
@@ -40,7 +65,7 @@ A schema name starts with a lowercase letter, has only lowercase letters, digits
 | Code | When |
 | --- | --- |
 | `invalid_manifest` | The manifest breaks a rule in `Manifest::validate`, or declares a schema another app owns |
-| `capability_denied` | An app token called a shell-only method, or a method its manifest does not allow |
+| `capability_denied` | An app token called a shell-only method, or a method its manifest does not allow; or a call without a token on a connection that is not the window's |
 | `unknown_token` | The token was never issued or was revoked |
 
 ```json

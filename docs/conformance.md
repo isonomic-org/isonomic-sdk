@@ -1,6 +1,6 @@
 # Conformance
 
-`isonomic-conformance` is the SDK's contract as checks that run against any engine connection. The testkit passes them in this repo's CI; the engine runs the same checks against its own socket. When both pass, an app tested against the testkit behaves the same against the real engine.
+`isonomic-conformance` is the SDK's contract as checks that run against any engine connection. The testkit passes them in this repo's CI; the engine runs the same checks against its own window endpoint (`run`), and both endpoints with `run_endpoints`. When both pass, an app tested against the testkit behaves the same against the real engine.
 
 ## Running it
 
@@ -16,7 +16,7 @@ async fn the_engine_conforms() {
 }
 ```
 
-On Windows the engine listens on a named pipe instead: pass `isonomic_client::pipe_connector(isonomic_proto::locate::engine_pipe(root))`.
+On Windows the engine listens on a named pipe instead: pass `isonomic_client::pipe_connector(isonomic_proto::locate::window_pipe(root))`. The checks make shell calls, so they connect where the window does: the window endpoint (`locate::window_socket` on Unix).
 
 `run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why.
 
@@ -40,14 +40,15 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `identity.kit_export_needs_person` | Refuse the shell's `identity.kit_export` without `person_asked` with `recovery_refused`. No check ever exports a kit |
 | `connections.round_trip` | List a connection the shell adds (a remote server at an unused local port) with its name and key, drop it on `connections.remove`, and refuse a second remove with `connection_not_found`. No check signs in |
 | `connections.unknown_id` | Refuse `connections.sign_in`, `remove` and `tools` of an id it never minted with `connection_not_found` |
+| `connections.builtin_unknown` | Refuse `connections.add` of a built-in server whose `connector` its catalogue does not hold (`conformance-no-such-connector`), or that is no catalogue key (`Conformance Connector`), with `bad_request`, adding nothing |
 | `models.catalogue_local` | List only local models in `models.catalogue`, each once, and give `required_bytes` only to a model that does not fit, never 0 |
 | `models.remove_unknown` | Refuse `models.remove` of a model it does not know with `unknown_model` |
 | `models.provider_unknown` | Answer `models.providers`, and refuse `models.provider_remove` of an id it never minted with `provider_not_found`. No check adds a provider |
 | `models.embed` | Answer `models.embed` of three inputs with three vectors of one non-zero length, naming the model it chose; serve an app the model its manifest names, and refuse one outside it with `capability_denied` |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
-| `tokens.shell_only` | Refuse every `system`, `apps`, `identity` and `connections` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, `files.undo`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
-| `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql`, `agents`, `permissions` and `files` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
+| `tokens.shell_only` | Refuse every `system`, `apps`, `identity`, `connections` and `account` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add` and `provider_remove`, `approvals.user_action`, `permissions.grant` and `revoke`, `files.undo`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
+| `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql`, `agents`, `permissions`, `files` and `account` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
 | `tokens.named_model` | Refuse a model outside the manifest's list with `capability_denied` |
 | `tokens.other_scope` | Refuse an app publishing to, or listening on, another app's events |
 | `blobs.round_trip` | Store, read back, describe and delete a blob; then `unknown_blob` |
@@ -67,6 +68,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `agents.registry` | Show a created session in `sessions.list`, and a rename, an archive and a restore in the next read |
 | `agents.rename_archive` | Refuse a rename to a title over 200 bytes or holding a control character with `bad_request` and keep the title; take a 200-byte one; answer another app's rename and archive with `not_found` and change nothing |
 | `agents.fork` | Answer a fork of another app's session, or of one that does not exist, with `not_found` at either kind of fork point, and make no session |
+| `agents.components` | Refuse `sessions.create` with components text over 4,096 bytes with `invalid_preset`, and make no session; create one with exactly 4,096 bytes; refuse `presets.put` of a preset with a prompt section of the id `components` with `invalid_preset` |
 | `agents.presets_put` | Store a preset an app puts (`preset_saved` with its id); give back its text, reference and owner on `presets.get` and list it under the app; answer another app's `presets.get` with `not_found` and leave it out of that app's list |
 | `agents.replay` | Start a session's log with `session.start` at seq 1; replay from a seq starting at the next event |
 | `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse `sessions.purge` and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |
@@ -79,6 +81,11 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `permissions.scoped` | List a folder and a kit the shell granted one app in that app's list only; refuse an app naming another with `capability_denied`; answer a folder id under another app's name with `not_found` |
 | `permissions.request_needs_person` | Refuse `permissions.request` without a user-action token, or with one never minted, with `missing_user_action`, and leave the kit `not_asked` |
 | `files.scoped` | List an app's own changes in linked folders (none for a new app) to it and to the shell naming it; refuse an app naming another app, an app whose manifest does not name the `files` kit, and any app's `files.undo`, with `capability_denied`; refuse the shell's `files.changes {}` with `bad_request`; answer the shell's undo of an id that is no change of the app's with `not_found` |
+| `settings.round_trip` | Keep, read, list and remove a key of the window's own; take a second remove; refuse a `null` value and a key with a capital with `bad_request` |
+| `settings.scoped` | Keep an app's key in its own scope, with no capability; never show it to another app; refuse an app naming another app's scope with `capability_denied`; let the shell read it by naming the app, and keep it out of the window's own |
+| `settings.subscribe` | Answer `settings.subscribe` with the scope as it is, then deliver the shell's change and removal of the app's key to the app's stream, in order, the removal with no value |
+| `account.local` | Answer `account.get` with a non-blank address and kind `local` on a test engine nobody signed in to, and list exactly one computer as this one |
+| `account.checked` | Refuse a malformed email, a code that is not six digits and a blank computer name with `bad_request`, whatever "Only this device" is set to and whether the sign-in service is reachable |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
 `wire.oversize_reply`, `wire.in_flight` and `models.embed` call `models.embed` without naming a model, so the engine under test needs a default embeddings model it can run.
@@ -92,6 +99,15 @@ Three parts of the interface have no check of their own yet. A fork that succeed
 An engine stops the streams a token opened when it revokes the token (`docs/interfaces/apps.md`); no check covers it yet, since the checks cannot revoke a token over the wire. The test engine's own tests do.
 
 Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model. The same holds for the files interface: a change listed, its undo, and an undo that waits for a later change on the same places each need a files tool called, so only `files.scoped` is here.
+
+## The engine endpoint
+
+`run` takes the window's connector alone. An engine that serves both endpoints (`docs/interfaces/apps.md`, "Who is the shell") runs `run_endpoints(window, engine)` instead: every check above on the window endpoint, then `ENDPOINT_CHECKS` on a connection opened as an app opens one, to `locate::engine_socket` (`engine_pipe` on Windows):
+
+- `endpoints.tokenless_refused`: `system.status`, `apps.grant` and `models.list` without a token are each refused with `capability_denied`.
+- `endpoints.token_carried`: an app's token, granted on the window endpoint, works there for what its manifest allows and is refused `system.status`.
+
+`crates/conformance/tests/testkit.rs` runs them against the testkit, and against an engine whose two endpoints both speak for the shell, which must fail `endpoints.tokenless_refused`.
 
 ## How we know the checks bite
 

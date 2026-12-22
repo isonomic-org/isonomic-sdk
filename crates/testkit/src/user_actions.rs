@@ -159,6 +159,9 @@ pub(crate) fn answer(
     call: Call,
 ) -> Result<Reply, WireError> {
     let host = agents.caller(caller);
+    if matches!(call, Call::SessionsCreate(_) | Call::SessionsFork(_)) {
+        return crate::components::answer(agents, &host, call);
+    }
     let Call::ApprovalsDecide(mut decide) = call else {
         return agents::answer(&agents.memory, &host, call);
     };

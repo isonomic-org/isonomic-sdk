@@ -59,6 +59,8 @@ pub mod kits {
     pub use harness_core::{ApprovalRule, Effect, Remember, ScopeKind};
 }
 
+pub mod components;
+
 /// The session event schema an engine writes. A client reading a newer
 /// revision of the same version renders unknown events generically.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +134,24 @@ pub struct CreateSession {
     /// model its `models` capability allows, as for `models.stream`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The app's components text, added to the session's system text where
+    /// display tools are offered. At most
+    /// [`components::MAX_COMPONENTS_BYTES`]; see [`components`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub components: Option<String>,
+}
+
+impl CreateSession {
+    /// A session from `preset`, with nothing else set.
+    pub fn new(preset: impl Into<PresetId>) -> Self {
+        Self {
+            preset: preset.into(),
+            title: None,
+            location_opt_in: false,
+            model: None,
+            components: None,
+        }
+    }
 }
 
 /// `sessions.list`. Every field narrows; none means all of the caller's.
