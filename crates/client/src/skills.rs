@@ -160,7 +160,8 @@ impl Skills {
 
     /// Every `skill` event, folded by root and name; a removed skill
     /// stays in it, with the state `removed`. Await `changed()`; never
-    /// poll. Empty after a reconnect: call [`list`](Self::list) then.
+    /// poll. Empty after a reconnect or an ended status subscription: call
+    /// [`list`](Self::list) then.
     /// The shell's alone: `None` under an app's token, since the events
     /// tell of every app's skills. An app lists again when it needs to.
     pub fn changes(&self) -> Option<watch::Receiver<SkillStates>> {
