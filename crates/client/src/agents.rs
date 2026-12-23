@@ -52,6 +52,7 @@ impl Agents {
             model: None,
             project: None,
             components: None,
+            batch: false,
         })
         .await
     }

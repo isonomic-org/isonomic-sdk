@@ -56,10 +56,26 @@ pub(crate) fn create(r: sdk::CreateSession) -> (sdk::PresetId, host::CreateOptio
         location_opt_in: r.location_opt_in,
         limits: None,
         model: r.model,
-        // The components text is the testkit's own (`components.rs`).
-        components: None,
+        // The components text is the testkit's own (`components.rs`); the
+        // host takes only `batch` from it.
+        components: r.batch.then(batch),
     };
     (r.preset, options)
+}
+
+/// The set a batch-drawing app offers: every known show and ask component,
+/// so the session still offers what its preset lists, and `batch`.
+fn batch() -> sdk::schema::components::Components {
+    let show = sdk::display::DISPLAY_SPECS
+        .iter()
+        .map(|s| s.name.to_string());
+    let ask = sdk::ask::ASK_SPECS.iter().map(|s| s.name.to_string());
+    sdk::schema::components::Components {
+        show: show.collect(),
+        ask: ask.collect(),
+        catalog: None,
+        batch: true,
+    }
 }
 
 pub(crate) fn filter(f: sdk::ListSessions) -> host::SessionFilter {

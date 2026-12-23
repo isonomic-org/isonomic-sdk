@@ -85,6 +85,7 @@ fn an_app_may_name_a_project() {
         model: None,
         project: Some("trip-to-lisbon".into()),
         components: None,
+        batch: false,
     });
     for call in [stream, create] {
         assert!(authorize(app, &call).is_ok(), "{}", call.method());

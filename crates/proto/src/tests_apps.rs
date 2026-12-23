@@ -383,6 +383,7 @@ fn a_session_on_a_named_model_needs_that_model() {
             model: model.map(str::to_string),
             project: None,
             components: None,
+            batch: false,
         })
     };
     let mut chat = hello();

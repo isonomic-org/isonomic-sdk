@@ -1,6 +1,6 @@
 # `agents` interface
 
-Agent sessions the engine's host runs for the app: Chat's conversations first, then every assistant panel. Each method maps one to one onto a harness-host call (isonomic-harness `docs/host-api.md`). Every example is a frozen fixture in `crates/proto/fixtures/v0/agents.jsonl` and `agents-2.jsonl`.
+Agent sessions the engine's host runs for the app: Chat's conversations first, then every assistant panel. Each method maps one to one onto a harness-host call (isonomic-harness `docs/host-api.md`). Every example is a frozen fixture in `crates/proto/fixtures/v0/agents.jsonl`, `agents-2.jsonl` and `agents-3.jsonl`.
 
 Needs the `agents` capability. The host decides what an app reaches: its own sessions, presets and artifacts only. Another app's ids answer `not_found`, exactly as if they did not exist. The shell reaches every app's.
 
@@ -14,7 +14,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 
 | Method | Params | Reply |
 | --- | --- | --- |
-| `sessions.create` | `{ preset, title?, location_opt_in?, model?, project?, components? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's; `project` is the app's own project id its remote usage is counted to (`models-remote.md`; `bad_request` when blank or over 128 bytes); `components` is the app's catalog text for the model (`agents-components.md`) |
+| `sessions.create` | `{ preset, title?, location_opt_in?, model?, project?, components?, batch? }` | `session_created { session }`; `model` runs the session on that model in place of the preset's; `project` is the app's own project id its remote usage is counted to (`models-remote.md`; `bad_request` when blank or over 128 bytes); `components` is the app's catalog text for the model (`agents-components.md`); `batch: true` asks for one approval over several calls (`agents-calls.md`) |
 | `sessions.list` | `{ archived?, preset?, text?, cursor?, limit? }` | `sessions { items: [SessionSummary], next? }`. `limit` is the most a page holds (0 means 50); a page also stops before it would pass one frame, and `next` goes on from its last item, so a large `limit` is never `too_large` |
 | `sessions.open` | `{ session }` | `session_snapshot { summary, turn_open?, approvals, questions, awaiting_client }` |
 | `sessions.fork` | `{ session, at: {before_turn\|after_turn: turn}, reason? }` | `session_created { session }` |
@@ -79,7 +79,7 @@ An ask widget is a tool the model calls to ask the person something through a co
 {"type":"request","id":207,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-14","content":[{"type":"text","text":"The answer could not be read; ask in words."}],"error":{"code":"ask.unreadable","message":"The answer could not be read; ask in words."}}}
 ```
 
-What the model is told about the show and ask components, the rules for choosing them, the caps and per-turn limits, and the selection set: `docs/interfaces/agents-components.md`.
+What the model is told about the show and ask components, the rules for choosing them, the caps and per-turn limits, and the selection set: `docs/interfaces/agents-components.md`. Typed confirmation, batch approvals and streamed calls: `agents-calls.md`.
 
 ### Tool kits
 

@@ -147,6 +147,11 @@ pub struct CreateSession {
     /// [`components::MAX_COMPONENTS_BYTES`]; see [`components`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub components: Option<String>,
+    /// The app draws one approval over several calls of a step (a
+    /// confirmation card), so the engine may ask for such calls once, as a
+    /// batch: the request's `calls` lists them.
+    #[serde(default, skip_serializing_if = "no")]
+    pub batch: bool,
 }
 
 impl CreateSession {
@@ -158,6 +163,7 @@ impl CreateSession {
             location_opt_in: false,
             model: None,
             components: None,
+            batch: false,
             project: None,
         }
     }

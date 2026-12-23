@@ -69,6 +69,7 @@ pub async fn rename_archive(target: Target) -> Outcome {
         model: None,
         project: None,
         components: None,
+        batch: false,
     };
     let session = ok(owner.create_with(request).await, "sessions.create")?;
     let result = async {
