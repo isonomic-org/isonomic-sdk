@@ -93,6 +93,7 @@ async fn a_provider_is_added_listed_used_and_removed() {
         temperature: None,
         max_tokens: None,
         reasoning: None,
+        project: None,
     };
     assert!(may.stream(request.clone()).await.is_ok());
     assert_eq!(
@@ -221,4 +222,19 @@ async fn apps_never_reach_the_provider_calls() {
         .await
         .unwrap()
         .is_empty());
+}
+
+#[tokio::test]
+async fn adding_a_provider_ends_only_this_device_and_says_so() {
+    let engine = TestEngine::new();
+    let shell = engine.client();
+    let mut live = shell.live();
+    live.wait_for(|l| l.system.is_some()).await.unwrap();
+    let mut remote = shell.remote_state();
+    shell
+        .models()
+        .add_provider(add("Example Models", Some("example")))
+        .await
+        .unwrap();
+    remote.wait_for(|on| *on == Some(true)).await.unwrap();
 }

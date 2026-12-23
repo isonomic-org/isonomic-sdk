@@ -10,14 +10,14 @@ use std::future::Future;
 use std::pin::pin;
 use std::time::Duration;
 
-use isonomic_client::{AppClient, ClientError, Live};
+use isonomic_client::{AppClient, ClientError, Live, SessionUpdate};
 use isonomic_proto::agents::ask::{ask_tool_spec, ASK_SPECS};
 use isonomic_proto::agents::schema::{Block, Event, Status, ToolOutcome};
-use isonomic_proto::agents::{ClientToolResult, SessionId};
+use isonomic_proto::agents::{ClientToolResult, EndReason, SessionId};
 use isonomic_proto::manifest::{AgentsAccess, ModelAccess};
 use isonomic_proto::{
     Capabilities, ErrorCode, Json, Manifest, Message, ModelChunk, ServiceState, StopReason,
-    StreamRequest,
+    StreamRequest, SubscriptionEndReason,
 };
 use isonomic_testkit::{Gate, Interface, Step, TestEngine};
 use serde_json::json;
@@ -52,6 +52,13 @@ async fn within<T>(future: impl Future<Output = T>) -> T {
 
 async fn connected(live: &mut watch::Receiver<Live>, up: bool) {
     let wait = live.wait_for(|l| l.connected == up && (!up || l.system.is_some()));
+    within(wait).await.expect("the client stopped");
+}
+
+/// The same for an app's own connection, where the system status is the
+/// shell's and never comes.
+async fn app_connected(live: &mut watch::Receiver<Live>, up: bool) {
+    let wait = live.wait_for(|l| l.connected == up);
     within(wait).await.expect("the client stopped");
 }
 
@@ -147,19 +154,19 @@ async fn a_dropped_connection_leaves_a_client_call_awaiting_the_app() {
     let engine = TestEngine::new();
     let chat = engine.app_client(&app("com.isonomic.chat"));
     let mut live = chat.live();
-    connected(&mut live, true).await;
+    app_connected(&mut live, true).await;
     let (session, call) = open_ask(&engine, &chat).await;
     assert_ne!(last_status(&engine, &session), Some(Status::AwaitingClient));
 
     engine.go_offline();
     // The host is told before the client sees the connection end.
-    connected(&mut live, false).await;
+    app_connected(&mut live, false).await;
     assert_eq!(last_status(&engine, &session), Some(Status::AwaitingClient));
 
     // Back on a new connection, the app's first call brings it back, and
     // its answer is the call's result.
     engine.go_online();
-    connected(&mut live, true).await;
+    app_connected(&mut live, true).await;
     let agents = chat.agents();
     let result = ClientToolResult {
         session: session.clone(),
@@ -215,31 +222,21 @@ async fn revoking_a_token_ends_the_streams_it_opened() {
     assert_eq!(last.stop, Some(StopReason::Cancelled));
     assert!(within(generation.next()).await.is_none());
 
-    // Another stream sends nothing more: a new app's stream on the same
-    // topic gets what is published, the old one does not.
+    // Another stream ends with `subscription_ended`, and a new app's
+    // stream on the same topic still gets what is published.
+    assert!(within(events.next()).await.is_none());
+    assert_eq!(events.ended(), Some(SubscriptionEndReason::Revoked));
     let new = engine.app_client(&app("com.isonomic.docs"));
     let mut fresh = new.events().subscribe(&["a"]).await.unwrap();
     let data = Json::new(&json!({ "n": 1 })).unwrap();
     new.events().publish("a", data, None).await.unwrap();
     assert!(within(fresh.next()).await.is_some());
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), events.next())
-            .await
-            .map_or(true, |event| event.is_none()),
-        "a revoked token's stream goes on delivering"
+    // A session stream ends with `session_ended`, reason `revoked`.
+    assert_eq!(
+        within(session_stream.next()).await,
+        Some(SessionUpdate::Ended(EndReason::Revoked))
     );
-    // Purging the session would end its stream with `session_ended`; the
-    // revoked token's stream gets nothing.
-    let shell = engine.client().agents();
-    within(shell.purge(Some("com.isonomic.chat")))
-        .await
-        .unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), session_stream.next())
-            .await
-            .is_err(),
-        "a revoked token's session stream goes on delivering"
-    );
+    assert!(within(session_stream.next()).await.is_none());
     // And the old token's calls are refused.
     assert_eq!(code(old.models().list().await), ErrorCode::UnknownToken);
 }

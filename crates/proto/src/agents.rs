@@ -25,8 +25,8 @@ pub use harness_core::{
 /// with `tools.result`. One source of truth: harness-core's specs.
 pub mod display {
     pub use harness_core::display::{
-        display_capable, display_spec, display_tool_spec, validate, validate_action, ActionSpec,
-        DisplayError, DisplaySpec, Tier, DISPLAY_SPECS, QUOTE_MAX, SMALLEST_MODEL,
+        display_capable, display_spec, display_tool_spec, validate, DisplayError, DisplaySpec,
+        DISPLAY_SPECS, QUOTE_MAX, SMALLEST_MODEL,
     };
     pub use harness_core::DisplayOutcome;
 }
@@ -60,9 +60,8 @@ pub mod kits {
 }
 
 pub mod components;
-
-mod call_actions;
-pub use call_actions::MintCallAction;
+mod user_actions;
+pub use user_actions::{CallTarget, MintAnswerAction, MintCallAction, MintUserAction};
 
 /// The session event schema an engine writes. A client reading a newer
 /// revision of the same version renders unknown events generically.
@@ -137,6 +136,12 @@ pub struct CreateSession {
     /// model its `models` capability allows, as for `models.stream`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The caller's own id for the project this session belongs to, plain
+    /// text (`usage::check_project`). What the session's replies use of a
+    /// remote model is counted to the caller's app and, within it, to
+    /// this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     /// The app's components text, added to the session's system text where
     /// display tools are offered. At most
     /// [`components::MAX_COMPONENTS_BYTES`]; see [`components`].
@@ -159,6 +164,7 @@ impl CreateSession {
             model: None,
             components: None,
             batch: false,
+            project: None,
         }
     }
 }
@@ -240,8 +246,6 @@ pub struct RenameSession {
 }
 
 /// `sessions.send`: text, attachments (blobs the app owns) and mentions.
-/// A component action (a `json` block naming a shown call) is the person's
-/// and carries the token the window minted for it (`sessions.user_action`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SendInput {
     pub session: SessionId,
@@ -249,6 +253,8 @@ pub struct SendInput {
     /// The app's own reference, echoed in the audit record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_ref: Option<String>,
+    /// For a message holding a component action: the person's token for
+    /// it (`calls.user_action`, target `action`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_action: Option<UserActionToken>,
 }
@@ -337,7 +343,9 @@ impl std::fmt::Debug for UserActionToken {
     }
 }
 
-/// `questions.answer`.
+/// `questions.answer`. Carries the user-action token the window minted
+/// when the person answered (`questions.user_action`). `Debug` never
+/// prints the token (`UserActionToken`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnswerQuestion {
     pub session: SessionId,
@@ -348,6 +356,8 @@ pub struct AnswerQuestion {
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "no")]
     pub skipped: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_action: Option<UserActionToken>,
 }
 
 /// `tools.register_client`: replaces the app's client tools for a session.
@@ -358,8 +368,6 @@ pub struct RegisterClientTools {
 }
 
 /// `tools.result`: what a client tool returned. `error` means it failed.
-/// An ask call's answer with values is the person's and carries the token
-/// the window minted for it (`tools.user_action`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClientToolResult {
     pub session: SessionId,
@@ -368,6 +376,8 @@ pub struct ClientToolResult {
     pub content: Vec<Block>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<ErrorInfo>,
+    /// For an ask call's answer with values: the person's token for it
+    /// (`calls.user_action`, target `result`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_action: Option<UserActionToken>,
 }
@@ -497,23 +507,25 @@ pub struct ArtifactVersion {
     pub offset: u64,
 }
 
-/// `approvals.user_action`, shell only: the window mints the token when the
-/// person acts on an approval, and hands it to the app that will decide.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MintUserAction {
-    pub session: SessionId,
-    pub approval: ApprovalId,
-    /// The app that will call `approvals.decide`; absent for the shell.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<AppId>,
-}
-
-/// Why a session stream ended.
+/// Why a session stream ended. A reason this build does not know decodes
+/// as `Unrecognized`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum EndReason {
     /// The session was purged.
     Purged,
+    /// The token the stream was opened under was revoked. The session is
+    /// still there for a caller that may read it.
+    Revoked,
+    /// The caller may no longer read the session (an approved manifest
+    /// took the access away). The session is still there.
+    AccessLost,
+    /// The engine is shutting down. Subscribe again from `last_seq()`
+    /// after reconnecting. An engine sends this as `subscription_ended`
+    /// (`engine_shutdown`), never as `session_ended`, so older clients
+    /// resume; the client reports it with this reason.
+    EngineShutdown,
     #[serde(other)]
     Unrecognized,
 }

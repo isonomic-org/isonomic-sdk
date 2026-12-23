@@ -67,6 +67,7 @@ pub async fn rename_archive(target: Target) -> Outcome {
         title: Some("Conformance".into()),
         location_opt_in: false,
         model: None,
+        project: None,
         components: None,
         batch: false,
     };

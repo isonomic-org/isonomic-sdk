@@ -4,16 +4,24 @@
 //! The `connections` interface of the in-memory engine: tool servers kept
 //! in memory, with no network.
 //!
-//! `connections.add` answers `needs_sign_in` for a remote server without a
-//! secret and `ready` (with no tools) otherwise. `connections.sign_in`
-//! answers a fixed local test page, then publishes the connection `ready`
+//! `connections.add` answers `needs_sign_in` for a remote or built-in
+//! server without a secret and `ready` (with no tools) otherwise. A
+//! built-in server's connector must be one a test declared with
+//! [`FakeConnections::set_connectors`]. `connections.sign_in` answers a
+//! fixed local test page, then publishes the connection `ready`
 //! on every shell status subscription, or `failed` when a test asked for
-//! that with [`FakeConnections::fail_sign_ins`].
+//! that with [`FakeConnections::fail_sign_ins`]. With
+//! [`FakeConnections::hold_sign_ins`] it answers the page and nothing
+//! follows, as when the person leaves the page: the test ends the sign-in
+//! with [`FakeConnections::set_state`]. A test seeds connections, as many
+//! as it likes, with [`FakeConnections::insert`], and makes the next call of
+//! a method fail once with `TestEngine::fail_next`.
 
 use std::sync::Arc;
 
 use isonomic_proto::connections::{
-    AddConnection, Connection, ConnectionState, ConnectionTool, Server, SignInStarted,
+    is_connector_key, AddConnection, Connection, ConnectionState, ConnectionTool, Server,
+    SignInStarted,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 
@@ -34,6 +42,8 @@ pub(crate) struct ConnectionsState {
     held: Vec<Held>,
     next: u64,
     sign_in_failure: Option<String>,
+    sign_in_held: bool,
+    connectors: Vec<String>,
 }
 
 /// Scripting handle for the fake connections. Cheap to clone.
@@ -81,6 +91,51 @@ impl FakeConnections {
         held.tools = tools;
     }
 
+    /// The catalogue keys a built-in server may name; `connections.add`
+    /// refuses any other with `bad_request`. Empty at first.
+    pub fn set_connectors(&self, keys: &[&str]) {
+        let mut connections = self.state.connections.lock().unwrap();
+        connections.connectors = keys.iter().map(|k| k.to_string()).collect();
+    }
+
+    /// A connection as if added earlier, with no call: in `state`, with
+    /// `error` for `failed`, and the request's secret kept. Its id, as
+    /// `connections.add` would give it. A built-in server's connector need
+    /// not be declared.
+    pub fn insert(
+        &self,
+        request: AddConnection,
+        state: ConnectionState,
+        error: Option<&str>,
+    ) -> String {
+        let mut connections = self.state.connections.lock().unwrap();
+        connections.next += 1;
+        let connection = Connection {
+            id: format!("conn-{}", connections.next),
+            name: request.name,
+            key: request.key,
+            server: request.server,
+            state,
+            error: error.map(str::to_string),
+            tools: 0,
+        };
+        let id = connection.id.clone();
+        connections.held.push(Held {
+            connection,
+            secret: request.secret.map(|s| s.reveal().to_string()),
+            tools: Vec::new(),
+        });
+        id
+    }
+
+    /// With `true`, every later sign-in answers its page and then nothing
+    /// more: the connection keeps its state until the test sets one, as
+    /// when the person closes the page or never finishes. `false` ends
+    /// them again.
+    pub fn hold_sign_ins(&self, held: bool) {
+        self.state.connections.lock().unwrap().sign_in_held = held;
+    }
+
     /// Every later sign-in ends `failed` with this message; `None` makes
     /// them succeed again.
     pub fn fail_sign_ins(&self, message: Option<&str>) {
@@ -113,15 +168,27 @@ fn add(state: &State, request: AddConnection) -> Result<Reply, WireError> {
         let message = "a connection needs a name";
         return Err(WireError::new(ErrorCode::BadRequest, message));
     }
+    let mut connections = state.connections.lock().unwrap();
     let needs_sign_in = match &request.server {
         Server::Remote { .. } => request.secret.is_none(),
         Server::Local { .. } => false,
+        Server::Builtin { connector } => {
+            if !is_connector_key(connector) {
+                let message =
+                    "a connector is a catalogue key: lowercase words joined by single dashes";
+                return Err(WireError::new(ErrorCode::BadRequest, message));
+            }
+            if !connections.connectors.contains(connector) {
+                let message = format!("no built-in connector {connector}");
+                return Err(WireError::new(ErrorCode::BadRequest, message));
+            }
+            request.secret.is_none()
+        }
         _ => {
             let message = "this engine does not know that kind of tool server";
             return Err(WireError::new(ErrorCode::BadRequest, message));
         }
     };
-    let mut connections = state.connections.lock().unwrap();
     connections.next += 1;
     let connection = Connection {
         id: format!("conn-{}", connections.next),
@@ -143,21 +210,33 @@ fn add(state: &State, request: AddConnection) -> Result<Reply, WireError> {
     Ok(Reply::Connection(connection))
 }
 
-/// The page to open, or why there is none. `Ok` also says how the sign-in
-/// will end: `None` for ready, the failure message otherwise.
-fn sign_in(state: &State, id: &str) -> Result<(String, Option<String>), WireError> {
+/// How a sign-in ends once its page is answered.
+enum Ending {
+    Ready,
+    Failed(String),
+    /// Nothing follows: the test ends it.
+    Held,
+}
+
+/// The page to open, or why there is none, and how the sign-in will end.
+fn sign_in(state: &State, id: &str) -> Result<(String, Ending), WireError> {
     let connections = state.connections.lock().unwrap();
     let Some(held) = connections.held.iter().find(|h| h.connection.id == id) else {
         return Err(not_found(id));
     };
-    if !matches!(held.connection.server, Server::Remote { .. }) {
+    if !matches!(
+        held.connection.server,
+        Server::Remote { .. } | Server::Builtin { .. }
+    ) {
         let message = "This tool server has no sign-in.";
         return Err(WireError::new(ErrorCode::SignInFailed, message));
     }
-    Ok((
-        format!("{SIGN_IN_PAGE}{id}"),
-        connections.sign_in_failure.clone(),
-    ))
+    let ending = match (&connections.sign_in_failure, connections.sign_in_held) {
+        (_, true) => Ending::Held,
+        (Some(message), false) => Ending::Failed(message.clone()),
+        (None, false) => Ending::Ready,
+    };
+    Ok((format!("{SIGN_IN_PAGE}{id}"), ending))
 }
 
 fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
@@ -202,21 +281,25 @@ pub(crate) async fn dispatch(
         Call::ConnectionsAdd(request) => add(state, request),
         Call::ConnectionsSignIn(request) => match sign_in(state, &request.id) {
             Err(error) => Err(error),
-            Ok((url, failed)) => {
+            Ok((url, ending)) => {
                 // The page first, then the outcome on the status
                 // subscription.
                 let reply = Reply::SignIn(SignInStarted { url });
                 let _ = conn.out.send(result(id, reply)).await;
+                if matches!(ending, Ending::Held) {
+                    return None;
+                }
                 // Removed meanwhile: nothing to say.
-                publish(state, &request.id, |c| match failed {
-                    None => {
+                publish(state, &request.id, |c| match ending {
+                    Ending::Ready => {
                         c.state = ConnectionState::Ready;
                         c.error = None;
                     }
-                    Some(message) => {
+                    Ending::Failed(message) => {
                         c.state = ConnectionState::Failed;
                         c.error = Some(message);
                     }
+                    Ending::Held => unreachable!("returned above"),
                 });
                 return None;
             }

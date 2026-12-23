@@ -15,6 +15,8 @@ The caller's job must be named `rust` and must call the shared workflow itself. 
 - `rust / file sizes and names`
 - `rust / dependency licences` (unless `licences: false`)
 
+The licence check refuses any dependency whose licence is not on the allow-list in the shared workflow. It looks only at the platforms Isonomic builds for (Linux, macOS and Windows, on x86_64 and aarch64), so a crate that comes in only for another target, such as WebAssembly in a browser, does not count.
+
 A workflow in between (a `ci.yml` that calls a local file that calls the shared one) adds its own job name to every check, as `rust / <job> / file sizes and names`, and the required checks no longer match. macOS runs only on manual and scheduled runs, as `rust / fmt, clippy, test (macos-latest)`; a caller that wants them adds `workflow_dispatch:` (and a `schedule:` if wanted) to its `on:`.
 
 ## Caller template

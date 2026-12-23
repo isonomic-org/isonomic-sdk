@@ -43,7 +43,7 @@ The answer to a `sessions.create` whose text is over the limit (line 233, a resp
 6. Never ask for permission or confirmation. If an action needs consent, the app asks.
 7. Something to keep or to work on over several turns is a view, not a show.
 
-**When each component fits** is `ENTRIES`: one per show tool, ask widget and `ask_user`, each with `use_when`, `avoid_when` and, where it has one, a countable bound (`Count`).:
+**When each component fits** is `ENTRIES`: one per show tool, ask widget and `ask_user`, each with `use_when`, `avoid_when` and, where it has one, a countable bound (`Count`):
 
 | Component | Use for | Bound |
 | --- | --- | --- |
@@ -51,12 +51,15 @@ The answer to a `sessions.create` whose text is over the limit (line 233, a resp
 | `show_steps` | a procedure the person will follow | |
 | `show_metrics` | headline numbers | 2 to 6 numbers |
 | `show_chart` | a trend or a share that needs a picture | |
+| `show_cards` | similar options the person picks one of (widget tier) | 3 to 8 options |
+| `show_recommendation` | one suggested option the person may accept (widget tier) | |
 | `ask_user` | one blocking choice | 2 to 4 options |
 | `ask_decisions` | several yes or no questions at once | 2 to 5 questions |
 | `ask_form` | typed fields needed to continue | 2 to 6 fields |
 | `ask_time_slot` | a start time on one day | |
 | `ask_period` | a date or a range of dates | |
 | `ask_amount` | one number within a range | |
+| `ask_review` | a draft the person approves, edits or rejects | |
 
 ## The limits
 
@@ -65,11 +68,11 @@ Held by the engine whatever the model does. `TurnLimits` counts one turn's calls
 | Limit | Value | Past it |
 | --- | --- | --- |
 | Show tools always offered | 5 (`MAX_SHOW_TOOLS`) | the preset does not validate |
-| Ask widgets always offered | 4 (`MAX_ASK_TOOLS`), the engine's cap on an interactive preset; `ask_user` is not counted | the preset does not validate |
+| Ask widgets always offered | 5 (`MAX_ASK_TOOLS`, the harness's `MAX_ASKS`), the engine's cap on an interactive preset; `ask_user` is not counted | the preset does not validate |
 | Show calls per turn | 3 (`MAX_SHOWS_PER_TURN`) | the call ends with `display.limit` and shows its fallback text |
 | Asks per turn, `ask_user` included | 2 (`MAX_ASKS_PER_TURN`) | the call ends with `ask.limit`, and the model reads "Ask in words instead." |
 
-`components::within_caps(shows, asks)` checks an always-offered set: known tools, none twice, within both caps. Of the five ask widgets, at most four are offered to one session. Every built-in preset keeps within both caps; the tests check it. The pinned harness holds no per-turn limits yet; its loop takes these values when it adds them, and the engine follows.
+`components::within_caps(shows, asks)` checks an always-offered set: known tools, none twice, within both caps. Of the six ask widgets, at most five are offered to one session, and of the six show widgets at most five. `show_cards` and `show_recommendation` are the widget tier: a preset lists them under `[display] found`, and the model is offered one only after it asks for it with `find_widget`. Both list actions the person may take on them, which go back as a component action with the person's token (`user-actions.md`). Every built-in preset keeps within both caps; the tests check it. The pinned harness holds no per-turn limits yet; its loop takes these values when it adds them, and the engine follows.
 
 ## The selection set
 

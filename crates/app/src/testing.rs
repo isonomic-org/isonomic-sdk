@@ -19,7 +19,6 @@
 //! }
 //! ```
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -49,13 +48,47 @@ pub struct TestHost {
     runtime: tokio::runtime::Runtime,
 }
 
-/// The test host's token source: the testkit mints as the window would,
-/// only while the person is "acting" (inside [`TestHost::user_input`]);
-/// otherwise it refuses with `no_user_input`, as the window does.
+/// The test host's token source, with the window's policy: the testkit
+/// mints a token only for the focused app ([`TestHost::focus`]), and only
+/// while the person is acting there: once per input event inside
+/// [`TestHost::user_input`], or for each ask while
+/// [`TestHost::set_user_input`] holds it on. Otherwise it refuses with
+/// `no_user_input`, as the window does.
 struct TestUserActions {
     engine: TestEngine,
-    acting: AtomicBool,
+    input: Mutex<Input>,
     asked: Mutex<Vec<String>>,
+}
+
+/// Who the person is acting in, and whether they are acting now.
+#[derive(Default)]
+struct Input {
+    /// The app whose tab has focus: the one opened last, or the one named
+    /// to [`TestHost::focus`].
+    focused: Option<String>,
+    /// Inside [`TestHost::user_input`]: `Some(false)` until that input
+    /// event's one token is given, then `Some(true)`.
+    event: Option<bool>,
+    /// [`TestHost::set_user_input`]: every ask counts as a fresh input.
+    held: bool,
+}
+
+impl Input {
+    /// Whether `app` may have a token now; an input event's one token is
+    /// spent by saying yes.
+    fn take(&mut self, app: &str) -> bool {
+        if self.focused.as_deref() != Some(app) {
+            return false;
+        }
+        match self.event {
+            Some(false) => {
+                self.event = Some(true);
+                true
+            }
+            Some(true) => false,
+            None => self.held,
+        }
+    }
 }
 
 impl UserActionSource for TestUserActions {
@@ -66,7 +99,7 @@ impl UserActionSource for TestUserActions {
         approval: &isonomic_proto::agents::ApprovalId,
     ) -> UserActionFuture {
         self.asked.lock().unwrap().push(app.to_string());
-        if !self.acting.load(Ordering::SeqCst) {
+        if !self.input.lock().unwrap().take(app) {
             return Box::pin(async { Err(UserActionError::NoUserInput) });
         }
         let token = self
@@ -114,7 +147,7 @@ impl TestHost {
         let client = engine.client_on(runtime.handle());
         let user_actions = Arc::new(TestUserActions {
             engine: engine.clone(),
-            acting: AtomicBool::new(false),
+            input: Mutex::default(),
             asked: Mutex::default(),
         });
         Self {
@@ -152,21 +185,51 @@ impl TestHost {
         self.requests.reports()
     }
 
-    /// Run `act` as the window runs an app's handler for the person's click
-    /// or key press: a user-action token asked for inside it is given;
-    /// one asked for anywhere else, including inside a future that `act`
-    /// starts but that runs later, is refused with `no_user_input`.
+    /// Run `act` as the window runs the focused app's handler for one
+    /// click or key press: the first user-action token the focused app
+    /// asks for inside it is given. A second ask in the same input, an ask
+    /// from another app, and one made anywhere else, including inside a
+    /// future that `act` starts but that runs later, are refused with
+    /// `no_user_input`. A `user_input` inside another is part of the same
+    /// input, so it gives no second token; the input ends when the
+    /// outermost one returns or unwinds.
     pub fn user_input<T>(&self, act: impl FnOnce() -> T) -> T {
-        let before = self.user_actions.acting.swap(true, Ordering::SeqCst);
-        let out = act();
-        self.user_actions.acting.store(before, Ordering::SeqCst);
-        out
+        /// Ends the input event when the outermost `user_input` is left.
+        struct End<'a>(&'a Mutex<Input>);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                let mut input = self
+                    .0
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                input.event = None;
+            }
+        }
+        let outermost = {
+            let mut input = self.user_actions.input.lock().unwrap();
+            let outermost = input.event.is_none();
+            if outermost {
+                input.event = Some(false);
+            }
+            outermost
+        };
+        let _end = outermost.then(|| End(&self.user_actions.input));
+        act()
     }
 
-    /// Count the person as acting (`true`) or not (`false`, the default)
-    /// until changed, for tests that do not model the click.
+    /// Count the person as acting in the focused app (`true`) or not
+    /// (`false`, the default) until changed, for tests that do not model
+    /// the click: each ask the focused app makes meanwhile counts as its
+    /// own input.
     pub fn set_user_input(&self, acting: bool) {
-        self.user_actions.acting.store(acting, Ordering::SeqCst);
+        self.user_actions.input.lock().unwrap().held = acting;
+    }
+
+    /// Give `app`'s tab the focus, as the person does by clicking into it.
+    /// The app opened last ([`TestHost::context`], [`TestHost::open`]) has
+    /// it until then. Only the focused app gets user-action tokens.
+    pub fn focus(&self, app: &str) {
+        self.user_actions.input.lock().unwrap().focused = Some(app.to_string());
     }
 
     /// Every app that asked for a user-action token, oldest first, whether
@@ -183,10 +246,12 @@ impl TestHost {
 
     /// The context the window would give `A`: a token granted from
     /// `A::manifest()`, its settings, and the window's side of its
-    /// attention signal, with the one-app shell header.
+    /// attention signal, with the one-app shell header. `A`'s tab takes
+    /// the focus, as a tab the window opens does.
     pub fn context<A: App>(&self) -> (AppContext, watch::Receiver<Attention>) {
         let manifest = A::manifest();
         let token = self.engine.grant(&manifest);
+        self.focus(&manifest.id);
         let (cx, attention) = AppContext::new(
             &manifest.id,
             self.client.scoped(token),

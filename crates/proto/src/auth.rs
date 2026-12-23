@@ -4,15 +4,32 @@
 //! Capability checks, shared by the engine and the testkit so both refuse
 //! exactly the same calls.
 //!
-//! A call made without a token comes from the shell (the window itself) on
-//! its own connection. A call made with an app's token is checked against
+//! A call made without a token comes from the shell (the window itself),
+//! but only on the window's own endpoint (`locate::window_socket`, or
+//! `locate::window_pipe` on Windows). On the engine endpoint, where apps
+//! connect, the engine refuses a call without a token (`capability_denied`)
+//! before it gets here.
+//! A call made with an app's token is checked against
 //! the capabilities in that app's approved manifest. Shell-only interfaces
-//! (`system`, `apps`, `identity`, `connections`) are refused to every app
+//! (`system`, `apps`, `identity`, `connections`, `account`) are refused to every app
 //! token, and so are `sessions.purge`, `permissions.grant`,
-//! `permissions.revoke` and `files.undo`.
+//! `permissions.revoke`, `files.undo`, the skill calls that change a kept
+//! skill, and the shell's memory calls (`memory.export`, `settings`,
+//! `configure`, `user_action`). A call over the device link comes from a
+//! [`Caller::Remote`], checked against the allow-list in [`crate::remote`]
+//! and never against the shell's or an app's rules.
 
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
-use crate::{agents, files, permissions, Call, ErrorCode, WireError};
+use crate::memory::ScopeKind;
+use crate::{agents, files, permissions, skills, Call, ErrorCode, WireError};
+
+#[path = "auth_models.rs"]
+mod models;
+#[path = "auth_scopes.rs"]
+mod scopes;
+pub use models::{authorize_model, session_models};
+use scopes::{app_scope, named_scope, names_no_app, skills_of};
+pub use scopes::{authorize_skill_save, authorize_skills, memory_reaches, memory_scope};
 
 /// The namespace a method belongs to: the part of its name before the dot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -33,8 +50,18 @@ pub enum Interface {
     Connections,
     /// Linked folders, kit switches and remembered approvals.
     Permissions,
+    /// The person's memories and each app's own.
+    Memory,
+    /// The skills agent sessions are offered.
+    Skills,
     /// The changes sessions made in linked folders, and their undo.
     Files,
+    /// Values the window and each app keep through the engine.
+    Settings,
+    /// The person's Isonomic Account, its computers and its sign-in.
+    Account,
+    /// The personal assistant's channels, threads and messages.
+    Agent,
 }
 
 impl Interface {
@@ -50,7 +77,12 @@ impl Interface {
             Interface::Identity => "identity",
             Interface::Connections => "connections",
             Interface::Permissions => "permissions",
+            Interface::Memory => "memory",
+            Interface::Skills => "skills",
             Interface::Files => "files",
+            Interface::Settings => "settings",
+            Interface::Account => "account",
+            Interface::Agent => "agent",
         }
     }
 
@@ -58,7 +90,11 @@ impl Interface {
     pub fn shell_only(self) -> bool {
         matches!(
             self,
-            Interface::System | Interface::Apps | Interface::Identity | Interface::Connections
+            Interface::System
+                | Interface::Apps
+                | Interface::Identity
+                | Interface::Connections
+                | Interface::Account
         )
     }
 }
@@ -66,12 +102,21 @@ impl Interface {
 /// Who is making a call.
 #[derive(Debug, Clone, Copy)]
 pub enum Caller<'a> {
-    /// The window, on its own connection, with no token.
+    /// The window, on its own endpoint, with no token. Never a call
+    /// without a token on the engine endpoint.
     Shell,
     /// A first-party app, through the token issued for its manifest.
     App {
         id: &'a str,
         capabilities: &'a Capabilities,
+    },
+    /// Another of the person's devices, over the device link. The link sets
+    /// it from the device key its handshake proved (`device`, the key's
+    /// fingerprint) and the roles this host gives that device; a client
+    /// cannot claim it or avoid it. Never the shell.
+    Remote {
+        device: &'a str,
+        roles: &'a [crate::remote::Role],
     },
 }
 
@@ -94,6 +139,9 @@ fn session_model(call: &Call) -> Option<&str> {
 /// call that leaves a choice to the engine (a default model, say) is
 /// checked again by the engine once it has chosen.
 pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
+    if let Caller::Remote { device, roles } = caller {
+        return crate::remote::authorize(device, roles, call);
+    }
     let Caller::App { id, capabilities } = caller else {
         let bad = |why: &str| Err(WireError::new(ErrorCode::BadRequest, why));
         return match call {
@@ -108,6 +156,12 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
             }
             // The window is what an app asks; it has nobody to ask.
             Call::PermissionsRequest(_) => bad("only an app asks the window for a permission"),
+            Call::MemoryAdd(add) if names_no_app(&add.scope) => {
+                bad("the shell must name the app whose memory to add to")
+            }
+            Call::MemoryReset(reset) if names_no_app(&reset.scope) => {
+                bad("the shell must name the app whose memory to reset")
+            }
             _ => Ok(()),
         };
     };
@@ -165,6 +219,7 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         },
         Interface::Sql if capabilities.sql.is_none() => Err(denied(id, "use sql")),
         Interface::Agents if capabilities.agents.is_none() => Err(denied(id, "use agents")),
+        Interface::Agent if capabilities.agent.is_none() => Err(denied(id, "use the assistant")),
         // A session on a model of the app's choosing: the same rule as
         // `models.stream`. Whether it is remote is checked by the engine.
         Interface::Agents if session_model(call).is_some() => {
@@ -203,6 +258,39 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // The app's own scope, and the person's when the manifest asks for
+        // it. Which memories an id reaches is `memory_reaches`: another
+        // scope's ids answer `not_found`.
+        Interface::Memory => {
+            let Some(memory) = &capabilities.memory else {
+                return Err(denied(id, "use memory"));
+            };
+            match call {
+                Call::MemoryReset(reset) if reset.scope.kind != ScopeKind::App => {
+                    Err(denied(id, "reset the person's memory"))
+                }
+                _ => match named_scope(call) {
+                    Some(scope) => app_scope(id, memory, scope),
+                    None => Ok(()),
+                },
+            }
+        }
+        // Skills belong to the agents capability too: an app reads what is
+        // enabled for it, and proposes only when its manifest says so.
+        // Approve, enable, pin, remove and the token mint were refused
+        // above.
+        Interface::Skills => {
+            let Some(access) = skills_of(capabilities) else {
+                return Err(denied(id, "use skills"));
+            };
+            match call {
+                Call::SkillsList(skills::ListSkills { app: Some(app) }) if app.as_str() != id => {
+                    Err(denied(id, format_args!("reach the skills of {app}")))
+                }
+                Call::SkillsPut(_) if !access.save => Err(denied(id, "save skills")),
+                _ => Ok(()),
+            }
+        }
         // Changes in linked folders belong to the files kit: an app whose
         // manifest names it lists its own. The undo was refused above: it
         // is the window's alone, made after the person acts.
@@ -220,7 +308,27 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // An app's own settings need no capability; another app's are the
+        // shell's alone.
+        Interface::Settings => match settings_app(call) {
+            Some(app) if app.as_str() != id => {
+                Err(denied(id, format_args!("reach the settings of {app}")))
+            }
+            _ => Ok(()),
+        },
         _ => Ok(()),
+    }
+}
+
+/// The app a settings call names, if it names one.
+fn settings_app(call: &Call) -> Option<&agents::AppId> {
+    match call {
+        Call::SettingsGet(c) => c.app.as_ref(),
+        Call::SettingsList(c) => c.app.as_ref(),
+        Call::SettingsSet(c) => c.app.as_ref(),
+        Call::SettingsRemove(c) => c.app.as_ref(),
+        Call::SettingsSubscribe(c) => c.app.as_ref(),
+        _ => None,
     }
 }
 
@@ -343,38 +451,4 @@ pub fn too_large(size: u64, max: u64) -> WireError {
         ErrorCode::TooLarge,
         format!("{size} bytes is over the limit of {max}"),
     )
-}
-
-/// The check the engine makes once it knows which model a call runs on:
-/// the default it chose, and whether that model is remote.
-pub fn authorize_model(caller: Caller<'_>, model: &str, remote: bool) -> Result<(), WireError> {
-    let Caller::App { id, capabilities } = caller else {
-        return Ok(());
-    };
-    match &capabilities.models {
-        Some(access) if access.permits(model, remote) => Ok(()),
-        Some(access) if access.names(model) => Err(denied(id, "use remote models")),
-        _ => Err(denied(id, format_args!("use model {model}"))),
-    }
-}
-
-/// Every model a session from `sessions.create` may run on, each for the
-/// engine to check with [`authorize_model`] once it knows where the model
-/// runs. The reply model is the one the call names (`named`) when it names
-/// one, else the `[model] id` of a preset of the app's own (`own`): a named
-/// model replaces the preset's, which then never runs. The preset's
-/// `title_model` is listed either way, since the title step runs on it
-/// whatever the call names. `own` is `None` for a built-in preset, which is
-/// the engine's choice. Each model is listed once, reply model first.
-pub fn session_models<'a>(
-    named: Option<&'a str>,
-    own: Option<(&'a str, Option<&'a str>)>,
-) -> Vec<&'a str> {
-    let reply = named.or(own.map(|(id, _)| id));
-    let title = own.and_then(|(_, title)| title);
-    let mut models: Vec<&str> = reply.into_iter().collect();
-    if let Some(title) = title.filter(|t| !models.contains(t)) {
-        models.push(title);
-    }
-    models
 }

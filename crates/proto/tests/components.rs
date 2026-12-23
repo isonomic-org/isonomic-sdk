@@ -9,14 +9,14 @@ use isonomic_proto::agents::components::{
     CatalogError, Lane, Place, TurnLimits, ASK_IN_WORDS, ASK_LIMIT, ENTRIES, MAX_ASKS_PER_TURN,
     MAX_ASK_TOOLS, MAX_COMPONENTS_BYTES, MAX_SHOWS_PER_TURN, RULES, SHOW_LIMIT,
 };
-use isonomic_proto::agents::display::{Tier, DISPLAY_SPECS, SMALLEST_MODEL};
+use isonomic_proto::agents::display::{DISPLAY_SPECS, SMALLEST_MODEL};
 use isonomic_proto::agents::schema::Profile;
 use isonomic_proto::agents::{ask::ASK_SPECS, CreateSession};
 use isonomic_proto::{Call, ErrorCode};
 
 #[test]
-fn the_caps_are_five_shows_and_four_asks_and_the_limits_three_shows_and_two_asks_a_turn() {
-    assert_eq!(MAX_ASK_TOOLS, 4);
+fn the_caps_are_five_shows_and_five_asks_and_the_limits_three_shows_and_two_asks_a_turn() {
+    assert_eq!(MAX_ASK_TOOLS, 5);
     assert_eq!(components::MAX_SHOW_TOOLS, 5);
     assert_eq!(MAX_SHOWS_PER_TURN, 3);
     assert_eq!(MAX_ASKS_PER_TURN, 2);
@@ -26,16 +26,11 @@ fn the_caps_are_five_shows_and_four_asks_and_the_limits_three_shows_and_two_asks
 
 #[test]
 fn every_spec_has_an_entry_and_every_entry_a_tool() {
-    for spec in DISPLAY_SPECS.iter().filter(|s| s.tier == Tier::Core) {
+    for spec in DISPLAY_SPECS {
         assert_eq!(entry(spec.name).map(|e| e.lane), Some(Lane::Show));
     }
-    for spec in ASK_SPECS.iter().filter(|s| s.tier == Tier::Core) {
+    for spec in ASK_SPECS {
         assert_eq!(entry(spec.name).map(|e| e.lane), Some(Lane::Ask));
-    }
-    // The found tier has no entry, but its lane is known.
-    for name in ["show_cards", "show_recommendation", "ask_review"] {
-        assert_eq!(entry(name), None);
-        assert!(lane(name).is_some(), "{name}");
     }
     assert_eq!(entry("ask_user").map(|e| e.lane), Some(Lane::Ask));
     for e in ENTRIES {
@@ -45,12 +40,7 @@ fn every_spec_has_an_entry_and_every_entry_a_tool() {
             assert!(count.max.is_none_or(|max| max >= count.min), "{}", e.name);
         }
     }
-    let core = DISPLAY_SPECS
-        .iter()
-        .filter(|s| s.tier == Tier::Core)
-        .count()
-        + ASK_SPECS.iter().filter(|s| s.tier == Tier::Core).count();
-    assert_eq!(ENTRIES.len(), core + 1);
+    assert_eq!(ENTRIES.len(), DISPLAY_SPECS.len() + ASK_SPECS.len() + 1);
     assert_eq!(lane("read_file"), None);
 }
 
@@ -142,30 +132,21 @@ fn the_text_is_offered_only_where_display_tools_are() {
 
 #[test]
 fn the_always_offered_set_keeps_within_the_caps() {
-    let core = |tier: Tier| tier == Tier::Core;
-    let shows: Vec<&str> = (DISPLAY_SPECS.iter().filter(|s| core(s.tier)))
-        .map(|s| s.name)
-        .collect();
-    let asks: Vec<&str> = (ASK_SPECS.iter().filter(|s| core(s.tier)))
-        .map(|s| s.name)
-        .collect();
-    // Every ask widget is known, but at most four are always offered.
+    let shows: Vec<&str> = DISPLAY_SPECS.iter().map(|s| s.name).collect();
+    let asks: Vec<&str> = ASK_SPECS.iter().map(|s| s.name).collect();
+    // Every widget is known, but at most five of each lane are always
+    // offered: the widget tier is found on demand.
     assert_eq!(asks.len(), MAX_ASK_TOOLS + 1);
-    assert!(within_caps(&shows, &asks).is_err());
-    assert_eq!(within_caps(&shows, &asks[..MAX_ASK_TOOLS]), Ok(()));
+    assert_eq!(shows.len(), components::MAX_SHOW_TOOLS + 1);
+    let shows = &shows[..components::MAX_SHOW_TOOLS];
+    assert!(within_caps(shows, &asks).is_err());
+    assert_eq!(within_caps(shows, &asks[..MAX_ASK_TOOLS]), Ok(()));
     assert!(within_caps(&["show_table", "show_table"], &[]).is_err());
     assert!(within_caps(&["ask_form"], &[]).is_err());
     // ask_user is an engine tool, never an always-offered ask widget.
     assert!(within_caps(&[], &["ask_user"]).is_err());
     let many = ["show_table"; 6];
     assert!(within_caps(&many, &[]).is_err());
-    // A widget of the found tier is never always offered.
-    let found = within_caps(&["show_cards"], &[]).unwrap_err();
-    assert_eq!(
-        found,
-        "show_cards is found with find_widget, never always offered"
-    );
-    assert!(within_caps(&[], &["ask_review"]).is_err());
 }
 
 #[test]

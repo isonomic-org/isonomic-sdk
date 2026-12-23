@@ -56,6 +56,13 @@ pub struct Capabilities {
     /// Agent sessions: the app's own sessions, presets and artifacts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents: Option<AgentsAccess>,
+    /// The personal assistant's channels, threads and messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentAccess>,
+    /// The memory interface: the app's own memory scope, and the person's
+    /// with `user`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<MemoryAccess>,
 }
 
 impl Capabilities {
@@ -121,6 +128,21 @@ pub struct AgentsAccess {
     /// offered, whatever a preset says (`docs/interfaces/permissions.md`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kits: Vec<String>,
+    /// Skills: present when the app's sessions may be offered skills and
+    /// the app may read the skills enabled for it. An app without it is
+    /// offered none, whatever a preset says (`docs/interfaces/skills.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<SkillsAccess>,
+}
+
+/// What an app may do with skills beyond reading those enabled for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsAccess {
+    /// The app may propose a personal skill with `skills.put`, when the
+    /// person acts, and its sessions may be offered the `skill_save` tool.
+    /// What is proposed is off until the person approves it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub save: bool,
 }
 
 impl AgentsAccess {
@@ -128,6 +150,20 @@ impl AgentsAccess {
     pub fn names_kit(&self, kit: &str) -> bool {
         self.kits.iter().any(|k| k == kit)
     }
+}
+
+/// Access to the personal assistant's places (`agent.*`). Nothing narrows
+/// it yet; fields may come later.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentAccess {}
+/// What an app reaches of the memory store (`docs/interfaces/memory.md`).
+/// Its own scope comes with the capability.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryAccess {
+    /// The person's own memories, which every app granted them shares:
+    /// read them, and add, edit and forget one with a user-action token.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub user: bool,
 }
 
 /// A SQL schema an app creates. More fields (migrations) come later.

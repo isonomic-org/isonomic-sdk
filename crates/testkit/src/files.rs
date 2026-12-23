@@ -257,8 +257,21 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
     // but what the change left. Told to, it puts them back all the same,
     // or refuses and changes nothing.
     let store = Arc::clone(&agents.files);
+    // The undo is the person's, so a folder narrowed to reading still
+    // takes it: the store, which refuses writes there to the model's
+    // tools, sees the folder writable for this undo alone.
+    let (app, folder) = (change.app.as_str(), change.folder.as_str());
+    let narrowed = permissions.read_only_name(app, folder);
+    if let Some(name) = &narrowed {
+        store.unlink(app, folder);
+        store.link(app, folder, name, false);
+    }
     let undo = store.undo_with(&change.app, &by, request.overwrite);
     let done = agents.memory.block_on(undo);
+    if let Some(name) = &narrowed {
+        store.unlink(app, folder);
+        store.link(app, folder, name, true);
+    }
     done.map_err(|e| match e.code {
         files_errors::CHANGED_SINCE => {
             let place = covered(&all, at).unwrap_or(&change.path);
@@ -266,7 +279,6 @@ fn undo(state: &State, request: UndoChange) -> Result<Reply, WireError> {
             error(ErrorCode::ChangedSince, message)
         }
         files_errors::UNDO_CONFLICT => error(ErrorCode::UndoConflict, e.message),
-        files_errors::READ_ONLY => error(ErrorCode::CapabilityDenied, e.message),
         _ => error(ErrorCode::Internal, e.message),
     })?;
     files.undone.insert((by.session, by.call));
@@ -395,5 +407,15 @@ impl FakeFiles {
     /// be undone and lists with `reversible: false`.
     pub fn keep_nothing(&self, folder: &str) {
         self.state.agents.lock().unwrap().files.irreversible(folder);
+    }
+}
+
+impl crate::TestEngine {
+    /// The folders the files kit works on: put a file there, read one
+    /// back, or have a folder keep nothing for undo.
+    pub fn files(&self) -> FakeFiles {
+        FakeFiles {
+            state: Arc::clone(&self.state),
+        }
     }
 }

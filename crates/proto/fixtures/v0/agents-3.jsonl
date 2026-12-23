@@ -4,17 +4,3 @@
 {"type":"event","subscription":24,"event":"session_event","data":{"session":"s-6","seq":12,"at":1700000000012,"turn":"t-1","step":"p-2","type":"approval.request","approval":"a-11","call":"c-23","summary":"Send an email to Ana","rule":"acts_outward","effects":["acts_outward"],"confirm":"click"}}
 {"type":"event","subscription":24,"event":"live_delta","data":{"session":"s-6","turn":"t-2","step":"p-1","after_seq":20,"block":1,"kind":"tool_input","text":"{\"cards\":[{\"title\":\"Sin","call":"c-24","tool":"show_cards"}}
 {"type":"event","subscription":24,"event":"live_delta","data":{"session":"s-6","turn":"t-2","step":"p-2","after_seq":23,"block":0,"kind":"tool_output","text":"Compiling 2 of 5\n","call":"c-25","tool":"run_command"}}
-{"type":"request","id":361,"method":"tools.user_action","params":{"session":"s-6","call":"c-26","app":"com.isonomic.chat"}}
-{"type":"response","id":361,"result":{"user_action":{"token":"ua-90"}}}
-{"type":"request","id":362,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-6","call":"c-26","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2026-12-08\",\"end\":\"2026-12-09\"}}"}],"user_action":"ua-90"}}
-{"type":"response","id":362,"result":{"done":{}}}
-{"type":"request","id":363,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-6","call":"c-27","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2027-01-04\",\"end\":\"2027-01-06\"}}"}]}}
-{"type":"response","id":363,"error":{"code":"missing_user_action","message":"an answer with values needs the person's user-action token"}}
-{"type":"request","id":364,"method":"sessions.user_action","params":{"session":"s-6","call":"c-24","app":"com.isonomic.chat"}}
-{"type":"response","id":364,"result":{"user_action":{"token":"ua-91"}}}
-{"type":"request","id":365,"token":"tok-chat-1","method":"sessions.send","params":{"session":"s-6","content":[{"type":"text","text":"The Sintra day trip"},{"type":"json","value":{"action":"pick","call":"c-24","component":"show_cards","values":{"index":1}}}],"user_action":"ua-91"}}
-{"type":"response","id":365,"result":{"accepted":{"queued":false}}}
-{"type":"request","id":366,"token":"tok-chat-1","method":"sessions.user_action","params":{"session":"s-6","call":"c-24"}}
-{"type":"response","id":366,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call sessions.user_action"}}
-{"type":"request","id":367,"method":"tools.user_action","params":{"session":"s-6","call":"c-24","app":"com.isonomic.chat"}}
-{"type":"response","id":367,"error":{"code":"not_found","message":"no such open ask call for this decider"}}

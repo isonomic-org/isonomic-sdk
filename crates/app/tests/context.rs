@@ -425,3 +425,6 @@ mod user_action {
         assert_eq!(host.user_actions_asked(), [CHAT, CHAT, CHAT]);
     }
 }
+
+#[path = "context/call_action.rs"]
+mod call_action;

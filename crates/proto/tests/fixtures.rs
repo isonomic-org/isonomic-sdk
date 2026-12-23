@@ -9,6 +9,7 @@
 
 use std::path::PathBuf;
 
+use isonomic_proto::link::LinkFrame;
 use isonomic_proto::{Call, ClientMessage, ServerMessage, PROTOCOL_VERSION};
 use serde_json::Value;
 
@@ -50,7 +51,12 @@ fn every_fixture_round_trips_byte_for_byte() {
         let value: Value = serde_json::from_str(&line)
             .unwrap_or_else(|e| panic!("{file}:{number} is not JSON: {e}"));
         let kind = value["type"].as_str().unwrap_or_default().to_string();
-        let again = if from_client(&kind) {
+        let again = if kind.starts_with("net.") {
+            // The device link's own frames (`isonomic_proto::link`).
+            let frame: LinkFrame = serde_json::from_str(&line)
+                .unwrap_or_else(|e| panic!("{file}:{number} no longer decodes: {e}"));
+            serde_json::to_string(&frame).unwrap()
+        } else if from_client(&kind) {
             let message: ClientMessage = serde_json::from_str(&line)
                 .unwrap_or_else(|e| panic!("{file}:{number} no longer decodes: {e}"));
             serde_json::to_string(&message).unwrap()

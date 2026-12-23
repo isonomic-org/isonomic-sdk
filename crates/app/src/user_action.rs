@@ -3,7 +3,8 @@
 
 //! The person's token for an approval: an app asks the window for one when
 //! the person presses Allow or Deny in the app's own view, and passes it to
-//! `approvals.decide`.
+//! `approvals.decide`. The same for an answer to an ask card
+//! (`tools.result`) and an action on a shown component (`sessions.send`).
 //!
 //! Only the window may mint a token (`approvals.user_action` is shell
 //! only on the wire). The window owns the policy through
@@ -19,7 +20,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use isonomic_client::{Agents, ClientError};
-use isonomic_proto::agents::{ApprovalId, SessionId, UserActionToken};
+use isonomic_proto::agents::{ApprovalId, CallId, CallTarget, SessionId, UserActionToken};
 use isonomic_proto::ErrorCode;
 
 /// The window's answer to [`AppContext::user_action`](crate::AppContext::user_action).
@@ -91,6 +92,20 @@ pub trait UserActionSource: Send + Sync + 'static {
         session: &SessionId,
         approval: &ApprovalId,
     ) -> UserActionFuture;
+
+    /// The token for `app` to answer (`Result`) or act on (`Action`)
+    /// `call` in `session`, or why not, under the same policy. A source
+    /// that does not mint these answers `Unavailable`.
+    fn call_action(
+        &self,
+        app: &str,
+        session: &SessionId,
+        call: &CallId,
+        target: CallTarget,
+    ) -> UserActionFuture {
+        let _ = (app, session, call, target);
+        Box::pin(async { Err(UserActionError::Unavailable) })
+    }
 }
 
 /// A ready-made source for the window: `acting(app)` says whether the
@@ -130,6 +145,25 @@ impl UserActionSource for ShellUserActions {
         Box::pin(async move {
             let token = agents.user_action(&session, &approval, Some(&app)).await?;
             Ok(token)
+        })
+    }
+
+    fn call_action(
+        &self,
+        app: &str,
+        session: &SessionId,
+        call: &CallId,
+        target: CallTarget,
+    ) -> UserActionFuture {
+        if !(self.acting)(app) {
+            return Box::pin(async { Err(UserActionError::NoUserInput) });
+        }
+        let (agents, app) = (self.agents.clone(), app.to_string());
+        let (session, call) = (session.clone(), call.clone());
+        Box::pin(async move {
+            let agents = &agents;
+            let minted = agents.call_user_action(&session, &call, target, Some(&app));
+            Ok(minted.await?)
         })
     }
 }

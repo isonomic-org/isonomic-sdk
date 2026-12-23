@@ -41,8 +41,11 @@ pub(crate) fn error(e: host::HostError) -> WireError {
         E::InvalidInput(why) => (ErrorCode::BadRequest, why),
         E::Store(e) => (ErrorCode::Internal, format!("store: {e:?}")),
         E::Model(e) => (ErrorCode::ModelUnavailable, e.message),
-        E::PresetMissing(p) => (ErrorCode::NotFound, format!("preset {} is not kept", p.id)),
-        E::Memory { code, message } => (ErrorCode::BadRequest, format!("{code}: {message}")),
+        E::PresetMissing(preset) => (
+            ErrorCode::InvalidPreset,
+            format!("the preset {} is not kept", preset.id),
+        ),
+        E::Memory { message, .. } => (ErrorCode::MemoryRefused, message),
     };
     WireError::new(code, message)
 }
@@ -53,6 +56,8 @@ pub(crate) fn create(r: sdk::CreateSession) -> (sdk::PresetId, host::CreateOptio
         location_opt_in: r.location_opt_in,
         limits: None,
         model: r.model,
+        // The components text is the testkit's own (`components.rs`); the
+        // host takes only `batch` from it.
         components: r.batch.then(batch),
     };
     (r.preset, options)

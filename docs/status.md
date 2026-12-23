@@ -10,12 +10,43 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
-## 2026-12-14 · Typed confirmation, batch approvals, streamed calls, the person's token on answers and actions (needs-master)
+## 2026-12-23 · Typed confirmation, batch approvals and streamed calls
 
-- **Built:** the harness pin at beefcda, with `confirm` and `calls` on approvals and `call`, `tool` and `tool_output` on live deltas (re-exported types); `sessions.create { batch }`; `user_action` on `tools.result` and `sessions.send`; the shell-only `tools.user_action` and `sessions.user_action`, with `Agents::result_action`, `Agents::component_action` and `Agents::send_with`. The test engine mints and checks these tokens through the host (`testkit/src/call_actions.rs`), and passes `batch` to the host's session. Fixtures in `agents-3.jsonl`, docs in `docs/interfaces/agents-actions.md`.
-- **Decided:** `batch` is a field of `sessions.create` beside the components text, since the SDK's `components` is that text. Widgets of the found tier have no catalog entry, and `within_caps` refuses them.
-- **Deviations:** `questions.answer` carries no token on the wire yet, but the host now asks for one, so the test engine supplies it until the call carries the window's token. An undo in a folder narrowed to `read` is now refused (`capability_denied`), as the host's file service does, and the files docs say so.
-- Builds on the components work of 13 Dec. Labelled needs-master: it adds to the wire.
+- `sessions.create { batch }`, and the approval and delta fields the harness pin already carries, documented and frozen in `agents-3.jsonl`. PR 179's own token calls were dropped for `calls.user_action` from #182. Waiting for sign-off (wire change).
+
+## 2026-12-23 · The person's token on ask answers and component actions (O33)
+
+- Chat's request O33: the harness pin moves to `beefcda`, and `calls.user_action` mints the person's token for an ask card's answer (`tools.result`) or a component action (`sessions.send`). The test engine mints and checks them through the host, so Chat's tests run an ask from call to answer. Waiting for sign-off (wire change).
+- The pin brings the widget tier, the ask cap of 5 and the host's token check on every answer. The testkit keeps the documented rule that a folder narrowed to reading still takes the person's undo, which the new store refuses to the model's tools.
+- **Not in this change:** `batch` in `components` on `sessions.create` (O33's last item, with #162); a conformance check for the new tokens.
+
+## 2026-12-23 · Scripted settings engines in the test kit
+
+- The test engine now covers the window's Connectors and Models settings cases headless: `fail_next(method, error)` for a refusal that a second try gets past, held sign-ins, seeded connections (`insert`), reconnect after expiry, and a free-disk figure that refuses downloads the way the engine does. No wire change.
+
+## 2026-12-22 · The assistant's places, read only
+
+- New `agent` interface, first slice: `agent.channels`, `agent.threads` and `agent.messages` for the Agent app's channel rail and main chat, behind a new `agent` manifest capability. The engine makes the one main channel on the first call. Waiting for sign-off (wire change). **Open:** writing (send, start a thread), a live stream of changes, and tasks come in later slices; the engine's agent service host is still to do.
+
+## 2026-12-14 · Settings, the account and email sign-in, and "Only this device" announced
+
+- New `settings` interface (#122): the window's own scope and each app's, kept by the engine, with a live view (`setting_changed`). An app's own scope needs no capability; only the shell reaches another app's.
+- New shell-only `account` interface: the account (local until the person signs in), its computers (list, rename, remove, pairing by code), email sign-in by one-time code (a new account from this identity, or joining an existing one; strict mode), changing and removing the email, signing out, closing and export. Changes arrive as `account_change` on the status subscription. The test engine scripts the sign-in service.
+- New `remote_state` event on the status subscription when "Only this device" turns; the account's network calls answer `remote_disabled` while it is on. The switch's own calls (`models.remote`, `models.remote_state`, #160) send it too.
+- Memory (#13) is #163.
+- **Open:** connecting and linking a wallet (#169); `account.sign`, `account.sponsorship`, self-custody, and joining an account from a computer that holds data under its own identity (#170). Issues for the other Settings pages' calls: backups (#171), storage (#172), models (#173), compute (#174), connectors (#175), keyboard shortcuts (#176), installed apps (#177). The engine (sign-in service client, account module) and the window (Account, Devices, Settings on `settings.*`) are still to do.
+
+## 2026-12-13 · Device link, first slice: two computers on one network find each other and connect
+
+- **Built:** `proto::link` (the handshake and stream frames, fixtures in `link.jsonl`), `proto::remote` (`Caller::Remote`, role `control`, the allow-list, `device_not_allowed`, `model_not_local`), the crate `isonomic-device-link` (QUIC dialled by key, local-network discovery, the handshake, services, limits, removal), the test engine's remote caller and the conformance group `remote`. `docs/interfaces/link.md`.
+- **Decided:** the transport is QUIC dialled by key, from nothing of the library's publisher (no relay, no address lookup service, no port mapping); the only lookup is the local network's, under `isonomic-link`, announcing the transport key alone. The handshake and every authority check are ours, above one `Transport` trait, so the tests run the same code over an in-process network. The crate sits apart: `proto`, `client`, `testkit` and `conformance` do not depend on it. The record and the key log stay the identity library's; the link carries them and asks through `Membership`.
+- **Tests:** hermetic, over the in-process network: discovery, connect, roles, a session driven from the laptop through the test engine, key-log catch-up, a removed device closed within a second, device and stream limits, and the hostile peer (stranger, copied record, expired, removed, another person, fork, unknown version, a hello that is not a device's, out of turn, garbage, oversize, silence, unknown service), each refusal checked to name nothing of the host, with a canary. The QUIC transport's own test opens real sockets and is ignored in the suite; it passed when run by hand on Linux (`cargo test -p isonomic-device-link -- --ignored`). Not yet run between two computers on macOS.
+- **Not in this slice:** pairing by code, the `devices` interface for the window, `Welcome.caller`, the rendezvous server, approvals from another device, roles `approve` and `models`, the `roster` service's own frames.
+
+### What the engine and the identity library owe for this slice
+
+- **The identity library:** the device record under a new signing domain `device` (device key fingerprint, transport key, person, name, kind, log tip, issued and expiry at most 7 days apart), with test vectors; a check that verifies a record against the key log at a time and answers the refusal codes `not_member`, `expired_record`, `removed`; comparing two log tips (same, behind, ahead, fork) and the entries after a tip; appending verified entries a device brings. Until pairing exists, a way to put a second computer's device key into the person's log (an `add` entry signed by the first computer's rotation key, as library steps with no socket).
+- **The engine:** a transport key per Capsule (Ed25519, in the key store), and a device record signed by the device key, re-signed while it runs; `Membership` on the identity library and `Access` on the registry (an access list per device fingerprint, empty by default, changed only by a person at that engine, with the apps whose sessions each device drives); a connections switch, off by default, that opens `QuicTransport` only while on (announce off when it only controls other hosts); the broker serving any byte stream, so each `wire` stream is served as `Caller::Remote` with app tokens refused and the session scope applied; `Node::disconnect` on an honoured removal or "revoke access"; `remote/<handle>.sock` for local clients to reach another host; the `remote/` sockets and the UDP socket denied to commands, Views and agent sandboxes; audit records for connect, refuse and every remote call; a test that with connections off no socket opens; the conformance group `run_remote` against its own broker.
 
 ## 2026-12-13 · Components on `sessions.create`, the rules for choosing them, a selection set (needs-master)
 
@@ -24,6 +55,32 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - **Open, for the harness:** the pinned host has no `CreateOptions.components`, does not reserve the `components` section id itself (the test engine checks it before the host), and holds no per-turn limits. When it adds them, move the pin, pass the text through, and replace the test engine's own bookkeeping.
 - **Next, each needing the harness first:** `confirm` and batch approval on `approval.request` (event schema, needs-master); `call` and `tool` on live deltas and the `tool_output` kind; `tier` and `actions` on the spec tables for the widget tier; the general user-action token on `tools.result` for asks, `questions.answer` and `sessions.send`.
 - Labelled needs-master: it adds to the wire.
+
+## 2026-12-13 · Test host tokens follow the window; Cargo.lock committed
+
+- `TestHost` gives a user-action token only to the focused app and only once per `user_input`, as the window's policy says; `host.focus(app_id)` moves the focus, and the app opened last has it.
+- `Cargo.lock` is committed again: builds and CI resolve the dependencies it records. It is not size-checked (generated); a change that moves a pin updates it with `cargo update -p <crate>`.
+- A kits test checks that a session's remembered answer is gone once its folder is granted again; the pinned harness clears it on revoke.
+
+## 2026-12-13 · The memory interface
+
+- **Built:** the `memory` interface (#13): types, capability checks (`proto::auth::memory_reaches`, `memory_scope`), fixtures, the client's calls, the test engine's store (`FakeMemory`), the conformance group `memory.` and `docs/interfaces/memory.md`. The shell reaches every memory; an app its own scope, and the person's with `capabilities.memory.user`. An app's writes need a user-action token the window mints with `memory.user_action`. A stream checks the app's grant as it is at each change, and ends with `memory_behind` when the engine dropped changes for it.
+- **Decided:** a model's save never comes over this wire: the host's memory tools write the store, and their changes reach subscribers like any other. Search is one optional `query` on `memory.list`. Export is paged JSON, not a blob. `agent` scope, import and the sensitive classes wait.
+- **Open, for the engine:** the store and every call (changelog entry). **Open, for the harness:** the memory tools, the context block, the never-store detectors and the redaction of forgotten memories, writing through the engine's store; the test engine's never-store stand-in is replaced by the host's detectors once they exist. **Open, here:** `isonomic-app` has no way for an app to ask the window for a memory token yet (`AppContext::user_action` is for approvals).
+
+## 2026-12-09 · Skills on the wire (#60)
+
+- A new `skills` interface: an app reads the skills enabled for it and may propose one; the window lists every kept skill and alone approves, switches, pins and removes. A proposed skill is off until the person approves it. A `skill` event tells the window of each change, a skill an agent saved included. The manifest's `agents.skills` gates it all, sessions too. Contract: `docs/interfaces/skills.md`.
+- Decisions: `skills.put` takes `name`, `description` and `text`, the fields and checks of the agent's own save, so both end in the same proposal; removal is the window's alone, since a kept personal skill is the person's; file contents and folder import are not on the wire yet.
+- The test engine's store is the harness's in-memory skill store, shared with its agent host, and passes the harness's store contract.
+- `skills.user_action` (shell only) mints the person's token for one put or one approval of one skill, only for what the decider can act on; a token is void once its skill is acted on. Saving needs `agents.skills.save`: without it `skill_save` is offered to no session of the app.
+- The test engine tells its agent host, at every grant and after a fresh host, whether the app may save (`MemoryScopes::allow_skill_save`), so a session of an app without `save` is not offered `skill_save` at all.
+- The token is the shared `agents::UserActionToken` (a string on the wire, never shown in `Debug`): `Skills::user_action` returns one, `Skills::put` and `Skills::approve` take `Option<&UserActionToken>`.
+## 2026-12-09 · Provider test and edit, projects, remote usage and the remote switch (#159)
+
+- Five shell-only `models` calls (`provider_test`, `provider_edit`, `usage`, `remote`, `remote_state`) and an optional `project` on `models.stream` and `sessions.create`, with types, client methods, the test engine, fixtures, two conformance checks and `docs/interfaces/models-remote.md` (the remote providers section moved there from `models.md`).
+- Decisions: a failed provider test is an answer (`state: failed`), not an error. A provider edit is all or nothing and keeps `id`, `key` and `format`. A usage row's `app` is absent for the window's own replies. `project` is at most 128 bytes of plain text, checked before a model is chosen. The switch changes only whether remote models can be used: they stay in `models.list`, providers stay connected, and a remote stream it cuts ends with `stop: cancelled`, so the switch needs no other end-of-subscription signal.
+- Open: what a session on a remote model does while the switch is off, and whether anything clears usage (`models-remote.md`, Open points).
 
 ## 2026-12-09 · Changes in linked folders, and their undo
 
@@ -76,69 +133,3 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - This repository and `isonomic-harness` are both public. `harness-core`, `harness-host` and `harness-toolkit` are fetched from `https://github.com/isonomic-org/isonomic-harness.git` at the pinned commit, so anyone can build and test `proto`, `client`, `testkit` and `conformance` with no key. `crates/app` and `examples/` also need the `isonomic-ui` sibling checkout (`../isonomic-ui` at the commit in `UI_REF`), which CI still fetches with a key. The harness commit is unchanged (d9511fb).
 - CI no longer sets up a key for the harness, and the shared workflow's `harness` input is gone. Its `sdk` input checks this repository out without a key.
 - **Open, for every repository that builds with the SDK:** use the same HTTPS URL for the harness when moving `SDK_REF` past this change, and take the same edit to its copy of `rust-ci.yml` (drop `harness: true` from its `ci.yml`).
-
-## 2026-12-06 · Session purge is the shell's alone
-
-- `sessions.purge` joins the shell-only call set (`Call::window_only`), so `proto::auth` refuses it to every app token, whichever app it names. A purge clears the app's usage meter and its record with the sessions, so this is also what stops an app resetting its own budget; the wire has no separate reset call.
-- No wire shape changed and the protocol stays at version 0: four fixture lines were added, none edited. The test engine, the client's docs, `tokens.shell_only` and `agents.purge_shell_only` follow, and the conformance checks clean up through the shell.
-- `agents.purge_names_app` checks that the shell's `sessions.purge {}` is `bad_request`.
-- The pinned harness stays at d9511fb, whose host still lets an app purge itself; the refusal here comes from `proto::auth`, before the host. **Open:** move the pin once the harness change that makes its host's purge shell only (harness #72) is merged. The pinned host's purge also keeps the app's usage meter and record, so the test engine does not show the reset yet; add a testkit test that the meter restarts after the shell's purge when the pin moves.
-- **Open, for the window and Chat:** the window purges for an app; an app that offered "clear history" through its own purge needs the window to do it.
-
-## 2026-12-04 · The client builds on Windows
-
-- `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.
-- Review fixes: the connector refuses a pipe served by another user (pipe names are machine-wide, so one could be squatted to collect tokens), and the pipe name no longer depends on `/` versus `\` or a trailing separator. The connector has two Windows-only tests (a same-user pipe carries bytes; a missing pipe fails), not yet run on Windows.
-- `cargo check --target x86_64-pc-windows-gnu` passes for proto, client, testkit and conformance, and their test binaries link. They were not run on Windows: this session had no Windows runner. The app crate and examples do not build for Windows yet, because Isonomic UI's GPUI build script fails there.
-- **Open, for the engine:** a named-pipe listener on Windows (the changelog entry says how). None exists in this repo, which holds no engine code.
-- **Open:** `locate::default_root` has no Windows branch yet (it gives the Linux path), so on Windows the engine and the window should pass the root explicitly or set `ISONOMIC_CAPSULE_DIR` until one is agreed.
-
-## 2026-11-29 · Remote model providers with the person's own key (needs-master)
-
-- **Built:** `models.providers`, `models.provider_add` and `models.provider_remove`, shell only, with the codes `provider_not_found` and `provider_refused`; the client's three calls; the test engine's in-memory providers; the conformance check `models.provider_unknown`.
-- **Decided:** the calls sit in the `models` interface beside the model setup, so the engine's models seam serves them and no new interface is needed. Connecting a provider is the person's opt-in to remote models; no separate switch is added, and `remote_disabled` stays reserved. The window supplies each provider's base URL and format, so no provider is named here.
-- **Not built:** a `provider` event (the window reads `models.providers` again after a change), a call to list a provider's models again on demand, embeddings from remote models, and per-request reasoning settings for them.
-- Labelled needs-master: it adds to the wire.
-
-## 2026-11-29 · Ask widgets re-exported; harness at d9511fb (needs-master)
-
-- Harness moves to d9511fb (harness #67, ask widgets, and #68, the skills loader; schema revision 1). The skills loader needed no SDK change and no skills surface is added here: the test engine's host has no skill store, so it offers none. `isonomic_proto::agents::ask` is the one place apps read the ask specs, register them from and check answers with. No wire shape was added: an ask is a client tool, and its answer rides on `tools.result`. Five fixture exchanges and tests in proto and the test engine cover it.
-- The harness has no Rust types for answers (they are JSON under each spec's answer schema), so none is re-exported and none was made here.
-- Labelled needs-master: it moves the pinned harness.
-
-## 2026-11-29 · Isonomic UI at cf92803 (#70)
-
-`UI_REF` moves to cf92803, asked for by Chat for its scoped approvals: the permission prompt gains a this-chat choice, a full preview with a diff slot and a deliberate allow key, the approval card reads its shortcut hints for the running platform, and `FormCard` and `RadialDotCycle` are new. Not purely additive on the permission prompt: `PermissionScope::Chat` is a new variant and one of the default choices, and a risky or destructive prompt is allowed only by the modified Enter (`docs/CHANGELOG.md`). Nothing in the SDK builds a permission prompt, so no SDK code changed, and every test passes on it. It rides on #59.
-
-## 2026-11-28 · Permissions, remembered approvals and kits on the wire; harness at 67c2c14 (#59, needs-master)
-
-Issue 2 of the tool kits build ("Tool kits: architecture v0.3"). Differences from the design are in `docs/kits-deviations.md`.
-
-- **Built:** the `permissions` interface (grant, list, revoke, request), `remember` on `approvals.decide`, `kits` in the manifest's agents capability checked by `proto::auth`, the code `not_linkable`, `isonomic_proto::agents::kits` with the files kit specs, the client's `permissions()`, the test engine's in-memory grants with a scratch root, and three conformance checks with the token-stripping canary.
-- **After review:** a manifest approved again with fewer kits drops what the app held for them (test engine, and the rule in the interface doc for the engine); `remember: session` is shown reaching the host, covering the next call in that session only; the grant's end time is `expires_at`; `agents.kits` is validated; a remembered approval without `effect` or `scope` still decodes.
-- **Harness** moves to 67c2c14 (harness #61 and #62, the files kit). Schema revision stays 1. The test engine's host carries the files kit over an in-memory store: its tests show an app is offered the files tools only when its manifest names the kit and a folder is linked.
-- **Waiting on a decision:** the conformance checks `permissions.revoked`, `kits.remember` and `kits.offered`. Each needs a turn in a session, and no conformance check sends input today.
-- **Open, for the owner:** the design does not say how the window learns that an app called `permissions.request`, nor how the window mints the user-action token for it (`approvals.user_action` is bound to a session and an approval). Neither was invented here. The test engine records requests for tests to read and mints the token from its scripting handle.
-- Labelled needs-master: it adds to the wire and moves the pinned harness.
-
-## 2026-11-28 · Display widgets re-exported; harness at 982d9fa (#55)
-
-- Harness moves to 982d9fa (harness #58, display widgets, schema revision 1). `isonomic_proto::agents::display` is the one place apps read the specs. The test engine answers `tools.result` on a display call `not_found`, and `FakeAgents::set_profile` tests the profile gate.
-- Labelled needs-master: it moves the pinned session event schema.
-
-## 2026-11-28 · An app asks the window for the person's token (#64)
-
-- `AppContext::user_action(session, approval)` over a window-supplied `UserActionSource`; `ShellUserActions` for the window; the test host answers it and can refuse. Stable refusal codes `no_user_input`, `unavailable`, `engine` (with the engine's `ErrorCode`), `disconnected`. No wire change.
-- The window decides at the moment of the call, so an app must call it inside the input handler and await afterwards. A kit that calls it inside a future started later will be refused in the window.
-- Labelled needs-master: it is the approvals policy surface between app and window, though the wire is unchanged.
-
-## 2026-11-27 · Harness at d7d8ab6
-
-- Harness moves to d7d8ab6 (harness #56): a tool can decline a new session (`Tool::offered`), and the connected-app tools decline an app with nothing connected (`Connections::offered`, true by default). No harness-core change, no SDK type or wire change. Engines and windows must pin this same rev.
-
-## 2026-11-27 · Connections follow-ups from the independent review; harness at ef14f17
-
-- `connections().remove(id)` takes the id out of `changes()` on `done`.
-- The test engine's status stream survives a lagged receiver.
-- `docs/interfaces/connections.md`: credentials go only in `secret`.
-- Harness moves to ef14f17 (harness #55): the connected-app tools live in harness-toolkit, and the chat preset allows them instead of `app_read` and `app_act`, which the engine was to build itself against the plan. No SDK type changes.

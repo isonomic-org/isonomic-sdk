@@ -1,151 +1,135 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The person's user-action tokens for an act on one call, as the window
-//! mints them: answering an open ask call with values (`tools.user_action`,
-//! carried by `tools.result`) and acting on a shown component
-//! (`sessions.user_action`, carried by `sessions.send`). Each is for one
-//! session, one call, one kind of act and one decider (an app that sees
-//! the session, or the shell), and is spent by the first call that carries
-//! it. The host holds the rest: a token for a call that is closed, or for
-//! a component that took an action already, verifies nothing.
+//! The person's tokens for calls of the model's: an answer with values to
+//! an open ask call (`tools.result`), and an action on a shown component
+//! (`sessions.send`), minted with `calls.user_action`. The host keeps and
+//! checks them: a token is for one call of one session and one decider,
+//! spent by its first use and void once the call is answered, or the
+//! component has taken an action. The testkit only refuses to mint for a
+//! call that is not open to the decider, as the engine does, and hands the
+//! host's opaque token out as it is.
+//!
+//! Also the testkit's minting for questions, kept here for size.
 
-use std::collections::hash_map::RandomState;
-use std::collections::HashMap;
-use std::hash::BuildHasher;
-
-use harness_host::{Caller as HostCaller, MemoryHost, UserActionToken as HostUserAction};
-use isonomic_proto::agents::schema::Event as Event_;
-use isonomic_proto::agents::{
-    ask, Block, CallId, MintCallAction, SessionId, ToolKind, UserActionToken,
-};
+use harness_host::{Caller as HostCaller, MemoryHost};
+use isonomic_proto::agents::display::display_spec;
+use isonomic_proto::agents::schema::{Event, ToolKind};
+use isonomic_proto::agents::{Block, CallId, CallTarget, QuestionId, SessionId, UserActionToken};
 use isonomic_proto::{ErrorCode, WireError};
 
+use crate::agents::{AgentsState, FakeAgents};
 use crate::user_actions::VOID;
 
-/// What a token is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Act {
-    /// An ask call's answer with values, on `tools.result`.
-    Answer,
-    /// An action on a shown component, on `sessions.send`.
-    Action,
-}
-
-struct Minted {
-    /// The app that will send it, `None` for the shell.
-    decider: Option<String>,
-    session: SessionId,
-    call: CallId,
-    act: Act,
-    /// The host's own token for the same act, which never leaves the
-    /// testkit.
-    host: HostUserAction,
-}
-
-#[derive(Default)]
-pub(crate) struct CallActions {
-    minted: HashMap<String, Minted>,
-    next: u64,
-    seed: RandomState,
-}
-
-fn no_call(act: Act) -> WireError {
-    let message = match act {
-        Act::Answer => "no such open ask call for this decider",
-        Act::Action => "no such shown component for this decider",
-    };
+fn not_open() -> WireError {
+    let message = "no such open call for this decider";
     WireError::new(ErrorCode::NotFound, message)
 }
 
-/// Whether `call` of `session` is what `act` acts on, as the log shows it:
-/// an ask widget's client call with no result yet, or a display call.
-fn takes(memory: &MemoryHost, session: &SessionId, call: &CallId, act: Act) -> bool {
-    let log = memory.log(session);
-    let called = log.iter().find_map(|e| match &e.event {
-        Event_::ToolCall(c) if &c.call == call => Some(c),
-        _ => None,
-    });
-    let Some(c) = called else { return false };
-    match act {
-        Act::Action => c.kind == ToolKind::Display,
-        Act::Answer => {
-            let answered = log
-                .iter()
-                .any(|e| matches!(&e.event, Event_::ToolResult(r) if &r.call == call));
-            c.kind == ToolKind::Client && ask::ask_spec(&c.tool).is_some() && !answered
+/// Whether a block is a component action on `call`.
+fn acts_on(block: &Block, call: &CallId) -> bool {
+    let Block::Json { value } = block else {
+        return false;
+    };
+    value.get("action").is_some()
+        && value.get("call").and_then(|c| c.as_str()) == Some(call.as_str())
+}
+
+/// Whether `call` of `session` is open to `target` now, read from the log:
+/// for `result`, a client call with no result yet; for `action`, a display
+/// call that was shown, whose spec lists actions, with none sent for it.
+fn open(memory: &MemoryHost, session: &SessionId, call: &CallId, target: CallTarget) -> bool {
+    let (mut client, mut answered) = (false, false);
+    let (mut tool, mut shown, mut acted) = (None, false, false);
+    for e in memory.log(session) {
+        match &e.event {
+            Event::ToolCall(c) if &c.call == call => {
+                client = c.kind == ToolKind::Client;
+                if c.kind == ToolKind::Display {
+                    tool = Some(c.tool.clone());
+                }
+            }
+            Event::ToolResult(r) if &r.call == call => {
+                answered = true;
+                shown = r.display == Some(isonomic_proto::agents::display::DisplayOutcome::Shown);
+            }
+            Event::User(u) if u.content.iter().any(|b| acts_on(b, call)) => acted = true,
+            _ => {}
+        }
+    }
+    match target {
+        CallTarget::Result => client && !answered,
+        CallTarget::Action => {
+            let lists = tool
+                .and_then(|t| display_spec(&t))
+                .is_some_and(|s| !s.actions.is_empty());
+            shown && lists && !acted
         }
     }
 }
 
-/// The call a component action names: the `call` of the first `json`
-/// block that holds an `action`. `None` when the content holds no action.
-pub(crate) fn acted_on(content: &[Block]) -> Option<CallId> {
-    content.iter().find_map(|b| match b {
-        Block::Json { value } if value.get("action").is_some() => {
-            value.get("call")?.as_str().map(CallId::from)
-        }
-        _ => None,
-    })
-}
-
-impl CallActions {
-    /// Mint a token for `decider` (`None` for the shell) to act on the
-    /// call `r` names: only for a session the decider sees, and a call the
-    /// act fits.
-    pub(crate) fn mint(
+impl AgentsState {
+    /// Mint the person's token for `app` (the shell when `None`) to answer
+    /// or act on `call` of `session`: only while the call is open to it.
+    pub(crate) fn mint_call(
         &mut self,
-        memory: &MemoryHost,
-        caller: &HostCaller,
-        decider: Option<&str>,
-        r: &MintCallAction,
-        act: Act,
-    ) -> Result<String, WireError> {
-        let seen = memory.block_on(memory.host.open_session(caller, &r.session));
-        if seen.is_err() || !takes(memory, &r.session, &r.call, act) {
-            return Err(no_call(act));
-        }
-        let host = match act {
-            Act::Answer => memory.result_action(caller, &r.session, &r.call),
-            Act::Action => memory.component_action(caller, &r.session, &r.call),
-        };
-        self.next += 1;
-        let token = format!("ua-{}-{:016x}", self.next, self.seed.hash_one(self.next));
-        let minted = Minted {
-            decider: decider.map(str::to_string),
-            session: r.session.clone(),
-            call: r.call.clone(),
-            act,
-            host,
-        };
-        self.minted.insert(token.clone(), minted);
-        Ok(token)
-    }
-
-    /// Swap the token a call carries for the host's, if it is good for
-    /// this decider, session and act (and `call`, where the call is named
-    /// outside the content); otherwise for one that never verifies. A
-    /// token is spent by the first call it is good for.
-    pub(crate) fn redeem(
-        &mut self,
-        decider: Option<&str>,
+        app: Option<&str>,
         session: &SessionId,
-        call: Option<&CallId>,
-        act: Act,
-        token: &mut Option<UserActionToken>,
-    ) {
-        let Some(given) = token.take().map(UserActionToken::into_string) else {
-            return;
+        call: &CallId,
+        target: CallTarget,
+    ) -> Result<String, WireError> {
+        let caller = match app {
+            None => HostCaller::shell(),
+            Some(app) => self.app(app),
         };
-        let good = self.minted.get(&given).is_some_and(|m| {
-            m.decider.as_deref() == decider
-                && &m.session == session
-                && m.act == act
-                && call.is_none_or(|c| c == &m.call)
-        });
-        let host = good.then(|| self.minted.remove(&given)).flatten();
-        *token = Some(UserActionToken::new(
-            host.map_or_else(|| VOID.to_string(), |m| m.host.0),
-        ));
+        let memory = &self.memory;
+        // The decider sees the session: its owner, or the shell.
+        let seen = memory.block_on(memory.host.open_session(&caller, session));
+        if seen.is_err() || !open(memory, session, call, target) {
+            return Err(not_open());
+        }
+        let token = match target {
+            CallTarget::Result => memory.result_action(&caller, session, call),
+            CallTarget::Action => memory.component_action(&caller, session, call),
+        };
+        Ok(token.0)
+    }
+}
+
+impl FakeAgents {
+    /// A user-action token, as the window mints one when a person answers
+    /// the open `question` of `session`, for the app `app` (the shell when
+    /// `None`). Pass it in `AnswerQuestion::user_action`; the first answer
+    /// the host takes spends it. For a question that is not open, or one
+    /// `app` may not answer, nothing is minted and the token returned
+    /// answers nothing.
+    pub fn answer_action(
+        &self,
+        app: Option<&str>,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> UserActionToken {
+        let mut agents = self.state.agents.lock().unwrap();
+        let minted = agents.mint_answer(app, session, question);
+        UserActionToken::new(minted.unwrap_or_else(|_| VOID.to_string()))
+    }
+
+    /// A user-action token, as the window mints one when a person answers
+    /// the ask card of `call` (`CallTarget::Result`: pass it in
+    /// `ClientToolResult::user_action`) or acts on the shown component of
+    /// `call` (`CallTarget::Action`: pass it in `SendInput::user_action`),
+    /// for the app `app` (the shell when `None`). The first use spends it.
+    /// For a call that is not open to it, nothing is minted and the token
+    /// returned is good for nothing.
+    pub fn call_action(
+        &self,
+        app: Option<&str>,
+        session: &SessionId,
+        call: &CallId,
+        target: CallTarget,
+    ) -> UserActionToken {
+        let mut agents = self.state.agents.lock().unwrap();
+        let minted = agents.mint_call(app, session, call, target);
+        UserActionToken::new(minted.unwrap_or_else(|_| VOID.to_string()))
     }
 }
