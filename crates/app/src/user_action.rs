@@ -3,7 +3,8 @@
 
 //! The person's token for an approval: an app asks the window for one when
 //! the person presses Allow or Deny in the app's own view, and passes it to
-//! `approvals.decide`. The same for an answer to an ask card
+//! `approvals.decide`. The same for an answer to a question
+//! (`questions.answer`, skips included), an answer to an ask card
 //! (`tools.result`) and an action on a shown component (`sessions.send`).
 //!
 //! Only the window may mint a token (`approvals.user_action` is shell
@@ -20,7 +21,9 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use isonomic_client::{Agents, ClientError};
-use isonomic_proto::agents::{ApprovalId, CallId, CallTarget, SessionId, UserActionToken};
+use isonomic_proto::agents::{
+    ApprovalId, CallId, CallTarget, QuestionId, SessionId, UserActionToken,
+};
 use isonomic_proto::ErrorCode;
 
 /// The window's answer to [`AppContext::user_action`](crate::AppContext::user_action).
@@ -106,6 +109,19 @@ pub trait UserActionSource: Send + Sync + 'static {
         let _ = (app, session, call, target);
         Box::pin(async { Err(UserActionError::Unavailable) })
     }
+
+    /// The token for `app` to answer or skip the open `question` of
+    /// `session` (`questions.answer`), or why not, under the same policy.
+    /// A source that does not mint these answers `Unavailable`.
+    fn question_action(
+        &self,
+        app: &str,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> UserActionFuture {
+        let _ = (app, session, question);
+        Box::pin(async { Err(UserActionError::Unavailable) })
+    }
 }
 
 /// A ready-made source for the window: `acting(app)` says whether the
@@ -163,6 +179,24 @@ impl UserActionSource for ShellUserActions {
         Box::pin(async move {
             let agents = &agents;
             let minted = agents.call_user_action(&session, &call, target, Some(&app));
+            Ok(minted.await?)
+        })
+    }
+
+    fn question_action(
+        &self,
+        app: &str,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> UserActionFuture {
+        if !(self.acting)(app) {
+            return Box::pin(async { Err(UserActionError::NoUserInput) });
+        }
+        let (agents, app) = (self.agents.clone(), app.to_string());
+        let (session, question) = (session.clone(), question.clone());
+        Box::pin(async move {
+            let agents = &agents;
+            let minted = agents.question_user_action(&session, &question, Some(&app));
             Ok(minted.await?)
         })
     }
