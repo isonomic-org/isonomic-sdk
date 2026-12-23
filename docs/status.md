@@ -16,6 +16,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - The pin brings the widget tier, the ask cap of 5 and the host's token check on every answer. The testkit keeps the documented rule that a folder narrowed to reading still takes the person's undo, which the new store refuses to the model's tools.
 - **Not in this change:** `batch` in `components` on `sessions.create` (O33's last item, with #162); a conformance check for the new tokens.
 
+## 2026-12-23 · Scripted settings engines in the test kit
+
+- The test engine now covers the window's Connectors and Models settings cases headless: `fail_next(method, error)` for a refusal that a second try gets past, held sign-ins, seeded connections (`insert`), reconnect after expiry, and a free-disk figure that refuses downloads the way the engine does. No wire change.
+
 ## 2026-12-22 · The assistant's places, read only
 
 - New `agent` interface, first slice: `agent.channels`, `agent.threads` and `agent.messages` for the Agent app's channel rail and main chat, behind a new `agent` manifest capability. The engine makes the one main channel on the first call. Waiting for sign-off (wire change). **Open:** writing (send, start a thread), a live stream of changes, and tasks come in later slices; the engine's agent service host is still to do.
@@ -125,11 +129,3 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - This repository and `isonomic-harness` are both public. `harness-core`, `harness-host` and `harness-toolkit` are fetched from `https://github.com/isonomic-org/isonomic-harness.git` at the pinned commit, so anyone can build and test `proto`, `client`, `testkit` and `conformance` with no key. `crates/app` and `examples/` also need the `isonomic-ui` sibling checkout (`../isonomic-ui` at the commit in `UI_REF`), which CI still fetches with a key. The harness commit is unchanged (d9511fb).
 - CI no longer sets up a key for the harness, and the shared workflow's `harness` input is gone. Its `sdk` input checks this repository out without a key.
 - **Open, for every repository that builds with the SDK:** use the same HTTPS URL for the harness when moving `SDK_REF` past this change, and take the same edit to its copy of `rust-ci.yml` (drop `harness: true` from its `ci.yml`).
-
-## 2026-12-06 · Session purge is the shell's alone
-
-- `sessions.purge` joins the shell-only call set (`Call::window_only`), so `proto::auth` refuses it to every app token, whichever app it names. A purge clears the app's usage meter and its record with the sessions, so this is also what stops an app resetting its own budget; the wire has no separate reset call.
-- No wire shape changed and the protocol stays at version 0: four fixture lines were added, none edited. The test engine, the client's docs, `tokens.shell_only` and `agents.purge_shell_only` follow, and the conformance checks clean up through the shell.
-- `agents.purge_names_app` checks that the shell's `sessions.purge {}` is `bad_request`.
-- The pinned harness stays at d9511fb, whose host still lets an app purge itself; the refusal here comes from `proto::auth`, before the host. **Open:** move the pin once the harness change that makes its host's purge shell only (harness #72) is merged. The pinned host's purge also keeps the app's usage meter and record, so the test engine does not show the reset yet; add a testkit test that the meter restarts after the shell's purge when the pin moves.
-- **Open, for the window and Chat:** the window purges for an app; an app that offered "clear history" through its own purge needs the window to do it.

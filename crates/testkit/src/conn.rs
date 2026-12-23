@@ -261,7 +261,7 @@ async fn dispatch(
 ) -> Option<ServerMessage> {
     let remote = conn.remote.clone();
     let caller = caller_of(remote.as_deref(), &grant);
-    if let Err(error) = faults::error(state, call.interface()) {
+    if let Err(error) = faults::error(state, call.interface(), call.method()) {
         return Some(failure(id, error));
     }
     // A device's blobs are those of the app whose sessions it drives.
