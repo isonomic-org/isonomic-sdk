@@ -27,6 +27,10 @@ use crate::State;
 /// The smallest machine a local model runs on.
 pub const MEMORY_FLOOR: u64 = 16 << 30;
 
+/// The room a download must leave free on the disk, beyond the bytes it
+/// still has to fetch, as the engine asks before it starts one.
+pub const DISK_HEADROOM: u64 = 1 << 30;
+
 /// One step of a scripted download.
 #[derive(Clone)]
 pub enum DownloadStep {
@@ -49,6 +53,8 @@ pub(crate) struct DownloadsState {
     running: HashMap<String, Running>,
     recommended: HashMap<String, String>,
     pub(crate) profile: HardwareProfile,
+    /// Free bytes on the models' disk; `None`, room for anything.
+    free_disk: Option<u64>,
 }
 
 impl Default for DownloadsState {
@@ -60,6 +66,7 @@ impl Default for DownloadsState {
         Self {
             scripts: HashMap::new(),
             running: HashMap::new(),
+            free_disk: None,
             recommended,
             profile: HardwareProfile {
                 profile: "standard".into(),
@@ -110,6 +117,16 @@ impl FakeModels {
     pub fn script_download(&self, id: &str, steps: Vec<DownloadStep>) {
         let mut downloads = self.state.downloads.lock().unwrap();
         downloads.scripts.insert(id.to_string(), steps);
+    }
+
+    /// Free bytes on the disk the models go to; `None` (the default) is
+    /// room for anything. A download that would leave less than
+    /// [`DISK_HEADROOM`] free is refused before it starts, as the engine
+    /// refuses it: `too_large`, saying how much it needs and how much is
+    /// free, and the model stays `not_installed`. A disk that fills in the
+    /// middle of a download is a script's `DownloadStep::Fail`.
+    pub fn set_free_disk(&self, free: Option<u64>) {
+        self.state.downloads.lock().unwrap().free_disk = free;
     }
 
     /// The model `models.recommended` names for a profile (`low`,
@@ -248,6 +265,32 @@ fn attach(
     (0, receiver)
 }
 
+fn gb(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / 1e9)
+}
+
+/// Whether a download of `model`, not running yet, fits on the disk.
+fn room(state: &State, model: &str, total: Option<u64>) -> Result<(), WireError> {
+    let downloads = state.downloads.lock().unwrap();
+    let Some(free) = downloads.free_disk else {
+        return Ok(());
+    };
+    if downloads.running.contains_key(model) {
+        return Ok(());
+    }
+    let needed = total.unwrap_or(0).saturating_add(DISK_HEADROOM);
+    if free >= needed {
+        return Ok(());
+    }
+    let message = format!(
+        "There is not enough free disk space to download {model}: it needs {} and {} is free. \
+         Free up some space, then try again.",
+        gb(needed),
+        gb(free)
+    );
+    Err(WireError::new(ErrorCode::TooLarge, message))
+}
+
 /// The model recommended for this machine's profile, if any.
 pub(crate) fn recommended_id(state: &State) -> Option<String> {
     let downloads = state.downloads.lock().unwrap();
@@ -314,6 +357,11 @@ pub(crate) async fn dispatch(
                 Ok(total) => total,
                 Err(error) => return Some(failure(id, error)),
             };
+            if !installed(state, &model) {
+                if let Err(error) = room(state, &model, total) {
+                    return Some(failure(id, error));
+                }
+            }
             let subscription = conn.open_subscription();
             let reply = Reply::Downloading {
                 subscription,

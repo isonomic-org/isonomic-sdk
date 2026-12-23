@@ -2,6 +2,10 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: scripted settings engines in the test kit
+
+**Test engine only; no wire change.** `TestEngine::fail_next(method, error)`: the next call of that method answers the error and does nothing (queued, one per call). `FakeConnections::hold_sign_ins(bool)` (a sign-in that opens its page and never ends) and `insert(request, state, error)` (a connection as if added earlier). `FakeModels::set_free_disk(Option<u64>)` and `DISK_HEADROOM`: a download that does not fit answers `too_large` with the engine's wording. Docs: the Testing sections of `connections.md` and `models.md`. Nothing for the engine or the window to do on moving `SDK_REF`; the window's settings tests may use them.
+
 ## Unreleased: the assistant's places, read only (`agent`)
 
 **Wire, additive.** New `agent` interface (`docs/interfaces/agent.md`) for the personal assistant: `agent.channels`, `agent.threads` and `agent.messages`, with the replies `agent_channels`, `agent_threads` and `agent_messages`. The engine makes the person's one main channel on the first `agent.*` call. Messages read a page at a time from the newest, oldest first in each page, with `earlier` to go on; a page stops before it would pass one frame. Each message carries its `trust` (`principal`, `peer`, `relay`), set by the engine. New manifest capability `agent` (`manifest::AgentAccess`, empty for now); `auth::Interface::Agent` refuses an app without it. New fixture file `agent.jsonl` (ids 800 to 806) and one `apps.grant` line (807). Client: `Client::agent()`, `AppClient::agent()` (`Agent`). Test engine: `TestEngine::agent()` (`FakeAgent`, `MAIN_CHANNEL`). Conformance: `agent.main_channel`, `agent.messages`; `tokens.every_interface` covers the new calls.

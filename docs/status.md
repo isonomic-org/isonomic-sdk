@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-23 · Scripted settings engines in the test kit
+
+- The test engine now covers the window's Connectors and Models settings cases headless: `fail_next(method, error)` for a refusal that a second try gets past, held sign-ins, seeded connections (`insert`), reconnect after expiry, and a free-disk figure that refuses downloads the way the engine does. No wire change.
+
 ## 2026-12-22 · The assistant's places, read only
 
 - New `agent` interface, first slice: `agent.channels`, `agent.threads` and `agent.messages` for the Agent app's channel rail and main chat, behind a new `agent` manifest capability. The engine makes the one main channel on the first call. Waiting for sign-off (wire change). **Open:** writing (send, start a thread), a live stream of changes, and tasks come in later slices; the engine's agent service host is still to do.

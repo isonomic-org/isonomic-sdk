@@ -55,7 +55,7 @@ pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
 pub use devices::RemotePeer;
-pub use downloads::{DownloadStep, MEMORY_FLOOR};
+pub use downloads::{DownloadStep, DISK_HEADROOM, MEMORY_FLOOR};
 pub use files::FakeFiles;
 /// harness-host, whose `MemoryHost` serves the agents interface here.
 pub use harness_host;
@@ -125,6 +125,7 @@ pub(crate) struct State {
     pub(crate) downloads: Mutex<downloads::DownloadsState>,
     pub(crate) identity: Mutex<identity::IdentityState>,
     pub(crate) faults: Mutex<HashMap<Interface, faults::Fault>>,
+    pub(crate) once: Mutex<faults::Once>,
     pub(crate) agents: Mutex<agents::AgentsState>,
     pub(crate) connections: Mutex<connections::ConnectionsState>,
     /// Lock `grants`, then `agents`, then `permissions`, when more than
@@ -275,6 +276,7 @@ impl TestEngine {
                 downloads: Mutex::new(downloads::DownloadsState::default()),
                 identity: Mutex::new(identity::IdentityState::default()),
                 faults: Mutex::new(HashMap::new()),
+                once: Mutex::default(),
                 agents: Mutex::new(agents::AgentsState::with_skills(skills.clone())),
                 skills,
                 connections: Mutex::new(connections::ConnectionsState::default()),
