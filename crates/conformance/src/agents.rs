@@ -95,6 +95,7 @@ pub async fn registry(target: Target) -> Outcome {
         model: None,
         project: None,
         components: None,
+        batch: false,
     };
     let session = ok(agents.create_with(request).await, "sessions.create")?;
     let result = async {
@@ -295,6 +296,7 @@ pub async fn model_rules(target: Target) -> Outcome {
         model: Some("conformance-other".into()),
         project: None,
         components: None,
+        batch: false,
     };
     let refused = agents.create_with(named).await;
     refused_with(
@@ -378,5 +380,6 @@ fn named_like() -> CreateSession {
         model: None,
         project: None,
         components: None,
+        batch: false,
     }
 }

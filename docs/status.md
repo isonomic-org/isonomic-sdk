@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-23 · Typed confirmation, batch approvals and streamed calls
+
+- `sessions.create { batch }`, and the approval and delta fields the harness pin already carries, documented and frozen in `agents-3.jsonl`. PR 179's own token calls were dropped for `calls.user_action` from #182. Waiting for sign-off (wire change).
+
 ## 2026-12-23 · The person's token on ask answers and component actions (O33)
 
 - Chat's request O33: the harness pin moves to `beefcda`, and `calls.user_action` mints the person's token for an ask card's answer (`tools.result`) or a component action (`sessions.send`). The test engine mints and checks them through the host, so Chat's tests run an ask from call to answer. Waiting for sign-off (wire change).

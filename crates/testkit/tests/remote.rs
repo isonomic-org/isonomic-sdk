@@ -339,6 +339,7 @@ async fn a_project_is_short_plain_text() {
             model: None,
             project: Some(bad.into()),
             components: None,
+            batch: false,
         };
         let created = app.agents().create_with(create).await;
         assert_eq!(code(created), ErrorCode::BadRequest, "{bad:?}");
@@ -354,6 +355,7 @@ async fn a_project_is_short_plain_text() {
         model: None,
         project: Some("trip".into()),
         components: None,
+        batch: false,
     };
     let session = app.agents().create_with(create).await.unwrap();
     assert_eq!(engine.agents().project(&session).as_deref(), Some("trip"));

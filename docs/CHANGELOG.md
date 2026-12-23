@@ -2,6 +2,13 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: typed confirmation, batch approvals and streamed calls (needs-master)
+
+**Wire, additive.** `sessions.create { batch? }`: `true` says the app draws one approval over several calls (a confirmation card), so the engine may ask for consecutive calls to the same tool once; absent or `false` is not written. The harness types at `beefcda` already carry `approval.request`'s `confirm` (`click`, `typed`) and `calls` (the batch), and `live_delta`'s `call` and `tool` with the `tool_input` and new `tool_output` kinds; this documents them (`docs/interfaces/agents-calls.md`) and freezes them in the new fixture file `agents-3.jsonl` (line 360 and four events). The person's token on ask answers and component actions stays `calls.user_action` (#182). Test engine: `batch` reaches the host's session, so batches and typed confirmation come from the host's own policy.
+
+- **Engine:** pass `batch` into the session's components; emit `ModelEvent::ToolInput` where it streams a model. **Window and Chat:** set `batch` where the app draws the confirmation card, draw `confirm: typed` as the typed confirm dialog, and draw a call's input and output from its deltas.
+- **Breaking for Rust:** `CreateSession` has a new field `batch`; a literal built without `..CreateSession::new(..)` needs `batch: false`.
+
 ## Unreleased: the person's token on ask answers and component actions (O33), harness at beefcda
 
 **Wire, additive.** New shell-only `calls.user_action { session, call, target: result|action, app? }` answering `user_action { token }`. `tools.result` and `sessions.send` take an optional `user_action`: an answer with values to an open ask call needs a `result` token, and a message holding a component action needs an `action` token; without one the engine answers `missing_user_action` and nothing is taken. Skips, errors and other tools' results need none. Fixture ids 808 to 814 in `agents-2.jsonl`. `docs/interfaces/user-actions.md`.
