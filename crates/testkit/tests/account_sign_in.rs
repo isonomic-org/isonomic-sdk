@@ -43,7 +43,7 @@ async fn email_on_the_page_signs_in_from_begin_to_finish() {
     let mut changes = shell.account().changes();
     let account = shell.account();
     let page = account.sign_in_begin(SignInMethod::Email).await.unwrap();
-    assert_eq!(page.url, format!("{SIGN_IN_PAGE_URL}{}", page.session));
+    assert_eq!(page.url, SIGN_IN_PAGE_URL);
     assert_eq!(page.code, PAGE_CODE);
     let signed = account.sign_in_finish(&page.session).await.unwrap();
     assert_eq!(signed.method, SignInMethod::Email);
@@ -109,6 +109,61 @@ async fn a_held_page_waits_for_the_person() {
         !engine.account().finish_page(&page.session),
         "already ended"
     );
+    // A second finish for a page that ended and was answered.
+    let again = account.sign_in_finish(&page.session).await;
+    assert_eq!(code(again), ErrorCode::CodeExpired);
+}
+
+#[tokio::test]
+async fn the_network_is_checked_again_when_the_page_ends() {
+    let (engine, shell) = online();
+    engine.account().hold_pages(true);
+    let account = shell.account();
+    let page = account.sign_in_begin(SignInMethod::Wallet).await.unwrap();
+    let waiting = tokio::spawn({
+        let account = account.clone();
+        let session = page.session.clone();
+        async move { account.sign_in_finish(&session).await }
+    });
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    engine.models().set_remote_enabled(false);
+    engine.account().finish_page(&page.session);
+    assert_eq!(code(waiting.await.unwrap()), ErrorCode::RemoteDisabled);
+
+    engine.models().set_remote_enabled(true);
+    let page = account.sign_in_begin(SignInMethod::Wallet).await.unwrap();
+    let waiting = tokio::spawn({
+        let account = account.clone();
+        let session = page.session.clone();
+        async move { account.sign_in_finish(&session).await }
+    });
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    engine.account().set_reachable(false);
+    engine.account().finish_page(&page.session);
+    assert_eq!(code(waiting.await.unwrap()), ErrorCode::ServiceUnreachable);
+    assert!(!account.get().await.unwrap().signed_in());
+}
+
+#[tokio::test]
+async fn a_finish_whose_connection_drops_signs_nothing_in() {
+    let (engine, shell) = online();
+    engine.account().hold_pages(true);
+    let page = shell
+        .account()
+        .sign_in_begin(SignInMethod::Wallet)
+        .await
+        .unwrap();
+    let waiting = tokio::spawn({
+        let account = shell.account();
+        let session = page.session.clone();
+        async move { account.sign_in_finish(&session).await }
+    });
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    engine.go_offline();
+    assert!(waiting.await.unwrap().is_err());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(!engine.account().finish_page(&page.session), "given up");
+    assert!(!engine.account().account().signed_in());
 }
 
 #[tokio::test]

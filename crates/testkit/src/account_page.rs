@@ -8,7 +8,8 @@
 //! A page finishes as soon as it opens, signing in as [`PAGE_EMAIL`] with
 //! [`EMAIL_WALLET`] or with [`WALLET_ADDRESS`], unless the test holds
 //! pages: then each waits for `finish_page`, `decline_page` or
-//! `expire_page`. A first sign-in makes the account at the wallet's
+//! `expire_page` (the clock alone never ends a waiting page; a finish
+//! called after `expires_at` answers `code_expired`). A first sign-in makes the account at the wallet's
 //! address with this computer in it. Signing in to an account that
 //! already has computers follows the join rule of `account_email::join`.
 
@@ -39,8 +40,8 @@ pub const WALLET_ADDRESS: &str = "0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19";
 /// The code every page shows.
 pub const PAGE_CODE: &str = "WDJB-MJHT";
 
-/// Where pages live; the session follows.
-pub const SIGN_IN_PAGE_URL: &str = "http://127.0.0.1/account/sign-in?session=";
+/// Where every page lives. Opaque, as a real page's address is.
+pub const SIGN_IN_PAGE_URL: &str = "http://127.0.0.1/account/sign-in";
 
 /// How a page ended, or that it has not yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +104,7 @@ pub(crate) fn answer(account: &mut AccountState, call: Call) -> Result<Reply, Wi
             };
             account.pages.open.insert(session.clone(), page);
             Ok(Reply::SignInPage(SignInPage {
-                url: format!("{SIGN_IN_PAGE_URL}{session}"),
+                url: SIGN_IN_PAGE_URL.into(),
                 session,
                 code: PAGE_CODE.into(),
                 expires_at,
@@ -153,8 +154,17 @@ pub(crate) async fn dispatch(
     };
     let (state, out) = (Arc::clone(state), conn.out.clone());
     tokio::spawn(async move {
-        let ended = outcome.wait_for(|o| *o != Outcome::Open).await;
-        let ended = ended.map(|o| *o).unwrap_or(Outcome::Cancelled);
+        // A connection that drops gives the sign-in up: a cancel.
+        let ended = tokio::select! {
+            ended = outcome.wait_for(|o| *o != Outcome::Open) => {
+                ended.map(|o| *o).unwrap_or(Outcome::Cancelled)
+            }
+            () = out.closed() => Outcome::Cancelled,
+        };
+        if out.is_closed() {
+            state.account.lock().unwrap().pages.open.remove(&session);
+            return;
+        }
         let reply = match complete(&state, &session, ended) {
             Ok(reply) => result(id, reply),
             Err(error) => failure(id, error),
@@ -195,9 +205,18 @@ fn complete(state: &State, session: &str, ended: Outcome) -> Result<Reply, WireE
         (Outcome::Declined, _) => {
             return declined("The signature was declined on the sign-in page. Nothing changed.")
         }
-        (Outcome::Expired, _) => return Err(expired()),
-        _ => return declined("The sign-in was cancelled. Nothing changed."),
+        (Outcome::Cancelled, _) => return declined("The sign-in was cancelled. Nothing changed."),
+        // Expired, or already answered to another finish.
+        _ => return Err(expired()),
     };
+    // The network may have gone while the person was on the page.
+    if !crate::account::network_on(state) {
+        let message = "Only this device is on. Turn it off for this step.";
+        return Err(WireError::new(ErrorCode::RemoteDisabled, message));
+    }
+    if !account.service.reachable {
+        return Err(unreachable_service());
+    }
     if account.account.signed_in() {
         return Err(refused("This computer is already signed in."));
     }
@@ -290,9 +309,13 @@ impl FakeAccount {
         self.pages(|p| p.held = held);
     }
 
-    /// The pages begun and not yet ended or answered: their sessions.
+    /// The held pages still waiting for the person: their sessions.
     pub fn open_pages(&self) -> Vec<String> {
-        self.pages(|p| p.open.keys().cloned().collect())
+        self.pages(|p| {
+            let open = p.open.iter();
+            let waiting = open.filter(|(_, page)| *page.outcome.borrow() == Outcome::Open);
+            waiting.map(|(session, _)| session.clone()).collect()
+        })
     }
 
     /// The person finishes on a held page. False if it is not open.

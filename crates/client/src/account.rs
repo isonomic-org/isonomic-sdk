@@ -191,7 +191,8 @@ impl AccountCalls {
     }
 
     /// Ask for a sign-in page: open its `url` in the person's browser and
-    /// show its `code` beside it, then await [`sign_in_finish`](Self::sign_in_finish).
+    /// show its `code` beside it, then await
+    /// [`sign_in_finish`](Self::sign_in_finish).
     pub async fn sign_in_begin(&self, method: SignInMethod) -> Result<SignInPage, ClientError> {
         let call = Call::AccountSignInBegin(SignInBegin { method });
         expect!(self, call, Reply::SignInPage(p) => p)

@@ -134,7 +134,7 @@ pub(crate) fn tell(state: &State, what: ChangeKind, device: Option<Device>, acco
 }
 
 /// Whether "Only this device" is off: the remote switch is on.
-fn network_on(state: &State) -> bool {
+pub(crate) fn network_on(state: &State) -> bool {
     state.models.lock().unwrap().remote_on()
 }
 
