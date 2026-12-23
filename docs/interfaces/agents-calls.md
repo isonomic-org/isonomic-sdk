@@ -6,7 +6,7 @@ How an app confirms a call with the person, asks for several calls at once, and 
 
 `approval.request` (a session event, and `request` in `approvals.list`) has two optional fields. Both come from harness-core (`ApprovalRequest`, re-exported), and both are left out when unused, so older readers see the request as before.
 
-- **`confirm`**: how the person confirms. `click` is one click on allow. `typed` means the person types the confirmation the app shows. The engine asks for `typed` when the call cannot be undone and no grant allows it without asking. Absent means `click`. A value from a newer engine decodes as `Other`: confirm it the strictest way the app knows.
+- **`confirm`**: how the person confirms. `click` is one click on allow. `typed` means the person types the confirmation the app shows. The engine asks for `typed` when the call cannot be undone and no grant allows it without asking. Absent means `click`; the engine writes only `typed`, and `click` may come from other writers. A value from a newer engine decodes as `Other`: confirm it the strictest way the app knows.
 - **`calls`**: a batch, every call this one decision covers, in the step's order, with `call` first. It has 2 to 16 calls. Only a session whose app set `batch` on `sessions.create` gets one. A batch covers calls that come right after a call that asks, go to the same tool, have no scope, and that policy asks about under the same rule. One `approvals.decide` with one token decides them all. The calls then run one by one, and each is judged again before it runs. A denial ends every call of the batch with the same reason. Kit calls and memory changes are never batched.
 
 `sessions.create { batch: true }` says the app draws one approval over several calls (a confirmation card). Absent or `false` is not written, and every call is asked on its own, as before.
@@ -21,7 +21,7 @@ How an app confirms a call with the person, asks for several calls at once, and 
 A `live_delta` may now carry a call. Like every delta, it is lossy: the durable `tool.call` and `tool.result` events are the truth.
 
 - **`kind: tool_input`**: a fragment of a call's input, raw JSON text, while the model writes it. Show and ask calls stream this way, so an app can draw the component as it fills.
-- **`kind: tool_output`**: a fragment of a running call's output, before its result.
+- **`kind: tool_output`**: a fragment of a running call's output, before its result. Today these come from calls the engine runs; the SDK has no call yet for an app to stream a client tool's output.
 - **`call`**: the id the call is recorded with. It is minted at the first fragment, so it matches the `tool.call` that follows.
 - **`tool`**: the call's tool, so the app picks the component before the call is recorded.
 - **`block`**: for these kinds, the call's place in its step.
