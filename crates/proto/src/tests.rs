@@ -5,6 +5,7 @@
 //! change, the protocol version has to change with it.
 
 use super::*;
+use serde::Serialize;
 
 fn json<T: Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap()
