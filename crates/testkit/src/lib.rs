@@ -15,6 +15,7 @@
 
 mod account;
 mod account_email;
+mod account_page;
 mod agent;
 mod agents;
 mod agents_map;
@@ -51,6 +52,7 @@ mod system;
 mod user_actions;
 
 pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE};
+pub use account_page::*;
 pub use agent::{FakeAgent, MAIN_CHANNEL, MAIN_CREATED_AT};
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};

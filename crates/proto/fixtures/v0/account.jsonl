@@ -57,3 +57,24 @@
 {"type":"request","id":759,"token":"tok-chat-1","method":"account.get","params":{}}
 {"type":"response","id":759,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call account.get"}}
 {"type":"event","subscription":1,"event":"remote_state","data":{"on":false}}
+{"type":"request","id":840,"method":"account.sign_in_begin","params":{"method":"email"}}
+{"type":"response","id":840,"result":{"sign_in_page":{"session":"si-1","url":"https://sign-in.example.com/p/7Q2M","code":"WDJB-MJHT","expires_at":1794850900}}}
+{"type":"request","id":841,"method":"account.sign_in_finish","params":{"session":"si-1"}}
+{"type":"response","id":841,"result":{"signed_in":{"account":{"address":"0x8c3f1a6e2d9b47c05e1f8a3d6b2c9e4f7a0d1b58","kind":"email","deployed":false,"anchor":"not_anchored","created":1794850200},"method":"email","wallet":"0x8c3f1a6e2d9b47c05e1f8a3d6b2c9e4f7a0d1b58","email":"name@example.com"}}}
+{"type":"event","subscription":1,"event":"account_change","data":{"what":"signed_in","account":{"address":"0x8c3f1a6e2d9b47c05e1f8a3d6b2c9e4f7a0d1b58","kind":"email","deployed":false,"anchor":"not_anchored","created":1794850200}}}
+{"type":"request","id":842,"method":"account.sign_in_begin","params":{"method":"wallet"}}
+{"type":"response","id":842,"result":{"sign_in_page":{"session":"si-2","url":"https://sign-in.example.com/p/9V4X","code":"KPRZ-QXLC","expires_at":1794850900}}}
+{"type":"request","id":843,"method":"account.sign_in_finish","params":{"session":"si-2"}}
+{"type":"response","id":843,"result":{"signed_in":{"account":{"address":"0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19","kind":"wallet","deployed":false,"anchor":"not_anchored","created":1794850200},"method":"wallet","wallet":"0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19"}}}
+{"type":"request","id":844,"method":"account.sign_in_finish","params":{"session":"si-3"}}
+{"type":"response","id":844,"error":{"code":"sign_in_declined","message":"The signature was declined on the sign-in page. Nothing changed."}}
+{"type":"request","id":845,"method":"account.sign_in_cancel","params":{"session":"si-4"}}
+{"type":"response","id":845,"result":{"done":{}}}
+{"type":"request","id":846,"method":"account.sign_in_finish","params":{"session":"si-5"}}
+{"type":"response","id":846,"error":{"code":"code_expired","message":"The sign-in page expired. Start again."}}
+{"type":"request","id":847,"method":"account.passkey","params":{}}
+{"type":"response","id":847,"result":{"passkey":{"set_up":true,"added":1794850300}}}
+{"type":"request","id":848,"method":"account.passkey","params":{}}
+{"type":"response","id":848,"result":{"passkey":{"set_up":false}}}
+{"type":"request","id":849,"token":"tok-chat-1","method":"account.sign_in_begin","params":{"method":"wallet"}}
+{"type":"response","id":849,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call account.sign_in_begin"}}

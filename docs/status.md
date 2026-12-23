@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-23 · Signing in on the sign-in page, by email or with a wallet (#169)
+
+- `account.sign_in_begin`, `sign_in_finish` and `sign_in_cancel`: the window opens the sign-in page, the person signs in there by email or with a wallet, and the engine answers the account. The account's address and the wallet's address are separate fields, the same today. `account.passkey` reads whether a passkey is set up; a passkey never makes an account. The test engine runs a sign-in from begin to finish, and scripts held, declined, cancelled and expired pages. Waiting for sign-off (wire change). **Open:** linking a wallet to an email account and unlinking it; the engine's side.
+
 ## 2026-12-23 · Typed confirmation, batch approvals and streamed calls
 
 - `sessions.create { batch }`, and the approval and delta fields the harness pin already carries, documented and frozen in `agents-3.jsonl`. PR 179's own token calls were dropped for `calls.user_action` from #182. Waiting for sign-off (wire change).
@@ -34,7 +38,7 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 - New shell-only `account` interface: the account (local until the person signs in), its computers (list, rename, remove, pairing by code), email sign-in by one-time code (a new account from this identity, or joining an existing one; strict mode), changing and removing the email, signing out, closing and export. Changes arrive as `account_change` on the status subscription. The test engine scripts the sign-in service.
 - New `remote_state` event on the status subscription when "Only this device" turns; the account's network calls answer `remote_disabled` while it is on. The switch's own calls (`models.remote`, `models.remote_state`, #160) send it too.
 - Memory (#13) is #163.
-- **Open:** connecting and linking a wallet (#169); `account.sign`, `account.sponsorship`, self-custody, and joining an account from a computer that holds data under its own identity (#170). Issues for the other Settings pages' calls: backups (#171), storage (#172), models (#173), compute (#174), connectors (#175), keyboard shortcuts (#176), installed apps (#177). The engine (sign-in service client, account module) and the window (Account, Devices, Settings on `settings.*`) are still to do.
+- **Open:** linking a wallet to an email account (#169); `account.sign`, `account.sponsorship`, self-custody, and joining an account from a computer that holds data under its own identity (#170). Issues for the other Settings pages' calls: backups (#171), storage (#172), models (#173), compute (#174), connectors (#175), keyboard shortcuts (#176), installed apps (#177). The engine (sign-in service client, account module) and the window (Account, Devices, Settings on `settings.*`) are still to do.
 
 ## 2026-12-13 · Device link, first slice: two computers on one network find each other and connect
 

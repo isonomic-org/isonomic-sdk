@@ -318,12 +318,7 @@ async fn dispatch(
                 Err(error) => failure(id, error),
             })
         }
-        Interface::Account => {
-            return Some(match crate::account::answer(state, call) {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            })
-        }
+        Interface::Account => return crate::account_page::dispatch(state, conn, id, call).await,
         Interface::Files => {
             let reply = files::answer(state, app, call);
             files::sync(state);
