@@ -7,8 +7,9 @@
 //! (`questions.answer`, skips included), an answer to an ask card
 //! (`tools.result`) and an action on a shown component (`sessions.send`).
 //!
-//! Only the window may mint a token (`approvals.user_action` is shell
-//! only on the wire). The window owns the policy through
+//! Only the window may mint a token (`approvals.user_action`,
+//! `questions.user_action` and `calls.user_action` are shell only on the
+//! wire). The window owns the policy through
 //! [`UserActionSource`]: it answers only while the asking app's tab is on
 //! screen and focused and the person's click or key press is being
 //! handled. That keeps model output from obtaining one on its own; the app
@@ -126,7 +127,8 @@ pub trait UserActionSource: Send + Sync + 'static {
 
 /// A ready-made source for the window: `acting(app)` says whether the
 /// person is acting in `app`'s focused tab right now, and the shell's
-/// `agents` interface mints the token (`approvals.user_action` with `app`).
+/// `agents` interface mints the token (`approvals.user_action`, `questions.user_action` or
+/// `calls.user_action` with `app`).
 ///
 /// `acting` should be true for one ask per input event: the window clears
 /// its flag once it has answered, so one click mints one token.
@@ -137,7 +139,7 @@ pub struct ShellUserActions {
 
 impl ShellUserActions {
     /// `agents` must be the shell's (`Client::agents`), not an app's: the
-    /// engine refuses `approvals.user_action` under an app token.
+    /// engine refuses the `*.user_action` calls under an app token.
     pub fn new(agents: Agents, acting: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         Self {
             agents,

@@ -118,7 +118,10 @@ fn an_app_skips_a_question_with_the_persons_token() {
     let bare = host
         .runtime()
         .block_on(agents.answer(reply(&session, &question, true, None)));
-    assert!(bare.is_err(), "a skip needs the token too");
+    match bare {
+        Err(ClientError::Engine(e)) => assert_eq!(e.code, ErrorCode::MissingUserAction),
+        other => panic!("a skip needs the token too, got {other:?}"),
+    }
     assert!(is_open(&host, &cx, &session, &question));
     let minted = host.user_input(|| cx.question_user_action(&session, &question));
     let token = host.runtime().block_on(minted).unwrap();
