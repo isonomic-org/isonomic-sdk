@@ -10,6 +10,9 @@
 //! the local identity's address: the account is made from it, or this
 //! computer joins the account the email already has.
 //!
+//! Signing in on Isonomic's sign-in page, by email or with a wallet, is
+//! [`sign_in`]: `sign_in_begin`, then `sign_in_finish`.
+//!
 //! The email flow is a one-time code: `email_begin` sends it,
 //! `email_verify` checks it and says whether the email has an account,
 //! then `email_create` or `email_join` finishes. A computer is a key in
@@ -27,6 +30,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{Call, ErrorCode, WireError};
+
+pub mod sign_in;
+
+pub use sign_in::{
+    GetPasskey, Passkey, SignInBegin, SignInMethod, SignInPage, SignInSession, SignedIn,
+};
 
 /// How the account came to be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -391,6 +400,21 @@ pub fn check_device_name(name: &str) -> Result<(), WireError> {
     }
 }
 
+/// The longest sign-in session id, in bytes.
+pub const MAX_SESSION_BYTES: usize = 256;
+
+/// A sign-in session id is 1 to [`MAX_SESSION_BYTES`] bytes of printable
+/// ASCII. The message never repeats it.
+pub fn check_session(session: &str) -> Result<(), WireError> {
+    let fine = !session.is_empty()
+        && session.len() <= MAX_SESSION_BYTES
+        && session.bytes().all(|b| b.is_ascii_graphic());
+    match fine {
+        true => Ok(()),
+        false => Err(bad("that is not a sign-in session")),
+    }
+}
+
 /// Check what an account call carries (an email, a code, a name) before
 /// anything else, the switch included: a malformed call is `bad_request`
 /// whatever the account's state.
@@ -406,15 +430,23 @@ pub fn check(call: &Call) -> Result<(), WireError> {
         Call::AccountAddDeviceFinish(finish) => check_code(&finish.code),
         Call::AccountCloseFinish(close) => close.code.as_ref().map_or(Ok(()), check_code),
         Call::AccountRenameDevice(rename) => check_device_name(&rename.name),
+        Call::AccountSignInBegin(begin) => match begin.method {
+            SignInMethod::Unrecognized => Err(bad("not a sign-in method this engine knows")),
+            _ => Ok(()),
+        },
+        Call::AccountSignInFinish(page) | Call::AccountSignInCancel(page) => {
+            check_session(&page.session)
+        }
         _ => Ok(()),
     }
 }
 
 /// The account calls that reach the network: refused with
 /// `remote_disabled` while "Only this device" is on. Reading the account,
-/// its computers and its methods, renaming or removing a computer, signing
-/// out and exporting work offline: a key change made offline reaches the
-/// chain when the computer is next online.
+/// its computers, its methods and its passkey, renaming or removing a
+/// computer, signing out, exporting and cancelling a sign-in work offline:
+/// a key change made offline reaches the chain when the computer is next
+/// online.
 pub fn needs_network(call: &Call) -> bool {
     matches!(
         call,
@@ -430,6 +462,8 @@ pub fn needs_network(call: &Call) -> bool {
             | Call::AccountEmailStrict(_)
             | Call::AccountCloseBegin(_)
             | Call::AccountCloseFinish(_)
+            | Call::AccountSignInBegin(_)
+            | Call::AccountSignInFinish(_)
     )
 }
 

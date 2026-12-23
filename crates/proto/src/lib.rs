@@ -467,6 +467,15 @@ pub enum Call {
     AccountCloseFinish(account::CloseFinish),
     #[serde(rename = "account.export")]
     AccountExport(account::ExportAccount),
+    #[serde(rename = "account.sign_in_begin")]
+    AccountSignInBegin(account::SignInBegin),
+    /// Waits until the person finishes on the page.
+    #[serde(rename = "account.sign_in_finish")]
+    AccountSignInFinish(account::SignInSession),
+    #[serde(rename = "account.sign_in_cancel")]
+    AccountSignInCancel(account::SignInSession),
+    #[serde(rename = "account.passkey")]
+    AccountPasskey(account::GetPasskey),
     // The agent interface: the personal assistant's places, read only.
     /// The person's channels; the main one is made on the first call.
     #[serde(rename = "agent.channels")]

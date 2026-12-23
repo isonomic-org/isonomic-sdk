@@ -25,7 +25,7 @@ pub async fn local(target: Target) -> Outcome {
     })
 }
 
-/// A malformed email, code or name is `bad_request` before anything else,
+/// A malformed email, code, name or sign-in session is `bad_request` before anything else,
 /// whether "Only this device" is on or the service is reachable.
 pub async fn checked(target: Target) -> Outcome {
     let account = target.shell.account();
@@ -48,5 +48,10 @@ pub async fn checked(target: Target) -> Outcome {
         target.shell.call(rename).await,
         bad,
         "a blank computer name",
+    )?;
+    refused(
+        account.sign_in_finish("").await,
+        bad,
+        "an empty sign-in session",
     )
 }

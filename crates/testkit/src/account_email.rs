@@ -24,16 +24,17 @@ const TRIES: u32 = 5;
 
 /// One email account the service knows.
 pub(crate) struct Remote {
-    address: String,
-    created: u64,
-    strict: bool,
+    pub(crate) address: String,
+    pub(crate) created: u64,
+    pub(crate) strict: bool,
     /// The computers it let in.
-    devices: Vec<Device>,
+    pub(crate) devices: Vec<Device>,
 }
 
 pub(crate) struct Service {
     pub(crate) reachable: bool,
-    accounts: HashMap<String, Remote>,
+    /// By email, or by wallet address for a wallet account.
+    pub(crate) accounts: HashMap<String, Remote>,
     /// When each address may be sent a new code.
     resend_at: HashMap<String, u64>,
     /// `(to, what)`: `code` or `notice`.
@@ -80,10 +81,8 @@ impl Service {
 
     /// A computer left an email account: its admission closes.
     pub(crate) fn forget_device(&mut self, methods: &SignInMethods, device: &str) {
-        let remote = methods
-            .email
-            .as_ref()
-            .and_then(|e| self.accounts.get_mut(e));
+        let key = methods.email.as_ref().or(methods.wallet.as_ref());
+        let remote = key.and_then(|k| self.accounts.get_mut(k));
         if let Some(remote) = remote {
             remote.devices.retain(|d| d.id != device);
         }
@@ -405,8 +404,9 @@ pub(crate) fn answer(
                 }
             }
             account.challenges.remove(&close.challenge);
-            if let Some(email) = email {
-                account.service.accounts.remove(&email);
+            let wallet = account.methods.wallet.clone();
+            for key in email.into_iter().chain(wallet) {
+                account.service.accounts.remove(&key);
             }
             account.go_local();
             tell(state, ChangeKind::Closed, None, &account.account);

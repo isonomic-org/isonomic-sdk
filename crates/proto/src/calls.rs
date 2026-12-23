@@ -134,6 +134,10 @@ impl Call {
         "account.close_begin",
         "account.close_finish",
         "account.export",
+        "account.sign_in_begin",
+        "account.sign_in_finish",
+        "account.sign_in_cancel",
+        "account.passkey",
         "agent.channels",
         "agent.threads",
         "agent.messages",
@@ -268,6 +272,10 @@ impl Call {
             Call::AccountCloseBegin(_) => "account.close_begin",
             Call::AccountCloseFinish(_) => "account.close_finish",
             Call::AccountExport(_) => "account.export",
+            Call::AccountSignInBegin(_) => "account.sign_in_begin",
+            Call::AccountSignInFinish(_) => "account.sign_in_finish",
+            Call::AccountSignInCancel(_) => "account.sign_in_cancel",
+            Call::AccountPasskey(_) => "account.passkey",
             Call::AgentChannels(_) => "agent.channels",
             Call::AgentThreads(_) => "agent.threads",
             Call::AgentMessages(_) => "agent.messages",
@@ -401,7 +409,11 @@ impl Call {
             | Call::AccountSignOut(_)
             | Call::AccountCloseBegin(_)
             | Call::AccountCloseFinish(_)
-            | Call::AccountExport(_) => Interface::Account,
+            | Call::AccountExport(_)
+            | Call::AccountSignInBegin(_)
+            | Call::AccountSignInFinish(_)
+            | Call::AccountSignInCancel(_)
+            | Call::AccountPasskey(_) => Interface::Account,
             Call::AgentChannels(_) | Call::AgentThreads(_) | Call::AgentMessages(_) => {
                 Interface::Agent
             }

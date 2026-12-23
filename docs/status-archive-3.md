@@ -2,6 +2,14 @@
 
 Moved from `docs/status.md` to keep it under the size limit. Newest first. Older still: `docs/status-archive-2.md`.
 
+## 2026-12-06 · Session purge is the shell's alone
+
+- `sessions.purge` joins the shell-only call set (`Call::window_only`), so `proto::auth` refuses it to every app token, whichever app it names. A purge clears the app's usage meter and its record with the sessions, so this is also what stops an app resetting its own budget; the wire has no separate reset call.
+- No wire shape changed and the protocol stays at version 0: four fixture lines were added, none edited. The test engine, the client's docs, `tokens.shell_only` and `agents.purge_shell_only` follow, and the conformance checks clean up through the shell.
+- `agents.purge_names_app` checks that the shell's `sessions.purge {}` is `bad_request`.
+- The pinned harness stays at d9511fb, whose host still lets an app purge itself; the refusal here comes from `proto::auth`, before the host. **Open:** move the pin once the harness change that makes its host's purge shell only (harness #72) is merged. The pinned host's purge also keeps the app's usage meter and record, so the test engine does not show the reset yet; add a testkit test that the meter restarts after the shell's purge when the pin moves.
+- **Open, for the window and Chat:** the window purges for an app; an app that offered "clear history" through its own purge needs the window to do it.
+
 ## 2026-12-04 · The client builds on Windows
 
 - `isonomic-client` used a Unix socket only, so it did not build for Windows. It now has `pipe_connector` (named pipe) behind `cfg(windows)`; `unix_connector` stays as it was on macOS and Linux. `locate::engine_pipe(root)` gives the engine and the window the same pipe name.

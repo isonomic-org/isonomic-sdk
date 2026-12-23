@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The `account` interface: the person's Isonomic Account, its computers
-//! and signing in with email. Shell only; an app's client has no way to
+//! and signing in, on the sign-in page or with an email code. Shell only; an app's client has no way to
 //! reach it.
 
 use isonomic_proto::account::{
     Account, AccountChange, AddDeviceFinish, Challenge, CloseFinish, Device, EmailBegin,
-    EmailChangeFinish, EmailFinish, EmailStrict, EmailVerified, EmailVerify, OneTimeCode,
-    RemoveDevice, RenameDevice, SignInMethods, SignOut,
+    EmailChangeFinish, EmailFinish, EmailStrict, EmailVerified, EmailVerify, OneTimeCode, Passkey,
+    RemoveDevice, RenameDevice, SignInBegin, SignInMethod, SignInMethods, SignInPage,
+    SignInSession, SignOut, SignedIn,
 };
 use isonomic_proto::{Call, Reply};
 use tokio::sync::watch;
@@ -187,6 +188,38 @@ impl AccountCalls {
     pub async fn export(&self) -> Result<String, ClientError> {
         let call = Call::AccountExport(Default::default());
         expect!(self, call, Reply::AccountExport { file } => file)
+    }
+
+    /// Ask for a sign-in page: open its `url` in the person's browser and
+    /// show its `code` beside it, then await [`sign_in_finish`](Self::sign_in_finish).
+    pub async fn sign_in_begin(&self, method: SignInMethod) -> Result<SignInPage, ClientError> {
+        let call = Call::AccountSignInBegin(SignInBegin { method });
+        expect!(self, call, Reply::SignInPage(p) => p)
+    }
+
+    /// Wait until the person finishes on the page: no call timeout
+    /// applies unless the handle sets one. `sign_in_declined` when they
+    /// declined or the window cancelled, `code_expired` once the page
+    /// expired.
+    pub async fn sign_in_finish(&self, session: &str) -> Result<SignedIn, ClientError> {
+        let call = Call::AccountSignInFinish(SignInSession {
+            session: session.into(),
+        });
+        expect!(self, call, Reply::SignedIn(s) => s)
+    }
+
+    /// Stop a sign-in: a waiting `sign_in_finish` answers `sign_in_declined`.
+    pub async fn sign_in_cancel(&self, session: &str) -> Result<(), ClientError> {
+        let call = Call::AccountSignInCancel(SignInSession {
+            session: session.into(),
+        });
+        expect!(self, call, Reply::Done {} => ())
+    }
+
+    /// Whether the person has a passkey for signing in. Added and removed
+    /// on the sign-in page; it never makes an account.
+    pub async fn passkey(&self) -> Result<Passkey, ClientError> {
+        expect!(self, Call::AccountPasskey(Default::default()), Reply::Passkey(p) => p)
     }
 
     /// The latest `account_change` event since this client connected:

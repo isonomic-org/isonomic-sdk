@@ -3,7 +3,8 @@
 
 //! The `account` interface of the in-memory engine: this computer's local
 //! identity as an account, the computers in it, and a scripted sign-in
-//! service (`crate::account_email`) that sends every code as [`CODE`].
+//! service (`crate::account_email`) that sends every code as [`CODE`],
+//! and its sign-in page (`crate::account_page`).
 //!
 //! Every change is told to the shell's status subscriptions as an
 //! `account_change` event. The network side follows the test engine's
@@ -49,6 +50,7 @@ pub(crate) struct AccountState {
     pub(crate) next: u64,
     /// The `keep_data` of each sign-out, oldest first.
     pub(crate) sign_outs: Vec<bool>,
+    pub(crate) pages: crate::account_page::Pages,
 }
 
 fn this_device(now: u64) -> Device {
@@ -89,6 +91,7 @@ impl Default for AccountState {
             pairings: HashMap::new(),
             next: 1,
             sign_outs: Vec::new(),
+            pages: Default::default(),
         }
     }
 }
@@ -135,14 +138,23 @@ fn network_on(state: &State) -> bool {
     state.models.lock().unwrap().remote_on()
 }
 
-/// Answer an `account.*` call.
-pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
-    isonomic_proto::account::check(&call)?;
+/// What every account call passes first: a well-formed call, then the
+/// remote switch for one that reaches the network. Answers whether the
+/// switch is on.
+pub(crate) fn gate(state: &State, call: &Call) -> Result<bool, WireError> {
+    isonomic_proto::account::check(call)?;
     let online = network_on(state);
-    if needs_network(&call) && !online {
+    if needs_network(call) && !online {
         let message = "Only this device is on. Turn it off for this step.";
         return Err(WireError::new(ErrorCode::RemoteDisabled, message));
     }
+    Ok(online)
+}
+
+/// Answer an `account.*` call; `sign_in_finish` waits in
+/// `crate::account_page` instead.
+pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
+    let online = gate(state, &call)?;
     // The kit's state, read before the account's lock: identity first.
     let kit_saved = state.identity.lock().unwrap().kit.saved_at.is_some();
     let in_use = state.identity.lock().unwrap().kit.in_use;
@@ -221,6 +233,9 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
             Ok(Reply::AccountExport {
                 file: file.to_string(),
             })
+        }
+        Call::AccountSignInBegin(_) | Call::AccountSignInCancel(_) | Call::AccountPasskey(_) => {
+            crate::account_page::answer(account, call)
         }
         call => account_email::answer(state, account, call, in_use),
     }

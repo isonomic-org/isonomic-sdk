@@ -233,6 +233,12 @@ pub enum Reply {
     AccountExport {
         file: String,
     },
+    /// Answer to `account.sign_in_begin`.
+    SignInPage(account::SignInPage),
+    /// Answer to `account.sign_in_finish`.
+    SignedIn(account::SignedIn),
+    /// Answer to `account.passkey`.
+    Passkey(account::Passkey),
     /// Answer to `agent.channels`: main first, then the rest by when they
     /// were made.
     AgentChannels(Vec<agent::Channel>),

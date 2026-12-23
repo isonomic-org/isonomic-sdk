@@ -190,6 +190,10 @@ pub enum ErrorCode {
     /// recovery kit, a computer that may not join. The message is plain
     /// words for the window to show; nothing was changed.
     AccountRefused,
+    /// `account.sign_in_finish`: the person declined on the sign-in page
+    /// (a wallet signature refused, the page closed), or the window called
+    /// `sign_in_cancel`. Nothing changed; start again.
+    SignInDeclined,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

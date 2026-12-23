@@ -194,7 +194,11 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::AccountSignOut(_)
         | Call::AccountCloseBegin(_)
         | Call::AccountCloseFinish(_)
-        | Call::AccountExport(_) => Never,
+        | Call::AccountExport(_)
+        | Call::AccountSignInBegin(_)
+        | Call::AccountSignInFinish(_)
+        | Call::AccountSignInCancel(_)
+        | Call::AccountPasskey(_) => Never,
     }
 }
 
