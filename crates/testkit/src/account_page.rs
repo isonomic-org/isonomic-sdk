@@ -9,9 +9,10 @@
 //! [`EMAIL_WALLET`] or with [`WALLET_ADDRESS`], unless the test holds
 //! pages: then each waits for `finish_page`, `decline_page` or
 //! `expire_page` (the clock alone never ends a waiting page; a finish
-//! called after `expires_at` answers `code_expired`). A first sign-in makes the account at the wallet's
-//! address with this computer in it. Signing in to an account that
-//! already has computers follows the join rule of `account_email::join`.
+//! called after `expires_at` answers `code_expired`). A first sign-in
+//! makes the account at the wallet's address with this computer in it.
+//! Signing in to an account that already has computers follows the join
+//! rule of `account_email::join`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -161,6 +162,8 @@ pub(crate) async fn dispatch(
             }
             () = out.closed() => Outcome::Cancelled,
         };
+        // Best effort: the connection may still close between this check
+        // and the reply. One finish waits per page; a dropped one ends it.
         if out.is_closed() {
             state.account.lock().unwrap().pages.open.remove(&session);
             return;

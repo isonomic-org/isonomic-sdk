@@ -124,7 +124,7 @@ Every change is an `account_change` event on the shell's status subscription: `w
 
 ## What the engine must do
 
-Answer `account.get` from the local identity until the person signs in; for `sign_in_begin`, start the sign-in service's sign-in for this computer and answer its page, then answer `sign_in_finish` when the person ends it there or by `expires_at`; reach the sign-in service only for the calls of `needs_network`, and only while the switch is on; check every call with `proto::account::check` first; keep device names in the account's records; send `account_change` once a change is stored and `remote_state` when the switch turns. It must pass the `account.` conformance checks.
+Answer `account.get` from the local identity until the person signs in; for `sign_in_begin`, start the sign-in service's sign-in for this computer and answer its page, then answer `sign_in_finish` when the person ends it there or by `expires_at`, checking the switch and the service again, once per page, and cancelling it when its connection drops; reach the sign-in service only for the calls of `needs_network`, and only while the switch is on; check every call with `proto::account::check` first; keep device names in the account's records; send `account_change` once a change is stored and `remote_state` when the switch turns. It must pass the `account.` conformance checks.
 
 ## Errors
 
