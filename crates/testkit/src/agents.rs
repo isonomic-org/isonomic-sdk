@@ -188,9 +188,13 @@ pub(crate) fn answer(
                 host.decide_approval(caller, session, approval, decision, r.remember, token);
             done(run(memory, decide))
         }
-        Call::QuestionsAnswer(r) => {
+        Call::QuestionsAnswer(mut r) => {
             let (session, question) = (r.session.clone(), r.question.clone());
-            let answer = host.answer_question(caller, &session, &question, map::answer(r));
+            let token = r
+                .user_action
+                .take()
+                .map(|t| HostUserAction(t.into_string()));
+            let answer = host.answer_question(caller, &session, &question, map::answer(r), token);
             done(run(memory, answer))
         }
         Call::ToolsRegisterClient(r) => done(run(
@@ -201,9 +205,13 @@ pub(crate) fn answer(
             let message = format!("{} is a display call, which the host answers", r.call);
             return Err(WireError::new(ErrorCode::NotFound, message));
         }
-        Call::ToolsResult(r) => {
+        Call::ToolsResult(mut r) => {
             let (session, call) = (r.session.clone(), r.call.clone());
-            let result = host.client_tool_result(caller, &session, &call, map::outcome(r));
+            let token = r
+                .user_action
+                .take()
+                .map(|t| HostUserAction(t.into_string()));
+            let result = host.client_tool_result(caller, &session, &call, map::outcome(r), token);
             done(run(memory, result))
         }
         Call::PresetsList(_) => run(memory, host.list_presets(caller))
@@ -360,9 +368,9 @@ pub(crate) async fn dispatch(
             conn.track_kind(subscription, task, None, token, kind);
             None
         }
-        call @ (Call::ApprovalsUserAction(_) | Call::QuestionsUserAction(_)) => {
-            Some(user_actions::mint_reply(state, id, call))
-        }
+        call @ (Call::ApprovalsUserAction(_)
+        | Call::QuestionsUserAction(_)
+        | Call::CallsUserAction(_)) => Some(user_actions::mint_reply(state, id, call)),
         Call::SessionsUnsubscribe { subscription } => {
             Some(match conn.close_owned(subscription, token.as_ref()) {
                 true => result(id, Reply::Unsubscribed {}),

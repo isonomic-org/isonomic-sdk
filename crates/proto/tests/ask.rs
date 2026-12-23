@@ -9,12 +9,13 @@ use isonomic_proto::agents::schema::{Concurrency, ToolKind, Value};
 use isonomic_proto::agents::{ClientToolResult, SchemaVersion};
 use isonomic_proto::{Call, ClientMessage};
 
-const ASKS: [&str; 5] = [
+const ASKS: [&str; 6] = [
     "ask_form",
     "ask_decisions",
     "ask_time_slot",
     "ask_period",
     "ask_amount",
+    "ask_review",
 ];
 
 fn value(json: &str) -> Value {
@@ -107,5 +108,5 @@ fn the_fixture_answers_are_valid() {
         assert_eq!(validate_answer("ask_period", &answer), Ok(()), "{line}");
         seen += 1;
     }
-    assert_eq!(seen, 3);
+    assert_eq!(seen, 5);
 }

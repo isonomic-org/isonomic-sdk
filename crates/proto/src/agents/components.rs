@@ -35,7 +35,7 @@ pub const MAX_SHOW_TOOLS: usize = super::kits::MAX_DISPLAY_TOOLS;
 /// The most ask widgets a session is always offered: the engine's own cap
 /// on an interactive preset. `ask_user`, an engine tool offered on every
 /// model, is not counted.
-pub const MAX_ASK_TOOLS: usize = 4;
+pub const MAX_ASK_TOOLS: usize = harness_core::components::MAX_ASKS;
 
 /// The most show calls one turn may make; the next shows its fallback text.
 pub const MAX_SHOWS_PER_TURN: u32 = 3;
@@ -200,6 +200,20 @@ pub const ENTRIES: &[Entry] = &[
         count: None,
     },
     Entry {
+        name: "show_cards",
+        lane: Lane::Show,
+        use_when: "3 to 8 similar options the person picks one of",
+        avoid_when: "items compared on shared columns (use a table)",
+        count: count(3, Some(8), "options"),
+    },
+    Entry {
+        name: "show_recommendation",
+        lane: Lane::Show,
+        use_when: "one suggested option and why, which the person may accept",
+        avoid_when: "several options of equal weight",
+        count: None,
+    },
+    Entry {
         name: "ask_user",
         lane: Lane::Ask,
         use_when: "one blocking choice with 2 to 4 options",
@@ -239,6 +253,13 @@ pub const ENTRIES: &[Entry] = &[
         lane: Lane::Ask,
         use_when: "the answer is one number within a range",
         avoid_when: "the person already gave the number",
+        count: None,
+    },
+    Entry {
+        name: "ask_review",
+        lane: Lane::Ask,
+        use_when: "a draft the person should approve, edit or reject before you use it",
+        avoid_when: "text you only show (say it)",
         count: None,
     },
 ];

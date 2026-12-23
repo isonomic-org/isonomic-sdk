@@ -174,7 +174,7 @@ fn the_files_kit_specs_are_the_engines() {
     use isonomic_proto::agents::kits::{files_errors, kit_spec, FILES_SPECS, KITS};
     use isonomic_proto::agents::SchemaVersion;
     use isonomic_proto::permissions::FILES_KIT;
-    assert_eq!(FILES_SPECS.len(), 7);
+    assert_eq!(FILES_SPECS.len(), 8);
     for spec in FILES_SPECS {
         assert_eq!(spec.kit, FILES_KIT);
         assert!(KITS.contains(&spec.kit));

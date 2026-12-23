@@ -60,6 +60,8 @@ pub mod kits {
 }
 
 pub mod components;
+mod user_actions;
+pub use user_actions::{CallTarget, MintAnswerAction, MintCallAction, MintUserAction};
 
 /// The session event schema an engine writes. A client reading a newer
 /// revision of the same version renders unknown events generically.
@@ -245,6 +247,10 @@ pub struct SendInput {
     /// The app's own reference, echoed in the audit record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_ref: Option<String>,
+    /// For a message holding a component action: the person's token for
+    /// it (`calls.user_action`, target `action`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_action: Option<UserActionToken>,
 }
 
 /// `sessions.subscribe`: durable events after `from_seq`, then live ones.
@@ -364,6 +370,10 @@ pub struct ClientToolResult {
     pub content: Vec<Block>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<ErrorInfo>,
+    /// For an ask call's answer with values: the person's token for it
+    /// (`calls.user_action`, target `result`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_action: Option<UserActionToken>,
 }
 
 /// `presets.get`.
@@ -489,29 +499,6 @@ pub struct ArtifactVersion {
     pub bytes: Bytes,
     #[serde(default, skip_serializing_if = "zero")]
     pub offset: u64,
-}
-
-/// `approvals.user_action`, shell only: the window mints the token when the
-/// person acts on an approval, and hands it to the app that will decide.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MintUserAction {
-    pub session: SessionId,
-    pub approval: ApprovalId,
-    /// The app that will call `approvals.decide`; absent for the shell.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<AppId>,
-}
-
-/// `questions.user_action`, shell only: the window mints the token when the
-/// person answers an open question, and hands it to the app that will call
-/// `questions.answer`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MintAnswerAction {
-    pub session: SessionId,
-    pub question: QuestionId,
-    /// The app that will call `questions.answer`; absent for the shell.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app: Option<AppId>,
 }
 
 /// Why a session stream ended. A reason this build does not know decodes

@@ -21,7 +21,7 @@ use isonomic_proto::agents::{
 use isonomic_proto::auth::Caller;
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 
-use crate::agents::{self, AgentsState, FakeAgents};
+use crate::agents::{self, AgentsState};
 
 /// What a token the testkit handed out is good for.
 struct Minted {
@@ -44,12 +44,9 @@ struct ToAnswer {
     decider: Option<String>,
     session: SessionId,
     question: QuestionId,
-    // TODO(harness pin): the harness pinned now takes no token on
-    // `answer_question`. When the pin moves to the revision that does, keep
-    // the host's own token here (`memory.answer_action(caller, session,
-    // question)` at mint time, as `Minted::host` does for approvals), pass
-    // it to `answer_question` for a good token and `VOID` for any other,
-    // and refuse an answer with no token.
+    /// The host's own token for the same answer, which never leaves the
+    /// testkit.
+    host: HostUserAction,
 }
 
 /// What the host is given in place of a token that is not good for the
@@ -194,43 +191,36 @@ impl UserActions {
             decider: decider.map(str::to_string),
             session: session.clone(),
             question: question.clone(),
+            host: memory.answer_action(caller, session, question),
         };
         self.answers.insert(token.clone(), minted);
         Ok(token)
     }
 
-    /// Check the token an answer carries, after what the host checks first
-    /// (an open question the caller may answer; otherwise the host answers
-    /// `not_found`). A token that is not good for this decider and this
-    /// question is refused with `missing_user_action`. A good one is not
-    /// spent here: [`Self::answered`] voids it, with its siblings, once the
-    /// host took the answer, so an answer the host refuses spends none. An
-    /// answer with no token goes on to the host: the harness this testkit
-    /// is pinned to does not require one yet (see [`ToAnswer`]).
-    pub(crate) fn check_answer(
+    /// Swap the token an answer carries for the host's, if it is good for
+    /// this decider and this question; otherwise for one that never
+    /// verifies. The host checks it last, after the open question, the
+    /// decider and the answer's size, and refuses an answer with no token
+    /// or a token that is not good with `missing_user_action`; a refused
+    /// call spends none. [`Self::answered`] voids every token for the
+    /// question once the host took the answer.
+    pub(crate) fn redeem_answer(
         &mut self,
         memory: &MemoryHost,
-        caller: &HostCaller,
         decider: Option<&str>,
         answer: &mut AnswerQuestion,
-    ) -> Result<(), WireError> {
+    ) {
         self.prune_answers(memory);
         let Some(token) = answer.user_action.take() else {
-            return Ok(());
+            return;
         };
-        if !open(memory, caller, &answer.session, &answer.question) {
-            return Ok(());
-        }
-        let good = self.answers.get(token.as_str()).is_some_and(|a| {
+        let good = self.answers.get(token.as_str()).filter(|a| {
             a.decider.as_deref() == decider
                 && a.session == answer.session
                 && a.question == answer.question
         });
-        if good {
-            return Ok(());
-        }
-        let message = "Answering a question needs a user action.";
-        Err(WireError::new(ErrorCode::MissingUserAction, message))
+        let host = good.map_or_else(|| VOID.to_string(), |a| a.host.0.clone());
+        answer.user_action = Some(UserActionToken::new(host));
     }
 
     /// A question was answered (the host took the answer): every token for
@@ -282,26 +272,8 @@ impl AgentsState {
     }
 }
 
-impl FakeAgents {
-    /// A user-action token, as the window mints one when a person answers
-    /// the open `question` of `session`, for the app `app` (the shell when
-    /// `None`). Pass it in `AnswerQuestion::user_action`; the first answer
-    /// spends it. For a question that is not open, or one `app` may not
-    /// answer, nothing is minted and the token returned answers nothing.
-    pub fn answer_action(
-        &self,
-        app: Option<&str>,
-        session: &SessionId,
-        question: &QuestionId,
-    ) -> UserActionToken {
-        let mut agents = self.state.agents.lock().unwrap();
-        let minted = agents.mint_answer(app, session, question);
-        UserActionToken::new(minted.unwrap_or_else(|_| VOID.to_string()))
-    }
-}
-
-/// Mint a user-action token for `approvals.user_action` or
-/// `questions.user_action`, shell only, for the app named (the shell's own
+/// Mint a user-action token for `approvals.user_action`,
+/// `questions.user_action` or `calls.user_action`, shell only, for the app named (the shell's own
 /// when none).
 pub(crate) fn mint_reply(state: &crate::State, id: u64, call: Call) -> ServerMessage {
     let mut agents = state.agents.lock().unwrap();
@@ -313,6 +285,10 @@ pub(crate) fn mint_reply(state: &crate::State, id: u64, call: Call) -> ServerMes
         Call::QuestionsUserAction(r) => {
             let app = r.app.as_ref().map(|app| app.as_str());
             agents.mint_answer(app, &r.session, &r.question)
+        }
+        Call::CallsUserAction(r) => {
+            let app = r.app.as_ref().map(|app| app.as_str());
+            agents.mint_call(app, &r.session, &r.call, r.target)
         }
         _ => Err(WireError::new(ErrorCode::Internal, "not a mint call")),
     };
@@ -351,7 +327,7 @@ pub(crate) fn answer(
         Call::ApprovalsDecide(decide) => decide,
         Call::QuestionsAnswer(mut answer) => {
             let actions = &mut agents.actions;
-            actions.check_answer(&agents.memory, &host, decider, &mut answer)?;
+            actions.redeem_answer(&agents.memory, decider, &mut answer);
             let (session, question) = (answer.session.clone(), answer.question.clone());
             let call = Call::QuestionsAnswer(answer);
             let reply = agents::answer(&agents.memory, &host, call)?;
@@ -461,9 +437,13 @@ mod tests {
             unreachable!()
         };
         let actions = &mut agents.actions;
-        actions
-            .check_answer(&agents.memory, &app, Some(CHAT), &mut checked)
-            .unwrap();
+        actions.redeem_answer(&agents.memory, Some(CHAT), &mut checked);
+        let swapped = checked.user_action.expect("swapped, not dropped");
+        assert_ne!(
+            swapped.as_str(),
+            VOID,
+            "a good token goes to the host as its own"
+        );
         assert!(agents.actions.answers.contains_key(&token));
         let capabilities = isonomic_proto::Capabilities::default();
         let chat = Caller::App {

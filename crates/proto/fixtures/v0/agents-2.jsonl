@@ -55,3 +55,17 @@
 {"type":"response","id":253,"error":{"code":"not_found","message":"no such open question for this decider"}}
 {"type":"request","id":254,"token":"tok-chat-1","method":"questions.answer","params":{"session":"s-1","question":"q-3","text":"Later","user_action":"ua-80"}}
 {"type":"response","id":254,"error":{"code":"missing_user_action","message":"Answering a question needs a user action."}}
+{"type":"request","id":808,"method":"calls.user_action","params":{"session":"s-1","call":"c-11","target":"result","app":"com.isonomic.chat"}}
+{"type":"response","id":808,"result":{"user_action":{"token":"ua-95"}}}
+{"type":"request","id":809,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-11","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}}"}],"user_action":"ua-95"}}
+{"type":"response","id":809,"result":{"done":{}}}
+{"type":"request","id":810,"method":"calls.user_action","params":{"session":"s-1","call":"c-14","target":"action","app":"com.isonomic.chat"}}
+{"type":"response","id":810,"result":{"user_action":{"token":"ua-96"}}}
+{"type":"request","id":811,"token":"tok-chat-1","method":"sessions.send","params":{"session":"s-1","content":[{"type":"text","text":"I pick the second one."},{"type":"json","value":{"action":"pick","call":"c-14","component":"show_cards","values":{"index":1}}}],"user_action":"ua-96"}}
+{"type":"response","id":811,"result":{"accepted":{"queued":false}}}
+{"type":"request","id":812,"token":"tok-chat-1","method":"tools.result","params":{"session":"s-1","call":"c-15","content":[{"type":"text","text":"{\"answered\":true,\"values\":{\"start\":\"2026-12-01\",\"end\":\"2026-12-05\"}}"}]}}
+{"type":"response","id":812,"error":{"code":"missing_user_action","message":"this needs the person's user-action token"}}
+{"type":"request","id":813,"token":"tok-chat-1","method":"calls.user_action","params":{"session":"s-1","call":"c-15","target":"result"}}
+{"type":"response","id":813,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call calls.user_action"}}
+{"type":"request","id":814,"method":"calls.user_action","params":{"session":"s-1","call":"c-99","target":"action"}}
+{"type":"response","id":814,"error":{"code":"not_found","message":"no such open call for this decider"}}

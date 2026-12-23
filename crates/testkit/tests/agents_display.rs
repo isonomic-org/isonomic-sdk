@@ -13,7 +13,14 @@ use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
 use isonomic_testkit::TestEngine;
 
-const WIDGETS: [&str; 4] = ["show_table", "show_steps", "show_metrics", "show_chart"];
+const WIDGETS: [&str; 6] = [
+    "show_table",
+    "show_steps",
+    "show_metrics",
+    "show_chart",
+    "show_cards",
+    "show_recommendation",
+];
 
 fn chat(engine: &TestEngine) -> AppClient {
     let manifest = Manifest {
@@ -68,7 +75,9 @@ async fn the_chat_preset_offers_the_four_widgets_on_standard() {
     let engine = TestEngine::new();
     engine.agents().set_profile(Some(Profile::Standard));
     let (_, log) = one_turn(&engine).await;
-    let mut want: Vec<String> = WIDGETS.iter().map(|s| s.to_string()).collect();
+    // The widget tier (`show_cards`, `show_recommendation`) is found on
+    // demand, never offered up front.
+    let mut want: Vec<String> = WIDGETS[..4].iter().map(|s| s.to_string()).collect();
     want.sort();
     assert_eq!(offered(&log), want);
 }
@@ -110,6 +119,7 @@ async fn an_app_cannot_answer_a_display_call() {
         call,
         content: vec![],
         error: None,
+        user_action: None,
     };
     match agents.tool_result(result).await {
         Err(ClientError::Engine(e)) => assert_eq!(e.code, ErrorCode::NotFound),
