@@ -33,7 +33,7 @@ pub(crate) fn error(e: host::HostError) -> WireError {
         ),
         E::MissingUserAction => (
             ErrorCode::MissingUserAction,
-            "a decision needs the person's user-action token".into(),
+            "this needs the person's user-action token".into(),
         ),
         E::AlreadyDecided => (ErrorCode::AlreadyDecided, "already decided".into()),
         E::SessionFailed => (ErrorCode::SessionFailed, "the session failed".into()),
@@ -41,6 +41,11 @@ pub(crate) fn error(e: host::HostError) -> WireError {
         E::InvalidInput(why) => (ErrorCode::BadRequest, why),
         E::Store(e) => (ErrorCode::Internal, format!("store: {e:?}")),
         E::Model(e) => (ErrorCode::ModelUnavailable, e.message),
+        E::PresetMissing(preset) => (
+            ErrorCode::InvalidPreset,
+            format!("the preset {} is not kept", preset.id),
+        ),
+        E::Memory { message, .. } => (ErrorCode::MemoryRefused, message),
     };
     WireError::new(code, message)
 }
@@ -51,6 +56,8 @@ pub(crate) fn create(r: sdk::CreateSession) -> (sdk::PresetId, host::CreateOptio
         location_opt_in: r.location_opt_in,
         limits: None,
         model: r.model,
+        // The components text is the testkit's own (`components.rs`).
+        components: None,
     };
     (r.preset, options)
 }
@@ -105,6 +112,9 @@ pub(crate) fn input(i: sdk::SendInput) -> host::Input {
     host::Input {
         content: i.content,
         client_ref: i.client_ref,
+        user_action: i
+            .user_action
+            .map(|t| host::UserActionToken(t.into_string())),
     }
 }
 

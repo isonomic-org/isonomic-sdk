@@ -10,6 +10,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-23 · The person's token on ask answers and component actions (O33)
+
+- Chat's request O33: the harness pin moves to `beefcda`, and `calls.user_action` mints the person's token for an ask card's answer (`tools.result`) or a component action (`sessions.send`). The test engine mints and checks them through the host, so Chat's tests run an ask from call to answer. Waiting for sign-off (wire change).
+- The pin brings the widget tier, the ask cap of 5 and the host's token check on every answer. The testkit keeps the documented rule that a folder narrowed to reading still takes the person's undo, which the new store refuses to the model's tools.
+- **Not in this change:** `batch` in `components` on `sessions.create` (O33's last item, with #162); a conformance check for the new tokens.
+
 ## 2026-12-22 · The assistant's places, read only
 
 - New `agent` interface, first slice: `agent.channels`, `agent.threads` and `agent.messages` for the Agent app's channel rail and main chat, behind a new `agent` manifest capability. The engine makes the one main channel on the first call. Waiting for sign-off (wire change). **Open:** writing (send, start a thread), a live stream of changes, and tasks come in later slices; the engine's agent service host is still to do.

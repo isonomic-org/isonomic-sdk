@@ -224,6 +224,7 @@ async fn a_client_tool_call_reaches_the_app_and_its_result_closes_the_step() {
         call: call.call.clone(),
         content: vec![],
         error: None,
+        user_action: None,
     };
     agents.tool_result(result).await.unwrap();
     let events = until(&mut stream, "turn.end").await;

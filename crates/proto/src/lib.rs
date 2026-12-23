@@ -5,9 +5,8 @@
 //!
 //! One Unix socket carries three kinds of message: requests, responses and
 //! events. Each message is one frame: a 4-byte big-endian length followed by
-//! that many bytes of UTF-8 JSON, so a person can read the traffic and paste
-//! it into a bug report. A binary encoding can replace JSON behind these
-//! types without changing them.
+//! that many bytes of UTF-8 JSON, so a person can read the traffic. A
+//! binary encoding can replace JSON behind these types.
 //!
 //! The first message on a connection is `hello`; the engine answers
 //! `welcome` with the version both sides will speak.
@@ -277,6 +276,9 @@ pub enum Call {
     /// question.
     #[serde(rename = "questions.user_action")]
     QuestionsUserAction(agents::MintAnswerAction),
+    /// Shell only: the token for an ask's answer or a component action.
+    #[serde(rename = "calls.user_action")]
+    CallsUserAction(agents::MintCallAction),
     /// Shell only: every local model this machine could install or has
     /// installed, with its state and whether it fits.
     #[serde(rename = "models.catalogue")]

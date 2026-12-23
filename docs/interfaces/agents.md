@@ -20,7 +20,7 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 | `sessions.fork` | `{ session, at: {before_turn\|after_turn: turn}, reason? }` | `session_created { session }` |
 | `sessions.archive` | `{ session, archived }` | `done {}` |
 | `sessions.rename` | `{ session, title }` | `done {}` |
-| `sessions.send` | `{ session, content: [Block], client_ref? }` | `accepted { queued }` |
+| `sessions.send` | `{ session, content: [Block], client_ref?, user_action? }` | `accepted { queued }`. A component action needs `user_action` (`user-actions.md`) |
 | `sessions.continue` | `{ session }` | `done {}`; extends the last sealed partial reply |
 | `sessions.cancel` | `{ session }` | `done {}`; safe to repeat |
 | `sessions.purge` | `{ app? }` | `purged { sessions, events, blobs }`: every session of the app the shell names. Shell only: an app token gets `capability_denied`, whichever app it names; the shell must name one |
@@ -32,7 +32,8 @@ Arguments and results (`CreateSession`, `SessionSummary`, `PendingApproval`, …
 | `questions.answer` | `{ session, question, selected?, text?, skipped?, user_action? }` | `done {}`. `user_action` is the token from `questions.user_action` (`user-actions.md`) |
 | `questions.user_action` | `{ session, question, app? }` | `user_action { token }`, for an open question. Shell only, as `approvals.user_action` |
 | `tools.register_client` | `{ session, specs: [ToolSpec] }` | `done {}`; replaces the app's client tools for that session |
-| `tools.result` | `{ session, call, content?, error? }` | `done {}` |
+| `tools.result` | `{ session, call, content?, error?, user_action? }` | `done {}`. An ask's answer with values needs `user_action` |
+| `calls.user_action` | `{ session, call, target: result\|action, app? }` | `user_action { token }`. Shell only, as `approvals.user_action` |
 | `presets.list` | `{}` | `presets [{ reference, owner?, name, diagnostics }]` |
 | `presets.get` | `{ preset }` | `preset { reference, owner?, text, diagnostics }` |
 | `presets.put` | `{ text }` (TOML) | `preset_saved { reference }` |

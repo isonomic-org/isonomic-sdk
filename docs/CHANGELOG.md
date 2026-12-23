@@ -2,6 +2,16 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: the person's token on ask answers and component actions (O33), harness at beefcda
+
+**Wire, additive.** New shell-only `calls.user_action { session, call, target: result|action, app? }` answering `user_action { token }`. `tools.result` and `sessions.send` take an optional `user_action`: an answer with values to an open ask call needs a `result` token, and a message holding a component action needs an `action` token; without one the engine answers `missing_user_action` and nothing is taken. Skips, errors and other tools' results need none. Fixture ids 808 to 814 in `agents-2.jsonl`. `docs/interfaces/user-actions.md`.
+
+**Harness pin** moves from `25a19d8` to `beefcda`: the schema now carries typed confirmation and batch approvals, streamed calls, the widget tier (`show_cards`, `show_recommendation`, `ask_review`, found with `find_widget`), and an eighth files kit tool. `components::MAX_ASK_TOOLS` follows the engine's cap, now 5, and `ENTRIES` has the three new components. The engine's host now requires a token on every `questions.answer`; the testkit does too.
+
+**Engine (capsule):** serve `calls.user_action` (shell only, never over the device link) by minting the host's `Target::Result` or `Target::Action` token, and pass `user_action` from `tools.result` and `sessions.send` to the host's `client_tool_result` and `Input`. **Window (desktop):** mint with `calls.user_action` from the person's input on an ask card or a shown component (`ShellUserActions` does it for an app through `AppContext::call_user_action`). **Chat:** send the token on `tools.result` and `send_action`, drop `conversation_sdk::cross`, and say yes to `takes_actions`.
+
+**Breaking for Rust:** `ClientToolResult` and `SendInput` have a new field `user_action`. `UserActionSource` has a new method `call_action` with a default that answers `Unavailable`.
+
 ## Unreleased: the assistant's places, read only (`agent`)
 
 **Wire, additive.** New `agent` interface (`docs/interfaces/agent.md`) for the personal assistant: `agent.channels`, `agent.threads` and `agent.messages`, with the replies `agent_channels`, `agent_threads` and `agent_messages`. The engine makes the person's one main channel on the first `agent.*` call. Messages read a page at a time from the newest, oldest first in each page, with `earlier` to go on; a page stops before it would pass one frame. Each message carries its `trust` (`principal`, `peer`, `relay`), set by the engine. New manifest capability `agent` (`manifest::AgentAccess`, empty for now); `auth::Interface::Agent` refuses an app without it. New fixture file `agent.jsonl` (ids 800 to 806) and one `apps.grant` line (807). Client: `Client::agent()`, `AppClient::agent()` (`Agent`). Test engine: `TestEngine::agent()` (`FakeAgent`, `MAIN_CHANNEL`). Conformance: `agent.main_channel`, `agent.messages`; `tokens.every_interface` covers the new calls.
