@@ -254,6 +254,22 @@ impl AppContext {
         }
     }
 
+    /// The person's token for answering or skipping the open `question` of
+    /// `session`, to pass in `AnswerQuestion::user_action` to
+    /// `agents().answer`. The engine refuses an answer without one, a skip
+    /// included. As [`user_action`](Self::user_action): call it from the
+    /// handler of the person's input on that question.
+    pub fn question_user_action(
+        &self,
+        session: &isonomic_proto::agents::SessionId,
+        question: &isonomic_proto::agents::QuestionId,
+    ) -> crate::UserActionFuture {
+        match &self.user_actions {
+            Some(source) => source.question_action(&self.id, session, question),
+            None => Box::pin(async { Err(crate::UserActionError::Unavailable) }),
+        }
+    }
+
     /// The app's id, from its manifest.
     pub fn id(&self) -> &str {
         &self.id

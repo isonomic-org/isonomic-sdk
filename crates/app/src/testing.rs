@@ -108,6 +108,23 @@ impl UserActionSource for TestUserActions {
             .user_action(Some(app), session, approval);
         Box::pin(async move { Ok(token) })
     }
+
+    fn question_action(
+        &self,
+        app: &str,
+        session: &isonomic_proto::agents::SessionId,
+        question: &isonomic_proto::agents::QuestionId,
+    ) -> UserActionFuture {
+        self.asked.lock().unwrap().push(app.to_string());
+        if !self.input.lock().unwrap().take(app) {
+            return Box::pin(async { Err(UserActionError::NoUserInput) });
+        }
+        let token = self
+            .engine
+            .agents()
+            .answer_action(Some(app), session, question);
+        Box::pin(async move { Ok(token) })
+    }
 }
 
 /// The test host's shell: the window's one-app header

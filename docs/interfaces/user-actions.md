@@ -10,7 +10,7 @@ Part of the `agents` interface (`docs/interfaces/agents.md`). A decision on an a
 | `questions.user_action` | `{ session, question, app? }` | `user_action { token }` for `questions.answer` |
 | `calls.user_action` | `{ session, call, target, app? }` | `user_action { token }`: `target: result` for the `tools.result` that answers an open ask call, `target: action` for the `sessions.send` that carries an action on a shown component |
 
-`app` is the app that will make the call; absent, the token is the shell's own. The window hands the token to that app (`AppContext::user_action` for an approval, `docs/guide/build-an-app.md`).
+`app` is the app that will make the call; absent, the token is the shell's own. The window hands the token to that app (`AppContext::user_action` for an approval, `AppContext::question_user_action` for an answer or a skip, `docs/guide/build-an-app.md`).
 
 ```json
 {"type":"request","id":250,"method":"questions.user_action","params":{"session":"s-1","question":"q-2","app":"com.isonomic.chat"}}

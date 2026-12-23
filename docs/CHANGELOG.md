@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: apps answer and skip plain questions with the person's token
+
+**App crate only; no wire change.** `AppContext::question_user_action(session, question)` asks the window for the person's token to answer or skip an open question (`ask_user`), for `AnswerQuestion::user_action`; the engine refuses `questions.answer` without one, skips included. `UserActionSource::question_action` has a default that answers `Unavailable`; `ShellUserActions` mints with the shell's `questions.user_action`, and the test host mints under its usual input policy.
+
+- **Window:** nothing to change if it uses `ShellUserActions`; a custom source implements `question_action`. **Chat:** ask from the answer and skip handlers, and send the token on `answer`.
+
 ## Unreleased: signing in on the sign-in page, by email or with a wallet; the passkey read (#169, needs-master)
 
 **Wire, additive.** Four shell-only calls (`docs/interfaces/account.md`): `account.sign_in_begin { method }` (`email` or `wallet`) answers `sign_in_page { session, url, code, expires_at }`, the page the window opens in the person's browser and the code it shows beside it; `account.sign_in_finish { session }` waits until the person finishes there and answers `signed_in { account, method, wallet, email? }`; `account.sign_in_cancel { session }` answers `done` and ends a waiting finish; `account.passkey` answers `passkey { set_up, added? }`, read only: a passkey never makes an account. The account's address and the wallet's address are separate fields (the same today). New error code `sign_in_declined`; an older client decodes it as `unrecognized`. `proto::account` gains the `sign_in` module (`SignInMethod`, `SignInBegin`, `SignInPage`, `SignInSession`, `SignedIn`, `GetPasskey`, `Passkey`), `check_session`, and `sign_in_begin` and `sign_in_finish` in `needs_network`. Fixture lines 840 to 849 in `account.jsonl`. Client: `AccountCalls::sign_in_begin`, `sign_in_finish` (no call timeout: `waits_long`), `sign_in_cancel` and `passkey`. Test engine: a scripted sign-in page (`PAGE_EMAIL`, `EMAIL_WALLET`, `WALLET_ADDRESS`, `PAGE_CODE`, `SIGN_IN_PAGE_URL`; `FakeAccount::hold_pages`, `open_pages`, `finish_page`, `decline_page`, `expire_page`, `set_page_email`, `set_page_wallet`, `existing_wallet`, `set_passkey`). Conformance: `account.checked` also refuses an empty session.

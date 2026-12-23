@@ -3,11 +3,13 @@
 
 //! The person's token for an approval: an app asks the window for one when
 //! the person presses Allow or Deny in the app's own view, and passes it to
-//! `approvals.decide`. The same for an answer to an ask card
+//! `approvals.decide`. The same for an answer to a question
+//! (`questions.answer`, skips included), an answer to an ask card
 //! (`tools.result`) and an action on a shown component (`sessions.send`).
 //!
-//! Only the window may mint a token (`approvals.user_action` is shell
-//! only on the wire). The window owns the policy through
+//! Only the window may mint a token (`approvals.user_action`,
+//! `questions.user_action` and `calls.user_action` are shell only on the
+//! wire). The window owns the policy through
 //! [`UserActionSource`]: it answers only while the asking app's tab is on
 //! screen and focused and the person's click or key press is being
 //! handled. That keeps model output from obtaining one on its own; the app
@@ -20,7 +22,9 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use isonomic_client::{Agents, ClientError};
-use isonomic_proto::agents::{ApprovalId, CallId, CallTarget, SessionId, UserActionToken};
+use isonomic_proto::agents::{
+    ApprovalId, CallId, CallTarget, QuestionId, SessionId, UserActionToken,
+};
 use isonomic_proto::ErrorCode;
 
 /// The window's answer to [`AppContext::user_action`](crate::AppContext::user_action).
@@ -106,11 +110,25 @@ pub trait UserActionSource: Send + Sync + 'static {
         let _ = (app, session, call, target);
         Box::pin(async { Err(UserActionError::Unavailable) })
     }
+
+    /// The token for `app` to answer or skip the open `question` of
+    /// `session` (`questions.answer`), or why not, under the same policy.
+    /// A source that does not mint these answers `Unavailable`.
+    fn question_action(
+        &self,
+        app: &str,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> UserActionFuture {
+        let _ = (app, session, question);
+        Box::pin(async { Err(UserActionError::Unavailable) })
+    }
 }
 
 /// A ready-made source for the window: `acting(app)` says whether the
 /// person is acting in `app`'s focused tab right now, and the shell's
-/// `agents` interface mints the token (`approvals.user_action` with `app`).
+/// `agents` interface mints the token (`approvals.user_action`, `questions.user_action` or
+/// `calls.user_action` with `app`).
 ///
 /// `acting` should be true for one ask per input event: the window clears
 /// its flag once it has answered, so one click mints one token.
@@ -121,7 +139,7 @@ pub struct ShellUserActions {
 
 impl ShellUserActions {
     /// `agents` must be the shell's (`Client::agents`), not an app's: the
-    /// engine refuses `approvals.user_action` under an app token.
+    /// engine refuses the `*.user_action` calls under an app token.
     pub fn new(agents: Agents, acting: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         Self {
             agents,
@@ -163,6 +181,24 @@ impl UserActionSource for ShellUserActions {
         Box::pin(async move {
             let agents = &agents;
             let minted = agents.call_user_action(&session, &call, target, Some(&app));
+            Ok(minted.await?)
+        })
+    }
+
+    fn question_action(
+        &self,
+        app: &str,
+        session: &SessionId,
+        question: &QuestionId,
+    ) -> UserActionFuture {
+        if !(self.acting)(app) {
+            return Box::pin(async { Err(UserActionError::NoUserInput) });
+        }
+        let (agents, app) = (self.agents.clone(), app.to_string());
+        let (session, question) = (session.clone(), question.clone());
+        Box::pin(async move {
+            let agents = &agents;
+            let minted = agents.question_user_action(&session, &question, Some(&app));
             Ok(minted.await?)
         })
     }
