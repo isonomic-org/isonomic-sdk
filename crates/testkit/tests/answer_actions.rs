@@ -199,18 +199,15 @@ async fn a_token_is_void_once_its_question_closes_unanswered() {
     assert_eq!(minted.as_str(), "void");
 }
 
-/// The harness this testkit runs on does not yet require a token on an
-/// answer; the requirement turns on when the harness pin moves to the
-/// revision that does, and this test then expects `missing_user_action`.
+/// An answer with no token is refused, and the question stays open.
 #[tokio::test]
-async fn an_answer_without_a_token_is_taken_until_the_host_requires_one() {
+async fn an_answer_without_a_token_is_refused() {
     let engine = TestEngine::new();
     let chat = agents(&engine, CHAT);
     let (session, question) = asking(&engine, &chat).await;
-    chat.answer(answer(&session, &question, None))
-        .await
-        .unwrap();
-    assert!(!is_open(&chat, &session, &question).await);
+    let refused = chat.answer(answer(&session, &question, None)).await;
+    assert_eq!(code(refused), ErrorCode::MissingUserAction);
+    assert!(is_open(&chat, &session, &question).await);
 }
 
 /// An answer the host refuses spends no token. The host refuses an answer

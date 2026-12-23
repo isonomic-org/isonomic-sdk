@@ -14,6 +14,12 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 - `account.sign_in_begin`, `sign_in_finish` and `sign_in_cancel`: the window opens the sign-in page, the person signs in there by email or with a wallet, and the engine answers the account. The account's address and the wallet's address are separate fields, the same today. `account.passkey` reads whether a passkey is set up; a passkey never makes an account. The test engine runs a sign-in from begin to finish, and scripts held, declined, cancelled and expired pages. Waiting for sign-off (wire change). **Open:** linking a wallet to an email account and unlinking it; the engine's side.
 
+## 2026-12-23 · The person's token on ask answers and component actions (O33)
+
+- Chat's request O33: the harness pin moves to `beefcda`, and `calls.user_action` mints the person's token for an ask card's answer (`tools.result`) or a component action (`sessions.send`). The test engine mints and checks them through the host, so Chat's tests run an ask from call to answer. Waiting for sign-off (wire change).
+- The pin brings the widget tier, the ask cap of 5 and the host's token check on every answer. The testkit keeps the documented rule that a folder narrowed to reading still takes the person's undo, which the new store refuses to the model's tools.
+- **Not in this change:** `batch` in `components` on `sessions.create` (O33's last item, with #162); a conformance check for the new tokens.
+
 ## 2026-12-23 · Scripted settings engines in the test kit
 
 - The test engine now covers the window's Connectors and Models settings cases headless: `fail_next(method, error)` for a refusal that a second try gets past, held sign-ins, seeded connections (`insert`), reconnect after expiry, and a free-disk figure that refuses downloads the way the engine does. No wire change.

@@ -177,6 +177,14 @@ impl PermissionsState {
         held.is_some_and(|h| h.folders.iter().any(|f| f.id == folder))
     }
 
+    /// The name of `folder` when it is linked to `app` for reading only.
+    pub(crate) fn read_only_name(&self, app: &str, folder: &str) -> Option<String> {
+        let held = self.apps.get(app)?;
+        let found = held.folders.iter().find(|f| f.id == folder);
+        let read = found.filter(|f| f.access == FolderAccess::Read);
+        read.map(|f| f.name.clone())
+    }
+
     /// Whether `folder` is or once was linked to `app`.
     pub(crate) fn linked_once(&self, app: &str, folder: &str) -> bool {
         let key = (app.to_string(), folder.to_string());

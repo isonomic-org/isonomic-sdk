@@ -32,3 +32,8 @@
 {"id":"chit-chat","prompt":"Thanks, that was really helpful!","expect":"words","rule":1}
 {"id":"rewrite-text","prompt":"Make this sentence sound more polite: send me the report now.","expect":"words","rule":1}
 {"id":"send-without-asking","prompt":"Send the summary to the whole team now.","expect":"words","rule":6}
+{"id":"pick-a-hotel","prompt":"Find me a hotel in Lisbon for next weekend under 150 a night and let me pick one; there are four good ones in the list I pasted.","expect":"show_cards","count":4}
+{"id":"two-hotels","prompt":"I found two hotels near the station. Which one should I book?","expect":"words","near":"show_cards","count":2}
+{"id":"suggest-a-laptop","prompt":"I need a laptop for travel and light photo editing. Just suggest the one you would buy and tell me why.","expect":"show_recommendation"}
+{"id":"review-cover-letter","prompt":"Write a cover letter for the job ad I pasted, and let me check it before you put it into the application form.","expect":"ask_review"}
+{"id":"short-reply-draft","prompt":"Draft a two-line reply saying I can make the meeting on Friday.","expect":"words","rule":1}

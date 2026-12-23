@@ -144,6 +144,7 @@ pub fn rule(call: &Call) -> RemoteRule {
         // Settings, the account, skills, memory and the shell's own model
         // and user-action calls stay at the host.
         Call::QuestionsUserAction(_)
+        | Call::CallsUserAction(_)
         | Call::MemoryList(_)
         | Call::MemoryGet(_)
         | Call::MemoryAdd(_)

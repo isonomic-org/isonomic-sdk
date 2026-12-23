@@ -121,6 +121,7 @@ impl Agents {
             session: session.clone(),
             content,
             client_ref: None,
+            user_action: None,
         });
         match self.call(call).await? {
             Reply::Accepted { queued } => Ok(queued),

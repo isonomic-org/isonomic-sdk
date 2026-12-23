@@ -237,6 +237,23 @@ impl AppContext {
         }
     }
 
+    /// The person's token for answering the ask card of `call`
+    /// (`CallTarget::Result`, for `ClientToolResult::user_action`) or acting
+    /// on the shown component of `call` (`CallTarget::Action`, for
+    /// `agents().send_action`). As [`user_action`](Self::user_action): call
+    /// it from the handler of the person's input on that card.
+    pub fn call_user_action(
+        &self,
+        session: &isonomic_proto::agents::SessionId,
+        call: &isonomic_proto::agents::CallId,
+        target: isonomic_proto::agents::CallTarget,
+    ) -> crate::UserActionFuture {
+        match &self.user_actions {
+            Some(source) => source.call_action(&self.id, session, call, target),
+            None => Box::pin(async { Err(crate::UserActionError::Unavailable) }),
+        }
+    }
+
     /// The app's id, from its manifest.
     pub fn id(&self) -> &str {
         &self.id

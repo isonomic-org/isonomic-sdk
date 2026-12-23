@@ -15,8 +15,8 @@ use isonomic_proto::agents::{ask::ASK_SPECS, CreateSession};
 use isonomic_proto::{Call, ErrorCode};
 
 #[test]
-fn the_caps_are_five_shows_and_four_asks_and_the_limits_three_shows_and_two_asks_a_turn() {
-    assert_eq!(MAX_ASK_TOOLS, 4);
+fn the_caps_are_five_shows_and_five_asks_and_the_limits_three_shows_and_two_asks_a_turn() {
+    assert_eq!(MAX_ASK_TOOLS, 5);
     assert_eq!(components::MAX_SHOW_TOOLS, 5);
     assert_eq!(MAX_SHOWS_PER_TURN, 3);
     assert_eq!(MAX_ASKS_PER_TURN, 2);
@@ -134,10 +134,13 @@ fn the_text_is_offered_only_where_display_tools_are() {
 fn the_always_offered_set_keeps_within_the_caps() {
     let shows: Vec<&str> = DISPLAY_SPECS.iter().map(|s| s.name).collect();
     let asks: Vec<&str> = ASK_SPECS.iter().map(|s| s.name).collect();
-    // Every ask widget is known, but at most four are always offered.
+    // Every widget is known, but at most five of each lane are always
+    // offered: the widget tier is found on demand.
     assert_eq!(asks.len(), MAX_ASK_TOOLS + 1);
-    assert!(within_caps(&shows, &asks).is_err());
-    assert_eq!(within_caps(&shows, &asks[..MAX_ASK_TOOLS]), Ok(()));
+    assert_eq!(shows.len(), components::MAX_SHOW_TOOLS + 1);
+    let shows = &shows[..components::MAX_SHOW_TOOLS];
+    assert!(within_caps(shows, &asks).is_err());
+    assert_eq!(within_caps(shows, &asks[..MAX_ASK_TOOLS]), Ok(()));
     assert!(within_caps(&["show_table", "show_table"], &[]).is_err());
     assert!(within_caps(&["ask_form"], &[]).is_err());
     // ask_user is an engine tool, never an always-offered ask widget.

@@ -2,6 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The messages each side sends, and version negotiation.
+//!
+//! One Unix socket carries three kinds of message: requests, responses and
+//! events. Each message is one frame: a 4-byte big-endian length followed by
+//! that many bytes of UTF-8 JSON, so a person can read the traffic. A
+//! binary encoding can replace JSON behind these types.
+//!
+//! The first message on a connection is `hello`; the engine answers
+//! `welcome` with the version both sides will speak.
 
 use serde::{Deserialize, Serialize};
 
