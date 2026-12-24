@@ -19,6 +19,7 @@
 //! }
 //! ```
 
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -298,6 +299,15 @@ impl TestHost {
         let (context, attention) = self.context::<A>();
         let sidebar = context.sidebar_changes();
         let registration = register::<A>();
+        // The app's settings over this host's store, as the window keeps
+        // them: one set of slots for every app.
+        cx.update(|app| {
+            if !crate::settings::started(app) {
+                let store: Arc<dyn crate::SettingsStore> = self.settings.clone();
+                crate::settings::init(Rc::new(crate::settings::LocalKeeper::new(store)), app);
+            }
+            registration.add_settings(app);
+        });
         let hosts_shell_header = registration.hosts_shell_header();
         let window = cx.add_window(|window, tab| Tab::open(&registration, context, window, tab));
         OpenApp {
@@ -364,4 +374,21 @@ pub fn wait_until<V: 'static>(
             _ => panic!("the view did not reach the expected state within {WAIT:?}"),
         }
     }
+}
+
+/// Fail the test when `A`'s settings page breaks a rule: two rows with one
+/// key, a setting in [`App::all_settings`] and on no row (or the other way
+/// round), an empty title, a key with a reserved word
+/// ([`RESERVED_WORDS`](crate::settings::RESERVED_WORDS)), a title the
+/// window draws itself ([`DRAWN_BY_THE_WINDOW`](crate::settings::DRAWN_BY_THE_WINDOW)),
+/// and the rest of [`settings::check`](crate::settings::check). Call it in
+/// each app's tests.
+pub fn check_page<A: App>() {
+    let page = A::settings().unwrap_or_else(|| crate::settings::Page::new(""));
+    let id = A::manifest().id;
+    let problems = crate::settings::check(&id, &page, A::all_settings());
+    assert!(
+        problems.is_empty(),
+        "the settings page of {id} breaks the rules: {problems:#?}"
+    );
 }

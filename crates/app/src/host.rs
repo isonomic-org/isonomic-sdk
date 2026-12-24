@@ -7,6 +7,7 @@
 use isonomic_proto::Manifest;
 use isonomic_ui::{self as gpui, AnyView, AppContext as _, Context, IntoElement, Render, Window};
 
+use crate::settings::{AnySetting, Choice, Page};
 use crate::{App, AppContext, OpenedFile, SearchHit};
 
 type Build = fn(AppContext, &mut Window, &mut gpui::App) -> AnyView;
@@ -14,6 +15,17 @@ type OpenLink = fn(&AnyView, &str, &mut gpui::App) -> bool;
 type Search = fn(&AnyView, &str, &mut gpui::App) -> Vec<SearchHit>;
 type Unload = fn(&AnyView, &mut gpui::App);
 type FilesOpened = fn(&AnyView, &str, Vec<OpenedFile>, &mut gpui::App);
+type Options = fn(&AnyView, &str, &mut gpui::App) -> Vec<Choice>;
+type RunAct = fn(&AnyView, &str, &mut Window, &mut gpui::App) -> bool;
+type RowNote = fn(&AnyView, &str, &gpui::App) -> Option<String>;
+
+/// The page hooks, routed to the app's root view.
+#[derive(Clone, Copy)]
+struct PageHooks {
+    options: Options,
+    run_act: RunAct,
+    row_note: RowNote,
+}
 
 /// An app crate linked into the window. Make one with [`register`].
 #[derive(Clone)]
@@ -25,6 +37,31 @@ pub struct Registration {
     search: Search,
     unload: Unload,
     files_opened: FilesOpened,
+    settings: Option<Page>,
+    all_settings: &'static [&'static dyn AnySetting],
+    page: PageHooks,
+}
+
+fn options<A: App>(view: &AnyView, id: &str, cx: &mut gpui::App) -> Vec<Choice> {
+    match view.clone().downcast::<A>() {
+        Ok(app) => app.update(cx, |app, cx| app.options(id, cx)),
+        Err(_) => vec![],
+    }
+}
+
+fn run_act<A: App>(view: &AnyView, id: &str, window: &mut Window, cx: &mut gpui::App) -> bool {
+    match view.clone().downcast::<A>() {
+        Ok(app) => {
+            app.update(cx, |app, cx| app.run_act(id, window, cx));
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn row_note<A: App>(view: &AnyView, id: &str, cx: &gpui::App) -> Option<String> {
+    let app = view.clone().downcast::<A>().ok()?;
+    app.read(cx).row_note(id, cx)
 }
 
 fn open_link<A: App>(view: &AnyView, url: &str, cx: &mut gpui::App) -> bool {
@@ -63,6 +100,13 @@ pub fn register<A: App>() -> Registration {
         search: search::<A>,
         unload: unload::<A>,
         files_opened: files_opened::<A>,
+        settings: A::settings(),
+        all_settings: A::all_settings(),
+        page: PageHooks {
+            options: options::<A>,
+            run_act: run_act::<A>,
+            row_note: row_note::<A>,
+        },
     }
 }
 
@@ -77,6 +121,23 @@ impl Registration {
         self.hosts_shell_header
     }
 
+    /// The app's settings page, read once at [`register`]: there whether
+    /// or not the app was ever built.
+    pub fn settings(&self) -> Option<&Page> {
+        self.settings.as_ref()
+    }
+
+    /// Every setting the app keeps ([`App::all_settings`]).
+    pub fn all_settings(&self) -> &'static [&'static dyn AnySetting] {
+        self.all_settings
+    }
+
+    /// Make the slots of the app's settings ([`crate::settings::add`]),
+    /// so its page reads and writes them while the app is not built.
+    pub fn add_settings(&self, cx: &mut gpui::App) {
+        crate::settings::add(self.all_settings, cx)
+    }
+
     /// Build the app's root view, with the context the window made for it
     /// (its token, settings and attention).
     pub fn open(&self, cx: AppContext, window: &mut Window, app: &mut gpui::App) -> LoadedApp {
@@ -87,6 +148,7 @@ impl Registration {
             search: self.search,
             unload: self.unload,
             files_opened: self.files_opened,
+            page: self.page,
         }
     }
 }
@@ -99,6 +161,7 @@ pub struct LoadedApp {
     search: Search,
     unload: Unload,
     files_opened: FilesOpened,
+    page: PageHooks,
 }
 
 impl LoadedApp {
@@ -127,6 +190,23 @@ impl LoadedApp {
         let mut files = files;
         files.retain(|f| f.data.len() <= crate::MAX_OPENED_FILE);
         (self.files_opened)(&self.view, tag, files, cx)
+    }
+
+    /// The items of the app's settings list `id` ([`App::options`]).
+    pub fn options(&self, id: &str, cx: &mut gpui::App) -> Vec<Choice> {
+        (self.page.options)(&self.view, id, cx)
+    }
+
+    /// Run the app's settings act `id` ([`App::run_act`]). `false` when
+    /// the root view is not the app's own type, so nothing ran.
+    pub fn run_act(&self, id: &str, window: &mut Window, cx: &mut gpui::App) -> bool {
+        (self.page.run_act)(&self.view, id, window, cx)
+    }
+
+    /// The live second line of the app's settings row `id`
+    /// ([`App::row_note`]).
+    pub fn row_note(&self, id: &str, cx: &gpui::App) -> Option<String> {
+        (self.page.row_note)(&self.view, id, cx)
     }
 
     /// Tell the app, then drop it. Reopening builds it again.
