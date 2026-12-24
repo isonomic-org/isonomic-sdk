@@ -4,7 +4,7 @@ Moved from `docs/status.md` to keep it under the size limit. Newest first. Older
 
 ## 2026-11-27 · Tool server connections and the model setup (needs-master)
 
-The orchestrator's three asks, in one change: the `connections` interface, `models.catalogue` with `models.remove`, and harness at 077909e.
+Three changes in one: the `connections` interface, `models.catalogue` with `models.remove`, and harness at 077909e.
 
 - **`connections`**, shell only for every call: `list`, `add`, `sign_in`, `remove`, `tools`, the `connection` event, and the codes `connection_not_found` and `sign_in_failed`.
 - **The event's subscription.** The ask said to send `connection` "on the same subscription the shell uses for `download_progress`". A download's progress comes on the subscription its own `models.download` opens, and `sign_in`'s reply opens none. So the event goes on the shell's status subscription (`system.subscribe`), the one the client always holds. Changes then reach the window whatever caused them, not only a sign-in. The client folds them into `Connections::changes()`, a watch of the newest state per id, emptied on disconnect.
@@ -23,7 +23,7 @@ Not merged here: it waits for the independent reviewer.
 
 ## 2026-11-16 · The recovery kit on the wire (needs-master)
 
-`identity.kit_export`, `kit_restore`, `kit_saved` and `kit_status`, all shell only, with the new error code `recovery_refused`. These are the shapes from the engine's plan, with the orchestrator's decision applied: **the kit document holds the ID, the key log and a fingerprint of the recovery key, never the words.**
+`identity.kit_export`, `kit_restore`, `kit_saved` and `kit_status`, all shell only, with the new error code `recovery_refused`. These are the shapes from the engine's plan, with one decision applied: **the kit document holds the ID, the key log and a fingerprint of the recovery key, never the words.**
 
 - **The restore reply** carries `note`, the engine's plain message, so the wording lives in one place.
 - **The word list:** the new crate `isonomic-words` bundles the standard 2048-word English list. It's pinned by its published SHA-256 (`2f5eed53…dbda`), and a test holds the file to that hash. It gives `is_word`, `completions`, `complete` and the 24-word checksum `check`. The engine has no list yet, so it takes this one. The test engine checks words with it too.
@@ -58,7 +58,7 @@ Not merged here: it waits for the independent reviewer.
 
 ## 2026-11-16 · The shell header
 
-The window's rail can fold into an app's sidebar (the window worker's sketch, isonomic-desktop's "Worker reports" at 12:54 UTC). An app opts in with `App::hosts_shell_header`. It places `AppContext::shell_header` beside its sidebar toggle and reports folding with `set_sidebar`. The window supplies the element through the `Shell` trait (`with_shell`) and follows `sidebar_changes`.
+The window's rail can fold into an app's sidebar. An app opts in with `App::hosts_shell_header`. It places `AppContext::shell_header` beside its sidebar toggle and reports folding with `set_sidebar`. The window supplies the element through the `Shell` trait (`with_shell`) and follows `sidebar_changes`.
 
 - **One app:** `shell::ProductWordmark` gives "Isonomic <name>" through `Wordmark::product` when expanded, and the app's icon when collapsed.
 - **No flicker:** the opt-in is static, so the window decides on its rail before the first frame. Apps that don't opt in keep the rail.
@@ -124,7 +124,7 @@ Format 1 gains an optional top-level `id` (32 hex characters, made by `Report::n
 **Decisions**
 
 - **Generic filters.** The engine's copy named its bundled services and a model server's log prefixes. Those are third-party names, so they stay in the engine. The crate takes the prefixes as an argument.
-- **Two limits, then closed (16 Nov, the orchestrator's decision):** quoted text now goes at any length, and the person's ID goes in either form at any length (`[id removed]`). `system.macos` stays format 1's key.
+- **Two limits, then closed (16 Nov):** quoted text now goes at any length, and the person's ID goes in either form at any length (`[id removed]`). `system.macos` stays format 1's key.
 - **One trait for the window.** A report is a `WindowRequest` (it is `#[non_exhaustive]`), so the window's handler compiles unchanged and answers `false` until it handles reports.
 
 ## 2026-11-16 · Isonomic UI at b4c9670: no alias needed
@@ -133,7 +133,7 @@ Format 1 gains an optional top-level `id` (32 hex characters, made by `Report::n
 
 ## 2026-11-16 · The person's Isonomic ID (needs-master)
 
-**Built:** the shell-only interface `identity` (`identity.get` → `identity { id, created }`, error `identity_unavailable`), `Client::identity()`, the testkit's `FakeIdentity`, 8 fixture lines, 3 testkit tests and the conformance check `identity.stable`. Omar moved the Isonomic ID into version 1 on 16 Nov.
+**Built:** the shell-only interface `identity` (`identity.get` → `identity { id, created }`, error `identity_unavailable`), `Client::identity()`, the testkit's `FakeIdentity`, 8 fixture lines, 3 testkit tests and the conformance check `identity.stable`. The Isonomic ID moved into version 1 on 16 Nov.
 
 **Decisions**
 
