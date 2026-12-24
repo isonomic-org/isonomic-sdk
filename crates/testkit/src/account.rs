@@ -156,7 +156,6 @@ pub(crate) fn gate(state: &State, call: &Call) -> Result<bool, WireError> {
 pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
     let online = gate(state, &call)?;
     // The kit's state, read before the account's lock: identity first.
-    let kit_saved = state.identity.lock().unwrap().kit.saved_at.is_some();
     let in_use = state.identity.lock().unwrap().kit.in_use;
     let mut account = state.account.lock().unwrap();
     let account = &mut *account;
@@ -206,13 +205,10 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
             account_email::join(state, account, &email, in_use)
         }
         Call::AccountSignOut(sign_out) => {
+            // Any signed-in account may leave, even from its only
+            // computer with no recovery kit saved: an email account signs
+            // in again with its email, a wallet account with its wallet.
             account.signed_in()?;
-            let alone = account.devices.len() <= 1;
-            if alone && !kit_saved && account.account.kind != AccountKind::Wallet {
-                return Err(refused(
-                    "This is the only computer in your account. Save your recovery kit first.",
-                ));
-            }
             let this = account.devices.iter().find(|d| d.this).cloned();
             if let Some(this) = &this {
                 account.service.forget_device(&account.methods, &this.id);

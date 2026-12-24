@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: signing out of the only computer needs no recovery kit
+
+**Rule change, no new shape (needs-master).** `account.sign_out` is no longer refused on the only computer of an account whose recovery kit was never saved: the kit is not shown any more, and an email account signs in again with its email (a wallet account with its wallet, as before). The test engine follows; `docs/interfaces/account.md` is corrected, and fixture id 756 stays frozen as a shape only.
+
+- **Engine:** drop the "save your recovery kit first" refusal on `sign_out`. **Window:** no kit step before signing out.
+
 ## Unreleased: apps answer and skip plain questions with the person's token
 
 **App crate only; no wire change.** `AppContext::question_user_action(session, question)` asks the window for the person's token to answer or skip an open question (`ask_user`), for `AnswerQuestion::user_action`; the engine refuses `questions.answer` without one, skips included. `UserActionSource::question_action` has a default that answers `Unavailable`; `ShellUserActions` mints with the shell's `questions.user_action`, and the test host mints under its usual input policy.

@@ -99,7 +99,7 @@ The email code flow, without the page. Its calls stay as they are.
 
 ## Signing out and closing
 
-- **`sign_out`** works with no network; the change reaches the chain when the computer is next online. `keep_data: true` keeps chats, files, memory, models and connectors working here; `false` deletes everything the engine holds for the person on this computer. The window asks each time and never saves the choice. It is refused (`account_refused`) on the only computer of an account whose recovery kit was never saved, except for a wallet account.
+- **`sign_out`** works with no network; the change reaches the chain when the computer is next online. `keep_data: true` keeps chats, files, memory, models and connectors working here; `false` deletes everything the engine holds for the person on this computer. The window asks each time and never saves the choice. It works on the only computer of an account too, whether or not a recovery kit was ever saved: an email account signs in again with its email, a wallet account with its wallet. (The `account_refused` reply at id 756 in `account.jsonl` is frozen as a shape only; no engine refuses a sign-out for a missing kit now.) Signing out of a local computer, not signed in, is `account_refused`.
 - **`close_begin`** then **`close_finish`** close the account: every computer is signed out and the service deletes the email and what it held. `person_confirmed` is true only once the person typed the confirmation; otherwise `account_refused`. An email account's close needs its code. The address and the dates its keys changed stay on the chain.
 - **`export`** is one file's text (the account record, its key log and its sign-in methods; no private key, no chats or files). Save it as given; never parse it.
 
@@ -137,7 +137,7 @@ Answer `account.get` from the local identity until the person signs in; for `sig
 | `rate_limited` | A new code asked for too soon, or too many emails: the message says when to try again |
 | `service_unreachable` | The sign-in service or the network could not be reached. Nothing changed |
 | `remote_disabled` | A network call while "Only this device" is on |
-| `account_refused` | Strict mode, the last sign-in method, the only computer without a saved kit, a computer with data joining, a close without the person's confirmation, a call that needs a sign-in on a local computer. The message is plain words to show as written; nothing changed |
+| `account_refused` | Strict mode, the last sign-in method, a sign-out on a local computer, a computer with data joining, a close without the person's confirmation, a call that needs a sign-in on a local computer. The message is plain words to show as written; nothing changed |
 | `not_found` | No computer with that id |
 | `capability_denied` | An app token, on any `account` method |
 
