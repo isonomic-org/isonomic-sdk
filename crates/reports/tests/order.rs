@@ -13,7 +13,7 @@ fn write(report: &Report) -> Value {
         .document(
             &Build::default(),
             &System::default(),
-            Some("/Users/omar"),
+            Some("/Users/rosa"),
             1,
         )
         .to_value()
@@ -59,7 +59,7 @@ fn fields_keep_their_order() {
     let doc = report.document(
         &Build::default(),
         &System::default(),
-        Some("/Users/omar"),
+        Some("/Users/rosa"),
         1,
     );
     let text = doc.to_string();
@@ -200,6 +200,6 @@ fn object_names_are_judged_as_written_and_scrub_the_same_again() {
     assert_eq!(doc["pair"]["value"], "kept");
     // Again, keeping the report's own id and format as `document` does.
     let mut again = doc.as_object().unwrap().clone();
-    isonomic_reports::scrub::object(&mut again, Some("/Users/omar"), &["format", "id"]);
+    isonomic_reports::scrub::object(&mut again, Some("/Users/rosa"), &["format", "id"]);
     assert_eq!(Value::Object(again), doc);
 }

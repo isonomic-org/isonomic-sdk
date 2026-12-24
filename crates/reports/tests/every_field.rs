@@ -10,7 +10,7 @@ use isonomic_reports::scrub;
 use isonomic_reports::{Build, Component, Kind, Report, System};
 use serde_json::{json, Value};
 
-const HOME: &str = "/Users/omar";
+const HOME: &str = "/Users/rosa";
 
 /// Each planted value, as it is written, and the part of it that must not
 /// come out.
@@ -40,7 +40,7 @@ const PLANTED: &[(&str, &str)] = &[
         "9f86d081884c7d65",
     ),
     ("blob AbCdEfGhIjKlMnOpQrSt1uVw", "AbCdEfGhIjKlMnOpQrSt1uVw"),
-    ("GET https://omar:pa55word@example.com/x", "pa55word"),
+    ("GET https://rosa:pa55word@example.com/x", "pa55word"),
     (
         "GET https://example.com/cb?code=oauthcode&state=s",
         "oauthcode",
@@ -49,11 +49,11 @@ const PLANTED: &[(&str, &str)] = &[
         "redirect https://example.com/#access_token=fragvalue",
         "fragvalue",
     ),
-    ("mail omar.q@example.org please", "omar.q@example.org"),
-    ("opened /Users/omar/Documents/plan.txt", "/Users/omar"),
+    ("mail rosa.q@example.org please", "rosa.q@example.org"),
+    ("opened /Users/rosa/Documents/plan.txt", "/Users/rosa"),
     ("opened /home/lena/notes.txt", "lena"),
     ("opened C:\\Users\\lena\\notes.txt", "lena"),
-    ("hello Omar, from omar", "mar"),
+    ("hello Rosa, from rosa", "osa"),
     ("for did:iso:3f9c0a7e1b2d", "3f9c0a7e1b2d"),
     ("shown isonomic:7Q4K-M2XD-9PLV", "7Q4K"),
     ("typed \"Lisbon with my sister\"", "Lisbon"),
@@ -124,7 +124,7 @@ fn filled(component: Component) -> Report {
         "lines": text.lines().collect::<Vec<_>>(),
         "headers": { "Authorization": "plain-header-value", "X-Api-Key": "plain-api-value",
                      "Cookie": "plain-cookie-value", "Accept": "text/plain" },
-        "request": { "url": "https://omar:urlpw@example.com/a?token=urlquery",
+        "request": { "url": "https://rosa:urlpw@example.com/a?token=urlquery",
                      "nested": [{ "accessToken": "nested-access", "note": text }] },
         "user": { "email": "plain-email-value", "phone": "plain-phone-value",
                   "sessionId": "plain-session-value", "recovery_phrase": ["seedwordone"] },
@@ -164,8 +164,8 @@ fn survivors(doc: &Value) -> Vec<&'static str> {
         "seedwordone",
         "plain-env-token",
         "plain-private-der",
-        "omar",
-        "Omar",
+        "rosa",
+        "Rosa",
     ]);
     gone.into_iter().filter(|s| text.contains(s)).collect()
 }
@@ -238,7 +238,7 @@ fn the_reports_own_id_and_format_win_over_extra() {
 
 #[test]
 fn a_long_message_of_any_script_is_cut_and_scrubbed() {
-    let text = "café — 日本語 password=été1 at /Users/omar/x … ".repeat(40);
+    let text = "café — 日本語 password=été1 at /Users/rosa/x … ".repeat(40);
     let mut report = Report::new(Kind::AppError, Component::Window, text);
     report.log_tail = vec!["ünï — 日本".into(); 3];
     let doc = write(&report);
@@ -249,7 +249,7 @@ fn a_long_message_of_any_script_is_cut_and_scrubbed() {
         "{message}"
     );
     assert!(
-        !message.contains("été1") && !message.contains("omar"),
+        !message.contains("été1") && !message.contains("rosa"),
         "{message}"
     );
     assert_eq!(doc["log_tail"][0], "ünï — 日本");

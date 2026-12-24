@@ -17,7 +17,7 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: signing out of the only computer needs no recovery kit
 
-**Rule change, no new shape (needs-master).** `account.sign_out` is no longer refused on the only computer of an account whose recovery kit was never saved: the kit is not shown any more, and an email account signs in again with its email (a wallet account with its wallet, as before). The test engine follows; `docs/interfaces/account.md` is corrected, and fixture id 756 stays frozen as a shape only.
+**Rule change, no new shape.** `account.sign_out` is no longer refused on the only computer of an account whose recovery kit was never saved: the kit is not shown any more, and an email account signs in again with its email (a wallet account with its wallet, as before). The test engine follows; `docs/interfaces/account.md` is corrected, and fixture id 756 stays frozen as a shape only.
 
 - **Engine:** drop the "save your recovery kit first" refusal on `sign_out`. **Window:** no kit step before signing out.
 ## Unreleased: open links and Settings pages, save and open files through the window
@@ -32,13 +32,13 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 - **Window:** nothing to change if it uses `ShellUserActions`; a custom source implements `question_action`. **Chat:** ask from the answer and skip handlers, and send the token on `answer`.
 
-## Unreleased: signing in on the sign-in page, by email or with a wallet; the passkey read (#169, needs-master)
+## Unreleased: signing in on the sign-in page, by email or with a wallet; the passkey read (#169)
 
 **Wire, additive.** Four shell-only calls (`docs/interfaces/account.md`): `account.sign_in_begin { method }` (`email` or `wallet`) answers `sign_in_page { session, url, code, expires_at }`, the page the window opens in the person's browser and the code it shows beside it; `account.sign_in_finish { session }` waits until the person finishes there and answers `signed_in { account, method, wallet, email? }`; `account.sign_in_cancel { session }` answers `done` and ends a waiting finish; `account.passkey` answers `passkey { set_up, added? }`, read only: a passkey never makes an account. The account's address and the wallet's address are separate fields (the same today). New error code `sign_in_declined`; an older client decodes it as `unrecognized`. `proto::account` gains the `sign_in` module (`SignInMethod`, `SignInBegin`, `SignInPage`, `SignInSession`, `SignedIn`, `GetPasskey`, `Passkey`), `check_session`, and `sign_in_begin` and `sign_in_finish` in `needs_network`. Fixture lines 840 to 849 in `account.jsonl`. Client: `AccountCalls::sign_in_begin`, `sign_in_finish` (no call timeout: `waits_long`), `sign_in_cancel` and `passkey`. Test engine: a scripted sign-in page (`PAGE_EMAIL`, `EMAIL_WALLET`, `WALLET_ADDRESS`, `PAGE_CODE`, `SIGN_IN_PAGE_URL`; `FakeAccount::hold_pages`, `open_pages`, `finish_page`, `decline_page`, `expire_page`, `set_page_email`, `set_page_wallet`, `existing_wallet`, `set_passkey`). Conformance: `account.checked` also refuses an empty session.
 
 - **Engine:** answer the four calls through the sign-in service, `sign_in_finish` once the page ends or by `expires_at`; treat a connection that drops while its finish waits as a cancel (nothing signs in); check the remote switch and the service again when the page ends (`remote_disabled`, `service_unreachable`); answer one finish per page, and `code_expired` after that; apply the join rule to an account that already has computers; send `account_change` (`signed_in`); keep the passkey state from the service for the offline read. Until then, `unknown_method`. **Window:** one sign-in step that opens the page and shows its code, then the optional passkey step and its Settings row, reading `account.passkey`.
 
-## Unreleased: typed confirmation, batch approvals and streamed calls (needs-master)
+## Unreleased: typed confirmation, batch approvals and streamed calls
 
 **Wire, additive.** `sessions.create { batch? }`: `true` says the app draws one approval over several calls (a confirmation card), so the engine may ask for consecutive calls to the same tool once; absent or `false` is not written. The harness types at `beefcda` already carry `approval.request`'s `confirm` (`click`, `typed`) and `calls` (the batch), and `live_delta`'s `call` and `tool` with the `tool_input` and new `tool_output` kinds; this documents them (`docs/interfaces/agents-calls.md`) and freezes them in the new fixture file `agents-3.jsonl` (line 360 and four events). The person's token on ask answers and component actions stays `calls.user_action` (#182). Test engine: `batch` reaches the host's session, so batches and typed confirmation come from the host's own policy.
 
@@ -75,7 +75,7 @@ No `agent.*` call is allowed over the device link.
 
 ## Unreleased: the device link, first slice: two computers on one network find each other and connect
 
-**Wire, additive (needs-master); new crate.** `docs/interfaces/link.md` has it all. Another of the person's computers on the same local network is found by its transport key and connects to this engine over QUIC, dialled by key, with no server, relay or router port mapping. Role `control` only; approvals stay at the host; no pairing yet (both devices must already share the person's key log).
+**Wire, additive; new crate.** `docs/interfaces/link.md` has it all. Another of the person's computers on the same local network is found by its transport key and connects to this engine over QUIC, dialled by key, with no server, relay or router port mapping. Role `control` only; approvals stay at the host; no pairing yet (both devices must already share the person's key log).
 
 - **`proto::link`:** the handshake frames `net.hello`, `net.log`, `net.ready`, `net.refuse` and the stream opener `net.open` (services `wire`, `roster`), with `RefuseCode`, `PeerKind`, `LogTip`, `ALPN` (`com.isonomic.link/0`) and `LINK_VERSIONS`. Fixture lines in `link.jsonl`; the fixture test decodes `net.*` lines as `LinkFrame`.
 - **`proto::remote` and `proto::auth`:** `Caller::Remote { device, roles }`, `Role` (`control`), the allow-list `remote::rule` (every call placed, no catch-all) and `remote::authorize`; `authorize` sends a remote caller there, and `authorize_model` refuses it a remote model. New error codes `device_not_allowed` and `model_not_local`; `remote::token_refused` for a request on the link that carries an app token.

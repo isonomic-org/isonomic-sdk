@@ -9,12 +9,12 @@ use std::time::{Duration, Instant};
 use isonomic_reports::scrub::{line, message, value};
 use serde_json::{json, Value};
 
-const HOME: Option<&str> = Some("/Users/omar");
+const HOME: Option<&str> = Some("/Users/rosa");
 
 /// Pieces that the rules react to, mixed at random.
 const PIECES: &[&str] = &[
-    "omar",
-    "Omar",
+    "rosa",
+    "Rosa",
     "did:iso:",
     "isonomic:",
     "x",
@@ -134,7 +134,7 @@ fn time_grows_in_step_with_length() {
         "a@b.",
         "-----BEGIN ",
         "a://",
-        "omar ",
+        "rosa ",
         "token\n",
         "secret ",
         "pаss ",

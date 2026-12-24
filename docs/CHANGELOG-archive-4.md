@@ -40,7 +40,7 @@ Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Ol
 
 - **Engine:** nothing to do; a connection's subscriptions end when it closes, as before. **Window, apps:** nothing to do beyond moving `SDK_REF`.
 
-## Unreleased: SQL numbers stay exact or are refused (#91, needs-master)
+## Unreleased: SQL numbers stay exact or are refused (#91)
 
 **Proto and client.** `SqlValue` no longer changes a number on the way through. A whole number from 2^63 up to 2^64 - 1 used to decode as a rounded `Float`; it now fails to decode. A NaN or infinite `Float` used to encode as `null`; it now fails to encode, and the client answers that call with the new `ClientError::Unencodable`, sends nothing and keeps the connection. A live-query update carrying an out-of-range integer is skipped, not delivered. Every other value, and every fixture line, encodes and decodes as before. The doc rule on floats now says what is written: a decimal point or an exponent (`1e+20`).
 

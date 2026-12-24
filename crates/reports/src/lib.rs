@@ -436,11 +436,11 @@ mod tests {
         let mut report = Report::new(
             Kind::AppFailed,
             app,
-            "build failed at /Users/omar/Library/x",
+            "build failed at /Users/rosa/Library/x",
         );
         report.tab = Some("com.isonomic.chat".into());
         let doc = report
-            .document(&build(), &system(), Some("/Users/omar"), 1_700_000_000)
+            .document(&build(), &system(), Some("/Users/rosa"), 1_700_000_000)
             .to_value();
         assert_eq!(doc["format"], FORMAT);
         assert_eq!(doc["kind"], "app_failed");
@@ -463,10 +463,10 @@ mod tests {
         let report = Report::new(
             Kind::ServiceFailed,
             service,
-            "database stopped at /Users/omar/x",
+            "database stopped at /Users/rosa/x",
         );
         let doc = report
-            .document(&build(), &system(), Some("/Users/omar"), 1_700_000_000)
+            .document(&build(), &system(), Some("/Users/rosa"), 1_700_000_000)
             .to_value();
         assert_eq!(doc["kind"], "service_failed");
         assert_eq!(doc["component"]["id"], "engine/database");
@@ -503,7 +503,7 @@ mod tests {
         let id = report.id.clone().expect("an id");
         assert!(id::is_id(&id));
         let doc = report
-            .document(&build(), &system(), Some("/Users/omar"), 1)
+            .document(&build(), &system(), Some("/Users/rosa"), 1)
             .to_value();
         assert_eq!(doc["id"], id.as_str(), "not [key removed]");
         assert_eq!(id::report_id(&doc, "1-panic.json", "capsule-1"), id);
