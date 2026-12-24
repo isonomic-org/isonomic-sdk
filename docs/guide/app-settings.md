@@ -36,7 +36,7 @@ pub const ALL: &[&dyn AnySetting] = &[&SPELL, &WRAP, &SIZE];
 | default | A function, never stored. A key with no value shows the default, so a new default reaches everyone who never chose |
 | title, `help`, `words` | The row and what search finds it by |
 | `range` | Refused before anything is kept, and applied to kept values: junk or out of range reads as the default. A setting on a page may not use `.check(..)`: page data cannot carry a function, so say it with a range, choices or a text limit (the window's own settings may) |
-| `was` | Old keys read while the key holds nothing. A reset removes them too (all but one another setting reads), so an old value never comes back |
+| `was` | Old keys read while the key holds nothing. A reset removes them too (except one that another setting has as its key or old key), so an old value never comes back |
 
 Types: `bool`, `f64`, `String`, `Option<String>` (a pick; none removes the key), `Time` (kept as `"07:30"`) and any `choices!` type.
 

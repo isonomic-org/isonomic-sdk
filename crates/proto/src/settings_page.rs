@@ -198,11 +198,15 @@ impl PageData {
     /// Read a page from JSON text. A page of a format above [`FORMAT`],
     /// or of none, is refused rather than drawn wrong.
     pub fn from_json(text: &str) -> Result<Self, PageError> {
-        let page: Self = serde_json::from_str(text)?;
-        if page.format == 0 || page.format > FORMAT {
-            return Err(PageError::Format(page.format));
+        #[derive(Deserialize)]
+        struct Format {
+            format: u32,
         }
-        Ok(page)
+        let Format { format } = serde_json::from_str(text)?;
+        if format == 0 || format > FORMAT {
+            return Err(PageError::Format(format));
+        }
+        Ok(serde_json::from_str(text)?)
     }
 
     /// The page as JSON text. A number reads back as the same `f64` only
