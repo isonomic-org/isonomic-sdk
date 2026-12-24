@@ -225,3 +225,72 @@ fn a_reset_with_an_old_key_stays_reset_after_a_new_start(cx: &mut TestAppContext
         assert_eq!(WRAP.get(cx), Wrap::Window);
     });
 }
+
+#[test]
+fn a_page_check_fails_on_a_bad_range_a_shared_old_key_and_a_slash_in_an_act() {
+    const BACKWARDS: Setting<f64> = Setting::new("notes.back", "Back", || 1.0)
+        .scope(NOTES)
+        .range(5.0, 1.0, 1.0);
+    const STILL: Setting<f64> = Setting::new("notes.still", "Still", || 1.0)
+        .scope(NOTES)
+        .range(0.0, 9.0, 0.0);
+    const TAKES: Setting<bool> = Setting::new("notes.takes", "Takes", || true)
+        .scope(NOTES)
+        .was(&["notes.spell"]);
+    let mut page = page();
+    page.groups[0].rows.extend([
+        Row::amount(&BACKWARDS),
+        Row::amount(&STILL),
+        Row::switch(&TAKES),
+        Row::act("wipe/all", "Wipe", "Wipe"),
+    ]);
+    let mut all = ALL.to_vec();
+    all.extend([&BACKWARDS as &dyn AnySetting, &STILL, &TAKES]);
+    assert_eq!(
+        check(NOTES, &page, &all),
+        vec![
+            PageProblem::BadRange("notes.back".into()),
+            PageProblem::BadRange("notes.still".into()),
+            PageProblem::BadActId("wipe/all".into()),
+            PageProblem::SharedOldKey("notes.spell".into()),
+        ]
+    );
+}
+
+#[ui::test]
+fn a_reset_leaves_an_old_key_another_setting_reads(cx: &mut TestAppContext) {
+    const A: Setting<bool> = Setting::new("notes.a", "A", || false)
+        .scope(NOTES)
+        .was(&["notes.old"]);
+    const B: Setting<bool> = Setting::new("notes.b", "B", || false)
+        .scope(NOTES)
+        .was(&["notes.old"]);
+    const C: Setting<bool> = Setting::new("notes.c", "C", || false)
+        .scope(NOTES)
+        .was(&["notes.b", "notes.gone"]);
+    let store = Arc::new(MemorySettings::default());
+    store.set(NOTES, "notes.old", json!(true));
+    store.set(NOTES, "notes.b", json!(true));
+    let shared: Arc<dyn SettingsStore> = store.clone();
+    cx.update(|cx| {
+        settings::init(Rc::new(LocalKeeper::new(shared)), cx);
+        settings::add(&[&A, &B, &C], cx);
+        A.reset(cx);
+        C.reset(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        store.get(NOTES, "notes.old"),
+        Some(json!(true)),
+        "B still reads it"
+    );
+    assert_eq!(
+        store.get(NOTES, "notes.b"),
+        Some(json!(true)),
+        "B's own key"
+    );
+    cx.update(|cx| {
+        assert!(B.get(cx));
+        assert!(A.failed(cx).is_none() && C.failed(cx).is_none());
+    });
+}

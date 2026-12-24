@@ -33,7 +33,7 @@ impl Named {
     }
 
     fn slot(&self, cx: &gpui::App) -> Option<Box<dyn super::slots::AnySlot>> {
-        super::slots::find(self.scope, self.key, cx).map(|(_, slot)| slot)
+        super::slots::get((self.scope, self.key), cx)
     }
 
     /// The value shown now, as JSON: `null` for a pick of none. Read while
@@ -60,7 +60,7 @@ impl Named {
 
     /// Why the last change was not kept, until the next change.
     pub fn failed<'a>(&self, cx: &'a gpui::App) -> Option<&'a str> {
-        super::slots::failed_of(self.scope, self.key, cx)
+        super::slots::failed_of((self.scope, self.key), cx)
     }
 
     /// Run `f` with the shown value each time it changes.

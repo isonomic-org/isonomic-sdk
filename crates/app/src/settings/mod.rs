@@ -79,12 +79,12 @@ pub struct Setting<T: Value> {
     /// Old keys read when the key holds nothing.
     pub was: &'static [&'static str],
     /// Refuses a value before anything is sent, and a kept one on read.
-    pub check: fn(&T) -> Result<(), &'static str>,
+    check: fn(&T) -> Result<(), &'static str>,
     /// For a number: the lowest, the highest, and the step of its control.
     pub range: Option<(f64, f64, f64)>,
     /// Whether [`check`](Self::check) was set: a page can't carry a
     /// function, so `check_page` refuses such a setting on a page.
-    pub checked: bool,
+    checked: bool,
 }
 
 impl<T: Value> Clone for Setting<T> {

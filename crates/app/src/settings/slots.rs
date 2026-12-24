@@ -144,6 +144,8 @@ pub(super) type Name = (&'static str, &'static str);
 pub(super) trait AnySlot {
     fn as_any(&self) -> &dyn Any;
     fn boxed(&self) -> Box<dyn AnySlot>;
+    /// The setting's old keys.
+    fn was(&self, cx: &gpui::App) -> &'static [&'static str];
     /// The shown value as JSON; `null` for a pick of none.
     fn shown_json(&self, cx: &gpui::App) -> Json;
     fn set_json(&self, value: &Json, cx: &mut gpui::App) -> Result<(), &'static str>;
@@ -162,6 +164,9 @@ impl<T: Value> AnySlot for Entity<Slot<T>> {
     }
     fn boxed(&self) -> Box<dyn AnySlot> {
         Box::new(self.clone())
+    }
+    fn was(&self, cx: &gpui::App) -> &'static [&'static str] {
+        self.read(cx).setting.was
     }
     fn shown_json(&self, cx: &gpui::App) -> Json {
         self.read(cx).shown().write()
@@ -258,14 +263,40 @@ pub(super) fn find(scope: &str, key: &str, cx: &gpui::App) -> Option<(Name, Box<
     Some((*name, slot.boxed()))
 }
 
-/// Why the last change of `key` in `scope` was not kept.
-pub(super) fn failed_of<'a>(scope: &str, key: &str, cx: &'a gpui::App) -> Option<&'a str> {
-    let slots = cx.try_global::<Slots>()?;
-    let (_, slot) = slots
-        .slots
-        .iter()
-        .find(|((s, k), _)| *s == scope && *k == key)?;
-    slot.failed(cx)
+/// The old keys of `key` a reset may remove: those that hold a value and
+/// that no other setting of the scope has as its key or old key.
+fn old_keys(
+    scope: &'static str,
+    key: &'static str,
+    was: &'static [&'static str],
+    keeper: &dyn Keeper,
+    cx: &gpui::App,
+) -> Vec<&'static str> {
+    let Some(slots) = cx.try_global::<Slots>() else {
+        return vec![];
+    };
+    let others: Vec<_> = (slots.slots.iter())
+        .filter(|((s, k), _)| *s == scope && *k != key)
+        .map(|((_, k), slot)| (*k, slot.was(cx)))
+        .collect();
+    let used = |old: &str| {
+        others
+            .iter()
+            .any(|(k, was)| *k == old || was.contains(&old))
+    };
+    (was.iter().copied())
+        .filter(|old| !used(old) && keeper.load(scope, old).is_some())
+        .collect()
+}
+
+/// Why the last change of the slot named `name` was not kept.
+pub(super) fn failed_of(name: Name, cx: &gpui::App) -> Option<&str> {
+    cx.try_global::<Slots>()?.slots.get(&name)?.failed(cx)
+}
+
+/// The slot named `name`.
+pub(super) fn get(name: Name, cx: &gpui::App) -> Option<Box<dyn AnySlot>> {
+    Some(cx.try_global::<Slots>()?.slots.get(&name)?.boxed())
 }
 
 /// Whether [`init`] has run in this app.
@@ -399,11 +430,15 @@ pub(super) fn want<T: Value>(setting: &Setting<T>, value: Option<T>, cx: &mut gp
         });
         let kept = value.as_ref().map(Value::write);
         let reset = kept.is_none();
-        let answer = keeper.keep(scope, key, kept).await;
+        let mut answer = keeper.keep(scope, key, kept).await;
         if reset && answer.is_ok() {
-            // An old key would be read again at the next start.
-            for old in was {
-                let _ = keeper.keep(scope, old, None).await;
+            // An old key would be read again at the next start. Only one
+            // that holds something and that no other setting reads.
+            let olds = cx.update(|cx| old_keys(scope, key, was, &*keeper, cx));
+            for old in olds {
+                if let Err(why) = keeper.keep(scope, old, None).await {
+                    answer = Err(why);
+                }
             }
         }
         let more = cx.update(|cx| {

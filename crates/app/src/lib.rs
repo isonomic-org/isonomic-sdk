@@ -165,7 +165,9 @@ pub trait App: 'static {
     }
 
     /// A live second line for the page's row named `id` (an act's id),
-    /// such as "42 chats". `None` keeps the row's own note.
+    /// such as "42 chats". `None` keeps the row's own note. For an act
+    /// with a question, the window also asks `<id>/ask` for a live body
+    /// ("Delete all 42 chats?"); `None` keeps the question's own body.
     fn row_note(&self, _id: &str, _cx: &gpui::App) -> Option<String> {
         None
     }

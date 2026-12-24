@@ -36,7 +36,7 @@ pub const ALL: &[&dyn AnySetting] = &[&SPELL, &WRAP, &SIZE];
 | default | A function, never stored. A key with no value shows the default, so a new default reaches everyone who never chose |
 | title, `help`, `words` | The row and what search finds it by |
 | `range` | Refused before anything is kept, and applied to kept values: junk or out of range reads as the default. A setting on a page may not use `.check(..)`: page data cannot carry a function, so say it with a range, choices or a text limit (the window's own settings may) |
-| `was` | Old keys read while the key holds nothing. A reset removes them too, so an old value never comes back |
+| `was` | Old keys read while the key holds nothing. A reset removes them too (all but one another setting reads), so an old value never comes back |
 
 Types: `bool`, `f64`, `String`, `Option<String>` (a pick; none removes the key), `Time` (kept as `"07:30"`) and any `choices!` type.
 
@@ -111,7 +111,7 @@ The window does not draw your `Page` itself: it draws `Page::data()`, a `PageDat
  "shares":["models"]}
 ```
 
-A kind this build does not know reads as `RowData::Unknown` and is left out; an unknown field is read past.
+A kind this build does not know, or a row it can't read, reads as `RowData::Unknown` and is left out; an unknown field is read past. A page of a newer `format` is refused (`PageError::Format`) rather than drawn wrong.
 
 The window's rows reach values by name, not through your constants: `settings::named(scope, key, cx)` gives a `Named` with `get_json`, `set_json` (`null` is a reset), `reset`, `failed` and `observe`. It is the same slot your constant reads, so each sees the other's change in the same frame.
 
@@ -131,6 +131,6 @@ To open your page from inside the app, ask `cx.request(WindowRequest::open_own_s
 
 ## Testing
 
-Call `isonomic_app::testing::check_page::<YourApp>()` in your tests. It fails on two rows with one key, a constant in `ALL` on no row (or on a row and not in `ALL`), an empty title, a key with `workspace`, `account` or `device` in it, a title the window draws itself, a constant of another scope, two constants with one key, a choice row over a setting that is not a `choices!` type, a model or list row whose default is not none, an amount row with no range, a text row with a limit of 0, a shared page listed twice, a setting with a `.check(..)` of its own, and two acts with one id. `settings::check` gives the same list without failing.
+Call `isonomic_app::testing::check_page::<YourApp>()` in your tests. It fails on two rows with one key, a constant in `ALL` on no row (or on a row and not in `ALL`), an empty title, a key with `workspace`, `account` or `device` in it, a title the window draws itself, a constant of another scope, two constants with one key, a choice row over a setting that is not a `choices!` type, a model or list row whose default is not none, an amount row with no range or a range that is not finite, runs backwards or steps by 0, a text row with a limit of 0, a shared page listed twice, a setting with a `.check(..)` of its own, an old key that is another constant's key or that two constants list, an act id with a `/`, and two acts with one id. `settings::check` gives the same list without failing.
 
 `TestHost::open` starts the slots over the host's `settings()` store and adds your `ALL`, so a value set in the store before opening is what your app reads.

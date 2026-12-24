@@ -42,7 +42,7 @@ pub struct GroupData {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_rows")]
     pub rows: Vec<RowData>,
 }
 
@@ -79,6 +79,28 @@ pub struct AskData {
     pub body: String,
     /// The button that runs the act (`Delete all`).
     pub button: String,
+}
+
+/// Rows, each read on its own: one this build can't read (a kind it does
+/// not know, or a known kind with a field it can't take) reads as
+/// [`RowData::Unknown`] and the rest of the page still reads.
+fn lenient_rows<'de, D: serde::Deserializer<'de>>(into: D) -> Result<Vec<RowData>, D::Error> {
+    let rows = Vec::<Json>::deserialize(into)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| serde_json::from_value(row).unwrap_or(RowData::Unknown))
+        .collect())
+}
+
+/// Why a page could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum PageError {
+    /// Not a page at all.
+    #[error("not a settings page: {0}")]
+    Json(#[from] serde_json::Error),
+    /// A page in a format this build can't read right; a newer window can.
+    #[error("settings page format {0} is not one this build reads (it reads 1 to {FORMAT})")]
+    Format(u32),
 }
 
 /// One row, by its `kind`.
@@ -132,6 +154,7 @@ pub enum RowData {
         #[serde(flatten)]
         setting: SettingData,
         /// Shown only while the switch is on.
+        #[serde(default, deserialize_with = "lenient_rows")]
         rows: Vec<RowData>,
     },
     Link {
@@ -172,12 +195,19 @@ impl RowData {
 }
 
 impl PageData {
-    /// Read a page from JSON text.
-    pub fn from_json(text: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(text)
+    /// Read a page from JSON text. A page of a format above [`FORMAT`],
+    /// or of none, is refused rather than drawn wrong.
+    pub fn from_json(text: &str) -> Result<Self, PageError> {
+        let page: Self = serde_json::from_str(text)?;
+        if page.format == 0 || page.format > FORMAT {
+            return Err(PageError::Format(page.format));
+        }
+        Ok(page)
     }
 
-    /// The page as JSON text.
+    /// The page as JSON text. A number reads back as the same `f64` only
+    /// to the last digit or so: a page carries amounts like `0.5` and
+    /// `12`, not values that need every bit.
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("a page is always JSON")
     }
@@ -220,5 +250,41 @@ mod tests {
         let rows = &page.groups[0].rows;
         assert_eq!(rows[0], RowData::Unknown);
         assert_eq!(rows[1].setting().unwrap().default, Some(json!(true)));
+    }
+
+    #[test]
+    fn a_known_kind_that_does_not_read_is_left_out_alone() {
+        let text = json!({
+            "format": 1, "line": "Notes.",
+            "groups": [{ "title": "Writing", "rows": [
+                { "kind": "amount", "key": "notes.size", "title": "Size", "min": "big" },
+                { "kind": "with", "key": "notes.sync", "title": "Sync", "default": false,
+                  "rows": [{ "kind": "text", "key": "notes.name", "title": "Name" }] },
+                { "kind": "switch", "key": "notes.spell", "title": "Check spelling" }
+            ]}]
+        })
+        .to_string();
+        let page = PageData::from_json(&text).unwrap();
+        let rows = &page.groups[0].rows;
+        assert_eq!(rows[0], RowData::Unknown);
+        let RowData::With { rows: inner, .. } = &rows[1] else {
+            panic!("the switch reads: {:?}", rows[1]);
+        };
+        assert_eq!(inner[0], RowData::Unknown);
+        assert!(rows[2].setting().is_some());
+    }
+
+    #[test]
+    fn a_format_this_build_does_not_read_is_refused() {
+        for format in [0, FORMAT + 1] {
+            let text = json!({ "format": format, "line": "Notes." }).to_string();
+            let error = PageData::from_json(&text).unwrap_err();
+            assert!(
+                matches!(error, PageError::Format(f) if f == format),
+                "{error}"
+            );
+        }
+        let error = PageData::from_json("[1]").unwrap_err();
+        assert!(matches!(error, PageError::Json(_)));
     }
 }
