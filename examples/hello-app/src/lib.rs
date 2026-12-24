@@ -175,9 +175,10 @@ impl App for Hello {
         true
     }
 
-    fn files_opened(&mut self, request: &str, files: Vec<OpenedFile>) {
+    fn files_opened(&mut self, tag: &str, files: Vec<OpenedFile>, cx: &mut Context<Self>) {
         let names = files.into_iter().map(|f| f.name).collect();
-        self.picked.push((request.to_string(), names));
+        self.picked.push((tag.to_string(), names));
+        cx.notify();
     }
 
     fn search(&mut self, q: &str) -> Vec<SearchHit> {

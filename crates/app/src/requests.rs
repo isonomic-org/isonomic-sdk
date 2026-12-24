@@ -24,8 +24,9 @@ pub enum WindowRequest {
     Report(Problem),
     /// Open a deep link, usually another app's (`isonomic://<app>/...`).
     /// The window routes it to the app it names, opening that app's tab,
-    /// as it does a link from global search. `false` for a link no app
-    /// takes.
+    /// as it does a link from global search. Only `isonomic://` links:
+    /// `false` for any other scheme (`https:`, `file:`, `mailto:`) and for
+    /// a link no app takes, so an app cannot send anything out this way.
     OpenLink { url: String },
     /// Open a page of the window's Settings, by its key (`voice`,
     /// `models`, `account`, ...). `false` for a page the window does not
@@ -37,10 +38,16 @@ pub enum WindowRequest {
     SaveFile(SaveFile),
     /// Let the person pick files to open. The window shows its open
     /// dialog and hands what they chose to [`App::files_opened`](crate::App::files_opened)
-    /// with this request's `request`, an empty list when they cancel. The
-    /// app never learns the paths.
+    /// with this ask's `tag`, an empty list when they cancel. The app never
+    /// learns the paths. If the tab was unloaded meanwhile, the window
+    /// builds it again first.
     OpenFiles(OpenFiles),
 }
+
+/// The largest file the window hands an app, and the largest it saves:
+/// 256 MiB. Bigger ones are left out of a pick, and a bigger save is
+/// refused (`false`).
+pub const MAX_OPENED_FILE: usize = 256 << 20;
 
 /// A file for [`WindowRequest::SaveFile`].
 #[derive(Clone, PartialEq, Eq)]
@@ -56,16 +63,18 @@ pub struct SaveFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenFiles {
     /// The app's own name for this ask, handed back with the files.
-    pub request: String,
+    pub tag: String,
     /// The media types or extensions the app reads (`image/png`, `.svg`);
     /// empty for any file.
     pub types: Vec<String>,
-    /// Whether the person may pick more than one.
+    /// Whether the person may pick more than one; when `false` the window
+    /// hands at most one.
     pub multiple: bool,
 }
 
 /// A file the person picked, given to [`App::files_opened`](crate::App::files_opened).
-/// The window may leave out a file it cannot read.
+/// The window may leave out a file it cannot read, or one over
+/// [`MAX_OPENED_FILE`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct OpenedFile {
     /// The file's name, without its folder.

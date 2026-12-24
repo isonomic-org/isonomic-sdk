@@ -6,12 +6,12 @@ Some things only the window may do. An app asks with `cx.request(request)`, whic
 | --- | --- |
 | `InstallModel { model }` | Runs its download step with the person. The model's state in `models.info` shows the outcome. |
 | `Report(Problem)` | Scrubs and shows the problem-report notice. Use `cx.report(problem)`, which keeps to one a minute. |
-| `OpenLink { url }` | Routes a deep link, usually another app's (`isonomic://chat/threads/t-1`), to the app it names and opens its tab, as for a global search hit. `false` when no app takes it. |
+| `OpenLink { url }` | Routes a deep link, usually another app's (`isonomic://chat/threads/t-1`), to the app it names and opens its tab, as for a global search hit. Only `isonomic://` links: `false` for any other scheme and when no app takes it, so an app cannot send anything out this way. |
 | `OpenSettings { page }` | Opens a page of its Settings by key (`voice`, `models`, `account`). `false` for a page it does not have. |
 | `SaveFile(SaveFile { name, content_type, data })` | Asks the person where, with `name` filled in, and writes the bytes. The window shows the outcome; a cancel writes nothing. The app never learns the path. |
-| `OpenFiles(OpenFiles { request, types, multiple })` | Shows its open dialog for `types` (media types or extensions, empty for any) and hands what the person picked to `App::files_opened(request, files)`, an empty list when they cancel. The app never learns the paths. |
+| `OpenFiles(OpenFiles { tag, types, multiple })` | Shows its open dialog for `types` (media types or extensions, empty for any) and hands what the person picked to `App::files_opened(tag, files, cx)`, an empty list when they cancel, at most one file when `multiple` is `false`. The app never learns the paths. |
 
-An app never opens a file itself: saving and opening go through the window, so Export and Import work the same inside Desktop and in tests. `SaveFile` and `OpenedFile` print their name, type and size, never their bytes.
+An app never opens a file itself: saving and opening go through the window, so Export and Import work the same inside Desktop and in tests. `SaveFile` and `OpenedFile` print their name, type and size, never their bytes. Neither side handles a file over `MAX_OPENED_FILE` (256 MiB): the window leaves it out of a pick and refuses such a save.
 
 ```rust
 // Export: the person pressed Export.
@@ -23,18 +23,18 @@ cx.request(WindowRequest::SaveFile(SaveFile {
 
 // Import: ask, then take the files in the hook.
 cx.request(WindowRequest::OpenFiles(OpenFiles {
-    request: "import".into(),
+    tag: "import".into(),
     types: vec!["image/png".into(), ".svg".into()],
     multiple: true,
 }));
 
 impl App for Design {
-    fn files_opened(&mut self, request: &str, files: Vec<OpenedFile>) {
-        if request == "import" {
-            self.import(files);
+    fn files_opened(&mut self, tag: &str, files: Vec<OpenedFile>, cx: &mut Context<Self>) {
+        if tag == "import" {
+            self.import(files, cx); // then cx.notify()
         }
     }
 }
 ```
 
-**The window's side.** Route `files_opened` with `LoadedApp::files_opened(request, files, cx)`, as for `open_link`. Leave out a file it cannot read rather than failing the whole pick.
+**The window's side.** Route `files_opened` with `LoadedApp::files_opened(tag, files, cx)`, as for `open_link`. If the tab was unloaded while the dialog showed, build it again first. Leave out a file it cannot read rather than failing the whole pick.

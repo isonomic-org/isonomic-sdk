@@ -41,9 +41,9 @@ fn search<A: App>(view: &AnyView, q: &str, cx: &mut gpui::App) -> Vec<SearchHit>
     }
 }
 
-fn files_opened<A: App>(view: &AnyView, request: &str, files: Vec<OpenedFile>, cx: &mut gpui::App) {
+fn files_opened<A: App>(view: &AnyView, tag: &str, files: Vec<OpenedFile>, cx: &mut gpui::App) {
     if let Ok(app) = view.clone().downcast::<A>() {
-        app.update(cx, |app, _| app.files_opened(request, files));
+        app.update(cx, |app, cx| app.files_opened(tag, files, cx));
     }
 }
 
@@ -120,10 +120,10 @@ impl LoadedApp {
     }
 
     /// Hand the files the person picked for the app's
-    /// [`WindowRequest::OpenFiles`](crate::WindowRequest::OpenFiles) named
-    /// `request` (empty when they cancelled).
-    pub fn files_opened(&self, request: &str, files: Vec<OpenedFile>, cx: &mut gpui::App) {
-        (self.files_opened)(&self.view, request, files, cx)
+    /// [`WindowRequest::OpenFiles`](crate::WindowRequest::OpenFiles) with
+    /// `tag` (empty when they cancelled).
+    pub fn files_opened(&self, tag: &str, files: Vec<OpenedFile>, cx: &mut gpui::App) {
+        (self.files_opened)(&self.view, tag, files, cx)
     }
 
     /// Tell the app, then drop it. Reopening builds it again.

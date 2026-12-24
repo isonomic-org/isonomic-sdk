@@ -76,7 +76,7 @@ pub use isonomic_proto::manifest::{BlobAccess, ConnectionAccess, ModelAccess, Sc
 pub use isonomic_proto::{Capabilities, Manifest};
 pub use requests::{
     OpenFiles, OpenedFile, Problem, RecordedRequests, SaveFile, WindowRequest, WindowRequests,
-    REPORT_INTERVAL,
+    MAX_OPENED_FILE, REPORT_INTERVAL,
 };
 pub use shell::{Shell, Sidebar};
 pub use user_action::{ShellUserActions, UserActionError, UserActionFuture, UserActionSource};
@@ -124,9 +124,14 @@ pub trait App: 'static {
     }
 
     /// The files the person picked for this app's
-    /// [`WindowRequest::OpenFiles`] named `request`; empty when they
-    /// cancelled.
-    fn files_opened(&mut self, _request: &str, _files: Vec<OpenedFile>) {}
+    /// [`WindowRequest::OpenFiles`] with this `tag`; empty when they
+    /// cancelled. `cx` lets the app redraw (`cx.notify()`) or start work
+    /// with them (`cx.spawn`).
+    fn files_opened(&mut self, _tag: &str, _files: Vec<OpenedFile>, _cx: &mut gpui::Context<Self>)
+    where
+        Self: Sized,
+    {
+    }
 
     /// The tab is about to be unloaded to free memory. Everything the user
     /// did is already in the engine; drop caches and subscriptions here.

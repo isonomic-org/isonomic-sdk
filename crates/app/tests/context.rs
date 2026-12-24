@@ -86,7 +86,7 @@ async fn links_settings_and_files_go_to_the_window() {
         },
         WindowRequest::SaveFile(save.clone()),
         WindowRequest::OpenFiles(OpenFiles {
-            request: "import".into(),
+            tag: "import".into(),
             types: vec!["image/png".into(), ".svg".into()],
             multiple: true,
         }),

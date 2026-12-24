@@ -4,7 +4,7 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 ## Unreleased: open links and Settings pages, save and open files through the window
 
-**App crate only; no wire change.** `WindowRequest` gains `OpenLink { url }`, `OpenSettings { page }`, `SaveFile(SaveFile)` and `OpenFiles(OpenFiles)`; `App::files_opened(request, files)` (default does nothing) takes what the person picked, as `Vec<OpenedFile>`, routed by `LoadedApp::files_opened`. `docs/guide/window-requests.md`.
+**App crate only; no wire change.** `WindowRequest` gains `OpenLink { url }`, `OpenSettings { page }`, `SaveFile(SaveFile)` and `OpenFiles(OpenFiles)`; `App::files_opened(tag, files, cx)` (default does nothing) takes what the person picked, as `Vec<OpenedFile>`, routed by `LoadedApp::files_opened`; `MAX_OPENED_FILE` (256 MiB). `OpenLink` takes only `isonomic://` links. `docs/guide/window-requests.md`.
 
 - **Window:** route `OpenLink` as a search hit's link; open the Settings page named; show the save and open dialogs and write or read the bytes, then call `LoadedApp::files_opened` (an empty list on cancel). Answer `false` for a kind it does not handle yet. **Design:** Export with `SaveFile`, Import with `OpenFiles`. **Voice:** `OpenSettings { page: "voice" }`.
 
