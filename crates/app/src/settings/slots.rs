@@ -136,8 +136,20 @@ impl<T: Value> Slot<T> {
     }
 }
 
-trait AnySlot {
+/// Run with the shown value as JSON each time it changes.
+pub(super) type OnJson = Box<dyn FnMut(&Json, &mut gpui::App)>;
+/// A slot's scope and key.
+pub(super) type Name = (&'static str, &'static str);
+
+pub(super) trait AnySlot {
     fn as_any(&self) -> &dyn Any;
+    fn boxed(&self) -> Box<dyn AnySlot>;
+    /// The shown value as JSON; `null` for a pick of none.
+    fn shown_json(&self, cx: &gpui::App) -> Json;
+    fn set_json(&self, value: &Json, cx: &mut gpui::App) -> Result<(), &'static str>;
+    fn reset(&self, cx: &mut gpui::App);
+    fn failed<'a>(&self, cx: &'a gpui::App) -> Option<&'a str>;
+    fn observe(&self, cx: &mut gpui::App, f: OnJson) -> Subscription;
     fn take(&self, kept: Option<&Json>, cx: &mut gpui::App);
     /// A new keeper: take what it holds (under the key or an old one),
     /// and send a choice in flight again, to it.
@@ -147,6 +159,27 @@ trait AnySlot {
 impl<T: Value> AnySlot for Entity<Slot<T>> {
     fn as_any(&self) -> &dyn Any {
         self
+    }
+    fn boxed(&self) -> Box<dyn AnySlot> {
+        Box::new(self.clone())
+    }
+    fn shown_json(&self, cx: &gpui::App) -> Json {
+        self.read(cx).shown().write()
+    }
+    fn set_json(&self, value: &Json, cx: &mut gpui::App) -> Result<(), &'static str> {
+        let setting = self.read(cx).setting;
+        super::AnySetting::set_json(&setting, value, cx)
+    }
+    fn reset(&self, cx: &mut gpui::App) {
+        let setting = self.read(cx).setting;
+        want(&setting, None, cx)
+    }
+    fn failed<'a>(&self, cx: &'a gpui::App) -> Option<&'a str> {
+        self.read(cx).failed()
+    }
+    fn observe(&self, cx: &mut gpui::App, mut f: OnJson) -> Subscription {
+        let setting = self.read(cx).setting;
+        observe(&setting, cx, move |value, cx| f(&value.write(), cx))
     }
     fn swap(&self, keeper: &dyn Keeper, cx: &mut gpui::App) {
         let setting = self.read(cx).setting;
@@ -213,6 +246,26 @@ fn load<T: Value>(setting: &Setting<T>, keeper: &dyn Keeper) -> Option<Json> {
     let keys = std::iter::once(&setting.key).chain(setting.was);
     let mut found = keys.filter_map(|key| keeper.load(setting.scope, key));
     found.find(|kept| T::read(kept).is_some_and(|v| setting.allows(&v).is_ok()))
+}
+
+/// The slot of `key` in `scope`, if one was made, with its names.
+pub(super) fn find(scope: &str, key: &str, cx: &gpui::App) -> Option<(Name, Box<dyn AnySlot>)> {
+    let slots = cx.try_global::<Slots>()?;
+    let (name, slot) = slots
+        .slots
+        .iter()
+        .find(|((s, k), _)| *s == scope && *k == key)?;
+    Some((*name, slot.boxed()))
+}
+
+/// Why the last change of `key` in `scope` was not kept.
+pub(super) fn failed_of<'a>(scope: &str, key: &str, cx: &'a gpui::App) -> Option<&'a str> {
+    let slots = cx.try_global::<Slots>()?;
+    let (_, slot) = slots
+        .slots
+        .iter()
+        .find(|((s, k), _)| *s == scope && *k == key)?;
+    slot.failed(cx)
 }
 
 /// Whether [`init`] has run in this app.
@@ -336,7 +389,7 @@ pub(super) fn want<T: Value>(setting: &Setting<T>, value: Option<T>, cx: &mut gp
     if !start {
         return;
     }
-    let (scope, key) = (setting.scope, setting.key);
+    let (scope, key, was) = (setting.scope, setting.key, setting.was);
     cx.spawn(async move |cx: &mut AsyncApp| loop {
         // The keeper of now: `init` may have swapped it since the last pass.
         let (asked, heard, value, keeper) = cx.update(|cx| {
@@ -345,7 +398,14 @@ pub(super) fn want<T: Value>(setting: &Setting<T>, value: Option<T>, cx: &mut gp
             (c.asked, c.heard, c.wanted.clone().flatten(), keeper)
         });
         let kept = value.as_ref().map(Value::write);
+        let reset = kept.is_none();
         let answer = keeper.keep(scope, key, kept).await;
+        if reset && answer.is_ok() {
+            // An old key would be read again at the next start.
+            for old in was {
+                let _ = keeper.keep(scope, old, None).await;
+            }
+        }
         let more = cx.update(|cx| {
             slot.update(cx, |c, cx| {
                 if c.asked != asked {

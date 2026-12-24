@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-24 · Settings pages as plain data
+
+- An app's page becomes `PageData` (`proto::settings_page`), JSON with a format number, so an app installed later can bring its page as a file and the window draws every page one way. The window reaches values by name (`settings::named`). `Row` is closed with constructors; an act carries its question. A reset now removes old keys too. No wire change.
+
 ## 2026-12-24 · Apps hand over their settings page
 
 - `isonomic_app::settings`: one constant per setting, live slots, the keeper trait with the local and scripted keepers, and the page an app hands the window as plain data, with `check_page`. App crate only, no wire change. Guide: `docs/guide/app-settings.md`. Next: the window's Apps section and pages, then Chat's and Agent's pages. **Open:** the engine keeper (S2), the generated checks, the `device.` prefix in the contract text (S3, with `workspace.` reserved beside it).

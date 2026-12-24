@@ -367,3 +367,18 @@ fn a_write_in_flight_goes_to_the_new_keeper(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[ui::test]
+fn a_swap_sends_the_write_in_flight_again(cx: &mut TestAppContext) {
+    let first = start(cx);
+    slow(&first, cx);
+    cx.update(|cx| SIZE.set(20.0, cx).unwrap());
+    cx.run_until_parked(); // 20 is in flight, nothing newer chosen
+    let second = Rc::new(ScriptedKeeper::default());
+    let given = second.clone();
+    cx.update(|cx| settings::init(given, cx));
+    settle(cx);
+    let sent: Vec<_> = second.calls.borrow().iter().map(|c| c.2.clone()).collect();
+    assert_eq!(sent, [Some(json!(20.0))]);
+    cx.update(|cx| assert_eq!(SIZE.get(cx), 20.0));
+}

@@ -45,37 +45,20 @@ fn page() -> Page {
         .group(Group::new(
             "Writing",
             vec![
-                Row::Switch(&SPELL),
+                Row::switch(&SPELL),
                 Row::choice(&WRAP, ChoiceStyle::Segmented),
-                Row::Amount(&SIZE),
-                Row::Text {
-                    setting: &FOOTER,
-                    limit: 200,
-                },
-                Row::Model {
-                    setting: &MODEL,
-                    kind: ModelKind::Chat,
-                    empty: "Recommended",
-                },
-                Row::List {
-                    setting: &BOOK,
-                    options: "books",
-                },
+                Row::amount(&SIZE),
+                Row::text(&FOOTER, 200),
+                Row::model(&MODEL, ModelKind::Chat, "Recommended"),
+                Row::list(&BOOK, "books"),
             ],
         ))
         .group(
             Group::new(
                 "Every day",
                 vec![
-                    Row::With {
-                        switch: &DIGEST,
-                        rows: vec![Row::Time(&DIGEST_AT)],
-                    },
-                    Row::Link {
-                        title: "Templates",
-                        note: None,
-                        link: "isonomic://notes/templates",
-                    },
+                    Row::with(&DIGEST, vec![Row::time(&DIGEST_AT)]),
+                    Row::link("Templates", "isonomic://notes/templates"),
                 ],
             )
             .note("Sent on this computer."),
@@ -83,12 +66,13 @@ fn page() -> Page {
         .shares(&[Shared::Models, Shared::SaveFolder])
         .last(Group::new(
             "Your notes",
-            vec![Row::Act {
-                id: "delete-all",
-                title: "Delete all notes",
-                note: None,
-                button: "Delete all",
-            }],
+            vec![
+                Row::act("delete-all", "Delete all notes", "Delete all").ask(
+                    "Delete all notes?",
+                    "Every note is removed.",
+                    "Delete all",
+                ),
+            ],
         ))
 }
 
@@ -215,7 +199,7 @@ fn problems(page: &Page, all: &[&dyn AnySetting]) -> Vec<PageProblem> {
 #[test]
 fn check_page_fails_on_two_rows_with_one_key() {
     let mut page = page();
-    page.groups[1].rows.push(Row::Switch(&SPELL));
+    page.groups[1].rows.push(Row::switch(&SPELL));
     assert_eq!(
         problems(&page, ALL),
         vec![PageProblem::TwoRowsOneKey("notes.spell".into())]
@@ -241,7 +225,7 @@ fn check_page_fails_on_a_setting_listed_and_not_shown_or_the_other_way() {
 fn check_page_fails_on_an_empty_title() {
     const BLANK: Setting<bool> = Setting::new("notes.blank", " ", || false).scope(NOTES);
     let mut page = page();
-    page.groups[0].rows.push(Row::Switch(&BLANK));
+    page.groups[0].rows.push(Row::switch(&BLANK));
     page.groups[1].title = "";
     let mut all = ALL.to_vec();
     all.push(&BLANK);
@@ -259,7 +243,7 @@ fn check_page_fails_on_a_reserved_word_in_a_key() {
         let setting: &'static Setting<bool> =
             Box::leak(Box::new(Setting::new(leaked, "Odd", || false).scope(NOTES)));
         let mut page = page();
-        page.groups[0].rows.push(Row::Switch(setting));
+        page.groups[0].rows.push(Row::switch(setting));
         let mut all = ALL.to_vec();
         all.push(setting);
         assert_eq!(
@@ -274,7 +258,7 @@ fn check_page_fails_on_a_reserved_word_in_a_key() {
 fn check_page_fails_on_a_title_the_window_draws_itself() {
     const WEB: Setting<bool> = Setting::new("notes.web", "Web access", || false).scope(NOTES);
     let mut page = page();
-    page.groups[0].rows.push(Row::Switch(&WEB));
+    page.groups[0].rows.push(Row::switch(&WEB));
     page.groups[1].title = "linked folders";
     let mut all = ALL.to_vec();
     all.push(&WEB);
@@ -349,15 +333,9 @@ fn check_page_fails_on_rows_the_window_could_not_draw_right() {
         Setting::new("notes.picked", "Picked", || Some("a".into())).scope(NOTES);
     const LOOSE: Setting<f64> = Setting::new("notes.loose", "Loose", || 1.0).scope(NOTES);
     let mut page = page().shares(&[Shared::Models]);
-    page.groups[0].rows.push(Row::List {
-        setting: &PICKED,
-        options: "books",
-    });
-    page.groups[0].rows.push(Row::Amount(&LOOSE));
-    page.groups[0].rows.push(Row::Text {
-        setting: &FOOTER,
-        limit: 0,
-    });
+    page.groups[0].rows.push(Row::list(&PICKED, "books"));
+    page.groups[0].rows.push(Row::amount(&LOOSE));
+    page.groups[0].rows.push(Row::text(&FOOTER, 0));
     let mut all = ALL.to_vec();
     all.extend([&PICKED as &dyn AnySetting, &LOOSE, &SPELL]);
     let found = problems(&page, &all);

@@ -61,24 +61,33 @@ impl ModelKind {
     }
 }
 
-/// One row of a page.
+/// One row of a page. Made with the constructors ([`Row::switch`],
+/// [`Row::act`] and the rest), so a field or a kind added later breaks no
+/// app; match it with a wildcard arm.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Row {
+    #[non_exhaustive]
     Switch(&'static Setting<bool>),
-    /// A [`choices!`](crate::choices) setting. Make it with [`Row::choice`].
+    /// A [`choices!`](crate::choices) setting.
+    #[non_exhaustive]
     Choice {
         setting: &'static dyn AnySetting,
         style: ChoiceStyle,
     },
+    #[non_exhaustive]
     Time(&'static Setting<Time>),
     /// A number, drawn with the setting's [`range`](Setting::range).
+    #[non_exhaustive]
     Amount(&'static Setting<f64>),
     /// Text of at most `limit` characters; the window refuses more.
+    #[non_exhaustive]
     Text {
         setting: &'static Setting<String>,
         limit: usize,
     },
     /// A model the window lists, of `kind`; none is `empty` ("Recommended").
+    #[non_exhaustive]
     Model {
         setting: &'static Setting<Option<String>>,
         kind: ModelKind,
@@ -86,36 +95,128 @@ pub enum Row {
     },
     /// One of a list the app fills in: [`App::options`](crate::App::options)
     /// with `options`.
+    #[non_exhaustive]
     List {
         setting: &'static Setting<Option<String>>,
         options: &'static str,
     },
     /// Rows shown only while `switch` is on.
+    #[non_exhaustive]
     With {
         switch: &'static Setting<bool>,
         rows: Vec<Row>,
     },
     /// A deep link into the app (`isonomic://<app>/...`).
+    #[non_exhaustive]
     Link {
         title: &'static str,
         note: Option<&'static str>,
         link: &'static str,
     },
     /// A button the app runs: [`App::run_act`](crate::App::run_act) with
-    /// `id`. Its live second line is [`App::row_note`](crate::App::row_note).
+    /// `id`, after the window asks `ask` if there is one. Its live second
+    /// line is [`App::row_note`](crate::App::row_note) of `id`, and the
+    /// question's live body that of `<id>/ask`.
+    #[non_exhaustive]
     Act {
         id: &'static str,
         title: &'static str,
         note: Option<&'static str>,
         button: &'static str,
+        ask: Option<Ask>,
     },
 }
 
+/// The question the window asks before it runs an act: an app may run
+/// outside the window and cannot draw a dialog over Settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ask {
+    pub title: &'static str,
+    pub body: &'static str,
+    /// The button that runs the act (`Delete all`).
+    pub button: &'static str,
+}
+
 impl Row {
+    pub fn switch(setting: &'static Setting<bool>) -> Self {
+        Row::Switch(setting)
+    }
+
     /// A choice row. The setting must be a [`choices!`](crate::choices)
     /// type; `check_page` fails on any other.
     pub fn choice<T: Value>(setting: &'static Setting<T>, style: ChoiceStyle) -> Self {
         Row::Choice { setting, style }
+    }
+
+    pub fn time(setting: &'static Setting<Time>) -> Self {
+        Row::Time(setting)
+    }
+
+    pub fn amount(setting: &'static Setting<f64>) -> Self {
+        Row::Amount(setting)
+    }
+
+    pub fn text(setting: &'static Setting<String>, limit: usize) -> Self {
+        Row::Text { setting, limit }
+    }
+
+    pub fn model(
+        setting: &'static Setting<Option<String>>,
+        kind: ModelKind,
+        empty: &'static str,
+    ) -> Self {
+        Row::Model {
+            setting,
+            kind,
+            empty,
+        }
+    }
+
+    pub fn list(setting: &'static Setting<Option<String>>, options: &'static str) -> Self {
+        Row::List { setting, options }
+    }
+
+    pub fn with(switch: &'static Setting<bool>, rows: Vec<Row>) -> Self {
+        Row::With { switch, rows }
+    }
+
+    pub fn link(title: &'static str, link: &'static str) -> Self {
+        Row::Link {
+            title,
+            note: None,
+            link,
+        }
+    }
+
+    pub fn act(id: &'static str, title: &'static str, button: &'static str) -> Self {
+        Row::Act {
+            id,
+            title,
+            note: None,
+            button,
+            ask: None,
+        }
+    }
+
+    /// A second line, for a link or an act; other rows take theirs from
+    /// the setting's help.
+    pub fn note(mut self, line: &'static str) -> Self {
+        if let Row::Link { note, .. } | Row::Act { note, .. } = &mut self {
+            *note = Some(line);
+        }
+        self
+    }
+
+    /// The question an act asks before it runs. Other rows ignore it.
+    pub fn ask(mut self, title: &'static str, body: &'static str, button: &'static str) -> Self {
+        if let Row::Act { ask, .. } = &mut self {
+            *ask = Some(Ask {
+                title,
+                body,
+                button,
+            });
+        }
+        self
     }
 
     /// The setting this row shows, if it shows one.

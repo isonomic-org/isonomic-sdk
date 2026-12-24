@@ -51,6 +51,9 @@ pub enum PageProblem {
     NoLimit(String),
     /// The page lists this shared page twice.
     TwoShares(String),
+    /// A setting on the page has a check of its own, which page data
+    /// can't carry. Say it with a range, choices or a text limit.
+    HiddenCheck(String),
 }
 
 /// Everything wrong with `page`, the page of app `app` (its manifest id),
@@ -112,6 +115,9 @@ pub fn check(app: &str, page: &Page, all: &[&dyn AnySetting]) -> Vec<PageProblem
             continue;
         };
         let key = setting.key();
+        if setting.checked() {
+            problems.push(P::HiddenCheck(key.into()));
+        }
         if !shown.insert(key) {
             problems.push(P::TwoRowsOneKey(key.into()));
         }
