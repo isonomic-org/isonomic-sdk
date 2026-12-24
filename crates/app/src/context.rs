@@ -210,8 +210,15 @@ impl AppContext {
 
     /// Ask the window to do something only it may, such as installing a
     /// model. `true` when the window took it on. The outcome shows where it
-    /// always does: a model's state in `models.info`, say.
+    /// always does: a model's state in `models.info`, say. A request
+    /// [`WindowRequest::allowed`](crate::WindowRequest::allowed) refuses
+    /// (a link that is not `isonomic://`, a save over
+    /// [`MAX_OPENED_FILE`](crate::MAX_OPENED_FILE)) never reaches the
+    /// window and answers `false`.
     pub fn request(&self, request: crate::WindowRequest) -> bool {
+        if !request.allowed() {
+            return false;
+        }
         match &self.window {
             Some(window) => window.request(&self.id, request),
             None => false,

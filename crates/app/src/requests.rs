@@ -49,6 +49,21 @@ pub enum WindowRequest {
 /// refused (`false`).
 pub const MAX_OPENED_FILE: usize = 256 << 20;
 
+impl WindowRequest {
+    /// Whether the window may take this request at all: `false` for an
+    /// `OpenLink` that is not an `isonomic://` link and for a `SaveFile`
+    /// over [`MAX_OPENED_FILE`]. [`AppContext::request`](crate::AppContext::request)
+    /// checks it before the window sees the request; a window handling
+    /// requests from elsewhere checks it too.
+    pub fn allowed(&self) -> bool {
+        match self {
+            Self::OpenLink { url } => url.starts_with("isonomic://"),
+            Self::SaveFile(file) => file.data.len() <= MAX_OPENED_FILE,
+            _ => true,
+        }
+    }
+}
+
 /// A file for [`WindowRequest::SaveFile`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct SaveFile {

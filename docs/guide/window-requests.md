@@ -1,6 +1,6 @@
 # Asking the window
 
-Some things only the window may do. An app asks with `cx.request(request)`, which returns `true` when the window took it on and `false` when it cannot (it does not handle that kind, or the person is mid-way through something else). The outcome shows where it always does, never in the return value. The window supplies the handler (`AppContext::with_window(impl WindowRequests)`); in tests, `TestHost::requests()` lists every request made, each taken on.
+Some things only the window may do. An app asks with `cx.request(request)`, which returns `true` when the window took it on and `false` when it cannot (it does not handle that kind, or the person is mid-way through something else). The outcome shows where it always does, never in the return value. The window supplies the handler (`AppContext::with_window(impl WindowRequests)`); in tests, `TestHost::requests()` lists every request made, each taken on. `WindowRequest::allowed()` refuses an `OpenLink` that is not `isonomic://` and a save over `MAX_OPENED_FILE` before the window sees it, in tests and in the window alike.
 
 | `WindowRequest` | What the window does |
 | --- | --- |

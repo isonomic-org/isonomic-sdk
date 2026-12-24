@@ -121,8 +121,11 @@ impl LoadedApp {
 
     /// Hand the files the person picked for the app's
     /// [`WindowRequest::OpenFiles`](crate::WindowRequest::OpenFiles) with
-    /// `tag` (empty when they cancelled).
+    /// `tag` (empty when they cancelled). A file over
+    /// [`MAX_OPENED_FILE`](crate::MAX_OPENED_FILE) is left out.
     pub fn files_opened(&self, tag: &str, files: Vec<OpenedFile>, cx: &mut gpui::App) {
+        let mut files = files;
+        files.retain(|f| f.data.len() <= crate::MAX_OPENED_FILE);
         (self.files_opened)(&self.view, tag, files, cx)
     }
 

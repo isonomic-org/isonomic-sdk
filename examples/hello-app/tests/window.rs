@@ -101,9 +101,11 @@ fn the_window_hands_picked_files_to_the_app(cx: &mut TestAppContext) {
     });
     tab.update(cx, |tab, cx| tab.app().files_opened("import", vec![], cx));
     hello.read_with(cx, |hello, _| {
-        let picked = hello.picked();
-        assert_eq!(picked[0], ("import".into(), vec!["notes.txt".to_string()]));
-        assert_eq!(picked[1], ("import".into(), vec![]), "a cancel hands none");
+        let picked = [
+            ("import".to_string(), vec!["notes.txt".to_string()]),
+            ("import".to_string(), vec![]), // a cancel hands none
+        ];
+        assert_eq!(hello.picked(), &picked);
     });
 }
 
