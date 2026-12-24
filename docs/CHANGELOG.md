@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: open links and Settings pages, save and open files through the window
+
+**App crate only; no wire change.** `WindowRequest` gains `OpenLink { url }`, `OpenSettings { page }`, `SaveFile(SaveFile)` and `OpenFiles(OpenFiles)`; `App::files_opened(tag, files, cx)` (default does nothing) takes what the person picked, as `Vec<OpenedFile>`, routed by `LoadedApp::files_opened`; `MAX_OPENED_FILE` (256 MiB). `OpenLink` takes only `isonomic://` links. `docs/guide/window-requests.md`.
+
+- **Window:** route `OpenLink` as a search hit's link; open the Settings page named; show the save and open dialogs and write or read the bytes, then call `LoadedApp::files_opened` (an empty list on cancel). Answer `false` for a kind it does not handle yet. **Design:** Export with `SaveFile`, Import with `OpenFiles`. **Voice:** `OpenSettings { page: "voice" }`.
+
 ## Unreleased: apps answer and skip plain questions with the person's token
 
 **App crate only; no wire change.** `AppContext::question_user_action(session, question)` asks the window for the person's token to answer or skip an open question (`ask_user`), for `AnswerQuestion::user_action`; the engine refuses `questions.answer` without one, skips included. `UserActionSource::question_action` has a default that answers `Unavailable`; `ShellUserActions` mints with the shell's `questions.user_action`, and the test host mints under its usual input policy.

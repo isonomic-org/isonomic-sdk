@@ -64,6 +64,70 @@ async fn an_app_asks_the_window_and_the_window_decides() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn links_settings_and_files_go_to_the_window() {
+    use isonomic_app::{OpenFiles, RecordedRequests, SaveFile, WindowRequest};
+    let engine = TestEngine::new();
+    let store = Arc::new(MemorySettings::default());
+    let client = engine.client().scoped(Token::new("t"));
+    let window = Arc::new(RecordedRequests::default());
+    let (design, _) = AppContext::new("com.isonomic.design", client, store);
+    let design = design.with_window(window.clone());
+    let save = SaveFile {
+        name: "Poster.png".into(),
+        content_type: "image/png".into(),
+        data: vec![0x89, b'P', b'N', b'G'],
+    };
+    let asks = [
+        WindowRequest::OpenLink {
+            url: "isonomic://chat/threads/t-1".into(),
+        },
+        WindowRequest::OpenSettings {
+            page: "voice".into(),
+        },
+        WindowRequest::SaveFile(save.clone()),
+        WindowRequest::OpenFiles(OpenFiles {
+            tag: "import".into(),
+            types: vec!["image/png".into(), ".svg".into()],
+            multiple: true,
+        }),
+    ];
+    for ask in asks.clone() {
+        assert!(design.request(ask));
+    }
+    let seen: Vec<_> = window.all().into_iter().map(|(_, r)| r).collect();
+    assert_eq!(seen, asks);
+    // A file's bytes never reach a log.
+    let expected = r#"SaveFile { name: "Poster.png", content_type: "image/png", bytes: 4 }"#;
+    assert_eq!(format!("{save:?}"), expected);
+    let wrapped = format!("{:?}", WindowRequest::SaveFile(save.clone()));
+    assert_eq!(wrapped, format!("SaveFile({expected})"));
+    let opened = isonomic_app::OpenedFile {
+        name: "a.txt".into(),
+        content_type: "text/plain".into(),
+        data: b"secret".to_vec(),
+    };
+    let expected = r#"OpenedFile { name: "a.txt", content_type: "text/plain", bytes: 6 }"#;
+    assert_eq!(format!("{opened:?}"), expected);
+    // Other schemes and oversized saves never reach the window.
+    let before = window.all().len();
+    for url in [
+        "https://example.com/?q=1",
+        "file:///etc/hosts",
+        "mailto:a@b.c",
+    ] {
+        let link = WindowRequest::OpenLink { url: url.into() };
+        assert!(!link.allowed());
+        assert!(!design.request(link), "{url}");
+    }
+    let big = SaveFile {
+        data: vec![0; isonomic_app::MAX_OPENED_FILE + 1],
+        ..save
+    };
+    assert!(!design.request(WindowRequest::SaveFile(big)));
+    assert_eq!(window.all().len(), before, "none recorded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_app_reports_a_problem_at_most_once_a_minute() {
     use isonomic_app::{Problem, RecordedRequests, WindowRequest, WindowRequests};
     let engine = TestEngine::new();

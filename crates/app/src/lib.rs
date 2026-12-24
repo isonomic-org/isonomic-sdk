@@ -74,7 +74,10 @@ pub use host::{register, LoadedApp, Registration, Tab};
 pub use isonomic_client::{AppClient, ClientError, ModelStream, Models};
 pub use isonomic_proto::manifest::{BlobAccess, ConnectionAccess, ModelAccess, Schema, SqlAccess};
 pub use isonomic_proto::{Capabilities, Manifest};
-pub use requests::{Problem, RecordedRequests, WindowRequest, WindowRequests, REPORT_INTERVAL};
+pub use requests::{
+    OpenFiles, OpenedFile, Problem, RecordedRequests, SaveFile, WindowRequest, WindowRequests,
+    MAX_OPENED_FILE, REPORT_INTERVAL,
+};
 pub use shell::{Shell, Sidebar};
 pub use user_action::{ShellUserActions, UserActionError, UserActionFuture, UserActionSource};
 
@@ -118,6 +121,16 @@ pub trait App: 'static {
     /// Answer the window's global search.
     fn search(&mut self, _q: &str) -> Vec<SearchHit> {
         vec![]
+    }
+
+    /// The files the person picked for this app's
+    /// [`WindowRequest::OpenFiles`] with this `tag`; empty when they
+    /// cancelled. `cx` lets the app redraw (`cx.notify()`) or start work
+    /// with them (`cx.spawn`).
+    fn files_opened(&mut self, _tag: &str, _files: Vec<OpenedFile>, _cx: &mut gpui::Context<Self>)
+    where
+        Self: Sized,
+    {
     }
 
     /// The tab is about to be unloaded to free memory. Everything the user
