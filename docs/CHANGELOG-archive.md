@@ -75,7 +75,7 @@ harness-core = { git = "ssh://git@github.com/isonomic-org/isonomic-harness.git",
 - `welcome` gains `schema { version, revision }`, the session event schema the engine writes. Optional: an older engine or client simply leaves it out.
 - The `agents` capability is open: a manifest may set it (`AgentsAccess {}`), and `ManifestError::AgentsReserved` is gone.
 
-**For the engine** (Part A of the agents brief): serve each method by calling harness-host after checking the token, mapping the SDK's argument and result types to the host's and `HostError` to the error codes above (`Unauthorized` → `capability_denied`, `Store` → `internal`, `Model` → `model_unavailable`). Put `SchemaVersion::CURRENT` in `welcome`.
+**For the engine**: serve each method by calling harness-host after checking the token, mapping the SDK's argument and result types to the host's and `HostError` to the error codes above (`Unauthorized` → `capability_denied`, `Store` → `internal`, `Model` → `model_unavailable`). Put `SchemaVersion::CURRENT` in `welcome`.
 
 **For the window:** `Client::agents()` and `AppClient::agents()`: every call, and `subscribe` → `SessionStream` (`next`, `last_seq`), which unsubscribes when dropped. `Live::schema`. `Reply::SessionSnapshot`, `Reply::Preset` and `Reply::Artifact` are boxed.
 
@@ -87,7 +87,7 @@ harness-core = { git = "ssh://git@github.com/isonomic-org/isonomic-harness.git",
 
 ## Unreleased: `system.retry`
 
-**Wire (additive, still version 0):** method `system.retry { service }`, reply `retrying {}`, error code `not_degraded`. Requested by the Desktop session (isonomic-sdk #14).
+**Wire (additive, still version 0):** method `system.retry { service }`, reply `retrying {}`, error code `not_degraded`. Requested by the desktop app (#14).
 
 **For the engine:** on `system.retry`, refuse an unknown service (`unknown_service`) or one that is not degraded (`not_degraded`); otherwise call the supervisor's `reset()` and start the service, answering `retrying {}`. The outcome goes out as the usual `service_status` events. `proto::auth` already refuses app tokens.
 

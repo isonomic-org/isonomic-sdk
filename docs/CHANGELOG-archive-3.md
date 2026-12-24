@@ -21,7 +21,7 @@ Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Ol
 - **Engine, window and apps:** when moving `SDK_REF` to this commit, spell the harness URL the same way in your own `Cargo.toml`. A different spelling makes cargo build two copies of `harness-core`, whose types do not match.
 - **CI:** the shared workflow has no `harness` input any more, and its `sdk` input needs no secret.
 
-## Unreleased: remote model providers with the person's own key (needs-master)
+## Unreleased: remote model providers with the person's own key
 
 **Wire:** additive; the protocol stays at version 0. Three `models` methods, shell only: `models.providers {}` answers `providers [ModelProvider]`; `models.provider_add { name, key?, format, url, secret }` answers `provider ModelProvider`; `models.provider_remove { id }` answers `done {}`. `format` is `chat` or `messages`. New error codes `provider_not_found` and `provider_refused`. New fixture lines in `models.jsonl` (ids 210 to 217). See `docs/interfaces/models.md`, Remote providers.
 
@@ -42,7 +42,7 @@ Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Ol
 - **Engine:** on Windows, listen on `engine_pipe(root)` with `tokio::net::windows::named_pipe::ServerOptions`: `first_pipe_instance(true)`, `reject_remote_clients(true)`, access limited to the user, and a new instance opened before each accepted one is served. No listener lives in this repo.
 - **Window:** on Windows, connect with `pipe_connector(engine_pipe(root))`.
 
-## Unreleased: ask widgets re-exported; harness at d9511fb (needs-master)
+## Unreleased: ask widgets re-exported; harness at d9511fb
 
 **Wire:** no new method, reply, event or field, and the protocol stays at version 0. An ask is a client tool: its call is a `tool.call` of kind `client`, and its answer is the `content` of `tools.result`. New fixture lines in `agents.jsonl` (ids 203 to 207) show an ask registered, called, answered, skipped, answered in text, unreadable (`ask.unreadable`) and refused (`ask.invalid`).
 
@@ -68,7 +68,7 @@ Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Ol
 
 No SDK code, test or example builds a permission prompt, so nothing here changed. hello-app and every test pass on it.
 
-## Unreleased: the permissions interface, remembered approvals and kits; harness at 67c2c14 (#59, needs-master)
+## Unreleased: the permissions interface, remembered approvals and kits; harness at 67c2c14 (#59)
 
 - **Harness:** `harness-core` and `harness-host` move to 67c2c14 (harness #61, the tool-kit frame, and #62, the files kit), and the testkit also takes `harness-toolkit` at that commit for its in-memory grants and file store. The session event schema stays at revision 1: the kit fields are additive in it (effect `modifies_data`, rule `grant`, `scope`, `preview`, `reversible` and `remember` on `approval.request`, `remember` on `approval.decision`, `meta` on `tool.result`, `folders` on the context record).
 - **New interface `permissions`** (`docs/interfaces/permissions.md`): `permissions.grant` and `permissions.revoke`, the window's alone; `permissions.list`, an app's own or any app's for the shell; `permissions.request`, an app's, refused with `missing_user_action` without a user-action token. One new reply, `permissions`. One new error code, `not_linkable`.
@@ -82,7 +82,7 @@ No SDK code, test or example builds a permission prompt, so nothing here changed
 - **Breaking for Rust:** `AgentsAccess` gains `kits` (write `AgentsAccess::default()`), `DecideApproval` gains `remember`, harness-core's `ToolSpec` gains `scope`, and the host's `decide_approval` takes `remember` before the token.
 - **Engine:** pin harness 67c2c14 with this SDK_REF; serve the four calls, answer `not_linkable` for a place that can never be linked, check `authorize_kit` before recording a permission, and pass `remember` to the host. **Window:** call `permissions.grant` and `permissions.revoke` after the person acts; apps that name kits must list them in their manifest. Two things are not settled by this change: how the window learns of a `permissions.request`, and how it mints the token for one (`docs/interfaces/permissions.md`, Open points).
 
-## Unreleased: display widgets, harness at 982d9fa (#55, needs-master)
+## Unreleased: display widgets, harness at 982d9fa (#55)
 
 - **Harness:** `harness-core` and `harness-host` move to 982d9fa (harness #58, merge of 928f2e6): display widgets and session event schema revision 1, additive (tool kind `display`, `tool.result.display`). `SchemaVersion::CURRENT.revision` is now 1. `ToolResult` gains `display`, so a struct literal of it needs `display: None`.
 - **Proto:** `isonomic_proto::agents::display` re-exports the specs (`DisplaySpec`, `DISPLAY_SPECS`, `display_spec`, `display_tool_spec`, `validate`, `display_capable`), and `agents` re-exports `ToolKind`. No new wire types or methods; fixture lines added for a display call, its `shown` and `fallback` results, and `tools.result` on it answering `not_found`.
@@ -110,7 +110,7 @@ Earlier entries: connections follow-ups and tool server connections in `docs/CHA
 - **Docs:** credentials go only in a connection's `secret`, never in its `url`.
 - **Harness:** `harness-core` and `harness-host` move to ef14f17, harness main after its #55: the connected-app tools (`connections`, `connection_read`, `connection_act`) are in harness-toolkit over `services::Connections`, and the chat preset (version 5) allows them in place of `app_read` and `app_act`. No harness-core or host API change. Engines and windows must pin this same rev.
 
-## Unreleased: tool server connections, the model setup, harness at 077909e (needs-master)
+## Unreleased: tool server connections, the model setup, harness at 077909e
 
 **Wire (additive, still version 0):**
 - New interface `connections`, shell only (`auth::Interface::Connections`):

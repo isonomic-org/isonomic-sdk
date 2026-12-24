@@ -12,7 +12,7 @@ use isonomic_reports::filter::{allow_listed, any_log, database_log};
 use isonomic_reports::{Build, Component, Kind, Report, System};
 use serde_json::Value;
 
-const HOME: &str = "/Users/omar";
+const HOME: &str = "/Users/rosa";
 const PROMPT: &str = "Plan one day in Lisbon for my sister's birthday next week";
 const VALUE: &str = "Lisbon with my sister";
 const TOKEN: &str = "iso_tok_7f3a9c21b04e5d6f8a1b2c3d4e5f6a7b";

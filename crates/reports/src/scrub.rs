@@ -300,13 +300,13 @@ fn keys(text: &str) -> String {
 mod tests {
     use super::*;
 
-    const HOME: Option<&str> = Some("/Users/omar");
+    const HOME: Option<&str> = Some("/Users/rosa");
 
     #[test]
     fn home_paths_become_a_tilde() {
         assert_eq!(
             line(
-                "opened /Users/omar/Library/Application Support/Isonomic",
+                "opened /Users/rosa/Library/Application Support/Isonomic",
                 HOME
             ),
             "opened ~/Library/Application Support/Isonomic"

@@ -52,7 +52,7 @@ mod tests {
     const TRACE: &str = "   0: std::backtrace::Backtrace::force_capture
              at /rustc/abc/library/std/src/backtrace.rs:312:13
    1: broker::conn::serve
-             at /Users/omar/Code/isonomic-capsule/crates/broker/src/conn.rs:70:21";
+             at /Users/rosa/Code/isonomic-capsule/crates/broker/src/conn.rs:70:21";
 
     #[test]
     fn frames_keep_functions_and_crate_relative_places_only() {
@@ -67,6 +67,6 @@ mod tests {
 
     #[test]
     fn a_path_without_src_keeps_only_its_file() {
-        assert_eq!(short_path("/Users/omar/x/build.rs:3:1"), "build.rs:3");
+        assert_eq!(short_path("/Users/rosa/x/build.rs:3:1"), "build.rs:3");
     }
 }

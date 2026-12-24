@@ -2,7 +2,7 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive.md`.
 
-## Unreleased: the recovery kit (`identity.kit_*`, needs-master)
+## Unreleased: the recovery kit (`identity.kit_*`)
 
 **Wire (additive, still version 0):**
 - New methods, all shell only: `identity.kit_export { person_asked }`, `identity.kit_restore { kit, words, replace_unused }`, `identity.kit_saved {}` and `identity.kit_status {}`.
@@ -209,7 +209,7 @@ Nothing in the SDK uses these.
 
 The old alias still works. hello-app now uses `isonomic_app::ui` directly.
 
-## Unreleased: the person's Isonomic ID (`identity`, needs-master)
+## Unreleased: the person's Isonomic ID (`identity`)
 
 **Wire (additive, still version 0):** the shell-only interface `identity`. `identity.get {}` answers `identity { id, created }`, and the new error code is `identity_unavailable`. `proto::auth` refuses the interface to every app token. Nothing else about identity is on the wire in version 1 (`docs/interfaces/identity.md`).
 

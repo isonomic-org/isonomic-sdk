@@ -8,7 +8,7 @@
 use isonomic_reports::scrub::line;
 use isonomic_reports::secrets::{secret_key, token_shaped};
 
-const HOME: Option<&str> = Some("/Users/omar");
+const HOME: Option<&str> = Some("/Users/rosa");
 
 #[test]
 fn secret_names_match_in_any_case_and_by_word() {
@@ -185,7 +185,7 @@ fn each_shape_is_removed() {
         ),
         ("/var/home/lena/x /root/.ssh and /root", "~/x ~/.ssh and ~"),
         (
-            "Omar said hi to omar",
+            "Rosa said hi to rosa",
             "[name removed] said hi to [name removed]",
         ),
         ("t eyJhbGciOiJIUzI1NiJ9.e30.c2ln", "t [key removed]"),
