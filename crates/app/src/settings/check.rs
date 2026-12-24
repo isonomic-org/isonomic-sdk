@@ -51,6 +51,17 @@ pub enum PageProblem {
     NoLimit(String),
     /// The page lists this shared page twice.
     TwoShares(String),
+    /// A setting on the page has a check of its own, which page data
+    /// can't carry. Say it with a range, choices or a text limit.
+    HiddenCheck(String),
+    /// An amount whose range is not finite, runs backwards, or steps by 0
+    /// or less.
+    BadRange(String),
+    /// An old (`was`) key that is a listed setting's key, or that two
+    /// settings both list: a reset of one would remove the other's value.
+    SharedOldKey(String),
+    /// An act id with a `/`, which `row_note` keeps for `<id>/ask`.
+    BadActId(String),
 }
 
 /// Everything wrong with `page`, the page of app `app` (its manifest id),
@@ -91,9 +102,17 @@ pub fn check(app: &str, page: &Page, all: &[&dyn AnySetting]) -> Vec<PageProblem
                 {
                     problems.push(P::PickWithDefault(setting.key.into()))
                 }
-                Row::Amount(setting) if setting.range.is_none() => {
-                    problems.push(P::NoRange(setting.key.into()))
-                }
+                Row::Amount(setting) => match setting.range {
+                    None => problems.push(P::NoRange(setting.key.into())),
+                    Some((min, max, step))
+                        if !(min.is_finite() && max.is_finite() && step.is_finite())
+                            || min > max
+                            || step <= 0.0 =>
+                    {
+                        problems.push(P::BadRange(setting.key.into()))
+                    }
+                    Some(_) => {}
+                },
                 Row::Text { setting, limit: 0 } => problems.push(P::NoLimit(setting.key.into())),
                 _ => {}
             }
@@ -107,11 +126,17 @@ pub fn check(app: &str, page: &Page, all: &[&dyn AnySetting]) -> Vec<PageProblem
             if !acts.insert(*id) {
                 problems.push(P::TwoActsOneId(id.to_string()));
             }
+            if id.contains('/') {
+                problems.push(P::BadActId(id.to_string()));
+            }
         }
         let Some(setting) = row.setting() else {
             continue;
         };
         let key = setting.key();
+        if setting.checked() {
+            problems.push(P::HiddenCheck(key.into()));
+        }
         if !shown.insert(key) {
             problems.push(P::TwoRowsOneKey(key.into()));
         }
@@ -137,6 +162,15 @@ pub fn check(app: &str, page: &Page, all: &[&dyn AnySetting]) -> Vec<PageProblem
             problems.push(P::NotOnPage(setting.key().into()));
         }
         check_key(app, *setting, &mut problems);
+    }
+
+    let mut olds = HashSet::new();
+    for setting in all {
+        for old in setting.was() {
+            if listed.contains(old) || !olds.insert(*old) {
+                problems.push(P::SharedOldKey(old.to_string()));
+            }
+        }
     }
     problems
 }

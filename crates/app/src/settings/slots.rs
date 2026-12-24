@@ -136,8 +136,22 @@ impl<T: Value> Slot<T> {
     }
 }
 
-trait AnySlot {
+/// Run with the shown value as JSON each time it changes.
+pub(super) type OnJson = Box<dyn FnMut(&Json, &mut gpui::App)>;
+/// A slot's scope and key.
+pub(super) type Name = (&'static str, &'static str);
+
+pub(super) trait AnySlot {
     fn as_any(&self) -> &dyn Any;
+    fn boxed(&self) -> Box<dyn AnySlot>;
+    /// The setting's old keys.
+    fn was(&self, cx: &gpui::App) -> &'static [&'static str];
+    /// The shown value as JSON; `null` for a pick of none.
+    fn shown_json(&self, cx: &gpui::App) -> Json;
+    fn set_json(&self, value: &Json, cx: &mut gpui::App) -> Result<(), &'static str>;
+    fn reset(&self, cx: &mut gpui::App);
+    fn failed<'a>(&self, cx: &'a gpui::App) -> Option<&'a str>;
+    fn observe(&self, cx: &mut gpui::App, f: OnJson) -> Subscription;
     fn take(&self, kept: Option<&Json>, cx: &mut gpui::App);
     /// A new keeper: take what it holds (under the key or an old one),
     /// and send a choice in flight again, to it.
@@ -147,6 +161,30 @@ trait AnySlot {
 impl<T: Value> AnySlot for Entity<Slot<T>> {
     fn as_any(&self) -> &dyn Any {
         self
+    }
+    fn boxed(&self) -> Box<dyn AnySlot> {
+        Box::new(self.clone())
+    }
+    fn was(&self, cx: &gpui::App) -> &'static [&'static str] {
+        self.read(cx).setting.was
+    }
+    fn shown_json(&self, cx: &gpui::App) -> Json {
+        self.read(cx).shown().write()
+    }
+    fn set_json(&self, value: &Json, cx: &mut gpui::App) -> Result<(), &'static str> {
+        let setting = self.read(cx).setting;
+        super::AnySetting::set_json(&setting, value, cx)
+    }
+    fn reset(&self, cx: &mut gpui::App) {
+        let setting = self.read(cx).setting;
+        want(&setting, None, cx)
+    }
+    fn failed<'a>(&self, cx: &'a gpui::App) -> Option<&'a str> {
+        self.read(cx).failed()
+    }
+    fn observe(&self, cx: &mut gpui::App, mut f: OnJson) -> Subscription {
+        let setting = self.read(cx).setting;
+        observe(&setting, cx, move |value, cx| f(&value.write(), cx))
     }
     fn swap(&self, keeper: &dyn Keeper, cx: &mut gpui::App) {
         let setting = self.read(cx).setting;
@@ -213,6 +251,52 @@ fn load<T: Value>(setting: &Setting<T>, keeper: &dyn Keeper) -> Option<Json> {
     let keys = std::iter::once(&setting.key).chain(setting.was);
     let mut found = keys.filter_map(|key| keeper.load(setting.scope, key));
     found.find(|kept| T::read(kept).is_some_and(|v| setting.allows(&v).is_ok()))
+}
+
+/// The slot of `key` in `scope`, if one was made, with its names.
+pub(super) fn find(scope: &str, key: &str, cx: &gpui::App) -> Option<(Name, Box<dyn AnySlot>)> {
+    let slots = cx.try_global::<Slots>()?;
+    let (name, slot) = slots
+        .slots
+        .iter()
+        .find(|((s, k), _)| *s == scope && *k == key)?;
+    Some((*name, slot.boxed()))
+}
+
+/// The old keys of `key` a reset may remove: those that hold a value and
+/// that no other setting of the scope has as its key or old key.
+fn old_keys(
+    scope: &'static str,
+    key: &'static str,
+    was: &'static [&'static str],
+    keeper: &dyn Keeper,
+    cx: &gpui::App,
+) -> Vec<&'static str> {
+    let Some(slots) = cx.try_global::<Slots>() else {
+        return vec![];
+    };
+    let others: Vec<_> = (slots.slots.iter())
+        .filter(|((s, k), _)| *s == scope && *k != key)
+        .map(|((_, k), slot)| (*k, slot.was(cx)))
+        .collect();
+    let used = |old: &str| {
+        others
+            .iter()
+            .any(|(k, was)| *k == old || was.contains(&old))
+    };
+    (was.iter().copied())
+        .filter(|old| !used(old) && keeper.load(scope, old).is_some())
+        .collect()
+}
+
+/// Why the last change of the slot named `name` was not kept.
+pub(super) fn failed_of(name: Name, cx: &gpui::App) -> Option<&str> {
+    cx.try_global::<Slots>()?.slots.get(&name)?.failed(cx)
+}
+
+/// The slot named `name`.
+pub(super) fn get(name: Name, cx: &gpui::App) -> Option<Box<dyn AnySlot>> {
+    Some(cx.try_global::<Slots>()?.slots.get(&name)?.boxed())
 }
 
 /// Whether [`init`] has run in this app.
@@ -336,7 +420,7 @@ pub(super) fn want<T: Value>(setting: &Setting<T>, value: Option<T>, cx: &mut gp
     if !start {
         return;
     }
-    let (scope, key) = (setting.scope, setting.key);
+    let (scope, key, was) = (setting.scope, setting.key, setting.was);
     cx.spawn(async move |cx: &mut AsyncApp| loop {
         // The keeper of now: `init` may have swapped it since the last pass.
         let (asked, heard, value, keeper) = cx.update(|cx| {
@@ -345,7 +429,18 @@ pub(super) fn want<T: Value>(setting: &Setting<T>, value: Option<T>, cx: &mut gp
             (c.asked, c.heard, c.wanted.clone().flatten(), keeper)
         });
         let kept = value.as_ref().map(Value::write);
-        let answer = keeper.keep(scope, key, kept).await;
+        let reset = kept.is_none();
+        let mut answer = keeper.keep(scope, key, kept).await;
+        if reset && answer.is_ok() {
+            // An old key would be read again at the next start. Only one
+            // that holds something and that no other setting reads.
+            let olds = cx.update(|cx| old_keys(scope, key, was, &*keeper, cx));
+            for old in olds {
+                if let Err(why) = keeper.keep(scope, old, None).await {
+                    answer = Err(why);
+                }
+            }
+        }
         let more = cx.update(|cx| {
             slot.update(cx, |c, cx| {
                 if c.asked != asked {

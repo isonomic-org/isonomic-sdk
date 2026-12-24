@@ -36,12 +36,15 @@
 //! See `docs/guide/app-settings.md`.
 
 mod check;
+mod data;
+mod named;
 mod page;
 mod slots;
 mod value;
 
 pub use check::{check, PageProblem, DRAWN_BY_THE_WINDOW, RESERVED_WORDS};
-pub use page::{Choice, ChoiceStyle, Group, ModelKind, Page, Row, Shared};
+pub use named::{named, Named};
+pub use page::{Ask, Choice, ChoiceStyle, Group, ModelKind, Page, Row, Shared};
 pub use slots::{add, changed, init, started, Answer, Keeper, LocalKeeper, ScriptedKeeper};
 pub use value::{Control, Time, Value};
 
@@ -76,9 +79,12 @@ pub struct Setting<T: Value> {
     /// Old keys read when the key holds nothing.
     pub was: &'static [&'static str],
     /// Refuses a value before anything is sent, and a kept one on read.
-    pub check: fn(&T) -> Result<(), &'static str>,
+    check: fn(&T) -> Result<(), &'static str>,
     /// For a number: the lowest, the highest, and the step of its control.
     pub range: Option<(f64, f64, f64)>,
+    /// Whether [`check`](Self::check) was set: a page can't carry a
+    /// function, so `check_page` refuses such a setting on a page.
+    checked: bool,
 }
 
 impl<T: Value> Clone for Setting<T> {
@@ -106,6 +112,7 @@ impl<T: Value> Setting<T> {
             was: &[],
             check: |_| Ok(()),
             range: None,
+            checked: false,
         }
     }
     /// Whose setting this is: the app's manifest id.
@@ -125,8 +132,12 @@ impl<T: Value> Setting<T> {
         self.was = was;
         self
     }
+    /// A check of the setting's own. Only for the window's settings: one
+    /// on an app's page can't be carried as data, so `check_page` refuses
+    /// it there; use a range, choices or a text limit instead.
     pub const fn check(mut self, check: fn(&T) -> Result<(), &'static str>) -> Self {
         self.check = check;
+        self.checked = true;
         self
     }
 
@@ -200,6 +211,10 @@ pub trait AnySetting: Sync {
     fn title(&self) -> &'static str;
     fn help(&self) -> &'static str;
     fn words(&self) -> &'static [&'static str];
+    /// Old keys read while the key holds nothing.
+    fn was(&self) -> &'static [&'static str];
+    /// Whether the setting has a check of its own ([`Setting::check`]).
+    fn checked(&self) -> bool;
     /// Whether `sought` (lower case) is in the title, help or words.
     fn matches(&self, sought: &str) -> bool;
     fn control(&self) -> Control;
@@ -231,6 +246,12 @@ impl<T: Value> AnySetting for Setting<T> {
     }
     fn words(&self) -> &'static [&'static str] {
         self.words
+    }
+    fn was(&self) -> &'static [&'static str] {
+        self.was
+    }
+    fn checked(&self) -> bool {
+        self.checked
     }
     fn matches(&self, sought: &str) -> bool {
         let has = |t: &str| t.to_lowercase().contains(sought);

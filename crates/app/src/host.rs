@@ -127,6 +127,12 @@ impl Registration {
         self.settings.as_ref()
     }
 
+    /// The app's settings page as plain data, as the window draws it
+    /// ([`Page::data`]).
+    pub fn page_data(&self) -> Option<isonomic_proto::settings_page::PageData> {
+        self.settings.as_ref().map(Page::data)
+    }
+
     /// Every setting the app keeps ([`App::all_settings`]).
     pub fn all_settings(&self) -> &'static [&'static dyn AnySetting] {
         self.all_settings

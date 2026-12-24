@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "line": "Notes you write and keep.",
+  "groups": [
+    {
+      "title": "Writing",
+      "note": "How a note looks while you write it.",
+      "rows": [
+        { "kind": "switch", "key": "spell", "title": "Check spelling", "help": "Marks words it does not know.", "words": ["typo"], "default": true, "was": ["spelling"] },
+        { "kind": "choice", "key": "theme", "title": "Theme", "default": "auto", "style": "segmented", "choices": [{ "value": "auto", "label": "Auto" }, { "value": "dark", "label": "Dark" }] },
+        { "kind": "time", "key": "remind", "title": "Remind me at", "default": "07:30" },
+        { "kind": "amount", "key": "size", "title": "Text size", "default": 14.0, "min": 10.0, "max": 24.0, "step": 0.5 },
+        { "kind": "text", "key": "sign", "title": "Signature", "default": "", "limit": 80 },
+        { "kind": "model", "key": "model", "title": "Model", "capability": "chat", "empty": "Recommended" },
+        { "kind": "list", "key": "book", "title": "Notebook", "options": "books" },
+        { "kind": "with", "key": "sync", "title": "Sync", "default": false, "rows": [
+          { "kind": "switch", "key": "sync_photos", "title": "Photos too", "default": false }
+        ] }
+      ]
+    },
+    {
+      "title": "Your notes",
+      "rows": [
+        { "kind": "link", "title": "Folders", "note": "Where notes are kept.", "link": "folders" },
+        { "kind": "act", "id": "delete_all", "title": "Delete all notes", "button": "Delete all", "ask": { "title": "Delete all notes?", "body": "Every note is removed.", "button": "Delete all" } }
+      ]
+    }
+  ],
+  "shares": ["models", "shortcuts"],
+  "last": { "title": "About", "rows": [{ "kind": "act", "id": "export", "title": "Export", "note": "A folder of files.", "button": "Export" }] }
+}
