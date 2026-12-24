@@ -29,6 +29,7 @@
 mod context;
 mod host;
 mod requests;
+pub mod settings;
 pub mod shell;
 #[cfg(feature = "test-support")]
 pub mod testing;
@@ -76,7 +77,7 @@ pub use isonomic_proto::manifest::{BlobAccess, ConnectionAccess, ModelAccess, Sc
 pub use isonomic_proto::{Capabilities, Manifest};
 pub use requests::{
     OpenFiles, OpenedFile, Problem, RecordedRequests, SaveFile, WindowRequest, WindowRequests,
-    MAX_OPENED_FILE, REPORT_INTERVAL,
+    MAX_OPENED_FILE, OWN_PAGE, REPORT_INTERVAL,
 };
 pub use shell::{Shell, Sidebar};
 pub use user_action::{ShellUserActions, UserActionError, UserActionFuture, UserActionSource};
@@ -131,6 +132,42 @@ pub trait App: 'static {
     where
         Self: Sized,
     {
+    }
+
+    /// The app's page in Settings, under Apps: plain data over its
+    /// setting constants, read once by [`register`] so the window can draw
+    /// and search it before the app is built. `None`, the default, and
+    /// the app has no page of its own. See [`settings`].
+    fn settings() -> Option<settings::Page> {
+        None
+    }
+
+    /// Every setting the app keeps (its `ALL`): the window makes their
+    /// slots at register, and `check_page` holds the page to it.
+    fn all_settings() -> &'static [&'static dyn settings::AnySetting] {
+        &[]
+    }
+
+    /// The items of the page's [`settings::Row::List`] named `id`.
+    fn options(&mut self, _id: &str, _cx: &mut gpui::Context<Self>) -> Vec<settings::Choice>
+    where
+        Self: Sized,
+    {
+        vec![]
+    }
+
+    /// Run the page's [`settings::Row::Act`] named `id`: the person
+    /// pressed its button. The window builds the app first if it is not.
+    fn run_act(&mut self, _id: &str, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// A live second line for the page's row named `id` (an act's id),
+    /// such as "42 chats". `None` keeps the row's own note.
+    fn row_note(&self, _id: &str) -> Option<String> {
+        None
     }
 
     /// The tab is about to be unloaded to free memory. Everything the user

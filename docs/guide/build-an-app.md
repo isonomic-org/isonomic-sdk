@@ -102,7 +102,7 @@ impl App for Hello {
   | `blobs` | `.blobs()` | Bytes by handle: attachments, images, exports |
   | `events` | `.events()` | Live messages between the app's own tabs and windows |
   | `memory` | `.memory()` | What the person asked Isonomic to remember: list, search, follow changes |
-- `cx.settings()`: the app's own settings, plain JSON values keyed by name. No app sees another's.
+- `cx.settings()`: the app's own settings, plain JSON values keyed by name. No app sees another's. Its settings page and live setting constants: `docs/guide/app-settings.md`.
 - `cx.set_attention(Attention::Dot)` or `Attention::Count(n)`: the dot on the rail.
 
 Calls are async. The client's connection runs on its own Tokio task; its methods and streams can be awaited from GPUI's executor, so a view does its work in `cx.spawn`:

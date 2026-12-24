@@ -30,7 +30,9 @@ pub enum WindowRequest {
     OpenLink { url: String },
     /// Open a page of the window's Settings, by its key (`voice`,
     /// `models`, `account`, ...). `false` for a page the window does not
-    /// have.
+    /// have. [`OWN_PAGE`] (`app`) is the page of the app that asks, its
+    /// [`App::settings`](crate::App::settings); an app cannot name
+    /// another app's page (`app/<id>` is refused).
     OpenSettings { page: String },
     /// Save a file the app made. The window asks the person where, with
     /// `name` filled in, and writes it; the app never learns the path. The
@@ -44,6 +46,18 @@ pub enum WindowRequest {
     OpenFiles(OpenFiles),
 }
 
+/// The [`WindowRequest::OpenSettings`] page that is the asking app's own.
+pub const OWN_PAGE: &str = "app";
+
+impl WindowRequest {
+    /// Open the asking app's own page in Settings.
+    pub fn open_own_settings() -> Self {
+        Self::OpenSettings {
+            page: OWN_PAGE.to_string(),
+        }
+    }
+}
+
 /// The largest file the window hands an app, and the largest it saves:
 /// 256 MiB. Bigger ones are left out of a pick, and a bigger save is
 /// refused (`false`).
@@ -54,11 +68,13 @@ impl WindowRequest {
     /// `OpenLink` that is not an `isonomic://` link and for a `SaveFile`
     /// over [`MAX_OPENED_FILE`]. [`AppContext::request`](crate::AppContext::request)
     /// checks it before the window sees the request; a window handling
-    /// requests from elsewhere checks it too.
+    /// requests from elsewhere checks it too. Also `false` for an
+    /// `OpenSettings` that names another app's page.
     pub fn allowed(&self) -> bool {
         match self {
             Self::OpenLink { url } => url.starts_with("isonomic://"),
             Self::SaveFile(file) => file.data.len() <= MAX_OPENED_FILE,
+            Self::OpenSettings { page } => !page.starts_with("app/"),
             _ => true,
         }
     }
