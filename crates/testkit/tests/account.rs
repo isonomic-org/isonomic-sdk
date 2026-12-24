@@ -271,22 +271,19 @@ async fn a_pairing_code_brings_a_local_computer_in() {
 }
 
 #[tokio::test]
-async fn signing_out_needs_a_saved_kit_on_the_only_computer() {
+async fn an_email_account_signs_out_of_its_only_computer_without_a_kit() {
     let (engine, shell) = online();
     let account = shell.account();
+    // Not signed in: nothing to sign out of.
     assert_eq!(
         code(account.sign_out(true).await),
         ErrorCode::AccountRefused
     );
     let (challenge, _) = verified(&account, "name@example.com").await;
     account.email_create(&challenge).await.unwrap();
-    assert_eq!(
-        code(account.sign_out(true).await),
-        ErrorCode::AccountRefused
-    );
-    shell.kit_export(true).await.unwrap();
-    shell.kit_saved().await.unwrap();
-    // Signing out works with "Only this device" on.
+    // No recovery kit was ever saved, and this is the only computer: the
+    // person gets back in with their email. Works with "Only this device"
+    // on.
     engine.models().set_remote_enabled(false);
     let local = account.sign_out(true).await.unwrap();
     assert_eq!(

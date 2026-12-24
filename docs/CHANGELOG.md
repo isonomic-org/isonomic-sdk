@@ -2,6 +2,11 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: signing out of the only computer needs no recovery kit
+
+**Rule change, no new shape (needs-master).** `account.sign_out` is no longer refused on the only computer of an account whose recovery kit was never saved: the kit is not shown any more, and an email account signs in again with its email (a wallet account with its wallet, as before). The test engine follows; `docs/interfaces/account.md` is corrected, and fixture id 756 stays frozen as a shape only.
+
+- **Engine:** drop the "save your recovery kit first" refusal on `sign_out`. **Window:** no kit step before signing out.
 ## Unreleased: open links and Settings pages, save and open files through the window
 
 **App crate only; no wire change.** `WindowRequest` gains `OpenLink { url }`, `OpenSettings { page }`, `SaveFile(SaveFile)` and `OpenFiles(OpenFiles)`; `App::files_opened(tag, files, cx)` (default does nothing) takes what the person picked, as `Vec<OpenedFile>`, routed by `LoadedApp::files_opened`; `MAX_OPENED_FILE` (256 MiB). `OpenLink` takes only `isonomic://` links. `docs/guide/window-requests.md`.
