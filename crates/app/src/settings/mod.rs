@@ -56,7 +56,10 @@ use isonomic_ui::{self as gpui, Subscription};
 /// [`scope`](Setting::scope).
 pub const WINDOW: &str = "";
 
-/// Everything there is to say about one setting, in one constant.
+/// Everything there is to say about one setting, in one constant. Made
+/// with [`Setting::new`] and the builders, so a field added later breaks
+/// no app.
+#[non_exhaustive]
 pub struct Setting<T: Value> {
     /// The key it is kept under, unique in its scope.
     pub key: &'static str,
@@ -130,6 +133,9 @@ impl<T: Value> Setting<T> {
     /// Whether `value` may be kept: its own check, then the range.
     pub fn allows(&self, value: &T) -> Result<(), &'static str> {
         (self.check)(value)?;
+        if value.number().is_some_and(|n| !n.is_finite()) {
+            return Err("That is not a number.");
+        }
         match (self.range, value.number()) {
             (Some((low, high, _)), Some(n)) if !(low..=high).contains(&n) => {
                 Err("That is out of range.")
@@ -202,7 +208,7 @@ pub trait AnySetting: Sync {
     fn accepts(&self, kept: &Json) -> bool;
     /// The shown value as JSON; `None` while it is the default.
     fn get_json(&self, cx: &gpui::App) -> Option<Json>;
-    /// Change it from JSON, as a row of any type does.
+    /// Change it from JSON, as a row of any type does; `null` is a reset.
     fn set_json(&self, value: &Json, cx: &mut gpui::App) -> Result<(), &'static str>;
     fn reset(&self, cx: &mut gpui::App);
     fn failed<'a>(&self, cx: &'a gpui::App) -> Option<&'a str>;
@@ -247,6 +253,10 @@ impl<T: Value> AnySetting for Setting<T> {
         (shown != (self.default)()).then(|| shown.write())
     }
     fn set_json(&self, value: &Json, cx: &mut gpui::App) -> Result<(), &'static str> {
+        if value.is_null() {
+            Setting::reset(self, cx);
+            return Ok(());
+        }
         let value = T::read(value).ok_or("That is not a value this setting takes.")?;
         self.set(value, cx)
     }

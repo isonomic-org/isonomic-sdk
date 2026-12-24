@@ -51,7 +51,9 @@ WRAP.observe(cx, |wrap, cx| relayout(*wrap, cx)).detach();
 
 The value shown is the person's latest choice, else what the keeper last said, else the default. A change shows in the same frame in every view that reads it, yours and the Settings page, and no other view draws again. One write per key is in flight; a drag of a slider writes the last value, not every step. A refused write puts the old value back, and `failed(cx)` gives the reason until the next change.
 
-The window starts the slots (`settings::init` with its keeper, then `settings::add` for each app's list, which `Registration::add_settings` does) and passes on changes made elsewhere with `settings::changed`. Today's keeper is `LocalKeeper` over the window's settings store; tests use `ScriptedKeeper`, which can hold or refuse a write.
+`Page`, `Group` and `Setting` are made with their constructors and builders, so a field added later breaks no app.
+
+The window starts the slots (`settings::init` with its keeper, before any app is registered or built; calling it again only swaps the keeper and keeps every slot, then `settings::add` for each app's list, which `Registration::add_settings` does) and passes on changes made elsewhere with `settings::changed`. Today's keeper is `LocalKeeper` over the window's settings store; tests use `ScriptedKeeper`, which can hold or refuse a write.
 
 ## The page
 
@@ -59,24 +61,22 @@ The window starts the slots (`settings::init` with its keeper, then `settings::a
 use isonomic_app::settings::{ChoiceStyle, Group, ModelKind, Page, Row, Shared};
 
 fn settings() -> Option<Page> {
-    Some(Page {
-        line: "Notes you write and keep.",
-        groups: vec![Group {
-            title: "Writing",
-            note: None,
-            rows: vec![
-                Row::Switch(&SPELL),
-                Row::choice(&WRAP, ChoiceStyle::Segmented),
-                Row::Amount(&SIZE),
-            ],
-        }],
-        shares: vec![Shared::Models],
-        last: Some(Group {
-            title: "Your notes",
-            note: None,
-            rows: vec![Row::Act { id: "delete-all", title: "Delete all notes", note: None, button: "Delete all" }],
-        }),
-    })
+    Some(
+        Page::new("Notes you write and keep.")
+            .group(Group::new(
+                "Writing",
+                vec![
+                    Row::Switch(&SPELL),
+                    Row::choice(&WRAP, ChoiceStyle::Segmented),
+                    Row::Amount(&SIZE),
+                ],
+            ))
+            .shares(&[Shared::Models])
+            .last(Group::new(
+                "Your notes",
+                vec![Row::Act { id: "delete-all", title: "Delete all notes", note: None, button: "Delete all" }],
+            )),
+    )
 }
 ```
 
@@ -85,8 +85,8 @@ fn settings() -> Option<Page> {
 | `Switch(&S)` | A switch |
 | `Row::choice(&S, style)` | A `choices!` setting, segmented or a dropdown |
 | `Time(&S)`, `Amount(&S)` | A time of day; a number within the setting's range |
-| `Text { setting, limit }` | Text of at most `limit` characters |
-| `Model { setting, kind, empty }` | A model the window lists, of `kind`; none reads `empty` ("Recommended") |
+| `Text { setting, limit }` | Text of at most `limit` characters; the window refuses more |
+| `Model { setting, kind, empty }` | A model the window lists, of `kind`; none reads `empty` ("Recommended"). The setting's default is none |
 | `List { setting, options }` | One of the items `App::options(options)` gives |
 | `With { switch, rows }` | A switch, and `rows` shown only while it is on |
 | `Link { title, note, link }` | A deep link into your app |
@@ -104,14 +104,14 @@ What an app can reach (linked folders, web access, remembered approvals) is draw
 | `fn all_settings() -> &'static [&'static dyn AnySetting]` | Empty. Return your `ALL` |
 | `fn options(&mut self, id, cx) -> Vec<Choice>` | Empty |
 | `fn run_act(&mut self, id, window, cx)` | Does nothing |
-| `fn row_note(&self, id) -> Option<String>` | `None` |
+| `fn row_note(&self, id, cx) -> Option<String>` | `None` |
 
 `register` reads `settings()` and `all_settings()` once, so the window draws and searches your page while your app is not built. Lists, acts and notes need your app: the window builds it first. `Registration::settings()` gives the page; `LoadedApp::options`, `run_act` and `row_note` reach the built app.
 
-To open your page from inside the app, ask `cx.request(WindowRequest::open_own_settings())` (`OpenSettings { page: "app" }`). An app cannot name another app's page.
+To open your page from inside the app, ask `cx.request(WindowRequest::open_own_settings())` (`OpenSettings { page: "app" }`). An app cannot name another app's page: a page key with `/` or `.` in it is refused.
 
 ## Testing
 
-Call `isonomic_app::testing::check_page::<YourApp>()` in your tests. It fails on two rows with one key, a constant in `ALL` on no row (or on a row and not in `ALL`), an empty title, a key with `workspace`, `account` or `device` in it, a title the window draws itself, a constant of another scope, a choice row over a setting that is not a `choices!` type, and two acts with one id. `settings::check` gives the same list without failing.
+Call `isonomic_app::testing::check_page::<YourApp>()` in your tests. It fails on two rows with one key, a constant in `ALL` on no row (or on a row and not in `ALL`), an empty title, a key with `workspace`, `account` or `device` in it, a title the window draws itself, a constant of another scope, two constants with one key, a choice row over a setting that is not a `choices!` type, a model or list row whose default is not none, an amount row with no range, a text row with a limit of 0, a shared page listed twice, and two acts with one id. `settings::check` gives the same list without failing.
 
 `TestHost::open` starts the slots over the host's `settings()` store and adds your `ALL`, so a value set in the store before opening is what your app reads.

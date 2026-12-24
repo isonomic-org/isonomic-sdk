@@ -7,7 +7,7 @@ Some things only the window may do. An app asks with `cx.request(request)`, whic
 | `InstallModel { model }` | Runs its download step with the person. The model's state in `models.info` shows the outcome. |
 | `Report(Problem)` | Scrubs and shows the problem-report notice. Use `cx.report(problem)`, which keeps to one a minute. |
 | `OpenLink { url }` | Routes a deep link, usually another app's (`isonomic://chat/threads/t-1`), to the app it names and opens its tab, as for a global search hit. Only `isonomic://` links: `false` for any other scheme and when no app takes it, so an app cannot send anything out this way. |
-| `OpenSettings { page }` | Opens a page of its Settings by key (`voice`, `models`, `account`). `false` for a page it does not have. `app` (`WindowRequest::open_own_settings()`) is the asking app's own page; `app/<id>` is refused. See `app-settings.md`. |
+| `OpenSettings { page }` | Opens a page of its Settings by key (`voice`, `models`, `account`). `false` for a page it does not have. `app` (`WindowRequest::open_own_settings()`) is the asking app's own page; a key with `/` or `.` (another app's page) is refused. See `app-settings.md`. |
 | `SaveFile(SaveFile { name, content_type, data })` | Asks the person where, with `name` filled in, and writes the bytes. The window shows the outcome; a cancel writes nothing. The app never learns the path. |
 | `OpenFiles(OpenFiles { tag, types, multiple })` | Shows its open dialog for `types` (media types or extensions, empty for any) and hands what the person picked to `App::files_opened(tag, files, cx)`, an empty list when they cancel, at most one file when `multiple` is `false`. The app never learns the paths. |
 

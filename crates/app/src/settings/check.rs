@@ -40,6 +40,17 @@ pub enum PageProblem {
     NotAChoice(String),
     /// Two act rows with this id.
     TwoActsOneId(String),
+    /// Two settings in the app's list with this key.
+    TwoSettingsOneKey(String),
+    /// A model or list row over a setting whose default is not none: a
+    /// pick of none removes the key, so it would read as the default.
+    PickWithDefault(String),
+    /// An amount row over a setting with no [`range`](super::Setting::range).
+    NoRange(String),
+    /// A text row with a limit of 0.
+    NoLimit(String),
+    /// The page lists this shared page twice.
+    TwoShares(String),
 }
 
 /// Everything wrong with `page`, the page of app `app` (its manifest id),
@@ -71,10 +82,20 @@ pub fn check(app: &str, page: &Page, all: &[&dyn AnySetting]) -> Vec<PageProblem
             if drawn_by_window(title) {
                 problems.push(P::DrawnByTheWindow(title.into()));
             }
-            if let Row::Choice { setting, .. } = row {
-                if !matches!(setting.control(), Control::Choice(_)) {
-                    problems.push(P::NotAChoice(setting.key().into()));
+            match row {
+                Row::Choice { setting, .. } if !matches!(setting.control(), Control::Choice(_)) => {
+                    problems.push(P::NotAChoice(setting.key().into()))
                 }
+                Row::Model { setting, .. } | Row::List { setting, .. }
+                    if !setting.default_json().is_null() =>
+                {
+                    problems.push(P::PickWithDefault(setting.key.into()))
+                }
+                Row::Amount(setting) if setting.range.is_none() => {
+                    problems.push(P::NoRange(setting.key.into()))
+                }
+                Row::Text { setting, limit: 0 } => problems.push(P::NoLimit(setting.key.into())),
+                _ => {}
             }
         }
     }
@@ -100,7 +121,18 @@ pub fn check(app: &str, page: &Page, all: &[&dyn AnySetting]) -> Vec<PageProblem
         }
     }
 
+    let mut shares = HashSet::new();
+    for share in &page.shares {
+        if !shares.insert(share) {
+            problems.push(P::TwoShares(format!("{share:?}")));
+        }
+    }
+
+    let mut listed = HashSet::new();
     for setting in all {
+        if !listed.insert(setting.key()) {
+            problems.push(P::TwoSettingsOneKey(setting.key().into()));
+        }
         if !shown.contains(setting.key()) {
             problems.push(P::NotOnPage(setting.key().into()));
         }

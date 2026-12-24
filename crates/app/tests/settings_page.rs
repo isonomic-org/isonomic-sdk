@@ -41,35 +41,32 @@ const ALL: &[&dyn AnySetting] = &[
 ];
 
 fn page() -> Page {
-    Page {
-        line: "Notes you write and keep.",
-        groups: vec![
-            Group {
-                title: "Writing",
-                note: None,
-                rows: vec![
-                    Row::Switch(&SPELL),
-                    Row::choice(&WRAP, ChoiceStyle::Segmented),
-                    Row::Amount(&SIZE),
-                    Row::Text {
-                        setting: &FOOTER,
-                        limit: 200,
-                    },
-                    Row::Model {
-                        setting: &MODEL,
-                        kind: ModelKind::Chat,
-                        empty: "Recommended",
-                    },
-                    Row::List {
-                        setting: &BOOK,
-                        options: "books",
-                    },
-                ],
-            },
-            Group {
-                title: "Every day",
-                note: Some("Sent on this computer."),
-                rows: vec![
+    Page::new("Notes you write and keep.")
+        .group(Group::new(
+            "Writing",
+            vec![
+                Row::Switch(&SPELL),
+                Row::choice(&WRAP, ChoiceStyle::Segmented),
+                Row::Amount(&SIZE),
+                Row::Text {
+                    setting: &FOOTER,
+                    limit: 200,
+                },
+                Row::Model {
+                    setting: &MODEL,
+                    kind: ModelKind::Chat,
+                    empty: "Recommended",
+                },
+                Row::List {
+                    setting: &BOOK,
+                    options: "books",
+                },
+            ],
+        ))
+        .group(
+            Group::new(
+                "Every day",
+                vec![
                     Row::With {
                         switch: &DIGEST,
                         rows: vec![Row::Time(&DIGEST_AT)],
@@ -80,20 +77,19 @@ fn page() -> Page {
                         link: "isonomic://notes/templates",
                     },
                 ],
-            },
-        ],
-        shares: vec![Shared::Models, Shared::SaveFolder],
-        last: Some(Group {
-            title: "Your notes",
-            note: None,
-            rows: vec![Row::Act {
+            )
+            .note("Sent on this computer."),
+        )
+        .shares(&[Shared::Models, Shared::SaveFolder])
+        .last(Group::new(
+            "Your notes",
+            vec![Row::Act {
                 id: "delete-all",
                 title: "Delete all notes",
                 note: None,
                 button: "Delete all",
             }],
-        }),
-    }
+        ))
 }
 
 fn manifest(id: &str) -> Manifest {
@@ -153,7 +149,7 @@ impl App for Notes {
         self.count = 0;
         cx.notify();
     }
-    fn row_note(&self, id: &str) -> Option<String> {
+    fn row_note(&self, id: &str, _: &ui::App) -> Option<String> {
         (id == "delete-all").then(|| format!("{} notes", self.count))
     }
 }
@@ -345,4 +341,33 @@ fn lists_acts_and_notes_reach_the_app_once_built(cx: &mut ui::TestAppContext) {
         Some(json!("off")),
         "kept in its scope"
     );
+}
+
+#[test]
+fn check_page_fails_on_rows_the_window_could_not_draw_right() {
+    const PICKED: Setting<Option<String>> =
+        Setting::new("notes.picked", "Picked", || Some("a".into())).scope(NOTES);
+    const LOOSE: Setting<f64> = Setting::new("notes.loose", "Loose", || 1.0).scope(NOTES);
+    let mut page = page().shares(&[Shared::Models]);
+    page.groups[0].rows.push(Row::List {
+        setting: &PICKED,
+        options: "books",
+    });
+    page.groups[0].rows.push(Row::Amount(&LOOSE));
+    page.groups[0].rows.push(Row::Text {
+        setting: &FOOTER,
+        limit: 0,
+    });
+    let mut all = ALL.to_vec();
+    all.extend([&PICKED as &dyn AnySetting, &LOOSE, &SPELL]);
+    let found = problems(&page, &all);
+    for want in [
+        PageProblem::PickWithDefault("notes.picked".into()),
+        PageProblem::NoRange("notes.loose".into()),
+        PageProblem::NoLimit("notes.footer".into()),
+        PageProblem::TwoShares("Models".into()),
+        PageProblem::TwoSettingsOneKey("notes.spell".into()),
+    ] {
+        assert!(found.contains(&want), "{want:?} not in {found:?}");
+    }
 }

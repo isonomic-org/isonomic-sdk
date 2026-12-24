@@ -264,3 +264,75 @@ fn the_window_and_an_app_with_one_key_never_touch(cx: &mut TestAppContext) {
     assert_eq!(scopes[NOTES], Some(json!(false)));
     assert_eq!(scopes[""], Some(json!(true)));
 }
+
+#[ui::test]
+fn a_kept_value_is_what_a_later_refusal_puts_back(cx: &mut TestAppContext) {
+    let keeper = start(cx);
+    slow(&keeper, cx);
+    cx.update(|cx| SIZE.set(20.0, cx).unwrap());
+    cx.run_until_parked(); // 20 is in flight
+    cx.update(|cx| SIZE.set(25.0, cx).unwrap());
+    *keeper.refuse.borrow_mut() = Some("No.".into());
+    settle(cx);
+    cx.update(|cx| {
+        assert_eq!(SIZE.get(cx), 20.0, "20 was kept, 25 was refused");
+        assert_eq!(SIZE.failed(cx), Some("No."));
+    });
+}
+
+#[ui::test]
+fn a_pick_of_none_shows_and_keeps_the_default(cx: &mut TestAppContext) {
+    const PICK: Setting<Option<String>> =
+        Setting::new("notes.pick", "Pick", || Some("a".into())).scope(NOTES);
+    let keeper = start(cx);
+    cx.update(|cx| {
+        PICK.set(Some("b".into()), cx).unwrap();
+        PICK.set(None, cx).unwrap();
+        assert_eq!(PICK.get(cx), Some("a".into()), "none is the default");
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        keeper.calls.borrow().last().unwrap().2,
+        None,
+        "the key is removed"
+    );
+    cx.update(|cx| {
+        PICK.set(Some("b".into()), cx).unwrap();
+        AnySetting::set_json(&PICK, &json!(null), cx).unwrap();
+        assert_eq!(PICK.get(cx), Some("a".into()), "null from a row is a reset");
+        assert!(SIZE.set(f64::NAN, cx).is_err());
+        assert!(SIZE.set(f64::INFINITY, cx).is_err());
+    });
+}
+
+#[ui::test]
+fn a_new_keeper_keeps_the_slots_and_a_change_before_a_slot_is_not_lost(cx: &mut TestAppContext) {
+    let first = start(cx);
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let s = seen.clone();
+    let _sub = cx.update(|cx| SPELL.observe(cx, move |v, _| s.borrow_mut().push(*v)));
+    let second = Rc::new(ScriptedKeeper::default());
+    second
+        .kept
+        .borrow_mut()
+        .insert((NOTES.into(), "notes.spell".into()), json!(false));
+    let given = second.clone();
+    cx.update(|cx| settings::init(given, cx));
+    cx.run_until_parked();
+    assert_eq!(*seen.borrow(), [false], "the subscription still hears");
+    cx.update(|cx| SPELL.set(true, cx).unwrap());
+    cx.run_until_parked();
+    assert!(first.calls.borrow().is_empty());
+    assert_eq!(
+        second.calls.borrow().len(),
+        1,
+        "writes go to the new keeper"
+    );
+
+    const LATE: Setting<bool> = Setting::new("notes.late", "Late", || false).scope(NOTES);
+    cx.update(|cx| {
+        settings::changed(NOTES, "notes.late", Some(&json!(true)), cx);
+        settings::add(&[&LATE], cx);
+        assert!(LATE.get(cx), "the change heard before the slot was made");
+    });
+}

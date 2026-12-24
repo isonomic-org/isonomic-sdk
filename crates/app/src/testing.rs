@@ -384,13 +384,7 @@ pub fn wait_until<V: 'static>(
 /// and the rest of [`settings::check`](crate::settings::check). Call it in
 /// each app's tests.
 pub fn check_page<A: App>() {
-    let empty = crate::settings::Page {
-        line: "",
-        groups: vec![],
-        shares: vec![],
-        last: None,
-    };
-    let page = A::settings().unwrap_or(empty);
+    let page = A::settings().unwrap_or_else(|| crate::settings::Page::new(""));
     let id = A::manifest().id;
     let problems = crate::settings::check(&id, &page, A::all_settings());
     assert!(

@@ -8,8 +8,10 @@
 
 use super::{AnySetting, Setting, Time, Value};
 
-/// An app's page in Settings, under Apps.
+/// An app's page in Settings, under Apps. Made with [`Page::new`] and its
+/// builders, so a field added later breaks no app.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Page {
     /// One line under the app's name.
     pub line: &'static str,
@@ -22,8 +24,9 @@ pub struct Page {
     pub last: Option<Group>,
 }
 
-/// A titled group of rows.
+/// A titled group of rows. Made with [`Group::new`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Group {
     pub title: &'static str,
     pub note: Option<&'static str>,
@@ -70,7 +73,7 @@ pub enum Row {
     Time(&'static Setting<Time>),
     /// A number, drawn with the setting's [`range`](Setting::range).
     Amount(&'static Setting<f64>),
-    /// Text of at most `limit` characters.
+    /// Text of at most `limit` characters; the window refuses more.
     Text {
         setting: &'static Setting<String>,
         limit: usize,
@@ -145,7 +148,46 @@ impl Row {
     }
 }
 
+impl Group {
+    pub fn new(title: &'static str, rows: Vec<Row>) -> Self {
+        Self {
+            title,
+            note: None,
+            rows,
+        }
+    }
+    /// A line under the group's title.
+    pub fn note(mut self, note: &'static str) -> Self {
+        self.note = Some(note);
+        self
+    }
+}
+
 impl Page {
+    /// A page with `line` under the app's name and no groups yet.
+    pub fn new(line: &'static str) -> Self {
+        Self {
+            line,
+            groups: vec![],
+            shares: vec![],
+            last: None,
+        }
+    }
+    pub fn group(mut self, group: Group) -> Self {
+        self.groups.push(group);
+        self
+    }
+    /// The general pages this app uses.
+    pub fn shares(mut self, shares: &[Shared]) -> Self {
+        self.shares.extend_from_slice(shares);
+        self
+    }
+    /// The group drawn last.
+    pub fn last(mut self, group: Group) -> Self {
+        self.last = Some(group);
+        self
+    }
+
     /// Every group, `last` included, in the order drawn.
     pub fn all_groups(&self) -> impl Iterator<Item = &Group> {
         self.groups.iter().chain(self.last.as_ref())

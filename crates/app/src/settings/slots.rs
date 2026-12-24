@@ -163,17 +163,33 @@ impl<T: Value> AnySlot for Entity<Slot<T>> {
 struct Slots {
     slots: HashMap<(&'static str, &'static str), Box<dyn AnySlot>>,
     keeper: Rc<dyn Keeper>,
+    /// Changes heard for keys with no slot yet, used when one is made.
+    unheard: HashMap<(String, String), Option<Json>>,
 }
 
 impl Global for Slots {}
 
-/// Start the slots with `keeper`, dropping any made before. Then [`add`]
-/// each owner's list.
+/// Start the slots with `keeper`, then [`add`] each owner's list. Called
+/// again, it only swaps the keeper (as when the engine starts keeping
+/// settings): slots, subscriptions and writes in flight stay, and each
+/// slot takes what the new keeper holds. Call it before any app is
+/// registered or built; a setting used before is kept in memory until
+/// then.
 pub fn init(keeper: Rc<dyn Keeper>, cx: &mut gpui::App) {
-    cx.set_global(Slots {
-        slots: HashMap::new(),
-        keeper,
-    });
+    if !cx.has_global::<Slots>() {
+        cx.set_global(Slots {
+            slots: HashMap::new(),
+            keeper,
+            unheard: HashMap::new(),
+        });
+        return;
+    }
+    cx.global_mut::<Slots>().keeper = keeper.clone();
+    let names: Vec<_> = cx.global::<Slots>().slots.keys().copied().collect();
+    for (scope, key) in names {
+        let kept = keeper.load(scope, key);
+        changed(scope, key, kept.as_ref(), cx);
+    }
 }
 
 /// Whether [`init`] has run in this app.
@@ -193,15 +209,20 @@ pub fn add(all: &[&dyn AnySetting], cx: &mut gpui::App) {
 /// A change made elsewhere (the engine's `setting_changed`), whoever made
 /// it. `None` is a removal.
 pub fn changed(scope: &str, key: &str, value: Option<&Json>, cx: &mut gpui::App) {
-    let Some(slots) = cx.try_global::<Slots>() else {
+    if !cx.has_global::<Slots>() {
+        return;
+    }
+    let slots = &mut cx.global_mut::<Slots>();
+    let name = slots
+        .slots
+        .keys()
+        .find(|(s, k)| *s == scope && *k == key)
+        .copied();
+    let Some((name, slot)) = name.and_then(|name| slots.slots.remove_entry(&name)) else {
+        let heard = (scope.to_string(), key.to_string());
+        slots.unheard.insert(heard, value.cloned());
         return;
     };
-    let found = slots
-        .slots
-        .iter()
-        .find(|((s, k), _)| *s == scope && *k == key);
-    let Some((&name, _)) = found else { return };
-    let slot = cx.global_mut::<Slots>().slots.remove(&name).unwrap();
     slot.take(value, cx);
     cx.global_mut::<Slots>().slots.insert(name, slot);
 }
@@ -229,6 +250,8 @@ pub(super) fn add_one<T: Value>(setting: &Setting<T>, cx: &mut gpui::App) {
         return;
     }
     let keeper = cx.global::<Slots>().keeper.clone();
+    let heard = (setting.scope.to_string(), setting.key.to_string());
+    let heard = cx.global_mut::<Slots>().unheard.remove(&heard);
     let mut slot = Slot {
         setting: *setting,
         default: (setting.default)(),
@@ -239,8 +262,13 @@ pub(super) fn add_one<T: Value>(setting: &Setting<T>, cx: &mut gpui::App) {
         sending: false,
         failed: None,
     };
-    let mut keys = std::iter::once(&setting.key).chain(setting.was);
-    slot.confirmed = keys.find_map(|key| slot.read(keeper.load(setting.scope, key).as_ref()));
+    slot.confirmed = match heard {
+        Some(heard) => slot.read(heard.as_ref()),
+        None => {
+            let mut keys = std::iter::once(&setting.key).chain(setting.was);
+            keys.find_map(|key| slot.read(keeper.load(setting.scope, key).as_ref()))
+        }
+    };
     let slot = cx.new(|_| slot);
     cx.global_mut::<Slots>().slots.insert(name, Box::new(slot));
 }
@@ -267,7 +295,15 @@ pub(super) fn observe<T: Value>(
 }
 
 pub(super) fn want<T: Value>(setting: &Setting<T>, value: Option<T>, cx: &mut gpui::App) {
+    // A value kept as `null` (a pick of none) removes the key: it is a
+    // reset, and shows the default.
+    let value = value.filter(|v| !v.write().is_null());
     let Some(slot) = slot_or_add(setting, cx) else {
+        debug_assert!(
+            false,
+            "two settings of different types share {}",
+            setting.key
+        );
         return;
     };
     let start = slot.update(cx, |c, cx| {
@@ -287,12 +323,17 @@ pub(super) fn want<T: Value>(setting: &Setting<T>, value: Option<T>, cx: &mut gp
             let c = slot.read(cx);
             (c.asked, c.heard, c.wanted.clone().flatten())
         });
-        let kept = value.as_ref().map(Value::write).filter(|v| !v.is_null());
+        let kept = value.as_ref().map(Value::write);
         let answer = keeper.keep(scope, key, kept).await;
         let more = cx.update(|cx| {
             slot.update(cx, |c, cx| {
                 if c.asked != asked {
-                    return true; // a newer choice is waiting
+                    // A newer choice is waiting; what was kept is still
+                    // the value to put back if that one is refused.
+                    if answer.is_ok() && c.heard == heard {
+                        c.confirmed = value;
+                    }
+                    return true;
                 }
                 c.sending = false;
                 c.wanted = None;

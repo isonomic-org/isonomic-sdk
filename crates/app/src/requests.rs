@@ -32,7 +32,7 @@ pub enum WindowRequest {
     /// `models`, `account`, ...). `false` for a page the window does not
     /// have. [`OWN_PAGE`] (`app`) is the page of the app that asks, its
     /// [`App::settings`](crate::App::settings); an app cannot name
-    /// another app's page (`app/<id>` is refused).
+    /// another app's page: a key with `/` or `.` in it is refused.
     OpenSettings { page: String },
     /// Save a file the app made. The window asks the person where, with
     /// `name` filled in, and writes it; the app never learns the path. The
@@ -69,12 +69,13 @@ impl WindowRequest {
     /// over [`MAX_OPENED_FILE`]. [`AppContext::request`](crate::AppContext::request)
     /// checks it before the window sees the request; a window handling
     /// requests from elsewhere checks it too. Also `false` for an
-    /// `OpenSettings` that names another app's page.
+    /// `OpenSettings` whose page has `/` or `.` in it, as another app's
+    /// page (`app/<id>`) does.
     pub fn allowed(&self) -> bool {
         match self {
             Self::OpenLink { url } => url.starts_with("isonomic://"),
             Self::SaveFile(file) => file.data.len() <= MAX_OPENED_FILE,
-            Self::OpenSettings { page } => !page.starts_with("app/"),
+            Self::OpenSettings { page } => page == OWN_PAGE || !page.contains(['/', '.']),
             _ => true,
         }
     }

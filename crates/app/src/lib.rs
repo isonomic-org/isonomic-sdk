@@ -166,7 +166,7 @@ pub trait App: 'static {
 
     /// A live second line for the page's row named `id` (an act's id),
     /// such as "42 chats". `None` keeps the row's own note.
-    fn row_note(&self, _id: &str) -> Option<String> {
+    fn row_note(&self, _id: &str, _cx: &gpui::App) -> Option<String> {
         None
     }
 

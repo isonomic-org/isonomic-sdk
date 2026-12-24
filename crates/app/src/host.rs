@@ -61,7 +61,7 @@ fn run_act<A: App>(view: &AnyView, id: &str, window: &mut Window, cx: &mut gpui:
 
 fn row_note<A: App>(view: &AnyView, id: &str, cx: &gpui::App) -> Option<String> {
     let app = view.clone().downcast::<A>().ok()?;
-    app.read(cx).row_note(id)
+    app.read(cx).row_note(id, cx)
 }
 
 fn open_link<A: App>(view: &AnyView, url: &str, cx: &mut gpui::App) -> bool {
