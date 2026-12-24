@@ -336,3 +336,34 @@ fn a_new_keeper_keeps_the_slots_and_a_change_before_a_slot_is_not_lost(cx: &mut 
         assert!(LATE.get(cx), "the change heard before the slot was made");
     });
 }
+
+#[ui::test]
+fn a_write_in_flight_goes_to_the_new_keeper(cx: &mut TestAppContext) {
+    let first = start(cx);
+    slow(&first, cx);
+    cx.update(|cx| SIZE.set(20.0, cx).unwrap());
+    cx.run_until_parked(); // 20 is in flight to the first keeper
+    cx.update(|cx| SIZE.set(25.0, cx).unwrap());
+    let second = Rc::new(ScriptedKeeper::default());
+    second
+        .kept
+        .borrow_mut()
+        .insert((NOTES.into(), "notes.soft_wrap".into()), json!("off"));
+    let given = second.clone();
+    cx.update(|cx| settings::init(given, cx));
+    settle(cx);
+    let sent: Vec<_> = second.calls.borrow().iter().map(|c| c.2.clone()).collect();
+    assert_eq!(
+        sent,
+        [Some(json!(25.0))],
+        "the latest choice reaches the new keeper"
+    );
+    cx.update(|cx| {
+        assert_eq!(SIZE.get(cx), 25.0);
+        assert_eq!(
+            WRAP.get(cx),
+            Wrap::Off,
+            "read from the old key of the new keeper"
+        );
+    });
+}

@@ -139,11 +139,24 @@ impl<T: Value> Slot<T> {
 trait AnySlot {
     fn as_any(&self) -> &dyn Any;
     fn take(&self, kept: Option<&Json>, cx: &mut gpui::App);
+    /// A new keeper: take what it holds (under the key or an old one),
+    /// and send a choice in flight again, to it.
+    fn swap(&self, keeper: &dyn Keeper, cx: &mut gpui::App);
 }
 
 impl<T: Value> AnySlot for Entity<Slot<T>> {
     fn as_any(&self) -> &dyn Any {
         self
+    }
+    fn swap(&self, keeper: &dyn Keeper, cx: &mut gpui::App) {
+        let setting = self.read(cx).setting;
+        let kept = load(&setting, keeper);
+        self.take(kept.as_ref(), cx);
+        self.update(cx, |slot, _| {
+            if slot.sending {
+                slot.asked += 1; // the loop sends `wanted` again
+            }
+        });
     }
     fn take(&self, kept: Option<&Json>, cx: &mut gpui::App) {
         self.update(cx, |slot, cx| {
@@ -184,12 +197,22 @@ pub fn init(keeper: Rc<dyn Keeper>, cx: &mut gpui::App) {
         });
         return;
     }
-    cx.global_mut::<Slots>().keeper = keeper.clone();
-    let names: Vec<_> = cx.global::<Slots>().slots.keys().copied().collect();
-    for (scope, key) in names {
-        let kept = keeper.load(scope, key);
-        changed(scope, key, kept.as_ref(), cx);
+    let slots = cx.global_mut::<Slots>();
+    slots.keeper = keeper.clone();
+    slots.unheard.clear(); // the new keeper's values are the truth
+    let names: Vec<_> = slots.slots.keys().copied().collect();
+    for name in names {
+        let slot = cx.global_mut::<Slots>().slots.remove(&name).unwrap();
+        slot.swap(&*keeper, cx);
+        cx.global_mut::<Slots>().slots.insert(name, slot);
     }
+}
+
+/// What `keeper` holds for `setting`, under its key or an old one.
+fn load<T: Value>(setting: &Setting<T>, keeper: &dyn Keeper) -> Option<Json> {
+    let keys = std::iter::once(&setting.key).chain(setting.was);
+    let mut found = keys.filter_map(|key| keeper.load(setting.scope, key));
+    found.find(|kept| T::read(kept).is_some_and(|v| setting.allows(&v).is_ok()))
 }
 
 /// Whether [`init`] has run in this app.
@@ -264,10 +287,7 @@ pub(super) fn add_one<T: Value>(setting: &Setting<T>, cx: &mut gpui::App) {
     };
     slot.confirmed = match heard {
         Some(heard) => slot.read(heard.as_ref()),
-        None => {
-            let mut keys = std::iter::once(&setting.key).chain(setting.was);
-            keys.find_map(|key| slot.read(keeper.load(setting.scope, key).as_ref()))
-        }
+        None => slot.read(load(setting, &*keeper).as_ref()),
     };
     let slot = cx.new(|_| slot);
     cx.global_mut::<Slots>().slots.insert(name, Box::new(slot));
@@ -316,12 +336,13 @@ pub(super) fn want<T: Value>(setting: &Setting<T>, value: Option<T>, cx: &mut gp
     if !start {
         return;
     }
-    let keeper = cx.global::<Slots>().keeper.clone();
     let (scope, key) = (setting.scope, setting.key);
     cx.spawn(async move |cx: &mut AsyncApp| loop {
-        let (asked, heard, value) = cx.update(|cx| {
+        // The keeper of now: `init` may have swapped it since the last pass.
+        let (asked, heard, value, keeper) = cx.update(|cx| {
             let c = slot.read(cx);
-            (c.asked, c.heard, c.wanted.clone().flatten())
+            let keeper = cx.global::<Slots>().keeper.clone();
+            (c.asked, c.heard, c.wanted.clone().flatten(), keeper)
         });
         let kept = value.as_ref().map(Value::write);
         let answer = keeper.keep(scope, key, kept).await;
