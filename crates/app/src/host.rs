@@ -7,12 +7,13 @@
 use isonomic_proto::Manifest;
 use isonomic_ui::{self as gpui, AnyView, AppContext as _, Context, IntoElement, Render, Window};
 
-use crate::{App, AppContext, SearchHit};
+use crate::{App, AppContext, OpenedFile, SearchHit};
 
 type Build = fn(AppContext, &mut Window, &mut gpui::App) -> AnyView;
 type OpenLink = fn(&AnyView, &str, &mut gpui::App) -> bool;
 type Search = fn(&AnyView, &str, &mut gpui::App) -> Vec<SearchHit>;
 type Unload = fn(&AnyView, &mut gpui::App);
+type FilesOpened = fn(&AnyView, &str, Vec<OpenedFile>, &mut gpui::App);
 
 /// An app crate linked into the window. Make one with [`register`].
 #[derive(Clone)]
@@ -23,6 +24,7 @@ pub struct Registration {
     open_link: OpenLink,
     search: Search,
     unload: Unload,
+    files_opened: FilesOpened,
 }
 
 fn open_link<A: App>(view: &AnyView, url: &str, cx: &mut gpui::App) -> bool {
@@ -36,6 +38,12 @@ fn search<A: App>(view: &AnyView, q: &str, cx: &mut gpui::App) -> Vec<SearchHit>
     match view.clone().downcast::<A>() {
         Ok(app) => app.update(cx, |app, _| app.search(q)),
         Err(_) => vec![],
+    }
+}
+
+fn files_opened<A: App>(view: &AnyView, request: &str, files: Vec<OpenedFile>, cx: &mut gpui::App) {
+    if let Ok(app) = view.clone().downcast::<A>() {
+        app.update(cx, |app, _| app.files_opened(request, files));
     }
 }
 
@@ -54,6 +62,7 @@ pub fn register<A: App>() -> Registration {
         open_link: open_link::<A>,
         search: search::<A>,
         unload: unload::<A>,
+        files_opened: files_opened::<A>,
     }
 }
 
@@ -77,6 +86,7 @@ impl Registration {
             open_link: self.open_link,
             search: self.search,
             unload: self.unload,
+            files_opened: self.files_opened,
         }
     }
 }
@@ -88,6 +98,7 @@ pub struct LoadedApp {
     open_link: OpenLink,
     search: Search,
     unload: Unload,
+    files_opened: FilesOpened,
 }
 
 impl LoadedApp {
@@ -106,6 +117,13 @@ impl LoadedApp {
 
     pub fn search(&self, q: &str, cx: &mut gpui::App) -> Vec<SearchHit> {
         (self.search)(&self.view, q, cx)
+    }
+
+    /// Hand the files the person picked for the app's
+    /// [`WindowRequest::OpenFiles`](crate::WindowRequest::OpenFiles) named
+    /// `request` (empty when they cancelled).
+    pub fn files_opened(&self, request: &str, files: Vec<OpenedFile>, cx: &mut gpui::App) {
+        (self.files_opened)(&self.view, request, files, cx)
     }
 
     /// Tell the app, then drop it. Reopening builds it again.

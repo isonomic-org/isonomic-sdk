@@ -74,7 +74,10 @@ pub use host::{register, LoadedApp, Registration, Tab};
 pub use isonomic_client::{AppClient, ClientError, ModelStream, Models};
 pub use isonomic_proto::manifest::{BlobAccess, ConnectionAccess, ModelAccess, Schema, SqlAccess};
 pub use isonomic_proto::{Capabilities, Manifest};
-pub use requests::{Problem, RecordedRequests, WindowRequest, WindowRequests, REPORT_INTERVAL};
+pub use requests::{
+    OpenFiles, OpenedFile, Problem, RecordedRequests, SaveFile, WindowRequest, WindowRequests,
+    REPORT_INTERVAL,
+};
 pub use shell::{Shell, Sidebar};
 pub use user_action::{ShellUserActions, UserActionError, UserActionFuture, UserActionSource};
 
@@ -119,6 +122,11 @@ pub trait App: 'static {
     fn search(&mut self, _q: &str) -> Vec<SearchHit> {
         vec![]
     }
+
+    /// The files the person picked for this app's
+    /// [`WindowRequest::OpenFiles`] named `request`; empty when they
+    /// cancelled.
+    fn files_opened(&mut self, _request: &str, _files: Vec<OpenedFile>) {}
 
     /// The tab is about to be unloaded to free memory. Everything the user
     /// did is already in the engine; drop caches and subscriptions here.

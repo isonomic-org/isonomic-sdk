@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What an app asks the window to do for it: things only the window may
-//! do, such as installing a model, which is the shell's alone on the wire.
+//! do, such as installing a model, which is the shell's alone on the wire,
+//! opening another app's link or a Settings page, and saving or opening
+//! files, since an app never touches the file system itself.
 
 use std::sync::{Arc, Mutex};
 
@@ -20,6 +22,84 @@ pub enum WindowRequest {
     /// problem-report notice. Made by [`AppContext::report`](crate::AppContext::report),
     /// which keeps to one a minute.
     Report(Problem),
+    /// Open a deep link, usually another app's (`isonomic://<app>/...`).
+    /// The window routes it to the app it names, opening that app's tab,
+    /// as it does a link from global search. `false` for a link no app
+    /// takes.
+    OpenLink { url: String },
+    /// Open a page of the window's Settings, by its key (`voice`,
+    /// `models`, `account`, ...). `false` for a page the window does not
+    /// have.
+    OpenSettings { page: String },
+    /// Save a file the app made. The window asks the person where, with
+    /// `name` filled in, and writes it; the app never learns the path. The
+    /// window shows the outcome; a cancelled save writes nothing.
+    SaveFile(SaveFile),
+    /// Let the person pick files to open. The window shows its open
+    /// dialog and hands what they chose to [`App::files_opened`](crate::App::files_opened)
+    /// with this request's `request`, an empty list when they cancel. The
+    /// app never learns the paths.
+    OpenFiles(OpenFiles),
+}
+
+/// A file for [`WindowRequest::SaveFile`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct SaveFile {
+    /// The suggested file name, with its extension (`Poster.png`).
+    pub name: String,
+    /// Its media type (`image/png`), which the dialog uses for the format.
+    pub content_type: String,
+    pub data: Vec<u8>,
+}
+
+/// What [`WindowRequest::OpenFiles`] asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenFiles {
+    /// The app's own name for this ask, handed back with the files.
+    pub request: String,
+    /// The media types or extensions the app reads (`image/png`, `.svg`);
+    /// empty for any file.
+    pub types: Vec<String>,
+    /// Whether the person may pick more than one.
+    pub multiple: bool,
+}
+
+/// A file the person picked, given to [`App::files_opened`](crate::App::files_opened).
+/// The window may leave out a file it cannot read.
+#[derive(Clone, PartialEq, Eq)]
+pub struct OpenedFile {
+    /// The file's name, without its folder.
+    pub name: String,
+    /// Its media type, as the window worked it out.
+    pub content_type: String,
+    pub data: Vec<u8>,
+}
+
+/// File contents are not printed.
+fn file_debug(
+    f: &mut std::fmt::Formatter<'_>,
+    kind: &str,
+    name: &str,
+    content_type: &str,
+    data: &[u8],
+) -> std::fmt::Result {
+    f.debug_struct(kind)
+        .field("name", &name)
+        .field("content_type", &content_type)
+        .field("bytes", &data.len())
+        .finish()
+}
+
+impl std::fmt::Debug for SaveFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file_debug(f, "SaveFile", &self.name, &self.content_type, &self.data)
+    }
+}
+
+impl std::fmt::Debug for OpenedFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file_debug(f, "OpenedFile", &self.name, &self.content_type, &self.data)
+    }
 }
 
 /// A handled problem an app reports.

@@ -154,7 +154,7 @@ Calls that may rightly take longer wait with no limit by default (`isonomic_clie
 
 ### Asking the window
 
-Some things only the window may do. An app asks with `cx.request(WindowRequest::InstallModel { model })`: the window runs its download step with the person, and the model's state in `models.info` shows the outcome. `request` returns `true` when the window took it on. The window supplies the handler (`AppContext::with_window(impl WindowRequests)`); in tests, `TestHost::requests()` lists every request made.
+Some things only the window may do: installing a model, opening another app's link or a Settings page, saving and opening files. An app asks with `cx.request(WindowRequest::..)`, which returns `true` when the window took it on. Every kind, and how files come back, is in `docs/guide/window-requests.md`.
 
 A handled problem the person should know about goes the same way: `cx.report(Problem { summary, detail })`. Write the summary in plain words, with nothing the person typed. The window adds the app's id and version, scrubs it and shows the problem-report notice. An app reports at most one a minute (`REPORT_INTERVAL`); `report` returns `false` past that. In tests, `TestHost::reports()` (`docs/reports.md`).
 

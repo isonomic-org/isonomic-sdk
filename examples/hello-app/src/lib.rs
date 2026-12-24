@@ -12,7 +12,9 @@
 
 use isonomic_app::ui;
 
-use isonomic_app::{App, AppContext, Attention, Manifest, ModelAccess, SearchHit, Sidebar};
+use isonomic_app::{
+    App, AppContext, Attention, Manifest, ModelAccess, OpenedFile, SearchHit, Sidebar,
+};
 use isonomic_proto::{Capabilities, Message, ModelInfo, StreamRequest};
 use ui::{
     div, px, AnyView, AppContext as _, Context, InteractiveElement, IntoElement, ParentElement,
@@ -34,6 +36,7 @@ pub struct Hello {
     reply: String,
     phase: Phase,
     opened: Vec<String>,
+    picked: Vec<(String, Vec<String>)>,
 }
 
 /// The prompt Hello sends.
@@ -67,6 +70,11 @@ impl Hello {
         &self.opened
     }
 
+    /// Files handed to it so far: each ask's name and the file names.
+    pub fn picked(&self) -> &[(String, Vec<String>)] {
+        &self.picked
+    }
+
     fn new(app: AppContext, cx: &mut Context<Self>) -> Self {
         let kept = app.clone();
         cx.spawn(async move |this, cx| {
@@ -87,6 +95,7 @@ impl Hello {
             reply: String::new(),
             phase: Phase::Loading,
             opened: Vec::new(),
+            picked: Vec::new(),
         }
     }
 }
@@ -164,6 +173,11 @@ impl App for Hello {
         }
         self.opened.push(url.to_string());
         true
+    }
+
+    fn files_opened(&mut self, request: &str, files: Vec<OpenedFile>) {
+        let names = files.into_iter().map(|f| f.name).collect();
+        self.picked.push((request.to_string(), names));
     }
 
     fn search(&mut self, q: &str) -> Vec<SearchHit> {

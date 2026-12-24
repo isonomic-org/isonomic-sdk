@@ -85,6 +85,29 @@ fn the_window_routes_search_and_deep_links_to_the_app(cx: &mut TestAppContext) {
 }
 
 #[ui::test]
+fn the_window_hands_picked_files_to_the_app(cx: &mut TestAppContext) {
+    use isonomic_app::OpenedFile;
+    let host = TestHost::new();
+    let open = host.open::<Hello>(cx);
+    let hello = open.root::<Hello>(cx);
+    let tab = open.tab(cx);
+    let file = OpenedFile {
+        name: "notes.txt".into(),
+        content_type: "text/plain".into(),
+        data: b"hi".to_vec(),
+    };
+    tab.update(cx, |tab, cx| {
+        tab.app().files_opened("import", vec![file], cx)
+    });
+    tab.update(cx, |tab, cx| tab.app().files_opened("import", vec![], cx));
+    hello.read_with(cx, |hello, _| {
+        let picked = hello.picked();
+        assert_eq!(picked[0], ("import".into(), vec!["notes.txt".to_string()]));
+        assert_eq!(picked[1], ("import".into(), vec![]), "a cancel hands none");
+    });
+}
+
+#[ui::test]
 fn settings_are_kept_per_app(cx: &mut TestAppContext) {
     let host = TestHost::new();
     let (hello, _) = host.context::<Hello>();
