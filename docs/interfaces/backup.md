@@ -33,7 +33,7 @@ A folder must be a full path (`/…`, or `X:\…` on Windows) with no `..`, at m
 | Method | Params | Reply |
 | --- | --- | --- |
 | `backup.get` | `{}` | `backup` |
-| `backup.configure` | `{ destination?, automatic?, every? }`: a field left out stays as it is | `backup` as it now stands. Turning `automatic` on with no destination is `backup_no_destination`. A new destination clears `last` and `problem`: the next save there starts from what that folder holds |
+| `backup.configure` | `{ destination?, automatic?, every? }`: a field left out stays as it is | `backup` as it now stands. Turning `automatic` on with no destination is `backup_no_destination`. A new destination clears `last` and `problem`: the next save there starts from what that folder holds. A new destination while a save runs is `backup_running` |
 | `backup.now` | `{ after? }` | `snapshot`, once it is saved. The client waits with no call timeout (`waits_long`) |
 | `backup.snapshots` | `{ folder? }` | `snapshots { items, as_of? }`, newest first: this Capsule's at its destination, or with `folder` every Capsule's in that folder. No destination and no folder answers no items |
 | `backup.restore` | `{ folder, backup, number }` | `restore_ready`, once it is fetched (`waits_long`) |
@@ -68,4 +68,4 @@ Restoring one app or one document, a cloud destination (a new `kind`), a "checke
 
 ## Test engine
 
-`TestEngine::backup()` (`FakeBackup`): saves and fetches end at once unless held (`hold`, `release`, `progress`); a held fetch stops on `backup.restore_cancel`; `unplug` and `plug` a folder; `other_computer_saves`, `lose_newest`, `seed`; `set_used`, `set_key`, `set_now`; `start_again` puts a fetched restore in place. This Capsule's snapshots go under `BACKUP_NAME`, made by `COMPUTER`; another computer is `OTHER_COMPUTER`. `fail_next("backup.restore", ..)` scripts any other refusal.
+`TestEngine::backup()` (`FakeBackup`): saves and fetches end at once unless held (`hold`, `release`, `progress`); a held fetch stops on `backup.restore_cancel`; `unplug` and `plug` a folder; `other_computer_saves`, `lose_newest`, `seed`; `set_used`, `set_key`, `set_now`; `start_again` puts a fetched restore in place. This Capsule's snapshots go under `BACKUP_NAME`, made by `COMPUTER`; another computer is `OTHER_COMPUTER`. `fail_next("backup.restore", ..)` scripts any other refusal. A refusal scripted that way is not kept as `problem`. The test engine does not model an earlier restore not finished: a second fetch replaces a waiting restore. Each fetch has its own number, so a cancel stops only the fetch it was sent for.

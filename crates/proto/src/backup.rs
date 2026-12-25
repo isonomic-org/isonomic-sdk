@@ -214,7 +214,8 @@ pub fn check_folder(path: &str) -> Result<(), WireError> {
     if path.len() > 4096 {
         return Err(bad("name is too long"));
     }
-    let absolute = path.starts_with('/') || path.get(1..3) == Some(":\\");
+    let drive = path.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
+    let absolute = path.starts_with('/') || (drive && path.get(1..3) == Some(":\\"));
     if !absolute {
         return Err(bad("must be a full path"));
     }

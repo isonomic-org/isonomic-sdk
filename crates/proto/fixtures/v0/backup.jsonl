@@ -24,7 +24,7 @@
 {"type":"request","id":870,"method":"backup.snapshots","params":{}}
 {"type":"response","id":870,"result":{"snapshots":{"items":[{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},{"backup":"c7f2a91d04b6e83f","number":2,"made_at":1794767200,"bytes":2139095040,"computer":"Studio"}]}}}
 {"type":"request","id":871,"method":"backup.snapshots","params":{"folder":"/Volumes/Backup/Isonomic"}}
-{"type":"response","id":871,"result":{"snapshots":{"items":[{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},{"backup":"5be03d7a9c1f2e64","number":1,"made_at":1794500000,"bytes":524288000}],"as_of":1794853700}}}
+{"type":"response","id":871,"result":{"snapshots":{"items":[{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},{"backup":"5be03d7a9c1f2e64","number":1,"made_at":1794500000,"bytes":524288000}]}}}
 {"type":"request","id":872,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":3}}
 {"type":"event","subscription":1,"event":"backup_change","data":{"automatic":false,"every":"daily","running":{"what":"fetching","done":1073741824,"total":2147483648}}}
 {"type":"response","id":872,"result":{"restore_ready":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"files":18342}}}

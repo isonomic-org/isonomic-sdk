@@ -325,6 +325,64 @@ async fn a_running_fetch_can_be_stopped() {
 }
 
 #[tokio::test]
+async fn a_cancel_stops_only_its_own_fetch() {
+    let engine = TestEngine::new();
+    let shell = engine.client();
+    subscribed(&shell).await;
+    engine.backup().seed(FOLDER, old_computer());
+    let backup = shell.backup();
+    let mut changes = backup.changes();
+    engine.backup().hold();
+    let first = tokio::spawn({
+        let backup = backup.clone();
+        async move { backup.restore(FOLDER, &old_computer()).await }
+    });
+    changes
+        .wait_for(|b| b.as_ref().is_some_and(|b| b.running.is_some()))
+        .await
+        .unwrap();
+    backup.restore_cancel().await.unwrap();
+    // The window picks again before the stopped fetch has answered.
+    let second = tokio::spawn({
+        let backup = backup.clone();
+        async move { backup.restore(FOLDER, &old_computer()).await }
+    });
+    assert_eq!(code(first.await.unwrap()), ErrorCode::BackupCancelled);
+    // The second fetch still runs, held.
+    let mut during = backup.get().await.unwrap();
+    while during.running.is_none() {
+        tokio::task::yield_now().await;
+        during = backup.get().await.unwrap();
+    }
+    assert_eq!(during.running.map(|r| r.what), Some(Work::Fetching));
+    assert!(!second.is_finished(), "a held fetch answered early");
+    engine.backup().release();
+    second.await.unwrap().unwrap();
+    assert!(backup.get().await.unwrap().restore.is_some());
+}
+
+#[tokio::test]
+async fn the_folder_stays_while_a_save_runs() {
+    let (engine, shell) = with_folder().await;
+    subscribed(&shell).await;
+    let backup = shell.backup();
+    let mut changes = backup.changes();
+    engine.backup().hold();
+    let saving = tokio::spawn({
+        let backup = backup.clone();
+        async move { backup.now(None).await }
+    });
+    changes
+        .wait_for(|b| b.as_ref().is_some_and(|b| b.running.is_some()))
+        .await
+        .unwrap();
+    let moved = backup.set_folder("/Volumes/Other/Isonomic").await;
+    assert_eq!(code(moved), ErrorCode::BackupRunning);
+    engine.backup().release();
+    assert_eq!(saving.await.unwrap().unwrap().number, 1);
+}
+
+#[tokio::test]
 async fn a_new_folder_starts_from_what_it_holds() {
     let (engine, shell) = with_folder().await;
     let backup = shell.backup();

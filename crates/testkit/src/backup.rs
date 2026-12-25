@@ -64,7 +64,8 @@ impl Default for Backups {
                 now: DEFAULT_NOW,
                 used: false,
                 key: true,
-                cancelled: false,
+                fetches: 0,
+                cancelled: HashSet::new(),
             }),
             changes: broadcast::channel(64).0,
             held: watch::channel(false).0,
@@ -83,8 +84,11 @@ pub(crate) struct Inner {
     pub(crate) used: bool,
     /// This computer holds the key that opens backups.
     pub(crate) key: bool,
-    /// `backup.restore_cancel` stopped the running fetch.
-    pub(crate) cancelled: bool,
+    /// How many fetches have started; the newest is the running one.
+    pub(crate) fetches: u64,
+    /// Fetches that `backup.restore_cancel` stopped, by number, until
+    /// their own task answers.
+    pub(crate) cancelled: HashSet<u64>,
 }
 
 impl Inner {
@@ -183,7 +187,7 @@ pub(crate) async fn dispatch(
             })
         }
     };
-    let (finish, stoppable) = match started {
+    let (finish, fetch) = match started {
         Ok(started) => started,
         Err(error) => return Some(failure(id, error)),
     };
@@ -194,10 +198,18 @@ pub(crate) async fn dispatch(
         // is lost. A cancel stops a fetch, never a save.
         // Whichever wakes it, the cancel is read under the lock in
         // `finish`, so one that lands after the wait is not lost.
-        tokio::select! {
-            biased;
-            Ok(()) = cancels.changed(), if stoppable => {}
-            _ = held.wait_for(|held| !*held) => {}
+        // A cancel of some other fetch wakes it too; it then waits on.
+        loop {
+            tokio::select! {
+                biased;
+                Ok(()) = cancels.changed(), if fetch.is_some() => {
+                    let inner = state.backup.inner.lock().unwrap();
+                    if fetch.is_some_and(|n| inner.cancelled.contains(&n)) {
+                        break;
+                    }
+                }
+                _ = held.wait_for(|held| !*held) => break,
+            }
         }
         let reply = match state.backup.change(finish) {
             Ok(reply) => result(id, reply),
@@ -210,6 +222,10 @@ pub(crate) async fn dispatch(
 
 type Finish = Box<dyn FnOnce(&mut Inner) -> Result<Reply, WireError> + Send>;
 
+/// How a save or fetch ends, and the fetch's number (a save cannot be
+/// stopped).
+type Started = (Finish, Option<u64>);
+
 fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
     let mut inner = backups.inner.lock().unwrap();
     match call {
@@ -220,6 +236,11 @@ fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
             let destination = change.destination.or(inner.backup.destination.clone());
             if change.automatic == Some(true) && destination.is_none() {
                 return Err(no_destination());
+            }
+            let saving = inner.backup.running.as_ref().map(|r| r.what) == Some(Work::Saving);
+            if moved && saving {
+                // The running save goes to the old folder.
+                return Err(running());
             }
             if moved {
                 // The new folder's own snapshots decide the next save.
@@ -257,7 +278,8 @@ fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
                 // answers `backup_cancelled`.
                 Some(Work::Fetching) => {
                     inner.backup.running = None;
-                    inner.cancelled = true;
+                    let fetch = inner.fetches;
+                    inner.cancelled.insert(fetch);
                     backups.tell(&inner);
                     backups.cancels.send_modify(|n| *n += 1);
                 }
@@ -298,7 +320,7 @@ fn conflict(theirs: &Snapshot) -> WireError {
 
 /// Check a save can run and mark it running, under one lock, and hand
 /// back how it ends.
-fn start_save(backups: &Backups, after: Option<u64>) -> Result<(Finish, bool), WireError> {
+fn start_save(backups: &Backups, after: Option<u64>) -> Result<Started, WireError> {
     let mut inner = backups.inner.lock().unwrap();
     if inner.backup.running.is_some() {
         return Err(running());
@@ -347,12 +369,12 @@ fn start_save(backups: &Backups, after: Option<u64>) -> Result<(Finish, bool), W
         inner.schedule();
         Ok(Reply::Snapshot(snapshot))
     };
-    Ok((Box::new(finish), false))
+    Ok((Box::new(finish), None))
 }
 
 /// Check a fetch can run and mark it running, under one lock, and hand
 /// back how it ends.
-fn start_fetch(backups: &Backups, restore: Restore) -> Result<(Finish, bool), WireError> {
+fn start_fetch(backups: &Backups, restore: Restore) -> Result<Started, WireError> {
     let mut inner = backups.inner.lock().unwrap();
     if inner.backup.running.is_some() {
         return Err(running());
@@ -382,7 +404,8 @@ fn start_fetch(backups: &Backups, restore: Restore) -> Result<(Finish, bool), Wi
             "Restore your recovery kit on this computer first, then try again.",
         ));
     }
-    inner.cancelled = false;
+    inner.fetches += 1;
+    let fetch = inner.fetches;
     inner.backup.running = Some(Running {
         what: Work::Fetching,
         done: 0,
@@ -390,7 +413,7 @@ fn start_fetch(backups: &Backups, restore: Restore) -> Result<(Finish, bool), Wi
     });
     backups.tell(&inner);
     let finish = move |inner: &mut Inner| {
-        if std::mem::take(&mut inner.cancelled) {
+        if inner.cancelled.remove(&fetch) {
             let message = "The restore was stopped. Nothing was kept.";
             return Err(WireError::new(ErrorCode::BackupCancelled, message));
         }
@@ -398,9 +421,10 @@ fn start_fetch(backups: &Backups, restore: Restore) -> Result<(Finish, bool), Wi
             snapshot,
             files: RESTORED_FILES,
         };
+        // Not stopped, so the running fetch is still this one.
         inner.backup.running = None;
         inner.backup.restore = Some(ready.clone());
         Ok(Reply::RestoreReady(ready))
     };
-    Ok((Box::new(finish), true))
+    Ok((Box::new(finish), Some(fetch)))
 }

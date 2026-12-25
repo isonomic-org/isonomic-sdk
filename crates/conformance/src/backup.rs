@@ -11,12 +11,13 @@ use isonomic_proto::{Call, ErrorCode};
 use crate::{ensure, ok, refused, Outcome, Target};
 
 /// `backup.get` and a `backup.configure` that changes nothing answer the
-/// same backup.
+/// same settings. Progress and the next time may move between the two.
 pub async fn state(target: Target) -> Outcome {
     let backup = target.shell.backup();
     let first = ok(backup.get().await, "backup.get")?;
     let same = ok(backup.configure(Configure::default()).await, "configure {}")?;
-    ensure(same == first, || {
+    let kept = |b: &isonomic_proto::backup::Backup| (b.destination.clone(), b.automatic, b.every);
+    ensure(kept(&same) == kept(&first), || {
         format!("configure {{}} answered {same:?}, get {first:?}")
     })
 }
