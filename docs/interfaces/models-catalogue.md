@@ -40,19 +40,19 @@ The client: `client.models().catalogue()` and `client.models().remove(id)`.
 
 What the engine's catalogue records of a model, beyond `models.info`. Every one is optional: an engine that does not know a fact leaves it out, and the window hides what it would have drawn from it (a button, a group, a line), never guessing. An engine older than these fields sends none of them, and its entries decode as before.
 
-- `kind`: what a person looks for, and the window's group: `text`, `search`, `speech` (listens), `voice` (talks), `music`, `image`, `video`, `vision`, `3d`, `biology`. A string: a newer engine's kind decodes, and the window leaves out a group it has no place for. The engine lists only kinds something on this machine can run.
-- `jobs`: what an app can ask of the model: `chat`, `embeddings`, `rerank`, `speech-to-text`, `who-spoke`, `text-to-speech`, `text-to-music`, `sound-effects`, `text-to-image`, `image-edit`, `upscale`, `text-to-video`, `image-to-video`, and later others. Strings, like `capabilities`. An app asks for a job, never a file, so it uses whatever model the person installed.
+- `kind`: what a person looks for, and the window's group. Today `text` (chat), `search` (embeddings and rerank) and `speech` (transcription and speech detection); later `voice` (talks), `music`, `image`, `video`, `vision`, `3d`, `biology`. A string: a newer engine's kind decodes, and the window leaves out a group it has no place for. The engine lists only kinds something on this machine can run.
+- `jobs`: what an app can ask of the model, the same words as `capabilities`: `chat`, `embeddings`, `rerank`, `transcription`, `speech_detection` today, and later others. Strings, like `capabilities`. An app asks for a job, never a file, so it uses whatever model the person installed.
 - `maker`: the id of who trained it; `models.maker` gives the rest. A copy that someone else tuned or compressed keeps the original maker (`publisher` says who published the copy).
 - `links`: the model's own addresses, `{ type, url }` each. Types: `model_card`, `website`, `code` (the source repository), `paper`, `announcement`; the window draws a button for each type it knows and leaves out the rest. A model card is the one link most models have.
-- `licence_terms`: what the licence lets a person do, beside the `license` name: `{ name, url?, commercial, conditions?, excluded_regions? }`. `commercial` is `yes`, `limits` (allowed under the `conditions`) or `no`; a newer word decodes as `unrecognized`. `excluded_regions` are the regions the licence grants no rights in, as it names them. The engine copies these from the licence text and never fills one in for a licence it has not read.
-- `languages`: BCP 47 tags (`en`, `zh`) of what it reads or speaks.
-- `released`: the day its maker released it, `YYYY-MM-DD`.
+- `licence_terms`: what the licence lets a person do, beside the `license` name: `{ name, url?, commercial, conditions?, excluded_regions? }`. `commercial` is `yes`, `limits` (allowed within the limits `conditions` names, in a sentence or two) or `no`; a newer word decodes as `unrecognized`. `excluded_regions` are the regions the licence grants no rights in, as it names them. The engine copies these from the licence text and never fills one in for a licence it has not read.
+- `languages`: ISO 639-1 codes (`en`, `zh`) of what it reads or speaks, as its model card names them.
+- `released`: the day its maker published the weights, `YYYY-MM-DD`.
 
 ```json
 {"type":"request","id":850,"method":"models.catalogue","params":{}}
 ```
 
-The answer, `models-2.jsonl` line 2, has one entry with every fact and one speech model with a few.
+The answer, `models-2.jsonl` line 2, has one entry with every fact and one transcription model with a few.
 
 ## Makers
 

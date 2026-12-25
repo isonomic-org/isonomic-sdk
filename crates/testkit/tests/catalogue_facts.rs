@@ -41,7 +41,7 @@ fn test_lab() -> Maker {
 fn chat_facts() -> CatalogueFacts {
     let mut terms = LicenceTerms::new("Test License", Commercial::Limits);
     terms.url = Some("https://licences.example/test".into());
-    terms.conditions = vec!["Name the model in what you publish.".into()];
+    terms.conditions = Some("Name the model in what you publish.".into());
     terms.excluded_regions = vec!["Nowhere Land".into()];
     CatalogueFacts {
         kind: Some("text".into()),

@@ -371,7 +371,7 @@ pub struct CatalogueEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// What an app can ask of it (`chat`, `embeddings`, `rerank`,
-    /// `speech-to-text` ...).
+    /// `transcription`, `speech_detection` ...).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jobs: Vec<String>,
     /// Who trained it, by id: `models.maker` gives its name, links and logo.
@@ -383,10 +383,10 @@ pub struct CatalogueEntry {
     /// What its licence allows, beyond the name `license` gives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub licence_terms: Option<LicenceTerms>,
-    /// The languages it reads or speaks, as BCP 47 tags (`en`, `zh`).
+    /// The languages it reads or speaks, as ISO 639-1 codes (`en`, `zh`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub languages: Vec<String>,
-    /// When its maker released it, as `YYYY-MM-DD`.
+    /// When its maker published the weights, as `YYYY-MM-DD`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub released: Option<String>,
 }

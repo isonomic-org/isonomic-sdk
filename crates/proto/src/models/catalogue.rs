@@ -37,7 +37,7 @@ impl Link {
 #[serde(rename_all = "snake_case")]
 pub enum Commercial {
     Yes,
-    /// Allowed under conditions, which `conditions` names.
+    /// Allowed within limits, which `conditions` names.
     Limits,
     No,
     #[serde(other)]
@@ -54,9 +54,9 @@ pub struct LicenceTerms {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     pub commercial: Commercial,
-    /// Conditions the licence sets, one sentence each.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub conditions: Vec<String>,
+    /// The conditions the licence sets, in a sentence or two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conditions: Option<String>,
     /// Regions the licence grants no rights in, as the licence names them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excluded_regions: Vec<String>,
@@ -69,7 +69,7 @@ impl LicenceTerms {
             name: name.into(),
             url: None,
             commercial,
-            conditions: Vec::new(),
+            conditions: None,
             excluded_regions: Vec::new(),
         }
     }
