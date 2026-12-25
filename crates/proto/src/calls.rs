@@ -100,6 +100,7 @@ impl Call {
         "models.usage",
         "models.remote",
         "models.remote_state",
+        "models.maker",
         "skills.list",
         "skills.get",
         "skills.put",
@@ -219,6 +220,7 @@ impl Call {
             Call::IdentityKitStatus(_) => "identity.kit_status",
             Call::ModelsCatalogue(_) => "models.catalogue",
             Call::ModelsRemove(_) => "models.remove",
+            Call::ModelsMaker(_) => "models.maker",
             Call::ConnectionsList(_) => "connections.list",
             Call::ConnectionsAdd(_) => "connections.add",
             Call::ConnectionsSignIn(_) => "connections.sign_in",
@@ -325,6 +327,7 @@ impl Call {
             | Call::ModelsRecommended(_)
             | Call::ModelsCatalogue(_)
             | Call::ModelsRemove(_)
+            | Call::ModelsMaker(_)
             | Call::ModelsProviders(_)
             | Call::ModelsProviderAdd(_)
             | Call::ModelsProviderRemove(_)

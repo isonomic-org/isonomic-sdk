@@ -335,6 +335,9 @@ fn installing_models_is_the_shells_alone() {
         Call::ModelsRemove(crate::models::RemoveModel {
             id: "chat-small".into(),
         }),
+        Call::ModelsMaker(crate::models::GetMaker {
+            id: "test-lab".into(),
+        }),
         Call::ModelsProviders(Default::default()),
         Call::ModelsProviderAdd(crate::providers::AddProvider {
             name: "Example".into(),

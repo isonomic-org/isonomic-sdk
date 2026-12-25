@@ -108,6 +108,7 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::ModelsRecommended(_)
         | Call::ModelsCatalogue(_)
         | Call::ModelsRemove(_)
+        | Call::ModelsMaker(_)
         | Call::ModelsProviders(_)
         | Call::ModelsProviderAdd(_)
         | Call::ModelsProviderRemove(_)

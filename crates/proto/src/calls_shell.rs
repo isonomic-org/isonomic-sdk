@@ -37,7 +37,7 @@ impl Call {
     }
 
     /// `models.download`, `download_cancel`, `recommended`, `catalogue`,
-    /// `remove`, the provider calls (`providers`, `provider_add`,
+    /// `remove`, `maker`, the provider calls (`providers`, `provider_add`,
     /// `provider_remove`, `provider_test`, `provider_edit`), `usage`,
     /// `remote` and `remote_state`: the shell's alone, like `system.*`,
     /// whatever the app's capabilities.
@@ -49,6 +49,7 @@ impl Call {
                 | Call::ModelsRecommended(_)
                 | Call::ModelsCatalogue(_)
                 | Call::ModelsRemove(_)
+                | Call::ModelsMaker(_)
                 | Call::ModelsProviders(_)
                 | Call::ModelsProviderAdd(_)
                 | Call::ModelsProviderRemove(_)
