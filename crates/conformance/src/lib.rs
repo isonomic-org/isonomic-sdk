@@ -55,6 +55,7 @@ mod sessions;
 mod settings;
 mod skills;
 mod tokens;
+mod wallet;
 mod wire;
 
 pub use remote::run_remote;
@@ -180,6 +181,7 @@ pub const CHECKS: &[Check] = &[
     check!("agent.messages", agent::messages),
     check!("backup.state", backup::state),
     check!("backup.checked", backup::checked),
+    check!("wallet.checked", wallet::checked),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

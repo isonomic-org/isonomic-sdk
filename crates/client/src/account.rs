@@ -17,13 +17,15 @@ use tokio::sync::watch;
 
 use crate::{Client, ClientError};
 
-/// The latest `account_change`, `remote_state` and `backup_change` events
+/// The latest `account_change`, `remote_state`, `backup_change` and
+/// `wallet_change` events
 /// on the status subscription. Cleared when the connection to the engine
 /// drops.
 pub(crate) struct ShellWatches {
     pub(crate) account: watch::Sender<Option<AccountChange>>,
     pub(crate) remote: watch::Sender<Option<bool>>,
     pub(crate) backup: watch::Sender<Option<isonomic_proto::backup::Backup>>,
+    pub(crate) wallet: watch::Sender<Option<isonomic_proto::wallet::WalletChange>>,
 }
 
 impl Default for ShellWatches {
@@ -32,6 +34,7 @@ impl Default for ShellWatches {
             account: watch::channel(None).0,
             remote: watch::channel(None).0,
             backup: watch::channel(None).0,
+            wallet: watch::channel(None).0,
         }
     }
 }
@@ -41,6 +44,7 @@ impl ShellWatches {
         self.account.send_if_modified(|last| last.take().is_some());
         self.remote.send_if_modified(|last| last.take().is_some());
         self.backup.send_if_modified(|last| last.take().is_some());
+        self.wallet.send_if_modified(|last| last.take().is_some());
     }
 }
 
@@ -50,16 +54,11 @@ pub struct AccountCalls {
     client: Client,
 }
 
-macro_rules! expect {
-    ($self:ident, $call:expr, $pattern:pat => $out:expr) => {
-        match $self.client.call($call).await? {
-            $pattern => Ok($out),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    };
-}
-
 impl AccountCalls {
+    async fn call(&self, call: Call) -> Result<Reply, ClientError> {
+        self.client.call(call).await
+    }
+
     /// The account: this computer's local identity (kind `local`) until
     /// the person signs in.
     pub async fn get(&self) -> Result<Account, ClientError> {

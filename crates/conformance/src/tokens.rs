@@ -13,6 +13,7 @@ use isonomic_proto::auth::Interface;
 use isonomic_proto::manifest::{
     AgentsAccess, BlobAccess, MemoryAccess, ModelAccess, SkillsAccess, SqlAccess,
 };
+use isonomic_proto::wallet::WalletAccess;
 use isonomic_proto::{Call, Capabilities, ClientMessage, ErrorCode, Json, Token};
 
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
@@ -41,6 +42,7 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/account.jsonl"),
     include_str!("../../proto/fixtures/v0/agent.jsonl"),
     include_str!("../../proto/fixtures/v0/backup.jsonl"),
+    include_str!("../../proto/fixtures/v0/wallet.jsonl"),
 ];
 
 /// Every call in the fixtures, in order.
@@ -70,6 +72,7 @@ pub(crate) fn everything() -> Capabilities {
         blobs: Some(BlobAccess::default()),
         sql: Some(SqlAccess::default()),
         memory: Some(MemoryAccess::default()),
+        wallet: Some(WalletAccess::default()),
         ..Default::default()
     }
 }
@@ -186,6 +189,7 @@ pub async fn every_interface(target: Target) -> Outcome {
                 | Interface::Account
                 | Interface::Agent
                 | Interface::Backup
+                | Interface::Wallet
         );
         if !needs_one || matches!(call, Call::SystemShutdown) {
             continue;

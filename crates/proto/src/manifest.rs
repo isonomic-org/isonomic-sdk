@@ -63,6 +63,9 @@ pub struct Capabilities {
     /// with `user`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryAccess>,
+    /// Asking the person to approve calls on the chain (`wallet.request`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallet: Option<crate::wallet::WalletAccess>,
 }
 
 impl Capabilities {

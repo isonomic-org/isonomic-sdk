@@ -39,6 +39,7 @@ pub mod skills;
 pub mod sql;
 pub mod system;
 pub mod usage;
+pub mod wallet;
 
 pub use blobs::{BlobInfo, Bytes};
 pub use call::Call;

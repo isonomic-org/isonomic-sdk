@@ -20,16 +20,11 @@ pub struct BackupCalls {
     client: Client,
 }
 
-macro_rules! expect {
-    ($self:ident, $call:expr, $pattern:pat => $out:expr) => {
-        match $self.client.call($call).await? {
-            $pattern => Ok($out),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    };
-}
-
 impl BackupCalls {
+    async fn call(&self, call: Call) -> Result<Reply, ClientError> {
+        self.client.call(call).await
+    }
+
     /// Where backups go, how often, the last snapshot, and what runs now.
     pub async fn get(&self) -> Result<Backup, ClientError> {
         expect!(self, Call::BackupGet(Default::default()), Reply::Backup(b) => *b)

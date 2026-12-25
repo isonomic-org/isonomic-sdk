@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `system.subscribe`: the engine's status as it is, then each service
-//! change, and for the shell connection, file, account, remote-switch and
-//! backup changes as they happen.
+//! change, and for the shell connection, file, account, remote-switch,
+//! backup and wallet changes as they happen.
 
 use std::sync::Arc;
 
@@ -23,6 +23,7 @@ pub(crate) async fn subscribe(state: &Arc<State>, conn: &mut Conn, id: u64, toke
     let mut account_changes = state.account_changes.subscribe();
     let mut remote_changes = state.remote_changes.subscribe();
     let mut backup_changes = state.backup.changes.subscribe();
+    let mut wallet_changes = state.wallet.changes.subscribe();
     let snapshot = state.system.lock().unwrap().clone();
     let _ = conn
         .out
@@ -39,44 +40,26 @@ pub(crate) async fn subscribe(state: &Arc<State>, conn: &mut Conn, id: u64, toke
     // shell.
     let task = tokio::spawn(async move {
         loop {
-            let event = tokio::select! {
-                // A lagged receiver skips what it missed and
-                // goes on; only a closed one ends the stream.
-                change = changes.recv() => match change {
-                    Ok(change) => Event::ServiceStatus(change),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return,
-                },
-                change = connection_changes.recv() => match change {
-                    Ok(change) => Event::Connection(change),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return,
-                },
-                change = skill_changes.recv() => match change {
-                    Ok(change) => Event::Skill(change),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return,
-                },
-                change = file_changes.recv() => match change {
-                    Ok(change) => Event::FileChange(change),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return,
-                },
-                change = account_changes.recv() => match change {
-                    Ok(change) => Event::AccountChange(Box::new(change)),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return,
-                },
-                change = remote_changes.recv() => match change {
-                    Ok(on) => Event::RemoteState { on },
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return,
-                },
-                change = backup_changes.recv() => match change {
-                    Ok(backup) => Event::BackupChange(Box::new(backup)),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return,
-                },
+            let got = tokio::select! {
+                got = changes.recv() => take(got, Event::ServiceStatus),
+                got = connection_changes.recv() => take(got, Event::Connection),
+                got = skill_changes.recv() => take(got, Event::Skill),
+                got = file_changes.recv() => take(got, Event::FileChange),
+                got = account_changes.recv() => {
+                    take(got, |change| Event::AccountChange(Box::new(change)))
+                }
+                got = remote_changes.recv() => take(got, |on| Event::RemoteState { on }),
+                got = backup_changes.recv() => {
+                    take(got, |backup| Event::BackupChange(Box::new(backup)))
+                }
+                got = wallet_changes.recv() => take(got, Event::WalletChange),
+            };
+            let event = match got {
+                Some(Some(event)) => event,
+                // A lagged receiver skips what it missed and goes on;
+                // only a closed one ends the stream.
+                Some(None) => continue,
+                None => return,
             };
             let event = ServerMessage::Event {
                 subscription,
@@ -88,4 +71,17 @@ pub(crate) async fn subscribe(state: &Arc<State>, conn: &mut Conn, id: u64, toke
         }
     });
     conn.track(subscription, task, None, token);
+}
+
+/// One change channel's next message as an event: `Some(None)` when the
+/// receiver lagged, `None` once the channel closed.
+fn take<T>(
+    got: Result<T, broadcast::error::RecvError>,
+    event: impl FnOnce(T) -> Event,
+) -> Option<Option<Event>> {
+    match got {
+        Ok(change) => Some(Some(event(change))),
+        Err(broadcast::error::RecvError::Lagged(_)) => Some(None),
+        Err(broadcast::error::RecvError::Closed) => None,
+    }
 }

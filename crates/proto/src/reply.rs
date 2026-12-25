@@ -260,6 +260,16 @@ pub enum Reply {
     Snapshots(backup::Snapshots),
     /// Answer to `backup.restore`.
     RestoreReady(backup::RestoreReady),
+    /// Answer to `wallet.get`.
+    Wallet(wallet::Wallet),
+    /// Answer to `wallet.request`: the request waits for the person.
+    WalletRequest(wallet::RequestId),
+    /// Answer to `wallet.result` and `wallet.approve`.
+    WalletSent(wallet::Sent),
+    /// Answer to `wallet.pending`.
+    WalletPending(wallet::PendingList),
+    /// Answer to `wallet.activity`.
+    WalletActivity(wallet::Activity),
 }
 
 impl Reply {
@@ -330,6 +340,10 @@ pub enum Event {
     /// a restore was fetched. The backup as it now stands. Sent to the
     /// shell on its status subscription (`system.subscribe`).
     BackupChange(Box<backup::Backup>),
+    /// The wallet changed: its balance, a request waiting or ended, an
+    /// operation moved on. Sent to the shell on its status subscription
+    /// (`system.subscribe`).
+    WalletChange(wallet::WalletChange),
 
     /// The engine ended the subscription; nothing follows. Any kind of
     /// subscription may end this way (a session stream ends with

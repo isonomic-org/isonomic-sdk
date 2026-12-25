@@ -210,7 +210,14 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::BackupNow(_)
         | Call::BackupSnapshots(_)
         | Call::BackupRestore(_)
-        | Call::BackupRestoreCancel(_) => Never,
+        | Call::BackupRestoreCancel(_)
+        | Call::WalletGet(_)
+        | Call::WalletRequest(_)
+        | Call::WalletResult(_)
+        | Call::WalletPending(_)
+        | Call::WalletApprove(_)
+        | Call::WalletDecline(_)
+        | Call::WalletActivity(_) => Never,
     }
 }
 

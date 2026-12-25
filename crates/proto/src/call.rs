@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::StreamRequest;
 use crate::{
     account, agent, agents, backup, connections, files, identity, memory, models, permissions,
-    providers, settings, skills, sql, usage,
+    providers, settings, skills, sql, usage, wallet,
 };
 use crate::{Bytes, Json, Manifest, SqlValue};
 
@@ -431,4 +431,23 @@ pub enum Call {
     BackupRestore(backup::Restore),
     #[serde(rename = "backup.restore_cancel")]
     BackupRestoreCancel(backup::CancelRestore),
+    // The wallet interface: an app with the capability asks, the window
+    // does the rest.
+    #[serde(rename = "wallet.get")]
+    WalletGet(wallet::Read),
+    /// Answers `wallet_request` at once; nothing is signed yet.
+    #[serde(rename = "wallet.request")]
+    WalletRequest(wallet::Request),
+    /// Waits for the person's decision on a request.
+    #[serde(rename = "wallet.result")]
+    WalletResult(wallet::RequestId),
+    #[serde(rename = "wallet.pending")]
+    WalletPending(wallet::Read),
+    /// The engine asks for the person's touch, then signs and sends.
+    #[serde(rename = "wallet.approve")]
+    WalletApprove(wallet::RequestId),
+    #[serde(rename = "wallet.decline")]
+    WalletDecline(wallet::RequestId),
+    #[serde(rename = "wallet.activity")]
+    WalletActivity(wallet::Read),
 }

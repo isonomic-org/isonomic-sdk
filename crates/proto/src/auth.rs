@@ -65,6 +65,8 @@ pub enum Interface {
     Agent,
     /// Snapshots of the whole Capsule, and restoring one.
     Backup,
+    /// The account's wallet: an app asks, the person decides.
+    Wallet,
 }
 
 impl Interface {
@@ -87,6 +89,7 @@ impl Interface {
             Interface::Account => "account",
             Interface::Agent => "agent",
             Interface::Backup => "backup",
+            Interface::Wallet => "wallet",
         }
     }
 
@@ -125,7 +128,7 @@ pub enum Caller<'a> {
     },
 }
 
-fn denied(app: &str, what: impl std::fmt::Display) -> WireError {
+pub(crate) fn denied(app: &str, what: impl std::fmt::Display) -> WireError {
     WireError::new(
         ErrorCode::CapabilityDenied,
         format!("app {app} may not {what}"),
@@ -229,6 +232,7 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         Interface::Sql if capabilities.sql.is_none() => Err(denied(id, "use sql")),
         Interface::Agents if capabilities.agents.is_none() => Err(denied(id, "use agents")),
         Interface::Agent if capabilities.agent.is_none() => Err(denied(id, "use the assistant")),
+        Interface::Wallet => crate::wallet::authorize(id, capabilities),
         // A session on a model of the app's choosing: the same rule as
         // `models.stream`. Whether it is remote is checked by the engine.
         Interface::Agents if session_model(call).is_some() => {
