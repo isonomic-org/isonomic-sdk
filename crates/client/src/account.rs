@@ -238,25 +238,25 @@ impl AccountCalls {
     }
 
     /// Pair a phone wallet: draw the answer's `uri` as a QR code, then
-    /// follow [`wallet_connect_status`](Self::wallet_connect_status).
-    pub async fn wallet_connect_begin(
+    /// follow [`wallet_pair_status`](Self::wallet_pair_status).
+    pub async fn wallet_pair_begin(
         &self,
         purpose: PairingPurpose,
     ) -> Result<WalletPairing, ClientError> {
-        let call = Call::AccountWalletConnectBegin(PairingBegin { purpose });
+        let call = Call::AccountWalletPairBegin(PairingBegin { purpose });
         expect!(self, call, Reply::WalletPairing(p) => p)
     }
 
-    /// A pairing's state: the latest now with `after: None`, otherwise the
-    /// first after step `after`, waited for with no call timeout unless
-    /// the handle sets one. Pass each answer's `step` as the next `after`
+    /// A pairing's state: the latest now with `after: None`, otherwise
+    /// step `after + 1` (or the last, if the pairing ends first), waited
+    /// for with no call timeout unless the handle sets one. Pass each answer's `step` as the next `after`
     /// until [`PairingState::ended`](isonomic_proto::account::PairingState::ended).
-    pub async fn wallet_connect_status(
+    pub async fn wallet_pair_status(
         &self,
         session: &str,
         after: Option<u32>,
     ) -> Result<PairingStep, ClientError> {
-        let call = Call::AccountWalletConnectStatus(PairingStatus {
+        let call = Call::AccountWalletPairStatus(PairingStatus {
             session: session.into(),
             after,
         });
@@ -264,8 +264,8 @@ impl AccountCalls {
     }
 
     /// End a pairing: a waiting status answers `declined`.
-    pub async fn wallet_connect_cancel(&self, session: &str) -> Result<(), ClientError> {
-        let call = Call::AccountWalletConnectCancel(PairingSession {
+    pub async fn wallet_pair_cancel(&self, session: &str) -> Result<(), ClientError> {
+        let call = Call::AccountWalletPairCancel(PairingSession {
             session: session.into(),
         });
         expect!(self, call, Reply::Done {} => ())

@@ -81,10 +81,11 @@ impl Service {
 
     /// A computer left an email account: its admission closes.
     pub(crate) fn forget_device(&mut self, methods: &SignInMethods, device: &str) {
-        let key = methods.email.as_ref().or(methods.wallet.as_ref());
-        let remote = key.and_then(|k| self.accounts.get_mut(k));
-        if let Some(remote) = remote {
-            remote.devices.retain(|d| d.id != device);
+        let keys = methods.email.iter().chain(methods.wallet.iter());
+        for key in keys {
+            if let Some(remote) = self.accounts.get_mut(key) {
+                remote.devices.retain(|d| d.id != device);
+            }
         }
     }
 }

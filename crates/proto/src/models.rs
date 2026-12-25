@@ -330,8 +330,9 @@ pub struct Recommendation {
     pub size_bytes: Option<u64>,
 }
 
-/// Params of `models.catalogue`. Empty for now; a struct so fields can
-/// come.
+/// Params of `models.catalogue`, shell only: every local model this
+/// machine could install or has installed, with its state and whether it
+/// fits. Empty for now; a struct so fields can come.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GetCatalogue {}
 

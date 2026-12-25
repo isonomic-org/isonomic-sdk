@@ -140,9 +140,9 @@ impl Call {
         "account.sign_in_cancel",
         "account.passkey",
         "account.wallet_create",
-        "account.wallet_connect_begin",
-        "account.wallet_connect_status",
-        "account.wallet_connect_cancel",
+        "account.wallet_pair_begin",
+        "account.wallet_pair_status",
+        "account.wallet_pair_cancel",
         "agent.channels",
         "agent.threads",
         "agent.messages",
@@ -289,9 +289,9 @@ impl Call {
             Call::AccountSignInCancel(_) => "account.sign_in_cancel",
             Call::AccountPasskey(_) => "account.passkey",
             Call::AccountWalletCreate(_) => "account.wallet_create",
-            Call::AccountWalletConnectBegin(_) => "account.wallet_connect_begin",
-            Call::AccountWalletConnectStatus(_) => "account.wallet_connect_status",
-            Call::AccountWalletConnectCancel(_) => "account.wallet_connect_cancel",
+            Call::AccountWalletPairBegin(_) => "account.wallet_pair_begin",
+            Call::AccountWalletPairStatus(_) => "account.wallet_pair_status",
+            Call::AccountWalletPairCancel(_) => "account.wallet_pair_cancel",
             Call::AgentChannels(_) => "agent.channels",
             Call::AgentThreads(_) => "agent.threads",
             Call::AgentMessages(_) => "agent.messages",
@@ -438,9 +438,9 @@ impl Call {
             | Call::AccountSignInCancel(_)
             | Call::AccountPasskey(_)
             | Call::AccountWalletCreate(_)
-            | Call::AccountWalletConnectBegin(_)
-            | Call::AccountWalletConnectStatus(_)
-            | Call::AccountWalletConnectCancel(_) => Interface::Account,
+            | Call::AccountWalletPairBegin(_)
+            | Call::AccountWalletPairStatus(_)
+            | Call::AccountWalletPairCancel(_) => Interface::Account,
             Call::AgentChannels(_) | Call::AgentThreads(_) | Call::AgentMessages(_) => {
                 Interface::Agent
             }

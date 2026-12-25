@@ -40,9 +40,9 @@ The person's Isonomic Account: what it is, the computers in it, signing in on th
 | `account.sign_in_cancel` | `{ session }` | `done` |
 | `account.passkey` | `{}` | `passkey { set_up, added? }` |
 | `account.wallet_create` | `{ email_challenge?, kit_confirmed? }` | `account Account`: the built-in wallet |
-| `account.wallet_connect_begin` | `{ purpose }` | `wallet_pairing { session, uri, expires_at, computer_name, fingerprint }` |
-| `account.wallet_connect_status` | `{ session, after? }` | `pairing_step { step, state, ... }` |
-| `account.wallet_connect_cancel` | `{ session }` | `done` |
+| `account.wallet_pair_begin` | `{ purpose }` | `wallet_pairing { session, uri, expires_at, computer_name, fingerprint }` |
+| `account.wallet_pair_status` | `{ session, after? }` | `pairing_step { step, state, ... }` |
+| `account.wallet_pair_cancel` | `{ session }` | `done` |
 
 The built-in wallet and a phone wallet paired by QR code, with no browser: `docs/interfaces/account-wallet.md`.
 

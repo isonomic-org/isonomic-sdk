@@ -54,6 +54,7 @@ mod sql;
 mod status;
 mod system;
 mod user_actions;
+mod waiting;
 
 pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE};
 pub use account_page::*;

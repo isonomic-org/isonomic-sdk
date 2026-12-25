@@ -159,9 +159,10 @@ pub struct RecoveryKit {
     pub kit: String,
 }
 
-/// Params of `identity.kit_restore`. Its `Debug` prints neither the words
-/// nor the kit: a person can pick the wrong file, and the kit may then be
-/// the words written out.
+/// Params of `identity.kit_restore`, shell only: take the ID back from a
+/// kit; the kit is spent and a new one replaces it. Its `Debug` prints
+/// neither the words nor the kit: a person can pick the wrong file, and
+/// the kit may then be the words written out.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KitRestore {
     /// The saved kit document, as `kit_export` gave it.

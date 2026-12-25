@@ -11,7 +11,6 @@ pub mod auth;
 pub mod backup;
 pub mod blobs;
 mod call;
-mod call_account;
 mod calls;
 mod calls_shell;
 pub mod connections;

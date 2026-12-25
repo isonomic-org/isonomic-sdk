@@ -318,7 +318,7 @@ async fn dispatch(
                 Err(error) => failure(id, error),
             })
         }
-        Interface::Account => return crate::account_page::dispatch(state, conn, id, call).await,
+        Interface::Account => return crate::account::dispatch(state, conn.out.clone(), id, call),
         Interface::Backup => return crate::backup::dispatch(state, conn, id, call).await,
         Interface::Files => {
             let reply = files::answer(state, app, call);

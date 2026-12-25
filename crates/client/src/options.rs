@@ -94,7 +94,7 @@ pub fn waits_long(call: &Call) -> bool {
             | Call::IdentityKitExport(_)
             | Call::IdentityKitRestore(_)
             | Call::AccountSignInFinish(_)
-            | Call::AccountWalletConnectStatus(_)
+            | Call::AccountWalletPairStatus(_)
             | Call::BackupNow(_)
             | Call::BackupRestore(_)
     )

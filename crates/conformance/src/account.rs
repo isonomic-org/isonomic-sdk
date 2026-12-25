@@ -56,7 +56,7 @@ pub async fn checked(target: Target) -> Outcome {
         "an empty sign-in session",
     )?;
     refused(
-        account.wallet_connect_status("", None).await,
+        account.wallet_pair_status("", None).await,
         bad,
         "an empty pairing session",
     )?;

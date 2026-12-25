@@ -450,12 +450,12 @@ pub fn check(call: &Call) -> Result<(), WireError> {
             None if create.kit_confirmed => Ok(()),
             None => Err(bad("the wallet needs an email or the recovery kit")),
         },
-        Call::AccountWalletConnectBegin(begin) => match begin.purpose {
+        Call::AccountWalletPairBegin(begin) => match begin.purpose {
             PairingPurpose::Unrecognized => Err(bad("not a pairing this engine knows")),
             _ => Ok(()),
         },
-        Call::AccountWalletConnectStatus(status) => check_session(&status.session),
-        Call::AccountWalletConnectCancel(pairing) => check_session(&pairing.session),
+        Call::AccountWalletPairStatus(status) => check_session(&status.session),
+        Call::AccountWalletPairCancel(pairing) => check_session(&pairing.session),
         _ => Ok(()),
     }
 }
@@ -484,8 +484,8 @@ pub fn needs_network(call: &Call) -> bool {
             | Call::AccountCloseFinish(_)
             | Call::AccountSignInBegin(_)
             | Call::AccountSignInFinish(_)
-            | Call::AccountWalletConnectBegin(_)
-            | Call::AccountWalletConnectStatus(_)
+            | Call::AccountWalletPairBegin(_)
+            | Call::AccountWalletPairStatus(_)
     ) || matches!(call, Call::AccountWalletCreate(c) if c.email_challenge.is_some())
 }
 

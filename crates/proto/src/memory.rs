@@ -305,7 +305,8 @@ pub struct EditMemory {
     pub user_action: Option<crate::agents::UserActionToken>,
 }
 
-/// Params of `memory.forget`: the memory, every revision and its salts.
+/// Params of `memory.forget`: delete the memory, every revision and its
+/// salts. An app needs a user-action token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ForgetMemory {
     pub id: MemoryId,
@@ -313,7 +314,8 @@ pub struct ForgetMemory {
     pub user_action: Option<crate::agents::UserActionToken>,
 }
 
-/// Params of `memory.reset`: forget every memory in one scope.
+/// Params of `memory.reset`: forget every memory in one scope. An app
+/// resets only its own scope, with a user-action token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResetMemories {
     pub scope: Scope,

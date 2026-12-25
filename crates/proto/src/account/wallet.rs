@@ -3,8 +3,8 @@
 
 //! Signing in with a wallet, inside the window: Isonomic's built-in wallet
 //! (`wallet_create`) and a phone wallet paired by QR code
-//! (`wallet_connect_begin`, `wallet_connect_status`,
-//! `wallet_connect_cancel`). No browser takes part.
+//! (`wallet_pair_begin`, `wallet_pair_status`,
+//! `wallet_pair_cancel`). No browser takes part.
 //!
 //! The built-in wallet is the person's account itself, signed for by this
 //! computer's key, which stays in its chip where it has one. It needs a
@@ -46,18 +46,18 @@ pub enum PairingPurpose {
     Unrecognized,
 }
 
-/// Params of `account.wallet_connect_begin`.
+/// Params of `account.wallet_pair_begin`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingBegin {
     pub purpose: PairingPurpose,
 }
 
-/// Answer to `account.wallet_connect_begin`: the pairing to show.
+/// Answer to `account.wallet_pair_begin`: the pairing to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WalletPairing {
-    /// Opaque, for `wallet_connect_status` and `wallet_connect_cancel`.
+    /// Opaque, for `wallet_pair_status` and `wallet_pair_cancel`.
     pub session: String,
-    /// The pairing URI (ERC-1328), to draw as a QR code and to copy as
+    /// The pairing URI, to draw as a QR code and to copy as
     /// given. Opaque: never parse or build one.
     pub uri: String,
     /// When the pairing stops working, in Unix seconds.
@@ -68,23 +68,24 @@ pub struct WalletPairing {
     pub fingerprint: String,
 }
 
-/// Params of `account.wallet_connect_status`.
+/// Params of `account.wallet_pair_status`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingStatus {
     pub session: String,
-    /// The last step the window saw: the answer is the first state after
-    /// it, once there is one. Absent: the latest state now.
+    /// The last step the window saw: the answer is step `after + 1` once
+    /// there is one, or the last state if the pairing ends first. Absent:
+    /// the latest state now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<u32>,
 }
 
-/// Params of `account.wallet_connect_cancel`.
+/// Params of `account.wallet_pair_cancel`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingSession {
     pub session: String,
 }
 
-/// Answer to `account.wallet_connect_status`: one state of a pairing.
+/// Answer to `account.wallet_pair_status`: one state of a pairing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingStep {
     /// Counts the pairing's states from 1 (`waiting`).

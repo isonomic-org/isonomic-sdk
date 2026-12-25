@@ -20,10 +20,12 @@ use isonomic_proto::account::{
     check_code, check_device_name, needs_network, Account, AccountChange, AccountKind, Anchor,
     ChangeKind, Device, DeviceKind, KeyStore, OneTimeCode, SignInMethods,
 };
-use isonomic_proto::{Call, ErrorCode, Reply, WireError};
+use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
+use tokio::sync::mpsc;
 
 use crate::account_email::{self, Challenge, Service};
-use crate::State;
+use crate::waiting::respond;
+use crate::{account_page, account_wallet, State};
 
 /// The code the scripted sign-in service sends, every time.
 pub const CODE: &str = "482913";
@@ -103,6 +105,9 @@ pub(crate) fn refused(message: &str) -> WireError {
     WireError::new(ErrorCode::AccountRefused, message)
 }
 
+/// Why a call that needs a signed-in computer is refused.
+pub(crate) const NOT_IN: &str = "This computer is not signed in.";
+
 /// Why a signed-in computer can't sign in again.
 pub(crate) const ALREADY_IN: &str = "This computer is already signed in.";
 
@@ -121,9 +126,9 @@ pub(crate) fn unreachable_service() -> WireError {
     WireError::new(ErrorCode::ServiceUnreachable, UNREACHABLE)
 }
 
-/// A sign-in at a wallet's address: the sign-in page's and a paired
-/// phone wallet's.
-pub(crate) struct AtWallet {
+/// A sign-in at a wallet's address, by email or wallet: the sign-in
+/// page's and a paired phone wallet's.
+pub(crate) struct SignInAt {
     /// The service's key for the account: the email, or the wallet.
     pub(crate) key: String,
     pub(crate) wallet: String,
@@ -136,7 +141,7 @@ impl AccountState {
     /// account there with this computer in it; one with computers follows
     /// the join rule. A refusal is plain words and changes nothing; the
     /// caller tells the shell.
-    pub(crate) fn sign_in_at(&mut self, at: AtWallet, in_use: bool) -> Result<(), &'static str> {
+    pub(crate) fn sign_in_at(&mut self, at: SignInAt, in_use: bool) -> Result<(), &'static str> {
         if self.account.signed_in() {
             return Err(ALREADY_IN);
         }
@@ -197,8 +202,18 @@ impl AccountState {
     pub(crate) fn signed_in(&self) -> Result<(), WireError> {
         match self.account.signed_in() {
             true => Ok(()),
-            false => Err(refused("This computer is not signed in.")),
+            false => Err(refused(NOT_IN)),
         }
+    }
+
+    /// The account as the shell sees it: `paused` while "Only this
+    /// device" is on.
+    pub(crate) fn view(&self, online: bool) -> Account {
+        let mut now = self.account.clone();
+        if !online {
+            now.anchor = Anchor::Paused;
+        }
+        now
     }
 
     pub(crate) fn mint(&mut self, prefix: &str) -> String {
@@ -236,23 +251,38 @@ pub(crate) fn gate(state: &State, call: &Call) -> Result<bool, WireError> {
     Ok(online)
 }
 
-/// Answer an `account.*` call; `sign_in_finish` waits in
-/// `crate::account_page` instead.
-pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
+/// Answer an `account.*` call: the two that wait for the person
+/// (`sign_in_finish`, `wallet_pair_status`) later, from a task of their
+/// own, every other one here and now.
+pub(crate) fn dispatch(
+    state: &Arc<State>,
+    out: mpsc::Sender<ServerMessage>,
+    id: u64,
+    call: Call,
+) -> Option<ServerMessage> {
+    match &call {
+        Call::AccountSignInFinish(page) => {
+            account_page::finish(state, out, id, &call, page.session.clone())
+        }
+        Call::AccountWalletPairStatus(status) => {
+            account_wallet::status(state, out, id, &call, status.clone())
+        }
+        _ => Some(respond(id, answer(state, call))),
+    }
+}
+
+/// Answer an `account.*` call that does not wait.
+fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
     let online = gate(state, &call)?;
     // The kit's state, read before the account's lock: identity first.
-    let in_use = state.identity.lock().unwrap().kit.in_use;
-    let kit_saved = state.identity.lock().unwrap().kit.saved_at.is_some();
+    let (in_use, kit_saved) = {
+        let kit = &state.identity.lock().unwrap().kit;
+        (kit.in_use, kit.saved_at.is_some())
+    };
     let mut account = state.account.lock().unwrap();
     let account = &mut *account;
     match call {
-        Call::AccountGet(_) => {
-            let mut now = account.account.clone();
-            if !online {
-                now.anchor = Anchor::Paused;
-            }
-            Ok(Reply::Account(now))
-        }
+        Call::AccountGet(_) => Ok(Reply::Account(account.view(online))),
         Call::AccountDevices(_) => Ok(Reply::Devices(account.devices.clone())),
         Call::AccountMethods(_) => Ok(Reply::SignInMethods(account.methods.clone())),
         Call::AccountRenameDevice(rename) => {
@@ -316,13 +346,15 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
                 file: file.to_string(),
             })
         }
-        Call::AccountSignInBegin(_) | Call::AccountSignInCancel(_) | Call::AccountPasskey(_) => {
-            crate::account_page::answer(account, call)
+        Call::AccountSignInBegin(begin) => account_page::begin(account, begin),
+        Call::AccountSignInCancel(page) => Ok(account_page::cancel(account, &page.session)),
+        Call::AccountPasskey(_) => Ok(account_page::passkey(account)),
+        Call::AccountWalletCreate(create) => {
+            account_wallet::create(state, account, create, kit_saved, online)
         }
-        Call::AccountWalletCreate(_)
-        | Call::AccountWalletConnectBegin(_)
-        | Call::AccountWalletConnectCancel(_) => {
-            crate::account_wallet::answer(state, account, call, kit_saved, in_use)
+        Call::AccountWalletPairBegin(begin) => account_wallet::begin(state, account, begin, in_use),
+        Call::AccountWalletPairCancel(pairing) => {
+            Ok(account_wallet::cancel(account, &pairing.session))
         }
         call => account_email::answer(state, account, call, in_use),
     }
@@ -350,9 +382,13 @@ impl FakeAccount {
         self.with(|a| a.account.clone())
     }
 
-    /// The clock, in Unix seconds: when codes expire and may be resent.
+    /// The clock, in Unix seconds: when codes expire and may be resent,
+    /// and when pairings end.
     pub fn set_now(&self, unix_secs: u64) {
-        self.with(|a| a.now = unix_secs);
+        self.with(|a| {
+            a.now = unix_secs;
+            a.wallets.expire(unix_secs);
+        });
     }
 
     /// The service already has an account for `email`, at `address`, with
