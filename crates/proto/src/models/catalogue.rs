@@ -115,7 +115,8 @@ pub struct Maker {
     pub id: String,
     /// Name shown to a person.
     pub name: String,
-    /// The company it belongs to, by name, where it has one.
+    /// The maker it belongs to, by id, where it has one: `models.maker`
+    /// answers it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

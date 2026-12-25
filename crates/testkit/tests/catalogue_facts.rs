@@ -25,7 +25,7 @@ fn fixture(id: u64) -> Value {
 
 fn test_lab() -> Maker {
     let mut maker = Maker::new("test-lab", "Test Lab");
-    maker.parent = Some("Test Group".into());
+    maker.parent = Some("test-group".into());
     maker.links = vec![
         Link::new("website", "https://lab.example"),
         Link::new("code", "https://code.example/test-lab"),

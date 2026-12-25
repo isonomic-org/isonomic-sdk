@@ -57,13 +57,13 @@ The answer, `models-2.jsonl` line 2, has one entry with every fact and one trans
 ## Makers
 
 - **`models.maker { id }`** answers `maker { id, name, parent?, links?, logo? }` for a `maker` id from the catalogue; `not_found` for an id the engine does not know. An engine older than the call answers `unknown_method`: the window then shows the maker's id as given and no links.
-  - `parent`: the company the maker belongs to, by name.
+  - `parent`: the id of the maker it belongs to (a lab's company), which `models.maker` answers too.
   - `links`: `{ type, url }` as on an entry: `website`, `code` (its organisation's repositories), `hub` (its page on the model hub).
   - `logo`: `{ permission, terms? }`. A maker's logo is its own even when its models are open. `permission` is `granted` (the maker said yes), `open_terms` (its published terms allow it), `not_asked` or `refused`; an unknown word decodes as `unrecognized`. `terms` is the maker's page for its marks. The window keeps the images, keyed by maker id, and shows one only for `granted` or `open_terms` (`Maker::shows_logo`); otherwise, or with no `logo`, it draws the maker's first letter on a chip.
 
 ```json
 {"type":"request","id":851,"method":"models.maker","params":{"id":"test-lab"}}
-{"type":"response","id":851,"result":{"maker":{"id":"test-lab","name":"Test Lab","parent":"Test Group","links":[{"type":"website","url":"https://lab.example"},{"type":"code","url":"https://code.example/test-lab"},{"type":"hub","url":"https://models.example/test-lab"}],"logo":{"permission":"open_terms","terms":"https://lab.example/brand"}}}}
+{"type":"response","id":851,"result":{"maker":{"id":"test-lab","name":"Test Lab","parent":"test-group","links":[{"type":"website","url":"https://lab.example"},{"type":"code","url":"https://code.example/test-lab"},{"type":"hub","url":"https://models.example/test-lab"}],"logo":{"permission":"open_terms","terms":"https://lab.example/brand"}}}}
 {"type":"request","id":853,"method":"models.maker","params":{"id":"no-such-lab"}}
 {"type":"response","id":853,"error":{"code":"not_found","message":"no maker no-such-lab"}}
 ```
