@@ -259,6 +259,13 @@ impl AccountState {
     }
 }
 
+/// The account left this computer, signed out or closed: back to the local
+/// identity, and the wallet's requests and activity go with it.
+pub(crate) fn leave(state: &State, account: &mut AccountState) {
+    account.go_local();
+    state.wallet.forget();
+}
+
 /// Tell every shell status subscription.
 pub(crate) fn tell(state: &State, what: ChangeKind, device: Option<Device>, account: &Account) {
     let change = AccountChange {
@@ -366,8 +373,7 @@ fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
                 account.service.forget_device(&account.methods, &this.id);
             }
             account.sign_outs.push(sign_out.keep_data);
-            account.go_local();
-            state.wallet.forget();
+            leave(state, account);
             tell(state, ChangeKind::SignedOut, this, &account.account);
             Ok(Reply::Account(account.account.clone()))
         }

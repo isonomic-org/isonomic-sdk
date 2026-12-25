@@ -78,7 +78,8 @@ impl WalletCalls {
 
     /// The requests waiting for the person, oldest first.
     pub async fn pending(&self) -> Result<Vec<Pending>, ClientError> {
-        expect!(self.client.call(Call::WalletPending(Read {})), Reply::WalletPending(PendingList { requests }) => requests)
+        let reply = self.client.call(Call::WalletPending(Read {}));
+        expect!(reply, Reply::WalletPending(PendingList { requests }) => requests)
     }
 
     /// Approve request `id`: the engine asks for the person's touch, then
@@ -96,7 +97,8 @@ impl WalletCalls {
 
     /// Recent operations, newest first.
     pub async fn activity(&self) -> Result<Vec<Operation>, ClientError> {
-        expect!(self.client.call(Call::WalletActivity(Read {})), Reply::WalletActivity(Activity { operations }) => operations)
+        let reply = self.client.call(Call::WalletActivity(Read {}));
+        expect!(reply, Reply::WalletActivity(Activity { operations }) => operations)
     }
 
     /// The window's own asks (Send).

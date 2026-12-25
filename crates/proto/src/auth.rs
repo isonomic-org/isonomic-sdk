@@ -128,7 +128,7 @@ pub enum Caller<'a> {
     },
 }
 
-pub(crate) fn denied(app: &str, what: impl std::fmt::Display) -> WireError {
+fn denied(app: &str, what: impl std::fmt::Display) -> WireError {
     WireError::new(
         ErrorCode::CapabilityDenied,
         format!("app {app} may not {what}"),
@@ -232,7 +232,9 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         Interface::Sql if capabilities.sql.is_none() => Err(denied(id, "use sql")),
         Interface::Agents if capabilities.agents.is_none() => Err(denied(id, "use agents")),
         Interface::Agent if capabilities.agent.is_none() => Err(denied(id, "use the assistant")),
-        Interface::Wallet => crate::wallet::authorize(id, capabilities),
+        // An app with the capability asks and waits for its own answers;
+        // the rest of the interface is the window's, refused above.
+        Interface::Wallet if capabilities.wallet.is_none() => Err(denied(id, "use the wallet")),
         // A session on a model of the app's choosing: the same rule as
         // `models.stream`. Whether it is remote is checked by the engine.
         Interface::Agents if session_model(call).is_some() => {

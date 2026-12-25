@@ -95,6 +95,10 @@ impl Default for Wallets {
     }
 }
 
+fn unknown() -> WireError {
+    WireError::new(ErrorCode::NotFound, "no such wallet request")
+}
+
 impl Wallets {
     /// Tell every shell status subscription.
     pub(crate) fn announce(
@@ -109,9 +113,7 @@ impl Wallets {
             operation: operation.map(str::to_string),
         });
     }
-}
 
-impl Wallets {
     /// The account left this computer (signed out or closed): every
     /// waiting request answers `wallet_declined`, and the requests, the
     /// activity and the balance go with the account.
@@ -143,17 +145,25 @@ impl Inner {
     /// The request `id` as `asker` reaches it: an app only its own, the
     /// shell (`None`) any.
     fn find(&self, id: &str, asker: Option<&str>) -> Result<&Asked, WireError> {
-        self.requests
-            .iter()
-            .find(|a| a.pending.id == id)
-            .filter(|a| asker.is_none() || a.pending.app.as_ref().map(AppId::as_str) == asker)
-            .ok_or_else(|| WireError::new(ErrorCode::NotFound, "no such wallet request"))
+        let at = self.at(id, asker)?;
+        Ok(&self.requests[at])
     }
 
-    fn undecided(&self, id: &str) -> Result<&Asked, WireError> {
-        let asked = self.find(id, None)?;
-        match asked.is_waiting() {
-            true => Ok(asked),
+    /// Where request `id` is, as `asker` reaches it.
+    fn at(&self, id: &str, asker: Option<&str>) -> Result<usize, WireError> {
+        let reaches =
+            |a: &Asked| asker.is_none() || a.pending.app.as_ref().map(AppId::as_str) == asker;
+        self.requests
+            .iter()
+            .position(|a| a.pending.id == id && reaches(a))
+            .ok_or_else(unknown)
+    }
+
+    /// Where request `id` is, while it still waits for the person.
+    fn undecided(&self, id: &str) -> Result<usize, WireError> {
+        let at = self.at(id, None)?;
+        match self.requests[at].is_waiting() {
+            true => Ok(at),
             false => Err(refused("That request was already decided.")),
         }
     }
@@ -212,9 +222,7 @@ pub(crate) fn dispatch(
             match outcome {
                 Ok(outcome) => {
                     reply_when(out, id, outcome, Option::clone, |found| {
-                        found
-                            .expect("a request's outcome stays while the engine runs")
-                            .map(Reply::WalletSent)
+                        found.ok_or_else(unknown)?.map(Reply::WalletSent)
                     });
                     None
                 }
@@ -268,10 +276,8 @@ fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Reply, WireErr
         Call::WalletDecline(RequestId { id }) => {
             let inner = wallets.inner.lock().unwrap();
             let declined = WireError::new(ErrorCode::WalletDeclined, "The request was declined.");
-            inner
-                .undecided(&id)?
-                .outcome
-                .send_replace(Some(Err(declined)));
+            let at = inner.undecided(&id)?;
+            inner.requests[at].outcome.send_replace(Some(Err(declined)));
             wallets.announce(WalletChangeKind::RequestEnded, Some(&id), None);
             Ok(Reply::Done {})
         }
@@ -296,7 +302,8 @@ fn approve(state: &State, id: &str) -> Result<Sent, WireError> {
     }
     let wallets = &state.wallet;
     let mut inner = wallets.inner.lock().unwrap();
-    let pending = inner.undecided(id)?.pending.clone();
+    let at = inner.undecided(id)?;
+    let pending = inner.requests[at].pending.clone();
     if !online {
         let message = "Only this device is on. Turn it off for this step.";
         return Err(WireError::new(ErrorCode::RemoteDisabled, message));
@@ -320,10 +327,9 @@ fn approve(state: &State, id: &str) -> Result<Sent, WireError> {
         at: account.now,
     };
     inner.activity.insert(0, operation);
-    let asked = inner.requests.iter().find(|a| a.pending.id == id);
-    if let Some(asked) = asked {
-        asked.outcome.send_replace(Some(Ok(sent.clone())));
-    }
+    inner.requests[at]
+        .outcome
+        .send_replace(Some(Ok(sent.clone())));
     wallets.announce(
         WalletChangeKind::RequestEnded,
         Some(id),

@@ -18,9 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::account::KeyStore;
 use crate::agents::AppId;
-use crate::auth::denied;
 use crate::error::{ErrorCode, WireError};
-use crate::manifest::Capabilities;
 use crate::Call;
 
 /// An amount of a token: `value` in its smallest unit, as a decimal
@@ -206,7 +204,8 @@ fn check_call(call: &ChainCall) -> Result<(), WireError> {
     let value = call.value.as_str();
     let fits =
         value.len() < MAX_VALUE.len() || (value.len() == MAX_VALUE.len() && value <= MAX_VALUE);
-    if value.is_empty() || !fits || !value.bytes().all(|b| b.is_ascii_digit()) {
+    let leading_zero = value.len() > 1 && value.starts_with('0');
+    if value.is_empty() || leading_zero || !fits || !value.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad("`value` is not a whole number"));
     }
     let bytes = |d: &str| !d.is_empty() && d.len().is_multiple_of(2);
@@ -222,10 +221,11 @@ pub fn check(call: &Call) -> Result<(), WireError> {
     match call {
         Call::WalletRequest(request) => {
             if request.calls.is_empty() || request.calls.len() > MAX_CALLS {
-                return Err(bad("a request carries 1 to 16 calls"));
+                return Err(bad(&format!("a request carries 1 to {MAX_CALLS} calls")));
             }
             if request.reason.trim().is_empty() || request.reason.len() > MAX_REASON {
-                return Err(bad("a request needs a reason of at most 280 bytes"));
+                let why = format!("a request needs a reason of at most {MAX_REASON} bytes");
+                return Err(bad(&why));
             }
             request.calls.iter().try_for_each(check_call)
         }
@@ -237,15 +237,5 @@ pub fn check(call: &Call) -> Result<(), WireError> {
             Err(bad("that is not a wallet request"))
         }
         _ => Ok(()),
-    }
-}
-
-/// May an app ask? It needs the capability; the rest of the interface is
-/// the window's (`Call::window_only`), refused before this. Which answers
-/// an app waits for is the engine's: another asker's id is `not_found`.
-pub(crate) fn authorize(app: &str, capabilities: &Capabilities) -> Result<(), WireError> {
-    match capabilities.wallet {
-        Some(_) => Ok(()),
-        None => Err(denied(app, "use the wallet")),
     }
 }

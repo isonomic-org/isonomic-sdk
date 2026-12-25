@@ -156,7 +156,7 @@ async fn a_declined_request_answers_its_asker_declined() {
     shell.wallet().decline(&id).await.unwrap();
     assert_eq!(code(waiting.await.unwrap()), ErrorCode::WalletDeclined);
     assert_eq!(code(asker.result(&id).await), ErrorCode::WalletDeclined);
-    assert!(engine.wallet().requests()[0].id == id);
+    assert_eq!(engine.wallet().requests()[0].id, id);
     assert!(shell.wallet().activity().await.unwrap().is_empty());
 }
 
@@ -189,7 +189,7 @@ async fn a_chain_or_touch_that_fails_leaves_the_request_waiting() {
 
 #[tokio::test]
 async fn apps_reach_only_their_own_asks() {
-    let (engine, shell) = signed_in().await;
+    let (engine, _shell) = signed_in().await;
     let without = engine
         .app_client(&app("com.isonomic.notes", false))
         .wallet();
@@ -214,7 +214,6 @@ async fn apps_reach_only_their_own_asks() {
         code(studio.call(approve).await),
         ErrorCode::CapabilityDenied
     );
-    drop(shell);
 }
 
 #[tokio::test]
@@ -250,6 +249,20 @@ async fn requests_are_checked_and_need_an_account() {
     );
     assert_eq!(
         code(asks.request(pay("1"), " ").await),
+        ErrorCode::BadRequest
+    );
+    let seventeen = vec![pay("1").remove(0); isonomic_proto::wallet::MAX_CALLS + 1];
+    assert_eq!(
+        code(asks.request(seventeen, "Pay").await),
+        ErrorCode::BadRequest
+    );
+    let long = "a".repeat(isonomic_proto::wallet::MAX_REASON + 1);
+    assert_eq!(
+        code(asks.request(pay("1"), long).await),
+        ErrorCode::BadRequest
+    );
+    assert_eq!(
+        code(asks.request(pay("01"), "Pay").await),
         ErrorCode::BadRequest
     );
     // Well formed, but nobody is signed in.
@@ -295,7 +308,7 @@ async fn signing_out_declines_what_waits_and_forgets_the_rest() {
     let (engine, shell) = signed_in().await;
     let wallet = shell.wallet();
     let done = wallet.asks().request(pay("1"), "Tip").await.unwrap();
-    let sent = wallet.approve(&done).await.unwrap();
+    let _sent = wallet.approve(&done).await.unwrap();
     let asker = studio(&engine).wallet();
     let id = asker.request(pay("1"), "Pay").await.unwrap();
     let waiting = tokio::spawn({
@@ -322,7 +335,6 @@ async fn signing_out_declines_what_waits_and_forgets_the_rest() {
     assert!(wallet.activity().await.unwrap().is_empty());
     assert_eq!(code(asker.result(&id).await), ErrorCode::NotFound);
     assert_eq!(code(wallet.asks().result(&done).await), ErrorCode::NotFound);
-    drop(sent);
 }
 
 #[test]
@@ -330,7 +342,7 @@ fn a_contract_call_that_sends_says_so() {
     let summary = isonomic_testkit::wallet_summary(&[ChainCall {
         to: SHOP.into(),
         value: "1500000000000000000".into(),
-        data: "0xa9059cbb".into(),
+        data: "0x12345678".into(),
     }]);
     assert_eq!(summary, "Use the contract at 0x8c2f…5b62, sending 1.5 COIN");
 }

@@ -15,7 +15,7 @@
 {"type":"event","subscription":1,"event":"wallet_change","data":{"what":"operation_changed","operation":"op-1"}}
 {"type":"request","id":926,"method":"wallet.activity","params":{}}
 {"type":"response","id":926,"result":{"wallet_activity":{"operations":[{"operation":"op-1","state":"confirmed","app":"com.isonomic.studio","summary":"Send 0.01 COIN to 0x8c2f…5b62","at":1794850400}]}}}
-{"type":"request","id":927,"method":"wallet.request","params":{"calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"0","data":"0xa9059cbb"}],"reason":"Send to Sam"}}
+{"type":"request","id":927,"method":"wallet.request","params":{"calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"0","data":"0x12345678"}],"reason":"Send to Sam"}}
 {"type":"response","id":927,"result":{"wallet_request":{"id":"req-2"}}}
 {"type":"request","id":928,"method":"wallet.decline","params":{"id":"req-2"}}
 {"type":"response","id":928,"result":{"done":{}}}
