@@ -10,6 +10,7 @@ use std::sync::Arc;
 use isonomic_client::{BoxedStream, Connector};
 use isonomic_conformance::{run, run_endpoints, run_only, CHECKS, ENDPOINT_CHECKS};
 use isonomic_proto::io::read_frame;
+use isonomic_proto::models::{Maker, ModelFacts};
 use isonomic_testkit::TestEngine;
 use tokio::io::AsyncWriteExt;
 
@@ -204,4 +205,21 @@ async fn the_remote_group_catches_a_device_served_as_the_shell() {
     assert!(!report.passed(), "{report}");
     let failed: Vec<&str> = report.failures().iter().map(|(n, _)| *n).collect();
     assert!(failed.contains(&"remote.allow_list"), "{failed:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_catalogue_check_asks_for_every_maker_named() {
+    let only = |name: &str| name == "models.catalogue_local";
+    let engine = TestEngine::new();
+    let facts = ModelFacts {
+        maker: Some("test-lab".into()),
+        ..Default::default()
+    };
+    engine.models().catalogue_facts("chat-small", facts);
+    let report = run_only(engine.connector(), only).await;
+    assert!(!report.passed(), "a maker models.maker does not know");
+    engine
+        .models()
+        .add_maker(Maker::new("test-lab", "Test Lab"));
+    run_only(engine.connector(), only).await.assert_passed();
 }

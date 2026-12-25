@@ -16,6 +16,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::WireError;
 
+mod catalogue;
+pub use catalogue::{
+    Commercial, GetMaker, LicenceTerms, Link, LogoPermission, Maker, MakerLogo, ModelFacts,
+};
+
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -362,6 +367,9 @@ pub struct CatalogueEntry {
     /// it fits, when unknown, or when memory is not why it does not fit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_bytes: Option<u64>,
+    /// What the catalogue records of the model, beyond `models.info`.
+    #[serde(flatten)]
+    pub facts: ModelFacts,
 }
 
 impl CatalogueEntry {
@@ -374,6 +382,7 @@ impl CatalogueEntry {
             fits,
             fit_reason: None,
             required_bytes: None,
+            facts: ModelFacts::default(),
         }
     }
 }

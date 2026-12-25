@@ -138,6 +138,8 @@ pub enum Reply {
     },
     /// Answer to `models.catalogue`. (`models.remove` answers `done`.)
     Catalogue(Vec<models::CatalogueEntry>),
+    /// Answer to `models.maker`.
+    Maker(models::Maker),
     /// Answer to `connections.list`.
     Connections(Vec<connections::Connection>),
     /// Answer to `connections.add`. (`connections.remove` answers `done`.)

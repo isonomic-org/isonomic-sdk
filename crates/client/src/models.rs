@@ -4,8 +4,8 @@
 //! The `models` interface: list, inspect, stream and embed.
 
 use isonomic_proto::models::{
-    CatalogueEntry, DownloadModel, DownloadProgress, GetCatalogue, ModelChunk, ModelDetail,
-    ModelInfo, RecommendModel, Recommendation, RemoveModel, StopReason, StreamRequest,
+    CatalogueEntry, DownloadModel, DownloadProgress, GetCatalogue, GetMaker, Maker, ModelChunk,
+    ModelDetail, ModelInfo, RecommendModel, Recommendation, RemoveModel, StopReason, StreamRequest,
 };
 use isonomic_proto::providers::{
     AddProvider, EditProvider, ListProviders, ModelProvider, RemoveProvider, TestProvider,
@@ -140,6 +140,18 @@ impl Models {
     pub async fn catalogue(&self) -> Result<Vec<CatalogueEntry>, ClientError> {
         match self.call(Call::ModelsCatalogue(GetCatalogue {})).await? {
             Reply::Catalogue(entries) => Ok(entries),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// Who trained a catalogue model, by the entry's `maker` id: its name,
+    /// links and whether its logo may be shown. `not_found` for an id the
+    /// engine does not know; an engine older than the call answers
+    /// `unknown_method`.
+    pub async fn maker(&self, id: &str) -> Result<Maker, ClientError> {
+        let call = Call::ModelsMaker(GetMaker { id: id.to_string() });
+        match self.call(call).await? {
+            Reply::Maker(maker) => Ok(maker),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

@@ -18,6 +18,7 @@ Needs the `models` capability. An app sees and uses only the models its manifest
 | `models.recommended` | `{ profile? }` | `recommended { model, profile, size_bytes? }`: the local model to start with. Shell only |
 | `models.catalogue` | `{}` | `catalogue [CatalogueEntry]`: every local model this machine could install or has installed. Shell only |
 | `models.remove` | `{ id }` | `done {}`: the model's file is deleted and it is `not_installed`. Shell only |
+| `models.maker` | `{ id }` | `maker Maker`: who trained a catalogue model, its links and logo permission. Shell only |
 | `models.providers` | `{}` | `providers [ModelProvider]`: the remote providers the person connected. Shell only |
 | `models.provider_add` | `AddProvider` | `provider ModelProvider`: the key is checked and kept, and the provider's models are listed. Shell only |
 | `models.provider_remove` | `{ id }` | `done {}`: the key is forgotten and the provider's models leave the list. Shell only |
@@ -84,30 +85,7 @@ The window's first run, V1 local models only. All three calls (and the model set
 
 ## The model setup
 
-Settings lists models and uninstalls them, and the first run lists what to install. Both calls are the shell's, like the install calls above.
-
-- **`models.catalogue {}`** lists every local chat and embeddings model the engine knows for this machine, installed or not, never a remote one; the window groups them by kind from `capabilities`. It is also the first run's list to install from. A model that cannot answer on this machine (one that always reasons, where reasoning is off) is left out unless it is installed; an installed one stays, so it can be removed. Each `CatalogueEntry` is the model's `ModelDetail` (the fields of `models.info`, flattened, `state` included: `not_installed`, `downloading`, `stopped`, `ready` ...) plus:
-  - `about`: one line for a list row;
-  - `publisher`: who publishes it;
-  - `fits`: whether this machine admits it (its memory, and whether a model that always reasons can run here, below); the window labels it Recommended, or Not recommended when false;
-  - `fit_reason`: why, in a sentence or two about this machine, shown as given beside the label;
-  - `required_bytes`: with `fits: false` because of memory, the bytes loading it needs, to show beside the memory `fit_reason` names. When the memory gate refused the model it is the gate's number (as `insufficient_memory`'s `memory.required_bytes`), and `fit_reason` names the memory the gate found free; otherwise it is weighed against this machine's total memory, and `fit_reason` names that. Absent when it fits, when unknown, or when memory is not the reason.
-  - `about`, `publisher`, `fit_reason` and `required_bytes` are absent when unknown.
-- **The first run's list.** The catalogue is also the list the window's first run offers to install from: until one is chosen every entry is `not_installed`, `recommended` marks the one to start with (as `models.recommended` names), and `models.download` fetches the one chosen. `models.list` is no substitute: it answers installed models only. The capabilities sort the list by kind; only `chat` and `embeddings` are defined today. The entries come in no set order: the window sorts them (for example, `recommended` first). Models that always reason and cannot run here are not offered (below).
-- **`models.remove { id }`** deletes an installed local model's file, so the person can uninstall it. The model is then `not_installed`, and `models.download` fetches it again. It is refused with:
-  - `unknown_model` for no such model;
-  - `unsupported` for a remote model;
-  - `not_installed` when its file is not on the machine;
-  - `download_running` while its download runs: call `models.download_cancel` first.
-
-```json
-{"type":"request","id":161,"method":"models.remove","params":{"id":"chat-small"}}
-{"type":"response","id":161,"result":{"done":{}}}
-{"type":"request","id":162,"method":"models.remove","params":{"id":"chat-medium"}}
-{"type":"response","id":162,"error":{"code":"download_running","message":"chat-medium is downloading; cancel the download first"}}
-```
-
-The client: `client.models().catalogue()` and `client.models().remove(id)`.
+`models.catalogue`, `models.remove` and `models.maker`, the window's list of models to install and uninstall, with each model's kind, jobs, maker, links and licence terms: [`models-catalogue.md`](models-catalogue.md).
 
 ## Models that always reason
 
@@ -159,6 +137,6 @@ All of these calls are the shell's alone; any caller that may use a model may se
 
 Installing: `uninstall(model)` makes a model `not_installed`, and `installed(model)` reads it back. `script_download(model, steps)` plays `DownloadStep::Progress(bytes)`, `Hold(gate)` and `Fail(error)`; without a script a download arrives in four quarters. `recommend(profile, model)` sets the first model per profile (`chat-small` for `standard` and `high`, none for `low`). `TestEngine::set_profile(HardwareProfile)` sets what `system.profile` says and what `models.recommended` chooses for, so a test can run a machine below `MEMORY_FLOOR`.
 
-Model setup: the catalogue is every local fake model, with the state `models.info` gives it. `describe(model, about, publisher)` sets its line and publisher. A model fits unless the memory gate refuses it (`refuse`) or its size is over the profile's total memory (the test engine does not model models that always reason); `fit_reason` says which, with the memory in GB, and `required_bytes` is what the gate asked for or the file size. `models.remove` makes a model `not_installed`.
+Model setup, catalogue facts and makers: [`models-catalogue.md`](models-catalogue.md).
 
 The disk: `set_free_disk(Some(bytes))` makes `models.download` of a model that is neither installed nor downloading answer `too_large` when the free space is under its size plus `DISK_HEADROOM` (1 GiB), with the engine's wording ("There is not enough free disk space to download ..."); `None`, the default, never refuses. A disk that fills part way is `DownloadStep::Fail`. A refused `models.remove` or `models.download_cancel` is `TestEngine::fail_next` (see [`connections.md`](connections.md)).
