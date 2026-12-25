@@ -106,7 +106,7 @@ async fn an_app_asks_and_the_window_approves() {
         pending[0].app.as_ref().map(|a| a.as_str()),
         Some("com.isonomic.studio")
     );
-    assert_eq!(pending[0].summary, "Send 0.01 ETH to 0x8c2f…5b62");
+    assert_eq!(pending[0].summary, "Send 0.01 COIN to 0x8c2f…5b62");
     assert_eq!(pending[0].fee, Some(native(FEE)));
 
     // The app waits for the person; the window's approve answers it.
@@ -177,10 +177,7 @@ async fn a_chain_or_touch_that_fails_leaves_the_request_waiting() {
     );
     engine.wallet().set_reachable(true);
     engine.models().set_remote_enabled(false);
-    assert_eq!(
-        code(wallet.approve(&id).await),
-        ErrorCode::WalletUnavailable
-    );
+    assert_eq!(code(wallet.approve(&id).await), ErrorCode::RemoteDisabled);
     engine.models().set_remote_enabled(true);
     engine.wallet().set_touch(false);
     assert_eq!(code(wallet.approve(&id).await), ErrorCode::WalletDeclined);
@@ -291,4 +288,49 @@ async fn a_phone_wallet_account_shows_its_wallet_but_cannot_approve_here() {
     assert!(wallet.get().await.unwrap().key_store.is_none());
     let id = wallet.asks().request(pay("1"), "Pay").await.unwrap();
     assert_eq!(code(wallet.approve(&id).await), ErrorCode::AccountRefused);
+}
+
+#[tokio::test]
+async fn signing_out_declines_what_waits_and_forgets_the_rest() {
+    let (engine, shell) = signed_in().await;
+    let wallet = shell.wallet();
+    let done = wallet.asks().request(pay("1"), "Tip").await.unwrap();
+    let sent = wallet.approve(&done).await.unwrap();
+    let asker = studio(&engine).wallet();
+    let id = asker.request(pay("1"), "Pay").await.unwrap();
+    let waiting = tokio::spawn({
+        let (asker, id) = (asker.clone(), id.clone());
+        async move { asker.result(id).await }
+    });
+    while engine.wallet().waiting_results(&id) == 0 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let out = isonomic_proto::account::SignOut { keep_data: true };
+    shell
+        .call(isonomic_proto::Call::AccountSignOut(out))
+        .await
+        .unwrap();
+    assert_eq!(code(waiting.await.unwrap()), ErrorCode::WalletDeclined);
+    assert!(engine.wallet().requests().is_empty());
+    // The next account sees nothing of the last one's.
+    let kit = WalletCreate {
+        kit_confirmed: true,
+        ..Default::default()
+    };
+    shell.account().wallet_create(kit).await.unwrap();
+    assert!(wallet.pending().await.unwrap().is_empty());
+    assert!(wallet.activity().await.unwrap().is_empty());
+    assert_eq!(code(asker.result(&id).await), ErrorCode::NotFound);
+    assert_eq!(code(wallet.asks().result(&done).await), ErrorCode::NotFound);
+    drop(sent);
+}
+
+#[test]
+fn a_contract_call_that_sends_says_so() {
+    let summary = isonomic_testkit::wallet_summary(&[ChainCall {
+        to: SHOP.into(),
+        value: "1500000000000000000".into(),
+        data: "0xa9059cbb".into(),
+    }]);
+    assert_eq!(summary, "Use the contract at 0x8c2f…5b62, sending 1.5 COIN");
 }

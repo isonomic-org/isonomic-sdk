@@ -39,7 +39,8 @@ impl FakeWallet {
     /// The balance the chain shows; `None` while it is not known.
     pub fn set_balance(&self, balance: Option<Amount>) {
         self.with(|inner| inner.balance = balance);
-        self.wallets().tell(WalletChangeKind::Balance, None, None);
+        self.wallets()
+            .announce(WalletChangeKind::Balance, None, None);
     }
 
     /// The fee the next requests show; `None` when it can't be known.
@@ -64,6 +65,15 @@ impl FakeWallet {
         self.with(|inner| inner.requests.iter().map(|a| a.pending.clone()).collect())
     }
 
+    /// How many `wallet.result` calls wait on request `id` now, so a test
+    /// can act once one does.
+    pub fn waiting_results(&self, id: &str) -> usize {
+        self.with(|inner| {
+            let asked = inner.requests.iter().find(|a| a.pending.id == id);
+            asked.map_or(0, |a| a.outcome.receiver_count())
+        })
+    }
+
     /// Move operation `operation` on to `to` and tell the window. False
     /// when there is no such operation.
     pub fn move_operation(&self, operation: &str, to: OperationState) -> bool {
@@ -73,7 +83,7 @@ impl FakeWallet {
         });
         if found {
             let kind = WalletChangeKind::OperationChanged;
-            self.wallets().tell(kind, None, Some(operation));
+            self.wallets().announce(kind, None, Some(operation));
         }
         found
     }

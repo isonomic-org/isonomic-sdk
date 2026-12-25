@@ -26,7 +26,7 @@ use crate::waiting::reply_when;
 use crate::State;
 
 /// The chain's own token, as balances and fees show it.
-pub const NATIVE: &str = "ETH";
+pub const NATIVE: &str = "COIN";
 /// Its decimals.
 pub const NATIVE_DECIMALS: u8 = 18;
 /// The fee every request shows until a test sets another.
@@ -52,7 +52,7 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    fn waiting(&self) -> bool {
+    fn is_waiting(&self) -> bool {
         self.outcome.borrow().is_none()
     }
 }
@@ -97,7 +97,7 @@ impl Default for Wallets {
 
 impl Wallets {
     /// Tell every shell status subscription.
-    pub(crate) fn tell(
+    pub(crate) fn announce(
         &self,
         what: WalletChangeKind,
         request: Option<&str>,
@@ -108,6 +108,28 @@ impl Wallets {
             request: request.map(str::to_string),
             operation: operation.map(str::to_string),
         });
+    }
+}
+
+impl Wallets {
+    /// The account left this computer (signed out or closed): every
+    /// waiting request answers `wallet_declined`, and the requests, the
+    /// activity and the balance go with the account.
+    pub(crate) fn forget(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        let message = "The account left this computer. Nothing was signed.";
+        for asked in inner.requests.iter().filter(|a| a.is_waiting()) {
+            let left = WireError::new(ErrorCode::WalletDeclined, message);
+            asked.outcome.send_replace(Some(Err(left)));
+            self.announce(
+                WalletChangeKind::RequestEnded,
+                Some(&asked.pending.id),
+                None,
+            );
+        }
+        inner.requests.clear();
+        inner.activity.clear();
+        inner.balance = None;
     }
 }
 
@@ -128,16 +150,16 @@ impl Inner {
             .ok_or_else(|| WireError::new(ErrorCode::NotFound, "no such wallet request"))
     }
 
-    fn waiting(&self, id: &str) -> Result<&Asked, WireError> {
+    fn undecided(&self, id: &str) -> Result<&Asked, WireError> {
         let asked = self.find(id, None)?;
-        match asked.waiting() {
+        match asked.is_waiting() {
             true => Ok(asked),
             false => Err(refused("That request was already decided.")),
         }
     }
 }
 
-/// `value` of the chain's token, as people read it: `0.01 ETH`.
+/// `value` of the chain's token, as people read it: `0.01 COIN`.
 fn shown(value: &str) -> String {
     let places = usize::from(NATIVE_DECIMALS);
     let digits = format!("{value:0>width$}", width = places + 1);
@@ -154,11 +176,16 @@ fn short(address: &str) -> String {
     format!("{}…{}", &address[..6.min(tail)], &address[tail..])
 }
 
-/// The engine's plain words for what `calls` do.
-pub(crate) fn summary(calls: &[ChainCall]) -> String {
-    let one = |call: &ChainCall| match call.data.is_empty() {
-        true => format!("Send {} to {}", shown(&call.value), short(&call.to)),
-        false => format!("Use the contract at {}", short(&call.to)),
+/// The engine's plain words for what `calls` do, as the test engine says
+/// them.
+pub fn summary(calls: &[ChainCall]) -> String {
+    let one = |call: &ChainCall| {
+        let to = short(&call.to);
+        match (call.data.is_empty(), call.value == "0") {
+            (true, _) => format!("Send {} to {to}", shown(&call.value)),
+            (false, true) => format!("Use the contract at {to}"),
+            (false, false) => format!("Use the contract at {to}, sending {}", shown(&call.value)),
+        }
     };
     calls.iter().map(one).collect::<Vec<_>>().join(", then ")
 }
@@ -228,12 +255,12 @@ fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Reply, WireErr
             let id = pending.id.clone();
             let outcome = watch::channel(None).0;
             inner.requests.push(Asked { pending, outcome });
-            wallets.tell(WalletChangeKind::RequestWaiting, Some(&id), None);
+            wallets.announce(WalletChangeKind::RequestWaiting, Some(&id), None);
             Ok(Reply::WalletRequest(RequestId { id }))
         }
         Call::WalletPending(_) => {
             let inner = wallets.inner.lock().unwrap();
-            let requests = inner.requests.iter().filter(|a| a.waiting());
+            let requests = inner.requests.iter().filter(|a| a.is_waiting());
             let requests = requests.map(|a| a.pending.clone()).collect();
             Ok(Reply::WalletPending(PendingList { requests }))
         }
@@ -242,10 +269,10 @@ fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Reply, WireErr
             let inner = wallets.inner.lock().unwrap();
             let declined = WireError::new(ErrorCode::WalletDeclined, "The request was declined.");
             inner
-                .waiting(&id)?
+                .undecided(&id)?
                 .outcome
                 .send_replace(Some(Err(declined)));
-            wallets.tell(WalletChangeKind::RequestEnded, Some(&id), None);
+            wallets.announce(WalletChangeKind::RequestEnded, Some(&id), None);
             Ok(Reply::Done {})
         }
         Call::WalletActivity(_) => {
@@ -269,8 +296,12 @@ fn approve(state: &State, id: &str) -> Result<Sent, WireError> {
     }
     let wallets = &state.wallet;
     let mut inner = wallets.inner.lock().unwrap();
-    let pending = inner.waiting(id)?.pending.clone();
-    if !inner.reachable || !online {
+    let pending = inner.undecided(id)?.pending.clone();
+    if !online {
+        let message = "Only this device is on. Turn it off for this step.";
+        return Err(WireError::new(ErrorCode::RemoteDisabled, message));
+    }
+    if !inner.reachable {
         let message = "The chain can't be reached. Nothing was sent; try again.";
         return Err(WireError::new(ErrorCode::WalletUnavailable, message));
     }
@@ -281,21 +312,19 @@ fn approve(state: &State, id: &str) -> Result<Sent, WireError> {
     let sent = Sent {
         operation: inner.mint("op"),
     };
-    inner.activity.insert(
-        0,
-        Operation {
-            operation: sent.operation.clone(),
-            state: OperationState::Sent,
-            app: pending.app,
-            summary: pending.summary,
-            at: account.now,
-        },
-    );
-    inner
-        .waiting(id)?
-        .outcome
-        .send_replace(Some(Ok(sent.clone())));
-    wallets.tell(
+    let operation = Operation {
+        operation: sent.operation.clone(),
+        state: OperationState::Sent,
+        app: pending.app,
+        summary: pending.summary,
+        at: account.now,
+    };
+    inner.activity.insert(0, operation);
+    let asked = inner.requests.iter().find(|a| a.pending.id == id);
+    if let Some(asked) = asked {
+        asked.outcome.send_replace(Some(Ok(sent.clone())));
+    }
+    wallets.announce(
         WalletChangeKind::RequestEnded,
         Some(id),
         Some(&sent.operation),

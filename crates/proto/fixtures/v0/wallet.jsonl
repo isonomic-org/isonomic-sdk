@@ -1,12 +1,12 @@
 {"type":"request","id":920,"method":"wallet.get","params":{}}
-{"type":"response","id":920,"result":{"wallet":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","on_chain":false,"balance":{"value":"250000000000000000","decimals":18,"symbol":"ETH"},"key_store":"secure_chip"}}}
+{"type":"response","id":920,"result":{"wallet":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","on_chain":false,"balance":{"value":"250000000000000000","decimals":18,"symbol":"COIN"},"key_store":"secure_chip"}}}
 {"type":"request","id":921,"method":"wallet.get","params":{}}
 {"type":"response","id":921,"error":{"code":"account_refused","message":"This computer is not signed in."}}
 {"type":"request","id":922,"token":"tok-studio","method":"wallet.request","params":{"calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"10000000000000000"}],"reason":"Pay for the Studio plan"}}
 {"type":"response","id":922,"result":{"wallet_request":{"id":"req-1"}}}
 {"type":"event","subscription":1,"event":"wallet_change","data":{"what":"request_waiting","request":"req-1"}}
 {"type":"request","id":923,"method":"wallet.pending","params":{}}
-{"type":"response","id":923,"result":{"wallet_pending":{"requests":[{"id":"req-1","app":"com.isonomic.studio","reason":"Pay for the Studio plan","summary":"Send 0.01 ETH to 0x8c2f…5b62","calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"10000000000000000"}],"fee":{"value":"42000000000000","decimals":18,"symbol":"ETH"}}]}}}
+{"type":"response","id":923,"result":{"wallet_pending":{"requests":[{"id":"req-1","app":"com.isonomic.studio","reason":"Pay for the Studio plan","summary":"Send 0.01 COIN to 0x8c2f…5b62","calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"10000000000000000"}],"fee":{"value":"42000000000000","decimals":18,"symbol":"COIN"}}]}}}
 {"type":"request","id":924,"token":"tok-studio","method":"wallet.result","params":{"id":"req-1"}}
 {"type":"request","id":925,"method":"wallet.approve","params":{"id":"req-1"}}
 {"type":"response","id":925,"result":{"wallet_sent":{"operation":"op-1"}}}
@@ -14,22 +14,24 @@
 {"type":"event","subscription":1,"event":"wallet_change","data":{"what":"request_ended","request":"req-1","operation":"op-1"}}
 {"type":"event","subscription":1,"event":"wallet_change","data":{"what":"operation_changed","operation":"op-1"}}
 {"type":"request","id":926,"method":"wallet.activity","params":{}}
-{"type":"response","id":926,"result":{"wallet_activity":{"operations":[{"operation":"op-1","state":"confirmed","app":"com.isonomic.studio","summary":"Send 0.01 ETH to 0x8c2f…5b62","at":1794850400}]}}}
+{"type":"response","id":926,"result":{"wallet_activity":{"operations":[{"operation":"op-1","state":"confirmed","app":"com.isonomic.studio","summary":"Send 0.01 COIN to 0x8c2f…5b62","at":1794850400}]}}}
 {"type":"request","id":927,"method":"wallet.request","params":{"calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"0","data":"0xa9059cbb"}],"reason":"Send to Sam"}}
 {"type":"response","id":927,"result":{"wallet_request":{"id":"req-2"}}}
 {"type":"request","id":928,"method":"wallet.decline","params":{"id":"req-2"}}
 {"type":"response","id":928,"result":{"done":{}}}
 {"type":"request","id":929,"method":"wallet.result","params":{"id":"req-2"}}
 {"type":"response","id":929,"error":{"code":"wallet_declined","message":"The request was declined."}}
-{"type":"request","id":930,"method":"wallet.approve","params":{"id":"req-3"}}
-{"type":"response","id":930,"error":{"code":"wallet_unavailable","message":"The chain can't be reached. Nothing was sent; try again."}}
-{"type":"request","id":931,"token":"tok-studio","method":"wallet.request","params":{"calls":[],"reason":"Nothing"}}
-{"type":"response","id":931,"error":{"code":"bad_request","message":"a request carries 1 to 16 calls"}}
-{"type":"request","id":932,"token":"tok-studio","method":"wallet.request","params":{"calls":[{"to":"0x12","value":"1"}],"reason":"Pay"}}
-{"type":"response","id":932,"error":{"code":"bad_request","message":"`to` is not an address"}}
-{"type":"request","id":933,"token":"tok-notes","method":"wallet.request","params":{"calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"1"}],"reason":"Pay"}}
-{"type":"response","id":933,"error":{"code":"capability_denied","message":"app com.isonomic.notes may not use the wallet"}}
-{"type":"request","id":934,"token":"tok-studio","method":"wallet.pending","params":{}}
-{"type":"response","id":934,"error":{"code":"capability_denied","message":"app com.isonomic.studio may not call wallet.pending"}}
-{"type":"request","id":935,"token":"tok-studio","method":"wallet.result","params":{"id":"req-9"}}
-{"type":"response","id":935,"error":{"code":"not_found","message":"no such wallet request"}}
+{"type":"request","id":930,"method":"wallet.request","params":{"calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"500"}],"reason":"Send to Sam"}}
+{"type":"response","id":930,"result":{"wallet_request":{"id":"req-3"}}}
+{"type":"request","id":931,"method":"wallet.approve","params":{"id":"req-3"}}
+{"type":"response","id":931,"error":{"code":"wallet_unavailable","message":"The chain can't be reached. Nothing was sent; try again."}}
+{"type":"request","id":932,"token":"tok-studio","method":"wallet.request","params":{"calls":[],"reason":"Nothing"}}
+{"type":"response","id":932,"error":{"code":"bad_request","message":"a request carries 1 to 16 calls"}}
+{"type":"request","id":933,"token":"tok-studio","method":"wallet.request","params":{"calls":[{"to":"0x12","value":"1"}],"reason":"Pay"}}
+{"type":"response","id":933,"error":{"code":"bad_request","message":"`to` is not an address"}}
+{"type":"request","id":934,"token":"tok-notes","method":"wallet.request","params":{"calls":[{"to":"0x8c2f6e1a9d3b47c05e8a2d6f1b9c4e7a3d0f5b62","value":"1"}],"reason":"Pay"}}
+{"type":"response","id":934,"error":{"code":"capability_denied","message":"app com.isonomic.notes may not use the wallet"}}
+{"type":"request","id":935,"token":"tok-studio","method":"wallet.pending","params":{}}
+{"type":"response","id":935,"error":{"code":"capability_denied","message":"app com.isonomic.studio may not call wallet.pending"}}
+{"type":"request","id":936,"token":"tok-studio","method":"wallet.result","params":{"id":"req-9"}}
+{"type":"response","id":936,"error":{"code":"not_found","message":"no such wallet request"}}

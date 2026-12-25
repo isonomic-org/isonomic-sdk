@@ -82,7 +82,7 @@ pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTOR
 pub use settings::FakeSettings;
 pub use skills::FakeSkills;
 pub use sql::{FakeSql, SqlCall};
-pub use wallet::{native, FEE, NATIVE, NATIVE_DECIMALS};
+pub use wallet::{native, summary as wallet_summary, FEE, NATIVE, NATIVE_DECIMALS};
 pub use wallet_fake::FakeWallet;
 
 use std::collections::HashMap;
@@ -159,6 +159,7 @@ pub(crate) struct State {
     pub(crate) settings: Mutex<settings::SettingsState>,
     pub(crate) agent: Mutex<agent::AgentState>,
     pub(crate) backup: backup::Backups,
+    /// Lock its `inner` after `account`.
     pub(crate) wallet: wallet::Wallets,
     /// Lock it after `identity` and `models`.
     pub(crate) account: Mutex<account::AccountState>,

@@ -429,6 +429,7 @@ pub(crate) fn answer(
                 account.service.move_key(&key, None);
             }
             account.go_local();
+            state.wallet.forget();
             tell(state, ChangeKind::Closed, None, &account.account);
             Ok(Reply::Account(account.account.clone()))
         }

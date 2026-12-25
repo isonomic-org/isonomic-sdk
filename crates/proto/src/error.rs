@@ -237,11 +237,13 @@ pub enum ErrorCode {
     /// `backup.restore`: the window called `backup.restore_cancel` while
     /// the fetch ran. What was fetched is thrown away.
     BackupCancelled,
-    /// `wallet.result` or `wallet.approve`: the person declined the
-    /// request, or the window did. Nothing was signed.
+    /// `wallet.result`: the person or the window declined the request,
+    /// or the account left this computer. `wallet.approve`: the person
+    /// cancelled the touch, and the request still waits. Nothing was
+    /// signed.
     WalletDeclined,
-    /// The chain could not be reached, or is not live yet. Nothing was
-    /// signed or sent; the request still waits.
+    /// `wallet.approve`: the chain could not be reached, or is not live
+    /// yet. Nothing was signed or sent; the request still waits.
     WalletUnavailable,
     /// A code from a newer engine.
     #[serde(other)]

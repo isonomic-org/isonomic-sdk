@@ -96,9 +96,9 @@ pub fn waits_long(call: &Call) -> bool {
             | Call::AccountSignInFinish(_)
             | Call::AccountWalletPairStatus(_)
             | Call::BackupNow(_)
+            | Call::BackupRestore(_)
             | Call::WalletResult(_)
             | Call::WalletApprove(_)
-            | Call::BackupRestore(_)
     )
 }
 

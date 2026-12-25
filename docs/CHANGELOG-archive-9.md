@@ -19,8 +19,6 @@ Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Ol
 
 **Breaking for Rust:** `ClientToolResult` and `SendInput` have a new field `user_action`. `UserActionSource` has a new method `call_action` with a default that answers `Unavailable`.
 
-Earlier entries: `docs/CHANGELOG-archive-9.md`.
-
 ## Unreleased: scripted settings engines in the test kit
 
 **Test engine only; no wire change.** `TestEngine::fail_next(method, error)`: the next call of that method answers the error and does nothing (queued, one per call). `FakeConnections::hold_sign_ins(bool)` (a sign-in that opens its page and never ends) and `insert(request, state, error)` (a connection as if added earlier). `FakeModels::set_free_disk(Option<u64>)` and `DISK_HEADROOM`: a download that does not fit answers `too_large` with the engine's wording. Docs: the Testing sections of `connections.md` and `models.md`. Nothing for the engine or the window to do on moving `SDK_REF`; the window's settings tests may use them.

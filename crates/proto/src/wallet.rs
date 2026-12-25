@@ -54,9 +54,11 @@ pub struct Wallet {
 pub struct ChainCall {
     /// The address called, `0x` and 40 hex digits.
     pub to: String,
-    /// What is sent with it, in the smallest unit, as a decimal string.
+    /// What is sent with it, in the smallest unit, as a decimal string of
+    /// at most [`MAX_VALUE`].
     pub value: String,
-    /// The call's data, `0x` and hex digits. Empty for a plain send.
+    /// The call's data, `0x` and at least one hex byte. Left out for a
+    /// plain send.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub data: String,
 }
@@ -180,6 +182,8 @@ pub struct WalletAccess {}
 
 /// The most calls one request carries.
 pub const MAX_CALLS: usize = 16;
+/// The largest `value`: 2^256 - 1.
+pub const MAX_VALUE: &str = "115792089237316195423570985084696878365799946674457584007913129639935";
 /// The longest reason, in bytes.
 pub const MAX_REASON: usize = 280;
 
@@ -199,11 +203,14 @@ fn check_call(call: &ChainCall) -> Result<(), WireError> {
     if !hex_digits(&call.to).is_some_and(|d| d.len() == 40) {
         return Err(bad("`to` is not an address"));
     }
-    let value = call.value.as_bytes();
-    if value.is_empty() || value.len() > 78 || !value.iter().all(u8::is_ascii_digit) {
+    let value = call.value.as_str();
+    let fits =
+        value.len() < MAX_VALUE.len() || (value.len() == MAX_VALUE.len() && value <= MAX_VALUE);
+    if value.is_empty() || !fits || !value.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad("`value` is not a whole number"));
     }
-    match call.data.is_empty() || hex_digits(&call.data).is_some_and(|d| d.len() % 2 == 0) {
+    let bytes = |d: &str| !d.is_empty() && d.len().is_multiple_of(2);
+    match call.data.is_empty() || hex_digits(&call.data).is_some_and(bytes) {
         true => Ok(()),
         false => Err(bad("`data` is not hex bytes")),
     }

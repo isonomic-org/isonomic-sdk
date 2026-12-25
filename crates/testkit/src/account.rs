@@ -367,6 +367,7 @@ fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
             }
             account.sign_outs.push(sign_out.keep_data);
             account.go_local();
+            state.wallet.forget();
             tell(state, ChangeKind::SignedOut, this, &account.account);
             Ok(Reply::Account(account.account.clone()))
         }
