@@ -205,8 +205,10 @@ pub enum ErrorCode {
     BackupRunning,
     /// `backup.now`, or turning `automatic` on, with no destination set.
     BackupNoDestination,
-    /// `backup.now`: another computer saved a snapshot here since the last
-    /// one from this computer. `snapshot` is that one; the person chooses,
+    /// `backup.now`: a snapshot was saved here since the last one this
+    /// computer knows of: another computer's, or this one's own when the
+    /// answer to its last save was lost (`snapshot.computer` shows which).
+    /// `snapshot` is that one; the person chooses,
     /// and `backup.now { after: snapshot.number }` saves on top of it.
     /// Nothing was written over.
     BackupConflict,
@@ -226,10 +228,11 @@ pub enum ErrorCode {
     /// by a newer version. The message is plain words for the window to
     /// show; nothing changed.
     BackupRefused,
-    /// `backup.now` could not save: the disk is full or refused a write,
-    /// the data could not be read whole, an earlier restore is not
-    /// finished, the Capsule is too large. The message is plain words for
-    /// the window to show; the last snapshot is as it was.
+    /// `backup.now` or `backup.restore` could not finish: the disk is full
+    /// or refused a write, the data could not be read whole, an earlier
+    /// restore is not finished, the Capsule is too large. The message is
+    /// plain words for the window to show. The last snapshot is as it was,
+    /// and a failed fetch changed nothing in use.
     BackupFailed,
     /// `backup.restore`: the window called `backup.restore_cancel` while
     /// the fetch ran. What was fetched is thrown away.

@@ -91,7 +91,8 @@ impl BackupCalls {
         expect!(self, call, Reply::RestoreReady(r) => r)
     }
 
-    /// Throw away a fetched restore that is not in place yet.
+    /// Stop a running fetch (its `restore` answers `backup_cancelled`), or
+    /// throw away a fetched restore that is not in place yet.
     pub async fn restore_cancel(&self) -> Result<(), ClientError> {
         expect!(self, Call::BackupRestoreCancel(Default::default()), Reply::Done {} => ())
     }

@@ -43,8 +43,10 @@ impl FakeBackup {
         inner.folders.get(folder).cloned().unwrap_or_default()
     }
 
-    /// Saves and fetches started from now on show as running and wait for
-    /// [`release`](Self::release).
+    /// Saves and fetches show as running and wait for
+    /// [`release`](Self::release): those started from now on, and any whose
+    /// task has not run yet. One never released waits for the engine's
+    /// life.
     pub fn hold(&self) {
         self.backups().held.send_replace(true);
     }

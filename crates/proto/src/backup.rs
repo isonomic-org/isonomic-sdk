@@ -97,7 +97,8 @@ pub struct Running {
     /// Bytes sent or read so far. The engine sends a `backup_change` as
     /// it grows, at most a few times a second.
     pub done: u64,
-    /// Bytes in all, once the engine knows.
+    /// Bytes in all, once the engine knows: for a save, only what is new
+    /// since the last snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
 }

@@ -349,3 +349,31 @@ async fn a_newer_schedule_and_an_unlisted_name_are_refused() {
         ErrorCode::BadRequest
     );
 }
+
+#[tokio::test]
+async fn a_cancel_after_release_still_stops_the_fetch() {
+    // The fetch's task may already be past its wait when the cancel lands.
+    for _ in 0..50 {
+        let engine = TestEngine::new();
+        engine.backup().seed(FOLDER, old_computer());
+        let backup = engine.client().backup();
+        engine.backup().hold();
+        let fetching = tokio::spawn({
+            let backup = backup.clone();
+            async move { backup.restore(FOLDER, &old_computer()).await }
+        });
+        while engine.backup().get().running.is_none() {
+            tokio::task::yield_now().await;
+        }
+        engine.backup().release();
+        backup.restore_cancel().await.unwrap();
+        let answer = fetching.await.unwrap();
+        let kept = backup.get().await.unwrap().restore;
+        // Either the fetch stopped, or it had ended and the cancel threw
+        // its restore away: nothing is kept both ways.
+        if let Err(error) = answer {
+            assert_eq!(code::<()>(Err(error)), ErrorCode::BackupCancelled);
+        }
+        assert_eq!(kept, None);
+    }
+}

@@ -22,11 +22,11 @@ All in `isonomic_proto::backup`. Times are Unix seconds; sizes are bytes.
 | `Destination` | `{kind: "folder", path}`: a full path, on this computer or a disk plugged into it. A kind from a newer engine decodes as `unrecognized` |
 | `Every` | `hourly`, `daily` (the default), `weekly` |
 | `Snapshot` | `backup` (the name a destination keeps one Capsule's snapshots under: 1 to 128 ASCII letters and digits; send it back as given), `number` (1 for the first, one more for each), `made_at` (by the clock of the computer that made it), `bytes`, `computer?` (a name to show) |
-| `Running` | `what` (`saving`, `fetching`), `done` (sent again as it grows, at most a few times a second), `total?` |
+| `Running` | `what` (`saving`, `fetching`), `done` (sent again as it grows, at most a few times a second), `total?` (for a save, only what is new since the last snapshot) |
 | `Problem` | `code` (an error code below), `message` (plain words), `at` |
 | `RestoreReady` | `snapshot`, `files` |
 
-A folder must be a full path with no `..`, at most 4,096 bytes; a backup's name must be as listed; an `every` of a kind the engine does not know is refused. Each is `bad_request` before the engine keeps or reads anything (`backup::check_configure`, `check_restore`, `check_folder`, which `proto::auth` runs on the shell's calls).
+A folder must be a full path (`/…`, or `X:\…` on Windows) with no `..`, at most 4,096 bytes; a backup's name must be as listed; an `every` of a kind the engine does not know is refused. Each is `bad_request` before the engine keeps or reads anything (`backup::check_configure`, `check_restore`, `check_folder`, which `proto::auth` runs on the shell's calls).
 
 ## Methods
 
@@ -49,7 +49,7 @@ A snapshot is of still files, so the engine may pause its own services while it 
 
 Two computers of one account may back up to the same folder. A save never writes over another computer's snapshot:
 
-- `backup_conflict`: another computer saved a snapshot of this Capsule's backup there since the last one from here. The error's `snapshot` is that one, to show (its computer and date) and to choose over: `backup.now { after: snapshot.number }` saves on top of it, and only that one; leaving it is also a choice.
+- `backup_conflict`: a snapshot of this Capsule's backup was saved there since the last one this computer knows of: another computer's, or this computer's own when the answer to its last save was lost (`snapshot.computer` shows which). The error's `snapshot` is that one, to show (its computer and date) and to choose over: `backup.now { after: snapshot.number }` saves on top of it, and only that one; leaving it is also a choice.
 - `backup_went_back`: the folder no longer has the last snapshot saved from here, so it lost or hides one. Nothing is written; tell the person.
 
 A folder that is not there (a disk not plugged in) is `backup_unreachable`. Anything else that stops a save (a full disk, a write the disk refused, data that could not be read whole, an earlier restore not finished, a Capsule too large for the format) is `backup_failed`, in plain words. Each of these is also kept as the backup's `problem` until a save succeeds.
@@ -60,7 +60,7 @@ A folder that is not there (a disk not plugged in) is `backup_unreachable`. Anyt
 2. `backup.restore { folder, backup, number }` fetches it into the Capsule and answers `restore_ready`. The engine may keep running meanwhile; nothing in use changes yet.
 3. The window restarts the engine. On its next start, before anything opens the Capsule's data, the engine puts the restore in place and sets what was there aside. `backup.get` then shows no `restore`.
 
-A restore never merges: on a computer that already holds chats, memory, automations or files it is `backup_not_fresh`. A snapshot that is not there is `not_found`. A backup the engine will not use (the wrong key, damaged, made by a newer version) is `backup_refused`, with plain words that say which.
+A restore never merges: on a computer that already holds chats, memory, automations or files it is `backup_not_fresh`. A snapshot that is not there is `not_found`. A fetch that cannot finish for another reason (a full disk, say) is `backup_failed`, and changes nothing in use. A backup the engine will not use (the wrong key, damaged, made by a newer version) is `backup_refused`, with plain words that say which.
 
 ## Not in this slice
 

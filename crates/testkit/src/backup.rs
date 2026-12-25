@@ -64,6 +64,7 @@ impl Default for Backups {
                 now: DEFAULT_NOW,
                 used: false,
                 key: true,
+                cancelled: false,
             }),
             changes: broadcast::channel(64).0,
             held: watch::channel(false).0,
@@ -82,6 +83,8 @@ pub(crate) struct Inner {
     pub(crate) used: bool,
     /// This computer holds the key that opens backups.
     pub(crate) key: bool,
+    /// `backup.restore_cancel` stopped the running fetch.
+    pub(crate) cancelled: bool,
 }
 
 impl Inner {
@@ -189,23 +192,23 @@ pub(crate) async fn dispatch(
     tokio::spawn(async move {
         // The engine goes on when the window goes away; only the answer
         // is lost. A cancel stops a fetch, never a save.
-        let cancelled = tokio::select! {
-            _ = held.wait_for(|held| !*held) => false,
-            Ok(()) = cancels.changed(), if stoppable => true,
-        };
-        let reply = if cancelled {
-            state.backup.change(|inner| inner.backup.running = None);
-            let message = "The restore was stopped. Nothing was kept.";
-            failure(id, WireError::new(ErrorCode::BackupCancelled, message))
-        } else {
-            result(id, state.backup.change(finish))
+        // Whichever wakes it, the cancel is read under the lock in
+        // `finish`, so one that lands after the wait is not lost.
+        tokio::select! {
+            biased;
+            Ok(()) = cancels.changed(), if stoppable => {}
+            _ = held.wait_for(|held| !*held) => {}
+        }
+        let reply = match state.backup.change(finish) {
+            Ok(reply) => result(id, reply),
+            Err(error) => failure(id, error),
         };
         let _ = out.send(reply).await;
     });
     None
 }
 
-type Finish = Box<dyn FnOnce(&mut Inner) -> Reply + Send>;
+type Finish = Box<dyn FnOnce(&mut Inner) -> Result<Reply, WireError> + Send>;
 
 fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
     let mut inner = backups.inner.lock().unwrap();
@@ -250,8 +253,14 @@ fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
         }
         Call::BackupRestoreCancel(_) => {
             match inner.backup.running.as_ref().map(|r| r.what) {
-                // The fetch's own task ends it and answers `backup_cancelled`.
-                Some(Work::Fetching) => backups.cancels.send_modify(|n| *n += 1),
+                // Stopped here, under the lock; the fetch's own task then
+                // answers `backup_cancelled`.
+                Some(Work::Fetching) => {
+                    inner.backup.running = None;
+                    inner.cancelled = true;
+                    backups.tell(&inner);
+                    backups.cancels.send_modify(|n| *n += 1);
+                }
                 Some(_) => return Err(running()),
                 None if inner.backup.restore.is_some() => {
                     inner.backup.restore = None;
@@ -336,7 +345,7 @@ fn start_save(backups: &Backups, after: Option<u64>) -> Result<(Finish, bool), W
         inner.backup.running = None;
         inner.backup.problem = None;
         inner.schedule();
-        Reply::Snapshot(snapshot)
+        Ok(Reply::Snapshot(snapshot))
     };
     Ok((Box::new(finish), false))
 }
@@ -373,6 +382,7 @@ fn start_fetch(backups: &Backups, restore: Restore) -> Result<(Finish, bool), Wi
             "Restore your recovery kit on this computer first, then try again.",
         ));
     }
+    inner.cancelled = false;
     inner.backup.running = Some(Running {
         what: Work::Fetching,
         done: 0,
@@ -380,13 +390,17 @@ fn start_fetch(backups: &Backups, restore: Restore) -> Result<(Finish, bool), Wi
     });
     backups.tell(&inner);
     let finish = move |inner: &mut Inner| {
+        if std::mem::take(&mut inner.cancelled) {
+            let message = "The restore was stopped. Nothing was kept.";
+            return Err(WireError::new(ErrorCode::BackupCancelled, message));
+        }
         let ready = RestoreReady {
             snapshot,
             files: RESTORED_FILES,
         };
         inner.backup.running = None;
         inner.backup.restore = Some(ready.clone());
-        Reply::RestoreReady(ready)
+        Ok(Reply::RestoreReady(ready))
     };
     Ok((Box::new(finish), true))
 }
