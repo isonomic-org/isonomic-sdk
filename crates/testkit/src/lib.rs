@@ -56,6 +56,7 @@ pub use account_page::*;
 pub use agent::{FakeAgent, MAIN_CHANNEL, MAIN_CREATED_AT};
 pub use agents::FakeAgents;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
+pub use catalogue::CatalogueFacts;
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
 pub use devices::RemotePeer;
 pub use downloads::{DownloadStep, DISK_HEADROOM, MEMORY_FLOOR};

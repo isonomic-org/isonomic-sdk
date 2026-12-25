@@ -85,6 +85,8 @@ pub(crate) struct ModelsState {
     requests: Vec<StreamRequest>,
     /// The remote providers the shell connected (`crate::providers`).
     pub(crate) providers: Vec<isonomic_proto::providers::ModelProvider>,
+    /// Catalogue facts and makers (`crate::catalogue`).
+    pub(crate) shelf: crate::catalogue::Shelf,
 }
 
 impl ModelsState {
@@ -159,6 +161,7 @@ impl Default for ModelsState {
             remote_chosen: false,
             requests: Vec::new(),
             providers: Vec::new(),
+            shelf: Default::default(),
         }
     }
 }
@@ -530,7 +533,9 @@ pub(crate) async fn dispatch(
                 }
             }
         }
-        Call::ModelsCatalogue(_) | Call::ModelsRemove(_) => crate::catalogue::answer(state, call),
+        Call::ModelsCatalogue(_) | Call::ModelsRemove(_) | Call::ModelsMaker(_) => {
+            crate::catalogue::answer(state, call)
+        }
         Call::ModelsProviders(_)
         | Call::ModelsProviderAdd(_)
         | Call::ModelsProviderRemove(_)

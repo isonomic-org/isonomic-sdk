@@ -100,6 +100,7 @@ impl Call {
         "models.usage",
         "models.remote",
         "models.remote_state",
+        "models.maker",
         "skills.list",
         "skills.get",
         "skills.put",
@@ -209,6 +210,7 @@ impl Call {
             Call::IdentityKitStatus(_) => "identity.kit_status",
             Call::ModelsCatalogue(_) => "models.catalogue",
             Call::ModelsRemove(_) => "models.remove",
+            Call::ModelsMaker(_) => "models.maker",
             Call::ConnectionsList(_) => "connections.list",
             Call::ConnectionsAdd(_) => "connections.add",
             Call::ConnectionsSignIn(_) => "connections.sign_in",
@@ -305,6 +307,7 @@ impl Call {
             | Call::ModelsRecommended(_)
             | Call::ModelsCatalogue(_)
             | Call::ModelsRemove(_)
+            | Call::ModelsMaker(_)
             | Call::ModelsProviders(_)
             | Call::ModelsProviderAdd(_)
             | Call::ModelsProviderRemove(_)
@@ -454,7 +457,7 @@ impl Call {
     }
 
     /// `models.download`, `download_cancel`, `recommended`, `catalogue`,
-    /// `remove`, the provider calls (`providers`, `provider_add`,
+    /// `remove`, `maker`, the provider calls (`providers`, `provider_add`,
     /// `provider_remove`, `provider_test`, `provider_edit`), `usage`,
     /// `remote` and `remote_state`: the shell's alone, like `system.*`,
     /// whatever the app's capabilities.
@@ -466,6 +469,7 @@ impl Call {
                 | Call::ModelsRecommended(_)
                 | Call::ModelsCatalogue(_)
                 | Call::ModelsRemove(_)
+                | Call::ModelsMaker(_)
                 | Call::ModelsProviders(_)
                 | Call::ModelsProviderAdd(_)
                 | Call::ModelsProviderRemove(_)

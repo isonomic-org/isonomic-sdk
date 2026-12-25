@@ -236,6 +236,9 @@ pub enum Call {
     /// Shell only: delete an installed local model's file.
     #[serde(rename = "models.remove")]
     ModelsRemove(models::RemoveModel),
+    /// Shell only: who trained a catalogue model, its links and logo.
+    #[serde(rename = "models.maker")]
+    ModelsMaker(models::GetMaker),
     /// Shell only: the tool servers the person connected.
     #[serde(rename = "connections.list")]
     ConnectionsList(connections::ListConnections),

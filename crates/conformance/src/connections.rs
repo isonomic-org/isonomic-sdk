@@ -92,6 +92,8 @@ pub async fn unknown_id(target: Target) -> Outcome {
 
 /// The catalogue holds local models only, each once; only a model that
 /// does not fit names the memory it needs, and that is more than none.
+/// Every maker an entry names answers `models.maker` under that id, and
+/// an id the engine does not know is `not_found`.
 pub async fn catalogue_local(target: Target) -> Outcome {
     let entries = ok(target.shell.models().catalogue().await, "catalogue")?;
     let mut seen = HashSet::new();
@@ -106,8 +108,19 @@ pub async fn catalogue_local(target: Target) -> Outcome {
         ensure(entry.required_bytes != Some(0), || {
             format!("{id} needs required_bytes 0")
         })?;
+        if let Some(maker) = &entry.maker {
+            let found = ok(target.shell.models().maker(maker).await, "models.maker")?;
+            ensure(&found.id == maker, || {
+                format!("{id}: maker {maker} answers {}", found.id)
+            })?;
+        }
     }
-    Ok(())
+    let unknown = target
+        .shell
+        .models()
+        .maker("conformance-no-such-maker")
+        .await;
+    refused(unknown, ErrorCode::NotFound, "models.maker")
 }
 
 /// Removing a model the engine does not know: `unknown_model`.

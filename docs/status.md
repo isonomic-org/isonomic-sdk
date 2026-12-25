@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-25 · The catalogue's facts and makers (model catalogue step 3)
+
+- `CatalogueEntry` carries optional `kind`, `jobs`, `maker`, `links`, `licence_terms`, `languages` and `released`; `models.maker` gives a maker's name, parent, links and logo permission. Additive, needs-master. **Open:** the inference catalogue's records (steps 1 and 2) and the engine filling these (step 4); until then the fields are absent and `models.maker` answers `unknown_method`. The window's grouping by kind and logo by maker id is step 5.
+
 ## 2026-12-24 · Settings pages as plain data
 
 - An app's page becomes `PageData` (`proto::settings_page`), JSON with a format number, so an app installed later can bring its page as a file and the window draws every page one way. The window reaches values by name (`settings::named`). `Row` is closed with constructors; an act carries its question. A reset now removes old keys too. No wire change.

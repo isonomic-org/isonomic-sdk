@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::WireError;
 
+mod catalogue;
+pub use catalogue::{Commercial, GetMaker, LicenceTerms, Link, LogoPermission, Maker, MakerLogo};
+
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -362,6 +365,30 @@ pub struct CatalogueEntry {
     /// it fits, when unknown, or when memory is not why it does not fit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_bytes: Option<u64>,
+    /// What a person looks for: `text`, `search`, `speech`, `voice`,
+    /// `music`, `image`, `video`, `vision`, `3d`, `biology`, or a word a
+    /// newer engine adds. The window groups the list by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// What an app can ask of it (`chat`, `embeddings`, `rerank`,
+    /// `speech-to-text` ...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<String>,
+    /// Who trained it, by id: `models.maker` gives its name, links and logo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    /// Its own addresses, one button each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Link>,
+    /// What its licence allows, beyond the name `license` gives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence_terms: Option<LicenceTerms>,
+    /// The languages it reads or speaks, as BCP 47 tags (`en`, `zh`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    /// When its maker released it, as `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
 }
 
 impl CatalogueEntry {
@@ -374,6 +401,13 @@ impl CatalogueEntry {
             fits,
             fit_reason: None,
             required_bytes: None,
+            kind: None,
+            jobs: Vec::new(),
+            maker: None,
+            links: Vec::new(),
+            licence_terms: None,
+            languages: Vec::new(),
+            released: None,
         }
     }
 }
