@@ -80,8 +80,8 @@ impl Options {
 /// waits for its reply with no limit unless a handle sets one: a model's
 /// first stream or embedding (it may have to load), adding a model
 /// provider or a tool server (each reaches out and checks), exporting or
-/// restoring the recovery kit, starting a download, and waiting for the
-/// person on the sign-in page.
+/// restoring the recovery kit, starting a download, waiting for the
+/// person on the sign-in page, and a backup's save or fetch.
 pub fn waits_long(call: &Call) -> bool {
     matches!(
         call,
@@ -93,6 +93,8 @@ pub fn waits_long(call: &Call) -> bool {
             | Call::IdentityKitExport(_)
             | Call::IdentityKitRestore(_)
             | Call::AccountSignInFinish(_)
+            | Call::BackupNow(_)
+            | Call::BackupRestore(_)
     )
 }
 

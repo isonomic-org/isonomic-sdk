@@ -1,0 +1,367 @@
+// Copyright 2026 Anud Inc.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The `backup` interface of the in-memory engine: a destination folder,
+//! snapshots kept per folder for the engine's life, and a restore that is
+//! fetched and then waits for the engine's next start.
+//!
+//! A save or a fetch ends at once unless the test holds them
+//! ([`FakeBackup::hold`]): then it shows as running, with progress on the
+//! status subscription, until `release`. A folder is there unless the
+//! test unplugs it. This Capsule's snapshots go under [`BACKUP_NAME`],
+//! made by [`COMPUTER`]; another computer's are scripted with
+//! `other_computer_saves`, which makes the next `backup.now` a conflict.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+use isonomic_proto::backup::{
+    Backup, Destination, Every, RestoreReady, Running, Snapshot, Snapshots, Work,
+};
+use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
+use tokio::sync::{broadcast, watch};
+
+use crate::conn::{failure, result, Conn};
+use crate::State;
+
+/// The name this Capsule's snapshots are kept under.
+pub const BACKUP_NAME: &str = "testcapsule0001";
+
+/// The computer this engine runs on, as its snapshots name it.
+pub const COMPUTER: &str = "This computer";
+
+/// The computer `other_computer_saves` stands for.
+pub const OTHER_COMPUTER: &str = "Other computer";
+
+/// The test engine's clock at the start, in Unix seconds. Each save moves
+/// it on a minute.
+pub const DEFAULT_NOW: u64 = 1_794_853_600;
+
+/// The size of every snapshot the test engine saves.
+pub const SNAPSHOT_BYTES: u64 = 64 << 20;
+
+/// Files in every restore the test engine fetches.
+pub const RESTORED_FILES: u64 = 1_200;
+
+pub(crate) struct Backups {
+    pub(crate) inner: Mutex<Inner>,
+    /// Every change of the backup, for shell status subscriptions.
+    pub(crate) changes: broadcast::Sender<Backup>,
+    /// True while saves and fetches are held.
+    pub(crate) held: watch::Sender<bool>,
+}
+
+impl Default for Backups {
+    fn default() -> Self {
+        Self {
+            inner: Mutex::new(Inner {
+                backup: Backup::default(),
+                folders: HashMap::new(),
+                unplugged: HashSet::new(),
+                now: DEFAULT_NOW,
+                used: false,
+                key: true,
+            }),
+            changes: broadcast::channel(64).0,
+            held: watch::channel(false).0,
+        }
+    }
+}
+
+pub(crate) struct Inner {
+    pub(crate) backup: Backup,
+    /// Every snapshot in each folder, of every Capsule, oldest first.
+    pub(crate) folders: HashMap<String, Vec<Snapshot>>,
+    pub(crate) unplugged: HashSet<String>,
+    pub(crate) now: u64,
+    /// This computer holds chats, memory, automations or files.
+    pub(crate) used: bool,
+    /// This computer holds the key that opens backups.
+    pub(crate) key: bool,
+}
+
+impl Inner {
+    fn folder(&self) -> Option<&str> {
+        match &self.backup.destination {
+            Some(Destination::Folder { path }) => Some(path),
+            _ => None,
+        }
+    }
+
+    fn reach(&self, folder: &str) -> Result<(), WireError> {
+        if self.unplugged.contains(folder) {
+            let message =
+                format!("The folder {folder} is not there. Plug in the disk and try again.");
+            return Err(WireError::new(ErrorCode::BackupUnreachable, message));
+        }
+        Ok(())
+    }
+
+    /// The newest of this Capsule's snapshots in `folder`.
+    pub(crate) fn newest(&self, folder: &str) -> Option<Snapshot> {
+        let all = self.folders.get(folder)?.iter();
+        all.filter(|s| s.backup == BACKUP_NAME)
+            .max_by_key(|s| s.number)
+            .cloned()
+    }
+
+    fn schedule(&mut self) {
+        let period = match self.backup.every {
+            Every::Hourly => 3_600,
+            Every::Weekly => 7 * 86_400,
+            _ => 86_400,
+        };
+        self.backup.next_at = self.backup.automatic.then_some(self.now + period);
+    }
+}
+
+impl Backups {
+    /// Change the backup under the lock and tell the shell.
+    pub(crate) fn change<T>(&self, f: impl FnOnce(&mut Inner) -> T) -> T {
+        let mut inner = self.inner.lock().unwrap();
+        let out = f(&mut inner);
+        let _ = self.changes.send(inner.backup.clone());
+        out
+    }
+
+    /// Note a failed save on the backup, and answer it.
+    fn failed<T>(&self, error: WireError) -> Result<T, WireError> {
+        self.change(|inner| {
+            inner.backup.running = None;
+            inner.backup.problem = Some(isonomic_proto::backup::Problem {
+                code: error.code,
+                message: error.message.clone(),
+                at: inner.now,
+            });
+        });
+        Err(error)
+    }
+}
+
+fn running() -> WireError {
+    WireError::new(
+        ErrorCode::BackupRunning,
+        "A backup is running. Wait for it to end.",
+    )
+}
+
+fn no_destination() -> WireError {
+    WireError::new(
+        ErrorCode::BackupNoDestination,
+        "Choose a folder to back up to first.",
+    )
+}
+
+/// Answer a `backup.*` call. A save or a fetch answers from a task of its
+/// own, once it ends.
+pub(crate) async fn dispatch(
+    state: &Arc<State>,
+    conn: &mut Conn,
+    id: u64,
+    call: Call,
+) -> Option<ServerMessage> {
+    let backups = &state.backup;
+    let started = match call {
+        Call::BackupNow(now) => start_save(backups, now.after),
+        Call::BackupRestore(restore) => start_fetch(backups, restore),
+        call => {
+            return Some(match answer(backups, call) {
+                Ok(reply) => result(id, reply),
+                Err(error) => failure(id, error),
+            })
+        }
+    };
+    let finish = match started {
+        Ok(finish) => finish,
+        Err(error) => return Some(failure(id, error)),
+    };
+    let (state, out) = (Arc::clone(state), conn.out.clone());
+    let mut held = state.backup.held.subscribe();
+    tokio::spawn(async move {
+        // The engine goes on when the window goes away; only the answer
+        // is lost.
+        let _ = held.wait_for(|held| !*held).await;
+        let reply = state.backup.change(finish);
+        let _ = out.send(result(id, reply)).await;
+    });
+    None
+}
+
+type Finish = Box<dyn FnOnce(&mut Inner) -> Reply + Send>;
+
+fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
+    match call {
+        Call::BackupGet(_) => Ok(Reply::Backup(Box::new(
+            backups.inner.lock().unwrap().backup.clone(),
+        ))),
+        Call::BackupConfigure(change) => {
+            let inner = backups.inner.lock().unwrap();
+            let destination = change.destination.or(inner.backup.destination.clone());
+            if change.automatic == Some(true) && destination.is_none() {
+                return Err(no_destination());
+            }
+            drop(inner);
+            backups.change(|inner| {
+                inner.backup.destination = destination;
+                if let Some(on) = change.automatic {
+                    inner.backup.automatic = on;
+                }
+                if let Some(every) = change.every {
+                    inner.backup.every = every;
+                }
+                inner.schedule();
+                Ok(Reply::Backup(Box::new(inner.backup.clone())))
+            })
+        }
+        Call::BackupSnapshots(list) => {
+            let inner = backups.inner.lock().unwrap();
+            let (folder, ours) = match list.folder {
+                Some(folder) => (Some(folder), false),
+                None => (inner.folder().map(str::to_string), true),
+            };
+            let Some(folder) = folder else {
+                return Ok(Reply::Snapshots(Snapshots::default()));
+            };
+            inner.reach(&folder)?;
+            let mut items: Vec<Snapshot> = inner.folders.get(&folder).cloned().unwrap_or_default();
+            items.retain(|s| !ours || s.backup == BACKUP_NAME);
+            items.sort_by_key(|s| std::cmp::Reverse((s.made_at, s.number)));
+            Ok(Reply::Snapshots(Snapshots { items, as_of: None }))
+        }
+        Call::BackupRestoreCancel(_) => {
+            let mut inner = backups.inner.lock().unwrap();
+            if inner.backup.running.is_some() {
+                return Err(running());
+            }
+            if inner.backup.restore.is_some() {
+                inner.backup.restore = None;
+                let _ = backups.changes.send(inner.backup.clone());
+            }
+            Ok(Reply::Done {})
+        }
+        _ => Err(WireError::new(
+            ErrorCode::UnknownMethod,
+            "not a backup call",
+        )),
+    }
+}
+
+/// Check a save can run, mark it running, and hand back how it ends.
+fn start_save(backups: &Backups, after: Option<u64>) -> Result<Finish, WireError> {
+    let inner = backups.inner.lock().unwrap();
+    if inner.backup.running.is_some() {
+        return Err(running());
+    }
+    let folder = inner
+        .folder()
+        .map(str::to_string)
+        .ok_or_else(no_destination)?;
+    let checked = inner.reach(&folder).and_then(|()| {
+        let theirs = inner.newest(&folder);
+        let mine = inner.backup.last.as_ref();
+        match (&theirs, mine) {
+            (None, Some(_)) => Err(went_back()),
+            (Some(t), Some(m)) if t.number < m.number => Err(went_back()),
+            (Some(t), m) if Some(t) != m && after != Some(t.number) => Err(WireError::new(
+                ErrorCode::BackupConflict,
+                format!(
+                    "Another computer saved snapshot {} here since the last one from this computer.",
+                    t.number
+                ),
+            )),
+            _ => Ok(theirs.map_or(1, |t| t.number + 1)),
+        }
+    });
+    drop(inner);
+    let number = match checked {
+        Ok(number) => number,
+        Err(error) => return backups.failed(error),
+    };
+    backups.change(|inner| {
+        inner.backup.running = Some(Running {
+            what: Work::Saving,
+            done: 0,
+            total: Some(SNAPSHOT_BYTES),
+        });
+    });
+    Ok(Box::new(move |inner: &mut Inner| {
+        let snapshot = Snapshot {
+            backup: BACKUP_NAME.into(),
+            number,
+            made_at: inner.now,
+            bytes: SNAPSHOT_BYTES,
+            computer: Some(COMPUTER.into()),
+        };
+        inner
+            .folders
+            .entry(folder)
+            .or_default()
+            .push(snapshot.clone());
+        inner.now += 60;
+        inner.backup.last = Some(snapshot.clone());
+        inner.backup.running = None;
+        inner.backup.problem = None;
+        inner.schedule();
+        Reply::Snapshot(snapshot)
+    }))
+}
+
+fn went_back() -> WireError {
+    WireError::new(
+        ErrorCode::BackupWentBack,
+        "The folder no longer has the last snapshot saved from this computer.",
+    )
+}
+
+/// Check a fetch can run, mark it running, and hand back how it ends.
+fn start_fetch(
+    backups: &Backups,
+    restore: isonomic_proto::backup::Restore,
+) -> Result<Finish, WireError> {
+    let inner = backups.inner.lock().unwrap();
+    if inner.backup.running.is_some() {
+        return Err(running());
+    }
+    inner.reach(&restore.folder)?;
+    if inner.used {
+        return Err(WireError::new(
+            ErrorCode::BackupNotFresh,
+            "This computer's Isonomic already holds chats, memory, automations or files. \
+             A backup is restored only over an unused one.",
+        ));
+    }
+    let mut all = inner.folders.get(&restore.folder).into_iter().flatten();
+    let found = all
+        .find(|s| s.backup == restore.backup && s.number == restore.number)
+        .cloned();
+    let snapshot = found.ok_or_else(|| {
+        let message = format!(
+            "There is no snapshot {} of that backup in the folder.",
+            restore.number
+        );
+        WireError::new(ErrorCode::NotFound, message)
+    })?;
+    if !inner.key {
+        return Err(WireError::new(
+            ErrorCode::BackupKeyMissing,
+            "Restore your recovery kit on this computer first, then try again.",
+        ));
+    }
+    drop(inner);
+    backups.change(|inner| {
+        inner.backup.running = Some(Running {
+            what: Work::Fetching,
+            done: 0,
+            total: Some(snapshot.bytes),
+        });
+    });
+    Ok(Box::new(move |inner: &mut Inner| {
+        let ready = RestoreReady {
+            snapshot,
+            files: RESTORED_FILES,
+        };
+        inner.backup.running = None;
+        inner.backup.restore = Some(ready.clone());
+        Reply::RestoreReady(ready)
+    }))
+}

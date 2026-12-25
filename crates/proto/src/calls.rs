@@ -142,6 +142,12 @@ impl Call {
         "agent.channels",
         "agent.threads",
         "agent.messages",
+        "backup.get",
+        "backup.configure",
+        "backup.now",
+        "backup.snapshots",
+        "backup.restore",
+        "backup.restore_cancel",
     ];
 
     /// The method name on the wire, for logs and the Activity tab.
@@ -281,6 +287,12 @@ impl Call {
             Call::AgentChannels(_) => "agent.channels",
             Call::AgentThreads(_) => "agent.threads",
             Call::AgentMessages(_) => "agent.messages",
+            Call::BackupGet(_) => "backup.get",
+            Call::BackupConfigure(_) => "backup.configure",
+            Call::BackupNow(_) => "backup.now",
+            Call::BackupSnapshots(_) => "backup.snapshots",
+            Call::BackupRestore(_) => "backup.restore",
+            Call::BackupRestoreCancel(_) => "backup.restore_cancel",
         }
     }
 
@@ -420,60 +432,12 @@ impl Call {
             Call::AgentChannels(_) | Call::AgentThreads(_) | Call::AgentMessages(_) => {
                 Interface::Agent
             }
+            Call::BackupGet(_)
+            | Call::BackupConfigure(_)
+            | Call::BackupNow(_)
+            | Call::BackupSnapshots(_)
+            | Call::BackupRestore(_)
+            | Call::BackupRestoreCancel(_) => Interface::Backup,
         }
-    }
-
-    /// Calls only the window makes, whatever an app's capabilities: the
-    /// model install calls, minting a person's user-action token, granting
-    /// or revoking a permission, undoing a change in a linked folder,
-    /// approving, switching, pinning or removing a skill or minting its
-    /// token, purging an app's sessions (which also clears the app's usage
-    /// meter and the record of what it did), and the person's memory export
-    /// and switches.
-    pub fn window_only(&self) -> bool {
-        self.installs_models()
-            || matches!(
-                self,
-                Call::ApprovalsUserAction(_)
-                    | Call::QuestionsUserAction(_)
-                    | Call::CallsUserAction(_)
-                    | Call::SessionsPurge(_)
-                    | Call::PermissionsGrant(_)
-                    | Call::PermissionsRevoke(_)
-                    | Call::MemoryExport(_)
-                    | Call::MemorySettings(_)
-                    | Call::MemoryConfigure(_)
-                    | Call::MemoryUserAction(_)
-                    | Call::SkillsApprove(_)
-                    | Call::SkillsEnable(_)
-                    | Call::SkillsPin(_)
-                    | Call::SkillsRemove(_)
-                    | Call::SkillsUserAction(_)
-                    | Call::FilesUndo(_)
-            )
-    }
-
-    /// `models.download`, `download_cancel`, `recommended`, `catalogue`,
-    /// `remove`, the provider calls (`providers`, `provider_add`,
-    /// `provider_remove`, `provider_test`, `provider_edit`), `usage`,
-    /// `remote` and `remote_state`: the shell's alone, like `system.*`,
-    /// whatever the app's capabilities.
-    pub fn installs_models(&self) -> bool {
-        matches!(
-            self,
-            Call::ModelsDownload(_)
-                | Call::ModelsDownloadCancel(_)
-                | Call::ModelsRecommended(_)
-                | Call::ModelsCatalogue(_)
-                | Call::ModelsRemove(_)
-                | Call::ModelsProviders(_)
-                | Call::ModelsProviderAdd(_)
-                | Call::ModelsProviderRemove(_)
-                | Call::ModelsProviderTest(_)
-                | Call::ModelsProviderEdit(_)
-                | Call::ModelsUsage(_)
-                | Call::ModelsRemote(_)
-                | Call::ModelsRemoteState(_)
-        )
     }
 }

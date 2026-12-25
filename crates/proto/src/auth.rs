@@ -19,6 +19,7 @@
 //! [`Caller::Remote`], checked against the allow-list in [`crate::remote`]
 //! and never against the shell's or an app's rules.
 
+use crate::backup::{check_destination, check_folder};
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
 use crate::memory::ScopeKind;
 use crate::{agents, files, permissions, skills, Call, ErrorCode, WireError};
@@ -62,6 +63,8 @@ pub enum Interface {
     Account,
     /// The personal assistant's channels, threads and messages.
     Agent,
+    /// Snapshots of the whole Capsule, and restoring one.
+    Backup,
 }
 
 impl Interface {
@@ -83,6 +86,7 @@ impl Interface {
             Interface::Settings => "settings",
             Interface::Account => "account",
             Interface::Agent => "agent",
+            Interface::Backup => "backup",
         }
     }
 
@@ -95,6 +99,7 @@ impl Interface {
                 | Interface::Identity
                 | Interface::Connections
                 | Interface::Account
+                | Interface::Backup
         )
     }
 }
@@ -162,6 +167,10 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
             Call::MemoryReset(reset) if names_no_app(&reset.scope) => {
                 bad("the shell must name the app whose memory to reset")
             }
+            // A folder to back up to or restore from is a full path.
+            Call::BackupConfigure(c) => c.destination.as_ref().map_or(Ok(()), check_destination),
+            Call::BackupSnapshots(l) => l.folder.as_deref().map_or(Ok(()), check_folder),
+            Call::BackupRestore(restore) => check_folder(&restore.folder),
             _ => Ok(()),
         };
     };

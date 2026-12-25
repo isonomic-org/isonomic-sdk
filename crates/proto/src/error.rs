@@ -194,6 +194,32 @@ pub enum ErrorCode {
     /// (a wallet signature refused, the page closed), or the window called
     /// `sign_in_cancel`. Nothing changed; start again.
     SignInDeclined,
+    /// `backup.now`, `backup.restore` or `backup.restore_cancel` while a
+    /// save or a fetch runs. Nothing was started.
+    BackupRunning,
+    /// `backup.now`, or turning `automatic` on, with no destination set.
+    BackupNoDestination,
+    /// `backup.now`: another computer saved a snapshot here since the last
+    /// one from this computer. The message names its number; the person
+    /// chooses, and `backup.now { after }` saves on top of it. Nothing was
+    /// written over.
+    BackupConflict,
+    /// `backup.now`: the destination no longer has the last snapshot saved
+    /// from here (it lost one, or hides it). Nothing was written.
+    BackupWentBack,
+    /// `backup.restore` on a computer that already holds chats, memory,
+    /// automations or files: a restore never merges.
+    BackupNotFresh,
+    /// `backup.restore` without the key that opens the backup: restore
+    /// the recovery kit (`identity.kit_restore`) first.
+    BackupKeyMissing,
+    /// The destination could not be reached: a disk not plugged in, a
+    /// folder that is gone. Nothing changed; try again.
+    BackupUnreachable,
+    /// A backup the engine will not use: the wrong key, damaged, or made
+    /// by a newer version. The message is plain words for the window to
+    /// show; nothing changed.
+    BackupRefused,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

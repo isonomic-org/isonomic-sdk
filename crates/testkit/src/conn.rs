@@ -319,6 +319,7 @@ async fn dispatch(
             })
         }
         Interface::Account => return crate::account_page::dispatch(state, conn, id, call).await,
+        Interface::Backup => return crate::backup::dispatch(state, conn, id, call).await,
         Interface::Files => {
             let reply = files::answer(state, app, call);
             files::sync(state);

@@ -16,11 +16,13 @@ use tokio::sync::watch;
 
 use crate::{Client, ClientError};
 
-/// The latest `account_change` and `remote_state` events on the status
-/// subscription. Cleared when the connection to the engine drops.
+/// The latest `account_change`, `remote_state` and `backup_change` events
+/// on the status subscription. Cleared when the connection to the engine
+/// drops.
 pub(crate) struct ShellWatches {
     pub(crate) account: watch::Sender<Option<AccountChange>>,
     pub(crate) remote: watch::Sender<Option<bool>>,
+    pub(crate) backup: watch::Sender<Option<isonomic_proto::backup::Backup>>,
 }
 
 impl Default for ShellWatches {
@@ -28,6 +30,7 @@ impl Default for ShellWatches {
         Self {
             account: watch::channel(None).0,
             remote: watch::channel(None).0,
+            backup: watch::channel(None).0,
         }
     }
 }
@@ -36,6 +39,7 @@ impl ShellWatches {
     pub(crate) fn clear(&self) {
         self.account.send_if_modified(|last| last.take().is_some());
         self.remote.send_if_modified(|last| last.take().is_some());
+        self.backup.send_if_modified(|last| last.take().is_some());
     }
 }
 
