@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::StreamRequest;
 use crate::{
-    account, agent, agents, connections, files, identity, memory, models, permissions, providers,
-    settings, skills, sql, usage,
+    account, agent, agents, backup, connections, files, identity, memory, models, permissions,
+    providers, settings, skills, sql, usage,
 };
 use crate::{Bytes, Json, Manifest, SqlValue};
 
@@ -440,4 +440,20 @@ pub enum Call {
     /// One page of a channel's or a thread's messages.
     #[serde(rename = "agent.messages")]
     AgentMessages(agent::ListMessages),
+    // The backup interface, shell only.
+    #[serde(rename = "backup.get")]
+    BackupGet(backup::GetBackup),
+    #[serde(rename = "backup.configure")]
+    BackupConfigure(backup::Configure),
+    /// Answers when the snapshot is saved.
+    #[serde(rename = "backup.now")]
+    BackupNow(backup::BackUpNow),
+    #[serde(rename = "backup.snapshots")]
+    BackupSnapshots(backup::ListSnapshots),
+    /// Answers when the snapshot is fetched; the engine's next start
+    /// puts it in place.
+    #[serde(rename = "backup.restore")]
+    BackupRestore(backup::Restore),
+    #[serde(rename = "backup.restore_cancel")]
+    BackupRestoreCancel(backup::CancelRestore),
 }

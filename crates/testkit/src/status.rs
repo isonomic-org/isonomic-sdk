@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `system.subscribe`: the engine's status as it is, then each service
-//! change, and for the shell connection, file, account and remote-switch
-//! changes as they happen.
+//! change, and for the shell connection, file, account, remote-switch and
+//! backup changes as they happen.
 
 use std::sync::Arc;
 
@@ -22,6 +22,7 @@ pub(crate) async fn subscribe(state: &Arc<State>, conn: &mut Conn, id: u64, toke
     let mut file_changes = state.file_changes.subscribe();
     let mut account_changes = state.account_changes.subscribe();
     let mut remote_changes = state.remote_changes.subscribe();
+    let mut backup_changes = state.backup.changes.subscribe();
     let snapshot = state.system.lock().unwrap().clone();
     let _ = conn
         .out
@@ -68,6 +69,11 @@ pub(crate) async fn subscribe(state: &Arc<State>, conn: &mut Conn, id: u64, toke
                 },
                 change = remote_changes.recv() => match change {
                     Ok(on) => Event::RemoteState { on },
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => return,
+                },
+                change = backup_changes.recv() => match change {
+                    Ok(backup) => Event::BackupChange(Box::new(backup)),
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(_) => return,
                 },

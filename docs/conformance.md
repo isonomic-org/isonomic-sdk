@@ -49,8 +49,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `models.embed` | Answer `models.embed` of three inputs with three vectors of one non-zero length, naming the model it chose; serve an app the model its manifest names, and refuse one outside it with `capability_denied` |
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
-| `tokens.shell_only` | Refuse every `system`, `apps`, `identity`, `connections` and `account` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add`, `provider_remove`, `provider_test`, `provider_edit`, `usage`, `remote` and `remote_state`, `approvals.user_action`, `questions.user_action`, `permissions.grant` and `revoke`, `files.undo`, `skills.approve`, `enable`, `pin`, `remove` and `user_action`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
-| `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql`, `agents`, `permissions`, `files`, `skills`, `account` and `agent` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
+| `tokens.shell_only` | Refuse every `system`, `apps`, `identity`, `connections`, `account` and `backup` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add`, `provider_remove`, `provider_test`, `provider_edit`, `usage`, `remote` and `remote_state`, `approvals.user_action`, `questions.user_action`, `permissions.grant` and `revoke`, `files.undo`, `skills.approve`, `enable`, `pin`, `remove` and `user_action`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
+| `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql`, `agents`, `permissions`, `files`, `skills`, `account`, `agent` and `backup` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
 | `tokens.named_model` | Refuse a model outside the manifest's list with `capability_denied` |
 | `tokens.other_scope` | Refuse an app publishing to, or listening on, another app's events |
 | `blobs.round_trip` | Store, read back, describe and delete a blob; then `unknown_blob` |
@@ -101,6 +101,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `account.checked` | Refuse a malformed email, a code that is not six digits and a blank computer name with `bad_request`, whatever "Only this device" is set to and whether the sign-in service is reachable |
 | `agent.main_channel` | List exactly one `main` channel, first and not archived; list the same on a second call and to an app with the `agent` capability; refuse an app without it (`capability_denied`) |
 | `agent.messages` | Page the main channel: at most `limit` messages, oldest first, all of that place; an `earlier` page repeats none; an unknown thread is `not_found` |
+| `backup.state` | Answer `backup.get` and a `backup.configure {}` that changes nothing with the same backup |
+| `backup.checked` | Refuse a relative folder on `backup.configure`, one with `..` on `backup.snapshots` and a relative one on `backup.restore` with `bad_request`, and keep the destination as it was. Nothing is saved or restored |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
 `wire.oversize_reply`, `wire.in_flight` and `models.embed` call `models.embed` without naming a model, so the engine under test needs a default embeddings model it can run.
@@ -129,16 +131,7 @@ Three checks the tool kits design names are not here yet: `permissions.revoked` 
 
 ## The `remote` group
 
-`run_remote(connector, roles)` runs apart from `run`, against the engine reached as another of the person's devices: `connector` opens a `wire` stream that the engine serves as `Caller::Remote` for a device it gives `roles` (`docs/interfaces/link.md`). The engine runs it twice, with no roles and with `control`.
-
-| Check | What it proves |
-| --- | --- |
-| `remote.status` | `system.status` answers any connected device |
-| `remote.allow_list` | Every fixture call the allow-list (`proto::remote`) refuses for these roles answers `device_not_allowed`: shell-only and window-only calls, app calls, and the calls of a role the device lacks |
-| `remote.no_token` | A request that carries an app token answers `device_not_allowed`, whatever the token |
-| `remote.no_shutdown` | `system.shutdown` from a device is refused; last, so an engine that obeys it fails nothing else |
-
-The test engine passes it through `TestEngine::remote_connector`; served as the shell instead, it fails `remote.allow_list`.
+`run_remote(connector, roles)` runs apart from `run`, against the engine reached as another of the person's devices. Its checks are in [conformance-remote.md](conformance-remote.md).
 
 ## How we know the checks bite
 

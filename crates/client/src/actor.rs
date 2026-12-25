@@ -316,6 +316,9 @@ fn route(
                     Event::RemoteState { on } => {
                         watches.shell.remote.send_replace(Some(on));
                     }
+                    Event::BackupChange(b) => {
+                        watches.shell.backup.send_replace(Some(*b));
+                    }
                     // The engine ended it (it is shutting down, say): no
                     // more changes come on it, so no view claims to know
                     // any more. The next connection subscribes again.

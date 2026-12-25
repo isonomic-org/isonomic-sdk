@@ -1,0 +1,51 @@
+{"type":"request","id":860,"method":"backup.get","params":{}}
+{"type":"response","id":860,"result":{"backup":{"automatic":false,"every":"daily"}}}
+{"type":"request","id":861,"method":"backup.configure","params":{"destination":{"kind":"folder","path":"/Volumes/Backup/Isonomic"},"automatic":true,"every":"daily"}}
+{"type":"response","id":861,"result":{"backup":{"destination":{"kind":"folder","path":"/Volumes/Backup/Isonomic"},"automatic":true,"every":"daily","next_at":1794940000}}}
+{"type":"request","id":862,"method":"backup.configure","params":{"automatic":true}}
+{"type":"response","id":862,"error":{"code":"backup_no_destination","message":"Choose a folder to back up to first."}}
+{"type":"request","id":863,"method":"backup.configure","params":{"destination":{"kind":"folder","path":"Backups"}}}
+{"type":"response","id":863,"error":{"code":"bad_request","message":"the folder must be a full path"}}
+{"type":"request","id":864,"method":"backup.now","params":{}}
+{"type":"event","subscription":1,"event":"backup_change","data":{"destination":{"kind":"folder","path":"/Volumes/Backup/Isonomic"},"automatic":true,"every":"daily","next_at":1794940000,"running":{"what":"saving","done":33554432,"total":104857600}}}
+{"type":"response","id":864,"result":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"}}}
+{"type":"event","subscription":1,"event":"backup_change","data":{"destination":{"kind":"folder","path":"/Volumes/Backup/Isonomic"},"automatic":true,"every":"daily","last":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"next_at":1794940000}}
+{"type":"request","id":865,"method":"backup.now","params":{}}
+{"type":"response","id":865,"error":{"code":"backup_running","message":"A backup is running. Wait for it to end."}}
+{"type":"request","id":866,"method":"backup.now","params":{}}
+{"type":"response","id":866,"error":{"code":"backup_conflict","message":"Another computer saved snapshot 4 here since the last one from this computer.","snapshot":{"backup":"c7f2a91d04b6e83f","number":4,"made_at":1794855400,"bytes":2149580800,"computer":"Laptop"}}}
+{"type":"request","id":867,"method":"backup.now","params":{"after":4}}
+{"type":"response","id":867,"result":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":5,"made_at":1794857200,"bytes":2151677952}}}
+{"type":"request","id":868,"method":"backup.now","params":{}}
+{"type":"response","id":868,"error":{"code":"backup_went_back","message":"The folder no longer has the last snapshot saved from this computer."}}
+{"type":"request","id":869,"method":"backup.now","params":{}}
+{"type":"response","id":869,"error":{"code":"backup_unreachable","message":"The folder /Volumes/Backup/Isonomic is not there. Plug in the disk and try again."}}
+{"type":"event","subscription":1,"event":"backup_change","data":{"destination":{"kind":"folder","path":"/Volumes/Backup/Isonomic"},"automatic":true,"every":"daily","last":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"next_at":1794940000,"problem":{"code":"backup_unreachable","message":"The folder /Volumes/Backup/Isonomic is not there. Plug in the disk and try again.","at":1794940000}}}
+{"type":"request","id":870,"method":"backup.snapshots","params":{}}
+{"type":"response","id":870,"result":{"snapshots":{"items":[{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},{"backup":"c7f2a91d04b6e83f","number":2,"made_at":1794767200,"bytes":2139095040,"computer":"Studio"}]}}}
+{"type":"request","id":871,"method":"backup.snapshots","params":{"folder":"/Volumes/Backup/Isonomic"}}
+{"type":"response","id":871,"result":{"snapshots":{"items":[{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},{"backup":"5be03d7a9c1f2e64","number":1,"made_at":1794500000,"bytes":524288000}]}}}
+{"type":"request","id":872,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"event","subscription":1,"event":"backup_change","data":{"automatic":false,"every":"daily","running":{"what":"fetching","done":1073741824,"total":2147483648}}}
+{"type":"response","id":872,"result":{"restore_ready":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"files":18342}}}
+{"type":"event","subscription":1,"event":"backup_change","data":{"automatic":false,"every":"daily","restore":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"files":18342}}}
+{"type":"request","id":873,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"response","id":873,"error":{"code":"backup_key_missing","message":"Restore your recovery kit on this computer first, then try again."}}
+{"type":"request","id":874,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"response","id":874,"error":{"code":"backup_not_fresh","message":"This computer's Isonomic already holds chats, memory, automations or files. A backup is restored only over an unused one."}}
+{"type":"request","id":875,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"response","id":875,"error":{"code":"backup_refused","message":"The backup was made by a newer version of Isonomic. Update Isonomic to restore it."}}
+{"type":"request","id":876,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":9}}
+{"type":"response","id":876,"error":{"code":"not_found","message":"There is no snapshot 9 of that backup in the folder."}}
+{"type":"request","id":877,"method":"backup.restore_cancel","params":{}}
+{"type":"response","id":877,"result":{"done":{}}}
+{"type":"request","id":878,"method":"backup.restore","params":{"folder":"/a/../b","backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"response","id":878,"error":{"code":"bad_request","message":"the folder must not step out with .."}}
+{"type":"request","id":879,"method":"backup.now","params":{}}
+{"type":"response","id":879,"error":{"code":"backup_failed","message":"The disk is full. Free some space on it, or choose another folder."}}
+{"type":"request","id":880,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"request","id":881,"method":"backup.restore_cancel","params":{}}
+{"type":"response","id":881,"result":{"done":{}}}
+{"type":"response","id":880,"error":{"code":"backup_cancelled","message":"The restore was stopped. Nothing was kept."}}
+{"type":"request","id":882,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"../heads","number":3}}
+{"type":"response","id":882,"error":{"code":"bad_request","message":"a backup's name is letters and digits, as listed"}}

@@ -40,6 +40,7 @@
 mod account;
 mod agent;
 mod agents;
+mod backup;
 mod blobs;
 mod connections;
 mod endpoints;
@@ -177,6 +178,8 @@ pub const CHECKS: &[Check] = &[
     check!("account.checked", account::checked),
     check!("agent.main_channel", agent::main_channel),
     check!("agent.messages", agent::messages),
+    check!("backup.state", backup::state),
+    check!("backup.checked", backup::checked),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

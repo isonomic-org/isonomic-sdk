@@ -248,6 +248,14 @@ pub enum Reply {
     AgentThreads(Vec<agent::Thread>),
     /// Answer to `agent.messages`.
     AgentMessages(agent::MessagePage),
+    /// Answer to `backup.get` and `backup.configure`.
+    Backup(Box<backup::Backup>),
+    /// Answer to `backup.now`: the snapshot saved.
+    Snapshot(backup::Snapshot),
+    /// Answer to `backup.snapshots`.
+    Snapshots(backup::Snapshots),
+    /// Answer to `backup.restore`.
+    RestoreReady(backup::RestoreReady),
 }
 
 impl Reply {
@@ -314,6 +322,10 @@ pub enum Event {
     /// the account's network side may be used. Sent to the shell on its
     /// status subscription (`system.subscribe`).
     RemoteState { on: bool },
+    /// The backup changed: set up, started, progressed, saved, failed, or
+    /// a restore was fetched. The backup as it now stands. Sent to the
+    /// shell on its status subscription (`system.subscribe`).
+    BackupChange(Box<backup::Backup>),
 
     /// The engine ended the subscription; nothing follows. Any kind of
     /// subscription may end this way (a session stream ends with

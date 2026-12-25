@@ -200,7 +200,13 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::AccountSignInBegin(_)
         | Call::AccountSignInFinish(_)
         | Call::AccountSignInCancel(_)
-        | Call::AccountPasskey(_) => Never,
+        | Call::AccountPasskey(_)
+        | Call::BackupGet(_)
+        | Call::BackupConfigure(_)
+        | Call::BackupNow(_)
+        | Call::BackupSnapshots(_)
+        | Call::BackupRestore(_)
+        | Call::BackupRestoreCancel(_) => Never,
     }
 }
 

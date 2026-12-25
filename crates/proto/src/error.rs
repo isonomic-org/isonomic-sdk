@@ -17,6 +17,10 @@ pub struct WireError {
     /// With `insufficient_memory`: what the memory gate measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryRefusal>,
+    /// With `backup_conflict`: the other computer's snapshot, to show the
+    /// person and to send back as `backup.now { after }`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<Box<crate::backup::Snapshot>>,
 }
 
 impl WireError {
@@ -25,6 +29,7 @@ impl WireError {
             code,
             message: message.into(),
             memory: None,
+            snapshot: None,
         }
     }
 
@@ -34,6 +39,7 @@ impl WireError {
             code: ErrorCode::InsufficientMemory,
             message: refusal.reason.clone(),
             memory: Some(refusal),
+            snapshot: None,
         }
     }
 }
@@ -194,6 +200,43 @@ pub enum ErrorCode {
     /// (a wallet signature refused, the page closed), or the window called
     /// `sign_in_cancel`. Nothing changed; start again.
     SignInDeclined,
+    /// `backup.now` or `backup.restore` while a save or a fetch runs, or
+    /// `backup.restore_cancel` while a save runs. Nothing was started.
+    BackupRunning,
+    /// `backup.now`, or turning `automatic` on, with no destination set.
+    BackupNoDestination,
+    /// `backup.now`: a snapshot was saved here since the last one this
+    /// computer knows of: another computer's, or this one's own when the
+    /// answer to its last save was lost (`snapshot.computer` shows which).
+    /// `snapshot` is that one; the person chooses,
+    /// and `backup.now { after: snapshot.number }` saves on top of it.
+    /// Nothing was written over.
+    BackupConflict,
+    /// `backup.now`: the destination no longer has the last snapshot saved
+    /// from here (it lost one, or hides it). Nothing was written.
+    BackupWentBack,
+    /// `backup.restore` on a computer that already holds chats, memory,
+    /// automations or files: a restore never merges.
+    BackupNotFresh,
+    /// `backup.restore` without the key that opens the backup: restore
+    /// the recovery kit (`identity.kit_restore`) first.
+    BackupKeyMissing,
+    /// The destination could not be reached: a disk not plugged in, a
+    /// folder that is gone. Nothing changed; try again.
+    BackupUnreachable,
+    /// A backup the engine will not use: the wrong key, damaged, or made
+    /// by a newer version. The message is plain words for the window to
+    /// show; nothing changed.
+    BackupRefused,
+    /// `backup.now` or `backup.restore` could not finish: the disk is full
+    /// or refused a write, the data could not be read whole, an earlier
+    /// restore is not finished, the Capsule is too large. The message is
+    /// plain words for the window to show. The last snapshot is as it was,
+    /// and a failed fetch changed nothing in use.
+    BackupFailed,
+    /// `backup.restore`: the window called `backup.restore_cancel` while
+    /// the fetch ran. What was fetched is thrown away.
+    BackupCancelled,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

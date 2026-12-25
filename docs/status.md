@@ -13,6 +13,9 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 ## 2026-12-25 · The catalogue's facts and makers (model catalogue step 3)
 
 - `CatalogueEntry` carries optional `kind`, `jobs`, `maker`, `links`, `licence_terms`, `languages` and `released`; `models.maker` gives a maker's name, parent, links and logo permission. Additive, needs-master. **Open:** the inference catalogue's records (steps 1 and 2) and the engine filling these (step 4); until then the fields are absent and `models.maker` answers `unknown_method`. The window's grouping by kind and logo by maker id is step 5.
+## 2026-12-25 · Backups of the whole Capsule, and a restore
+
+- New shell-only `backup` interface for Desktop's Settings › Backups (#171): a folder and a schedule, a save now with its progress, the snapshot list, a restore on another computer that the engine puts in place on its next start. Two computers saving to one folder never write over each other (`backup_conflict`, `backup_went_back`). The key stays in the engine; a restore needs the recovery kit. The test engine scripts saves, conflicts, unplugged disks and restores. Labelled needs-master: it adds to the wire. **Open:** the engine's side (isonomic-capsule#256 over `crates/archive`), dropping old snapshots, restoring one app or one document, a cloud destination.
 
 ## 2026-12-24 · Settings pages as plain data
 

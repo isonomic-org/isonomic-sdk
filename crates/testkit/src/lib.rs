@@ -20,6 +20,8 @@ mod agent;
 mod agents;
 mod agents_map;
 mod agents_restart;
+mod backup;
+mod backup_fake;
 mod blobs;
 mod call_actions;
 mod catalogue;
@@ -32,6 +34,7 @@ mod ending;
 mod events;
 mod faults;
 mod files;
+mod grants;
 mod identity;
 mod memory;
 mod model_limits;
@@ -55,6 +58,8 @@ pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE
 pub use account_page::*;
 pub use agent::{FakeAgent, MAIN_CHANNEL, MAIN_CREATED_AT};
 pub use agents::FakeAgents;
+pub use backup::{BACKUP_NAME, COMPUTER, OTHER_COMPUTER, RESTORED_FILES, SNAPSHOT_BYTES};
+pub use backup_fake::FakeBackup;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use catalogue::CatalogueFacts;
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
@@ -81,10 +86,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use isonomic_client::{AppClient, BoxedStream, Client, Connector, Options};
-use isonomic_proto::manifest::ManifestError;
 use isonomic_proto::{
-    ErrorCode, HardwareProfile, Manifest, ServiceState, ServiceStatus, SystemStatus, Token,
-    WireError,
+    HardwareProfile, Manifest, ServiceState, ServiceStatus, SystemStatus, Token, WireError,
 };
 use tokio::sync::{broadcast, watch};
 
@@ -113,7 +116,7 @@ pub(crate) struct State {
     pub(crate) grants: Mutex<HashMap<Token, Grant>>,
     /// The newest manifest ever granted per app, kept after its tokens are
     /// revoked: the schemas it declared stay its own.
-    owners: Mutex<HashMap<String, Manifest>>,
+    pub(crate) owners: Mutex<HashMap<String, Manifest>>,
     pub(crate) calls: Mutex<Vec<CallRecord>>,
     /// How many calls were received, for `wait_for_calls`.
     pub(crate) call_count: watch::Sender<usize>,
@@ -149,6 +152,7 @@ pub(crate) struct State {
     pub(crate) ended_all: Mutex<(u64, Option<isonomic_proto::SubscriptionEndReason>)>,
     pub(crate) settings: Mutex<settings::SettingsState>,
     pub(crate) agent: Mutex<agent::AgentState>,
+    pub(crate) backup: backup::Backups,
     /// Lock it after `identity` and `models`.
     pub(crate) account: Mutex<account::AccountState>,
     /// Account changes and remote switch turns, for shell status
@@ -159,7 +163,7 @@ pub(crate) struct State {
     pub(crate) presence: Mutex<presence::Presence>,
     /// Lock `memory` before `owners`, when both.
     pub(crate) memory: Mutex<memory::MemoryState>,
-    next_token: AtomicU64,
+    pub(crate) next_token: AtomicU64,
 }
 
 impl State {
@@ -178,43 +182,6 @@ impl State {
         }
         status.state = state;
         self.set_service(status);
-    }
-
-    /// Validate a manifest and issue a token for it. Granting the same app
-    /// again replaces its manifest and keeps earlier tokens working, like an
-    /// engine whose tokens are derived from the manifest. What the app held
-    /// for a kit the new manifest no longer names is dropped.
-    pub(crate) fn grant(&self, manifest: Manifest) -> Result<(String, Token), WireError> {
-        let invalid = |e: ManifestError| WireError::new(ErrorCode::InvalidManifest, e.to_string());
-        manifest.validate().map_err(invalid)?;
-        let mut grants = self.grants.lock().unwrap();
-        let mut owners = self.owners.lock().unwrap();
-        manifest.check_owners(owners.values()).map_err(invalid)?;
-        owners.insert(manifest.id.clone(), manifest.clone());
-        drop(owners);
-        let n = self.next_token.fetch_add(1, Ordering::SeqCst);
-        let token = Token::new(format!("tok-{}-{n}", manifest.id));
-        let app = manifest.id.clone();
-        for grant in grants.values_mut() {
-            if grant.manifest.id == app {
-                grant.manifest = manifest.clone();
-            }
-        }
-        grants.insert(
-            token.clone(),
-            Grant {
-                manifest: manifest.clone(),
-            },
-        );
-        // Narrow before `grants` is let go: a permission granted meanwhile
-        // would be checked against the new manifest and kept.
-        permissions::narrow(self, &manifest);
-        skills::on_grant(self, &app, &manifest);
-        drop(grants);
-        ending::end_unreadable(self, &manifest);
-        // A dropped folder's changes can no longer be undone.
-        files::sync(self);
-        Ok((app, token))
     }
 }
 
@@ -292,6 +259,7 @@ impl TestEngine {
                 ended_all: Mutex::new((0, None)),
                 settings: Mutex::default(),
                 agent: Mutex::default(),
+                backup: Default::default(),
                 account: Mutex::default(),
                 account_changes: broadcast::channel(64).0,
                 remote_changes: broadcast::channel(64).0,
