@@ -19,7 +19,7 @@
 //! [`Caller::Remote`], checked against the allow-list in [`crate::remote`]
 //! and never against the shell's or an app's rules.
 
-use crate::backup::{check_destination, check_folder};
+use crate::backup::{check_configure, check_folder, check_restore};
 use crate::manifest::{check_schema_name, Capabilities, Manifest, ManifestError};
 use crate::memory::ScopeKind;
 use crate::{agents, files, permissions, skills, Call, ErrorCode, WireError};
@@ -168,9 +168,9 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 bad("the shell must name the app whose memory to reset")
             }
             // A folder to back up to or restore from is a full path.
-            Call::BackupConfigure(c) => c.destination.as_ref().map_or(Ok(()), check_destination),
+            Call::BackupConfigure(change) => check_configure(change),
             Call::BackupSnapshots(l) => l.folder.as_deref().map_or(Ok(()), check_folder),
-            Call::BackupRestore(restore) => check_folder(&restore.folder),
+            Call::BackupRestore(restore) => check_restore(restore),
             _ => Ok(()),
         };
     };

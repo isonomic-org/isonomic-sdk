@@ -21,36 +21,38 @@ All in `isonomic_proto::backup`. Times are Unix seconds; sizes are bytes.
 | `Backup` | `destination?`, `automatic`, `every`, `last?` (the last snapshot saved from here), `next_at?` (when the next one runs on its own), `running?`, `problem?` (why the last save failed; cleared by one that succeeds), `restore?` (a fetched restore waiting for the engine's restart) |
 | `Destination` | `{kind: "folder", path}`: a full path, on this computer or a disk plugged into it. A kind from a newer engine decodes as `unrecognized` |
 | `Every` | `hourly`, `daily` (the default), `weekly` |
-| `Snapshot` | `backup` (the opaque name a destination keeps one Capsule's snapshots under; send it back as given), `number` (1 for the first, one more for each), `made_at` (by the clock of the computer that made it), `bytes`, `computer?` (a name to show) |
-| `Running` | `what` (`saving`, `fetching`), `done`, `total?` |
+| `Snapshot` | `backup` (the name a destination keeps one Capsule's snapshots under: 1 to 128 ASCII letters and digits; send it back as given), `number` (1 for the first, one more for each), `made_at` (by the clock of the computer that made it), `bytes`, `computer?` (a name to show) |
+| `Running` | `what` (`saving`, `fetching`), `done` (sent again as it grows, at most a few times a second), `total?` |
 | `Problem` | `code` (an error code below), `message` (plain words), `at` |
 | `RestoreReady` | `snapshot`, `files` |
 
-A folder must be a full path with no `..`, at most 4,096 bytes; anything else is `bad_request` before the engine keeps it or looks in it (`backup::check_folder`, which `proto::auth` runs on the shell's calls).
+A folder must be a full path with no `..`, at most 4,096 bytes; a backup's name must be as listed; an `every` of a kind the engine does not know is refused. Each is `bad_request` before the engine keeps or reads anything (`backup::check_configure`, `check_restore`, `check_folder`, which `proto::auth` runs on the shell's calls).
 
 ## Methods
 
 | Method | Params | Reply |
 | --- | --- | --- |
 | `backup.get` | `{}` | `backup` |
-| `backup.configure` | `{ destination?, automatic?, every? }`: a field left out stays as it is | `backup` as it now stands. Turning `automatic` on with no destination is `backup_no_destination` |
+| `backup.configure` | `{ destination?, automatic?, every? }`: a field left out stays as it is | `backup` as it now stands. Turning `automatic` on with no destination is `backup_no_destination`. A new destination clears `last` and `problem`: the next save there starts from what that folder holds |
 | `backup.now` | `{ after? }` | `snapshot`, once it is saved. The client waits with no call timeout (`waits_long`) |
 | `backup.snapshots` | `{ folder? }` | `snapshots { items, as_of? }`, newest first: this Capsule's at its destination, or with `folder` every Capsule's in that folder. No destination and no folder answers no items |
 | `backup.restore` | `{ folder, backup, number }` | `restore_ready`, once it is fetched (`waits_long`) |
-| `backup.restore_cancel` | `{}` | `done`: a fetched restore that is not in place is thrown away |
+| `backup.restore_cancel` | `{}` | `done`: a running fetch stops (its `backup.restore` answers `backup_cancelled`), or a fetched restore that is not in place is thrown away. While a save runs, `backup_running` |
 
 Every change of the backup reaches the shell as a `backup_change` event, the whole `Backup`, on its status subscription (`system.subscribe`): a setting changed, a save or fetch started, its progress, its end, a failure. The client keeps the latest (`BackupCalls::changes`).
 
 ## Saving
 
-`backup.now` saves only what is new since the last snapshot: a second save of an unchanged Capsule is small. A save cut short leaves the last snapshot as it was. One save or fetch runs at a time; another is `backup_running`, and so is `restore_cancel` while one runs.
+`backup.now` saves only what is new since the last snapshot: a second save of an unchanged Capsule is small. A save cut short leaves the last snapshot as it was, and a save is not stopped once it runs. One save or fetch runs at a time; another is `backup_running`.
+
+A snapshot is of still files, so the engine may pause its own services while it reads them (the apps' database above all). Calls that need a paused service wait or answer as they do while that service restarts (`docs/interfaces/system.md`); the status subscription shows it. How long a pause lasts is the engine's to keep short.
 
 Two computers of one account may back up to the same folder. A save never writes over another computer's snapshot:
 
-- `backup_conflict`: another computer saved a snapshot of this Capsule's backup there since the last one from here. The message names its number. The person chooses: `backup.now { after: <that number> }` saves on top of it, and only that one; leaving it is also a choice.
+- `backup_conflict`: another computer saved a snapshot of this Capsule's backup there since the last one from here. The error's `snapshot` is that one, to show (its computer and date) and to choose over: `backup.now { after: snapshot.number }` saves on top of it, and only that one; leaving it is also a choice.
 - `backup_went_back`: the folder no longer has the last snapshot saved from here, so it lost or hides one. Nothing is written; tell the person.
 
-A folder that is not there (a disk not plugged in) is `backup_unreachable`. Each of these, when a save fails, is also kept as the backup's `problem` until a save succeeds.
+A folder that is not there (a disk not plugged in) is `backup_unreachable`. Anything else that stops a save (a full disk, a write the disk refused, data that could not be read whole, an earlier restore not finished, a Capsule too large for the format) is `backup_failed`, in plain words. Each of these is also kept as the backup's `problem` until a save succeeds.
 
 ## Restoring on another computer
 
@@ -66,4 +68,4 @@ Restoring one app or one document, a cloud destination (a new `kind`), a "checke
 
 ## Test engine
 
-`TestEngine::backup()` (`FakeBackup`): saves and fetches end at once unless held (`hold`, `release`); `unplug` and `plug` a folder; `other_computer_saves`, `lose_newest`, `seed`; `set_used`, `set_key`, `set_now`; `start_again` puts a fetched restore in place. This Capsule's snapshots go under `BACKUP_NAME`, made by `COMPUTER`; another computer is `OTHER_COMPUTER`. `fail_next("backup.restore", ..)` scripts any other refusal.
+`TestEngine::backup()` (`FakeBackup`): saves and fetches end at once unless held (`hold`, `release`, `progress`); a held fetch stops on `backup.restore_cancel`; `unplug` and `plug` a folder; `other_computer_saves`, `lose_newest`, `seed`; `set_used`, `set_key`, `set_now`; `start_again` puts a fetched restore in place. This Capsule's snapshots go under `BACKUP_NAME`, made by `COMPUTER`; another computer is `OTHER_COMPUTER`. `fail_next("backup.restore", ..)` scripts any other refusal.

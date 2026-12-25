@@ -17,6 +17,10 @@ pub struct WireError {
     /// With `insufficient_memory`: what the memory gate measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryRefusal>,
+    /// With `backup_conflict`: the other computer's snapshot, to show the
+    /// person and to send back as `backup.now { after }`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<Box<crate::backup::Snapshot>>,
 }
 
 impl WireError {
@@ -25,6 +29,7 @@ impl WireError {
             code,
             message: message.into(),
             memory: None,
+            snapshot: None,
         }
     }
 
@@ -34,6 +39,7 @@ impl WireError {
             code: ErrorCode::InsufficientMemory,
             message: refusal.reason.clone(),
             memory: Some(refusal),
+            snapshot: None,
         }
     }
 }
@@ -194,15 +200,15 @@ pub enum ErrorCode {
     /// (a wallet signature refused, the page closed), or the window called
     /// `sign_in_cancel`. Nothing changed; start again.
     SignInDeclined,
-    /// `backup.now`, `backup.restore` or `backup.restore_cancel` while a
-    /// save or a fetch runs. Nothing was started.
+    /// `backup.now` or `backup.restore` while a save or a fetch runs, or
+    /// `backup.restore_cancel` while a save runs. Nothing was started.
     BackupRunning,
     /// `backup.now`, or turning `automatic` on, with no destination set.
     BackupNoDestination,
     /// `backup.now`: another computer saved a snapshot here since the last
-    /// one from this computer. The message names its number; the person
-    /// chooses, and `backup.now { after }` saves on top of it. Nothing was
-    /// written over.
+    /// one from this computer. `snapshot` is that one; the person chooses,
+    /// and `backup.now { after: snapshot.number }` saves on top of it.
+    /// Nothing was written over.
     BackupConflict,
     /// `backup.now`: the destination no longer has the last snapshot saved
     /// from here (it lost one, or hides it). Nothing was written.
@@ -220,6 +226,14 @@ pub enum ErrorCode {
     /// by a newer version. The message is plain words for the window to
     /// show; nothing changed.
     BackupRefused,
+    /// `backup.now` could not save: the disk is full or refused a write,
+    /// the data could not be read whole, an earlier restore is not
+    /// finished, the Capsule is too large. The message is plain words for
+    /// the window to show; the last snapshot is as it was.
+    BackupFailed,
+    /// `backup.restore`: the window called `backup.restore_cancel` while
+    /// the fetch ran. What was fetched is thrown away.
+    BackupCancelled,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

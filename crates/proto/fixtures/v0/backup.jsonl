@@ -13,7 +13,7 @@
 {"type":"request","id":865,"method":"backup.now","params":{}}
 {"type":"response","id":865,"error":{"code":"backup_running","message":"A backup is running. Wait for it to end."}}
 {"type":"request","id":866,"method":"backup.now","params":{}}
-{"type":"response","id":866,"error":{"code":"backup_conflict","message":"Another computer saved snapshot 4 here since the last one from this computer."}}
+{"type":"response","id":866,"error":{"code":"backup_conflict","message":"Another computer saved snapshot 4 here since the last one from this computer.","snapshot":{"backup":"c7f2a91d04b6e83f","number":4,"made_at":1794855400,"bytes":2149580800,"computer":"Laptop"}}}
 {"type":"request","id":867,"method":"backup.now","params":{"after":4}}
 {"type":"response","id":867,"result":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":5,"made_at":1794857200,"bytes":2151677952}}}
 {"type":"request","id":868,"method":"backup.now","params":{}}
@@ -41,3 +41,11 @@
 {"type":"response","id":877,"result":{"done":{}}}
 {"type":"request","id":878,"method":"backup.restore","params":{"folder":"/a/../b","backup":"c7f2a91d04b6e83f","number":3}}
 {"type":"response","id":878,"error":{"code":"bad_request","message":"the folder must not step out with .."}}
+{"type":"request","id":879,"method":"backup.now","params":{}}
+{"type":"response","id":879,"error":{"code":"backup_failed","message":"The disk is full. Free some space on it, or choose another folder."}}
+{"type":"request","id":880,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"request","id":881,"method":"backup.restore_cancel","params":{}}
+{"type":"response","id":881,"result":{"done":{}}}
+{"type":"response","id":880,"error":{"code":"backup_cancelled","message":"The restore was stopped. Nothing was kept."}}
+{"type":"request","id":882,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"../heads","number":3}}
+{"type":"response","id":882,"error":{"code":"bad_request","message":"a backup's name is letters and digits, as listed"}}

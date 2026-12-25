@@ -6,8 +6,9 @@
 //! fetched and then waits for the engine's next start.
 //!
 //! A save or a fetch ends at once unless the test holds them
-//! ([`FakeBackup::hold`]): then it shows as running, with progress on the
-//! status subscription, until `release`. A folder is there unless the
+//! ([`FakeBackup::hold`]): then it shows as running until `release`, with
+//! the progress a test sets (`progress`) on the status subscription, and a
+//! held fetch stops on `backup.restore_cancel`. A folder is there unless the
 //! test unplugs it. This Capsule's snapshots go under [`BACKUP_NAME`],
 //! made by [`COMPUTER`]; another computer's are scripted with
 //! `other_computer_saves`, which makes the next `backup.now` a conflict.
@@ -16,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use isonomic_proto::backup::{
-    Backup, Destination, Every, RestoreReady, Running, Snapshot, Snapshots, Work,
+    Backup, Destination, Every, Problem, Restore, RestoreReady, Running, Snapshot, Snapshots, Work,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 use tokio::sync::{broadcast, watch};
@@ -49,6 +50,8 @@ pub(crate) struct Backups {
     pub(crate) changes: broadcast::Sender<Backup>,
     /// True while saves and fetches are held.
     pub(crate) held: watch::Sender<bool>,
+    /// Moves on each `backup.restore_cancel` of a running fetch.
+    pub(crate) cancels: watch::Sender<u64>,
 }
 
 impl Default for Backups {
@@ -64,6 +67,7 @@ impl Default for Backups {
             }),
             changes: broadcast::channel(64).0,
             held: watch::channel(false).0,
+            cancels: watch::channel(0).0,
         }
     }
 }
@@ -124,18 +128,22 @@ impl Backups {
         out
     }
 
-    /// Note a failed save on the backup, and answer it.
-    fn failed<T>(&self, error: WireError) -> Result<T, WireError> {
-        self.change(|inner| {
-            inner.backup.running = None;
-            inner.backup.problem = Some(isonomic_proto::backup::Problem {
-                code: error.code,
-                message: error.message.clone(),
-                at: inner.now,
-            });
-        });
-        Err(error)
+    /// Tell the shell what `inner`, still locked, now holds.
+    fn tell(&self, inner: &Inner) {
+        let _ = self.changes.send(inner.backup.clone());
     }
+}
+
+/// Note a failed save on the backup, under its lock, and answer it.
+fn failed<T>(backups: &Backups, inner: &mut Inner, error: WireError) -> Result<T, WireError> {
+    inner.backup.running = None;
+    inner.backup.problem = Some(Problem {
+        code: error.code,
+        message: error.message.clone(),
+        at: inner.now,
+    });
+    backups.tell(inner);
+    Err(error)
 }
 
 fn running() -> WireError {
@@ -161,6 +169,7 @@ pub(crate) async fn dispatch(
     call: Call,
 ) -> Option<ServerMessage> {
     let backups = &state.backup;
+    let mut cancels = backups.cancels.subscribe();
     let started = match call {
         Call::BackupNow(now) => start_save(backups, now.after),
         Call::BackupRestore(restore) => start_fetch(backups, restore),
@@ -171,18 +180,27 @@ pub(crate) async fn dispatch(
             })
         }
     };
-    let finish = match started {
-        Ok(finish) => finish,
+    let (finish, stoppable) = match started {
+        Ok(started) => started,
         Err(error) => return Some(failure(id, error)),
     };
     let (state, out) = (Arc::clone(state), conn.out.clone());
     let mut held = state.backup.held.subscribe();
     tokio::spawn(async move {
         // The engine goes on when the window goes away; only the answer
-        // is lost.
-        let _ = held.wait_for(|held| !*held).await;
-        let reply = state.backup.change(finish);
-        let _ = out.send(result(id, reply)).await;
+        // is lost. A cancel stops a fetch, never a save.
+        let cancelled = tokio::select! {
+            _ = held.wait_for(|held| !*held) => false,
+            Ok(()) = cancels.changed(), if stoppable => true,
+        };
+        let reply = if cancelled {
+            state.backup.change(|inner| inner.backup.running = None);
+            let message = "The restore was stopped. Nothing was kept.";
+            failure(id, WireError::new(ErrorCode::BackupCancelled, message))
+        } else {
+            result(id, state.backup.change(finish))
+        };
+        let _ = out.send(reply).await;
     });
     None
 }
@@ -190,31 +208,33 @@ pub(crate) async fn dispatch(
 type Finish = Box<dyn FnOnce(&mut Inner) -> Reply + Send>;
 
 fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
+    let mut inner = backups.inner.lock().unwrap();
     match call {
-        Call::BackupGet(_) => Ok(Reply::Backup(Box::new(
-            backups.inner.lock().unwrap().backup.clone(),
-        ))),
+        Call::BackupGet(_) => Ok(Reply::Backup(Box::new(inner.backup.clone()))),
         Call::BackupConfigure(change) => {
-            let inner = backups.inner.lock().unwrap();
+            let moved =
+                change.destination.is_some() && change.destination != inner.backup.destination;
             let destination = change.destination.or(inner.backup.destination.clone());
             if change.automatic == Some(true) && destination.is_none() {
                 return Err(no_destination());
             }
-            drop(inner);
-            backups.change(|inner| {
-                inner.backup.destination = destination;
-                if let Some(on) = change.automatic {
-                    inner.backup.automatic = on;
-                }
-                if let Some(every) = change.every {
-                    inner.backup.every = every;
-                }
-                inner.schedule();
-                Ok(Reply::Backup(Box::new(inner.backup.clone())))
-            })
+            if moved {
+                // The new folder's own snapshots decide the next save.
+                inner.backup.last = None;
+                inner.backup.problem = None;
+            }
+            inner.backup.destination = destination;
+            if let Some(on) = change.automatic {
+                inner.backup.automatic = on;
+            }
+            if let Some(every) = change.every {
+                inner.backup.every = every;
+            }
+            inner.schedule();
+            backups.tell(&inner);
+            Ok(Reply::Backup(Box::new(inner.backup.clone())))
         }
         Call::BackupSnapshots(list) => {
-            let inner = backups.inner.lock().unwrap();
             let (folder, ours) = match list.folder {
                 Some(folder) => (Some(folder), false),
                 None => (inner.folder().map(str::to_string), true),
@@ -229,13 +249,15 @@ fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
             Ok(Reply::Snapshots(Snapshots { items, as_of: None }))
         }
         Call::BackupRestoreCancel(_) => {
-            let mut inner = backups.inner.lock().unwrap();
-            if inner.backup.running.is_some() {
-                return Err(running());
-            }
-            if inner.backup.restore.is_some() {
-                inner.backup.restore = None;
-                let _ = backups.changes.send(inner.backup.clone());
+            match inner.backup.running.as_ref().map(|r| r.what) {
+                // The fetch's own task ends it and answers `backup_cancelled`.
+                Some(Work::Fetching) => backups.cancels.send_modify(|n| *n += 1),
+                Some(_) => return Err(running()),
+                None if inner.backup.restore.is_some() => {
+                    inner.backup.restore = None;
+                    backups.tell(&inner);
+                }
+                None => {}
             }
             Ok(Reply::Done {})
         }
@@ -246,9 +268,29 @@ fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
     }
 }
 
-/// Check a save can run, mark it running, and hand back how it ends.
-fn start_save(backups: &Backups, after: Option<u64>) -> Result<Finish, WireError> {
-    let inner = backups.inner.lock().unwrap();
+fn went_back() -> WireError {
+    WireError::new(
+        ErrorCode::BackupWentBack,
+        "The folder no longer has the last snapshot saved from this computer.",
+    )
+}
+
+fn conflict(theirs: &Snapshot) -> WireError {
+    let mut error = WireError::new(
+        ErrorCode::BackupConflict,
+        format!(
+            "Another computer saved snapshot {} here since the last one from this computer.",
+            theirs.number
+        ),
+    );
+    error.snapshot = Some(Box::new(theirs.clone()));
+    error
+}
+
+/// Check a save can run and mark it running, under one lock, and hand
+/// back how it ends.
+fn start_save(backups: &Backups, after: Option<u64>) -> Result<(Finish, bool), WireError> {
+    let mut inner = backups.inner.lock().unwrap();
     if inner.backup.running.is_some() {
         return Err(running());
     }
@@ -262,29 +304,21 @@ fn start_save(backups: &Backups, after: Option<u64>) -> Result<Finish, WireError
         match (&theirs, mine) {
             (None, Some(_)) => Err(went_back()),
             (Some(t), Some(m)) if t.number < m.number => Err(went_back()),
-            (Some(t), m) if Some(t) != m && after != Some(t.number) => Err(WireError::new(
-                ErrorCode::BackupConflict,
-                format!(
-                    "Another computer saved snapshot {} here since the last one from this computer.",
-                    t.number
-                ),
-            )),
+            (Some(t), m) if Some(t) != m && after != Some(t.number) => Err(conflict(t)),
             _ => Ok(theirs.map_or(1, |t| t.number + 1)),
         }
     });
-    drop(inner);
     let number = match checked {
         Ok(number) => number,
-        Err(error) => return backups.failed(error),
+        Err(error) => return failed(backups, &mut inner, error),
     };
-    backups.change(|inner| {
-        inner.backup.running = Some(Running {
-            what: Work::Saving,
-            done: 0,
-            total: Some(SNAPSHOT_BYTES),
-        });
+    inner.backup.running = Some(Running {
+        what: Work::Saving,
+        done: 0,
+        total: Some(SNAPSHOT_BYTES),
     });
-    Ok(Box::new(move |inner: &mut Inner| {
+    backups.tell(&inner);
+    let finish = move |inner: &mut Inner| {
         let snapshot = Snapshot {
             backup: BACKUP_NAME.into(),
             number,
@@ -303,22 +337,14 @@ fn start_save(backups: &Backups, after: Option<u64>) -> Result<Finish, WireError
         inner.backup.problem = None;
         inner.schedule();
         Reply::Snapshot(snapshot)
-    }))
+    };
+    Ok((Box::new(finish), false))
 }
 
-fn went_back() -> WireError {
-    WireError::new(
-        ErrorCode::BackupWentBack,
-        "The folder no longer has the last snapshot saved from this computer.",
-    )
-}
-
-/// Check a fetch can run, mark it running, and hand back how it ends.
-fn start_fetch(
-    backups: &Backups,
-    restore: isonomic_proto::backup::Restore,
-) -> Result<Finish, WireError> {
-    let inner = backups.inner.lock().unwrap();
+/// Check a fetch can run and mark it running, under one lock, and hand
+/// back how it ends.
+fn start_fetch(backups: &Backups, restore: Restore) -> Result<(Finish, bool), WireError> {
+    let mut inner = backups.inner.lock().unwrap();
     if inner.backup.running.is_some() {
         return Err(running());
     }
@@ -347,15 +373,13 @@ fn start_fetch(
             "Restore your recovery kit on this computer first, then try again.",
         ));
     }
-    drop(inner);
-    backups.change(|inner| {
-        inner.backup.running = Some(Running {
-            what: Work::Fetching,
-            done: 0,
-            total: Some(snapshot.bytes),
-        });
+    inner.backup.running = Some(Running {
+        what: Work::Fetching,
+        done: 0,
+        total: Some(snapshot.bytes),
     });
-    Ok(Box::new(move |inner: &mut Inner| {
+    backups.tell(&inner);
+    let finish = move |inner: &mut Inner| {
         let ready = RestoreReady {
             snapshot,
             files: RESTORED_FILES,
@@ -363,5 +387,6 @@ fn start_fetch(
         inner.backup.running = None;
         inner.backup.restore = Some(ready.clone());
         Reply::RestoreReady(ready)
-    }))
+    };
+    Ok((Box::new(finish), true))
 }

@@ -98,6 +98,17 @@ async fn a_save_shows_its_progress_and_ends_with_the_snapshot() {
     let progress = running.running.unwrap();
     assert_eq!(progress.what, Work::Saving);
     assert_eq!(progress.total, Some(SNAPSHOT_BYTES));
+    engine.backup().progress(SNAPSHOT_BYTES / 2);
+    let half = changes
+        .wait_for(|b| {
+            b.as_ref()
+                .is_some_and(|b| b.running.as_ref().is_some_and(|r| r.done > 0))
+        })
+        .await
+        .unwrap()
+        .clone()
+        .unwrap();
+    assert_eq!(half.running.unwrap().done, SNAPSHOT_BYTES / 2);
     // One at a time.
     assert_eq!(code(backup.now(None).await), ErrorCode::BackupRunning);
     assert_eq!(
@@ -169,7 +180,11 @@ async fn another_computers_snapshot_is_never_written_over() {
         panic!("expected a conflict, got {refused:?}");
     };
     assert_eq!(error.code, ErrorCode::BackupConflict);
-    assert!(error.message.contains(&theirs.number.to_string()));
+    assert_eq!(
+        error.snapshot.as_deref(),
+        Some(&theirs),
+        "the one to choose over"
+    );
     // Only the snapshot the person chose.
     let wrong = backup.now(Some(theirs.number + 7)).await;
     assert_eq!(code(wrong), ErrorCode::BackupConflict);
@@ -280,4 +295,57 @@ async fn no_app_reaches_the_backup() {
     assert_eq!(code(get), ErrorCode::CapabilityDenied);
     let now = app.call(Call::BackupNow(Default::default())).await;
     assert_eq!(code(now), ErrorCode::CapabilityDenied);
+}
+
+#[tokio::test]
+async fn a_running_fetch_can_be_stopped() {
+    let engine = TestEngine::new();
+    let shell = engine.client();
+    subscribed(&shell).await;
+    engine.backup().seed(FOLDER, old_computer());
+    let backup = shell.backup();
+    let mut changes = backup.changes();
+    engine.backup().hold();
+    let fetching = tokio::spawn({
+        let backup = backup.clone();
+        async move { backup.restore(FOLDER, &old_computer()).await }
+    });
+    changes
+        .wait_for(|b| b.as_ref().is_some_and(|b| b.running.is_some()))
+        .await
+        .unwrap();
+    backup.restore_cancel().await.unwrap();
+    let stopped = fetching.await.unwrap();
+    assert_eq!(code(stopped), ErrorCode::BackupCancelled);
+    let after = backup.get().await.unwrap();
+    assert_eq!((after.running, after.restore), (None, None));
+    // Nothing is left held: the next fetch runs once released.
+    engine.backup().release();
+    backup.restore(FOLDER, &old_computer()).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_new_folder_starts_from_what_it_holds() {
+    let (engine, shell) = with_folder().await;
+    let backup = shell.backup();
+    backup.now(None).await.unwrap();
+    engine.backup().unplug(FOLDER);
+    assert_eq!(code(backup.now(None).await), ErrorCode::BackupUnreachable);
+    let moved = backup.set_folder("/Volumes/Other/Isonomic").await.unwrap();
+    assert_eq!((moved.last, moved.problem), (None, None));
+    assert_eq!(backup.now(None).await.unwrap().number, 1);
+}
+
+#[tokio::test]
+async fn a_newer_schedule_and_an_unlisted_name_are_refused() {
+    let engine = TestEngine::new();
+    let backup = engine.client().backup();
+    let newer = backup.set_automatic(false, Every::Unrecognized).await;
+    assert_eq!(code(newer), ErrorCode::BadRequest);
+    let mut odd = old_computer();
+    odd.backup = "../heads".into();
+    assert_eq!(
+        code(backup.restore(FOLDER, &odd).await),
+        ErrorCode::BadRequest
+    );
 }

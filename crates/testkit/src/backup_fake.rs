@@ -54,6 +54,16 @@ impl FakeBackup {
         self.backups().held.send_replace(false);
     }
 
+    /// A held save or fetch has moved `done` bytes on: the shell hears a
+    /// `backup_change` with it. Does nothing when none runs.
+    pub fn progress(&self, done: u64) {
+        self.backups().change(|inner| {
+            if let Some(running) = &mut inner.backup.running {
+                running.done = done;
+            }
+        });
+    }
+
     /// `folder` is gone, as a disk that is not plugged in: calls on it
     /// answer `backup_unreachable` until [`plug`](Self::plug).
     pub fn unplug(&self, folder: &str) {

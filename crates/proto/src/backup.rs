@@ -19,7 +19,8 @@
 //!   Capsule's in a folder, for a restore.
 //! - `backup.restore` fetches one snapshot and answers when it is ready;
 //!   the engine puts it in place on its next start, so the window then
-//!   restarts it. `backup.restore_cancel` throws a fetched one away.
+//!   restarts it. `backup.restore_cancel` stops a fetch that runs, or
+//!   throws a fetched one away.
 //!
 //! Every change of [`Backup`] reaches the shell as a `backup_change`
 //! event on its status subscription (`system.subscribe`), progress
@@ -93,7 +94,8 @@ pub enum Work {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Running {
     pub what: Work,
-    /// Bytes sent or read so far.
+    /// Bytes sent or read so far. The engine sends a `backup_change` as
+    /// it grows, at most a few times a second.
     pub done: u64,
     /// Bytes in all, once the engine knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,7 +122,9 @@ pub struct RestoreReady {
 }
 
 /// The backup as it stands. Answer to `backup.get` and `backup.configure`,
-/// and the body of every `backup_change` event.
+/// and the body of every `backup_change` event. Changing the destination
+/// clears `last` and `problem`: the next save there starts from what that
+/// folder holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Backup {
     /// None until the person picks one.
@@ -219,6 +223,39 @@ pub fn check_folder(path: &str) -> Result<(), WireError> {
     Ok(())
 }
 
+/// A backup's name, as `backup.snapshots` gives it: 1 to 128 ASCII
+/// letters and digits. Refusals are `bad_request`.
+pub fn check_backup_name(name: &str) -> Result<(), WireError> {
+    if name.is_empty() || name.len() > 128 || !name.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(WireError::new(
+            ErrorCode::BadRequest,
+            "a backup's name is letters and digits, as listed",
+        ));
+    }
+    Ok(())
+}
+
+/// What `backup.configure` sends: a full-path folder, and a schedule this
+/// build knows.
+pub fn check_configure(change: &Configure) -> Result<(), WireError> {
+    if change.every == Some(Every::Unrecognized) {
+        return Err(WireError::new(
+            ErrorCode::BadRequest,
+            "this engine cannot back up that often",
+        ));
+    }
+    change
+        .destination
+        .as_ref()
+        .map_or(Ok(()), check_destination)
+}
+
+/// What `backup.restore` sends: a full-path folder and a listed name.
+pub fn check_restore(restore: &Restore) -> Result<(), WireError> {
+    check_folder(&restore.folder)?;
+    check_backup_name(&restore.backup)
+}
+
 /// [`check_folder`] for a destination; one of a kind this build does not
 /// know is refused.
 pub fn check_destination(destination: &Destination) -> Result<(), WireError> {
@@ -256,5 +293,14 @@ mod tests {
         }
         assert!(check_folder(&format!("/{}", "a".repeat(4096))).is_err());
         assert!(check_destination(&Destination::Unrecognized).is_err());
+        assert!(check_backup_name("c7f2a91d04b6e83f").is_ok());
+        for bad in ["", "../x", "a/b", "a b", &"a".repeat(129)] {
+            assert!(check_backup_name(bad).is_err(), "{bad}");
+        }
+        let unknown = Configure {
+            every: Some(Every::Unrecognized),
+            ..Default::default()
+        };
+        assert!(check_configure(&unknown).is_err());
     }
 }
