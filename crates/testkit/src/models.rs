@@ -90,6 +90,14 @@ pub(crate) struct ModelsState {
 }
 
 impl ModelsState {
+    /// The fake model with this id; a test that names another is wrong.
+    pub(crate) fn model(&mut self, id: &str) -> &mut FakeModel {
+        match self.models.iter_mut().find(|m| m.info.id == id) {
+            Some(model) => model,
+            None => panic!("no fake model {id}"),
+        }
+    }
+
     /// The remote switch: on unless "Only this device" is.
     pub(crate) fn remote_on(&self) -> bool {
         self.remote_enabled
@@ -173,15 +181,12 @@ pub struct FakeModels {
 }
 
 impl FakeModels {
-    fn with<R>(&self, f: impl FnOnce(&mut ModelsState) -> R) -> R {
+    pub(crate) fn with<R>(&self, f: impl FnOnce(&mut ModelsState) -> R) -> R {
         f(&mut self.state.models.lock().unwrap())
     }
 
     pub(crate) fn with_model(&self, id: &str, f: impl FnOnce(&mut FakeModel)) {
-        self.with(|m| match m.models.iter_mut().find(|m| m.info.id == id) {
-            Some(model) => f(model),
-            None => panic!("no fake model {id}"),
-        })
+        self.with(|m| f(m.model(id)))
     }
 
     /// Add a model (or replace one with the same id).

@@ -8,7 +8,8 @@
 use isonomic_client::ClientError;
 use isonomic_proto::manifest::ModelAccess;
 use isonomic_proto::models::{
-    Commercial, GetMaker, LicenceTerms, Link, LogoPermission, Maker, MakerLogo, ModelFacts,
+    CatalogueEntry, Commercial, GetMaker, LicenceTerms, Link, LogoPermission, Maker, MakerLogo,
+    ModelFacts,
 };
 use isonomic_proto::{Call, Capabilities, ErrorCode, Manifest};
 use isonomic_testkit::TestEngine;
@@ -64,22 +65,9 @@ async fn the_catalogue_carries_the_facts_set_and_nothing_else() {
     let entries = engine.client().models().catalogue().await.unwrap();
     let small = &entries[0];
     assert_eq!(small.detail.info.id, "chat-small");
-    let wanted = &fixture(850)["result"]["catalogue"][0];
-    for field in [
-        "kind",
-        "jobs",
-        "maker",
-        "links",
-        "licence_terms",
-        "languages",
-        "released",
-    ] {
-        assert_eq!(
-            serde_json::to_value(small).unwrap()[field],
-            wanted[field],
-            "{field}"
-        );
-    }
+    let wanted: CatalogueEntry =
+        serde_json::from_value(fixture(850)["result"]["catalogue"][0].clone()).unwrap();
+    assert_eq!(small.facts, wanted.facts);
     let embed = &entries[1];
     assert_eq!(embed.detail.info.id, "embed-small");
     assert_eq!(embed.facts, ModelFacts::default());

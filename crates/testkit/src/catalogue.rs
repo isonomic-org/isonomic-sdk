@@ -9,9 +9,8 @@
 //! refuses it or its file is larger than the machine's memory; then
 //! `required_bytes` is what the gate asked for, or the file size.
 //!
-//! What a test sets with `catalogue_facts` (kind, jobs, maker, links,
-//! licence terms, languages, release date) is added to a model's entry;
-//! `models.maker` answers the makers `add_maker` set.
+//! The `ModelFacts` a test sets with `catalogue_facts` are a model's
+//! entry's facts; `models.maker` answers the makers `add_maker` set.
 
 use std::collections::HashMap;
 
@@ -28,23 +27,22 @@ use crate::State;
 #[derive(Default)]
 pub(crate) struct Shelf {
     facts: HashMap<String, ModelFacts>,
-    makers: Vec<Maker>,
+    makers: HashMap<String, Maker>,
 }
 
 impl FakeModels {
     /// What `models.catalogue` adds to a model's entry; replaces what was
     /// set before. A model added later under the same id keeps them.
     pub fn catalogue_facts(&self, id: &str, facts: ModelFacts) {
-        self.with_model(id, |_| {});
-        let mut models = self.state.models.lock().unwrap();
-        models.shelf.facts.insert(id.to_string(), facts);
+        self.with(|models| {
+            models.model(id);
+            models.shelf.facts.insert(id.to_string(), facts);
+        });
     }
 
     /// A maker `models.maker` answers; replaces one with the same id.
     pub fn add_maker(&self, maker: Maker) {
-        let mut models = self.state.models.lock().unwrap();
-        models.shelf.makers.retain(|m| m.id != maker.id);
-        models.shelf.makers.push(maker);
+        self.with(|models| models.shelf.makers.insert(maker.id.clone(), maker));
     }
 
     /// The line and publisher `models.catalogue` shows for a model. Unset,
@@ -152,7 +150,7 @@ fn remove(state: &State, id: &str) -> Result<Reply, WireError> {
 
 fn maker(state: &State, id: &str) -> Result<Reply, WireError> {
     let models = state.models.lock().unwrap();
-    match models.shelf.makers.iter().find(|m| m.id == id) {
+    match models.shelf.makers.get(id) {
         Some(maker) => Ok(Reply::Maker(maker.clone())),
         None => Err(WireError::new(
             ErrorCode::NotFound,
