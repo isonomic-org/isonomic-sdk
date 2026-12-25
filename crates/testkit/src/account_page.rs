@@ -12,7 +12,7 @@
 //! called after `expires_at` answers `code_expired`). A first sign-in
 //! makes the account at the wallet's address with this computer in it.
 //! Signing in to an account that already has computers follows the join
-//! rule of `account_email::join`.
+//! rule of `AccountState::sign_in_at`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ use crate::account::{
     refused, tell, unreachable_service, AccountState, FakeAccount, SignInAt, ALREADY_IN,
 };
 use crate::conn::failure;
-use crate::waiting::reply_when;
+use crate::waiting::reply_when_or;
 use crate::State;
 
 /// The email the page signs in with, unless a test sets another.
@@ -142,11 +142,11 @@ pub(crate) fn finish(
     };
     let (answering, dropping) = (Arc::clone(state), Arc::clone(state));
     let gone = session.clone();
-    reply_when(
+    reply_when_or(
         out,
         id,
         outcome,
-        |o| *o != Outcome::Open,
+        |o| (*o != Outcome::Open).then_some(*o),
         move |ended| complete(&answering, &session, ended.unwrap_or(Outcome::Cancelled)),
         move || {
             dropping.account.lock().unwrap().pages.open.remove(&gone);
@@ -214,7 +214,6 @@ fn complete(state: &State, session: &str, ended: Outcome) -> Result<Reply, WireE
         _ => AccountKind::Wallet,
     };
     let at = SignInAt {
-        key: email.clone().unwrap_or_else(|| wallet.clone()),
         wallet: wallet.clone(),
         kind,
         email: email.clone(),

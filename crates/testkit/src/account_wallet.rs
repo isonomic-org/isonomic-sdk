@@ -17,14 +17,14 @@
 //! `sign_up` makes the account at the wallet's address with this computer
 //! in it, and is refused for a wallet the service has an account for;
 //! `join` brings this computer into that account, and is refused for one
-//! it has not; `link` adds a wallet with no account of its own to the
-//! signed-in account.
+//! it has not; `link` adds a wallet with no account of its own to a
+//! signed-in account that has no wallet yet.
 
 use std::collections::HashMap;
 
 use isonomic_proto::account::{
     AccountKind, ChangeKind, EmailOutcome, PairingBegin, PairingPurpose, PairingState,
-    PairingStatus, PairingStep, SignInMethods, WalletCreate, WalletPairing,
+    PairingStatus, PairingStep, WalletCreate, WalletPairing,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 use tokio::sync::{mpsc, watch};
@@ -33,13 +33,14 @@ use crate::account::{
     refused, tell, unreachable_service, AccountState, FakeAccount, SignInAt, ALREADY_IN, NOT_IN,
     UNREACHABLE,
 };
-use crate::account_email::{take_verified, Remote};
+use crate::account_email::take_verified;
 use crate::conn::failure;
 use crate::waiting::reply_when;
 use crate::State;
 
-/// The phone wallet's address, unless a test sets another.
-pub const PHONE_WALLET: &str = "0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19";
+/// The phone wallet's address, unless a test sets another: the same
+/// wallet the sign-in page connects.
+pub const PHONE_WALLET: &str = crate::account_page::WALLET_ADDRESS;
 
 /// The name the phone wallet gives for itself.
 pub const PHONE_WALLET_NAME: &str = "Phone wallet";
@@ -99,7 +100,8 @@ impl Pairing {
         });
     }
 
-    /// End it as `expired` once the clock reaches `expires_at`.
+    /// End it as `expired` once the clock reaches `expires_at`. The
+    /// clock moves only in `set_now`, which runs this on every pairing.
     fn expire(&self, now: u64) {
         if now >= self.expires_at {
             self.push(PairingState::Expired);
@@ -109,7 +111,8 @@ impl Pairing {
 
 #[derive(Default)]
 pub(crate) struct Pairings {
-    open: HashMap<String, Pairing>,
+    /// Every pairing, ended ones too: an ended one still answers status.
+    by_session: HashMap<String, Pairing>,
     held: bool,
     /// The phone wallet that scans later codes, when a test set one.
     phone: Option<Phone>,
@@ -122,7 +125,9 @@ impl Pairings {
     }
 
     pub(crate) fn expire(&self, now: u64) {
-        self.open.values().for_each(|pairing| pairing.expire(now));
+        self.by_session
+            .values()
+            .for_each(|pairing| pairing.expire(now));
     }
 }
 
@@ -149,22 +154,7 @@ pub(crate) fn create(
         Some(challenge) => Some(take_verified(account, challenge, EmailOutcome::New)?),
         None => None,
     };
-    if let Some(email) = &email {
-        let remote = Remote {
-            address: account.account.address.clone(),
-            created: account.account.created,
-            strict: false,
-            devices: account.devices.clone(),
-        };
-        account.service.accounts.insert(email.clone(), remote);
-    }
-    account.account.kind = AccountKind::IsonomicWallet;
-    account.methods = SignInMethods {
-        managed: email.is_some(),
-        email,
-        wallet: None,
-        strict: false,
-    };
+    account.make_own(AccountKind::IsonomicWallet, email);
     tell(state, ChangeKind::SignedIn, None, &account.account);
     Ok(Reply::Account(account.view(online)))
 }
@@ -200,7 +190,7 @@ pub(crate) fn begin(
         let signed = signed(state, account, &pairing, in_use);
         pairing.push(signed);
     }
-    account.wallets.open.insert(session.clone(), pairing);
+    account.wallets.by_session.insert(session.clone(), pairing);
     Ok(Reply::WalletPairing(WalletPairing {
         session,
         uri: PAIRING_URI.into(),
@@ -212,7 +202,7 @@ pub(crate) fn begin(
 
 /// `wallet_pair_cancel`: a waiting status answers `declined`.
 pub(crate) fn cancel(account: &mut AccountState, session: &str) -> Reply {
-    if let Some(pairing) = account.wallets.open.get(session) {
+    if let Some(pairing) = account.wallets.by_session.get(session) {
         pairing.push(PairingState::Declined);
     }
     Reply::Done {}
@@ -237,12 +227,8 @@ pub(crate) fn status(
         out,
         id,
         states,
-        move |states| step(states, after).is_some(),
-        move |states| {
-            let step = states.and_then(|states| step(&states, after));
-            step.map(Reply::PairingStep).ok_or_else(gone)
-        },
-        || {},
+        move |states| step(states, after),
+        |step| step.map(Reply::PairingStep).ok_or_else(gone),
     );
     None
 }
@@ -257,8 +243,7 @@ fn watch(
     if !account.service.reachable {
         return Err(unreachable_service());
     }
-    let pairing = account.wallets.open.get(session).ok_or_else(gone)?;
-    pairing.expire(account.now);
+    let pairing = account.wallets.by_session.get(session).ok_or_else(gone)?;
     Ok(pairing.states.subscribe())
 }
 
@@ -288,11 +273,7 @@ fn signed(
     let Some((wallet, _)) = pairing.phone.clone() else {
         return refuse("No wallet connected.");
     };
-    let known = account
-        .service
-        .accounts
-        .get(&wallet)
-        .is_some_and(|r| !r.devices.is_empty());
+    let known = account.service.has_computers(&wallet);
     match pairing.purpose {
         PairingPurpose::SignUp | PairingPurpose::Link if known => {
             refuse("This wallet already has an Isonomic account.")
@@ -301,14 +282,16 @@ fn signed(
             refuse("This wallet has no Isonomic account yet. Sign up with it instead.")
         }
         PairingPurpose::Link if !account.account.signed_in() => refuse(NOT_IN),
+        PairingPurpose::Link if account.methods.wallet.is_some() => {
+            refuse("This account already has a wallet. Isonomic links one for now.")
+        }
         PairingPurpose::Link => {
-            link(account, &wallet);
+            account.link_wallet(&wallet);
             tell(state, ChangeKind::MethodChanged, None, &account.account);
             done(account, wallet)
         }
         _ => {
             let at = SignInAt {
-                key: wallet.clone(),
                 wallet: wallet.clone(),
                 kind: AccountKind::Wallet,
                 email: None,
@@ -324,18 +307,6 @@ fn signed(
     }
 }
 
-/// The service lets the wallet bring computers into this account.
-fn link(account: &mut AccountState, wallet: &str) {
-    let remote = Remote {
-        address: account.account.address.clone(),
-        created: account.account.created,
-        strict: account.methods.strict,
-        devices: account.devices.clone(),
-    };
-    account.service.accounts.insert(wallet.into(), remote);
-    account.methods.wallet = Some(wallet.into());
-}
-
 fn done(account: &AccountState, wallet: String) -> PairingState {
     PairingState::Done {
         account: account.account.clone(),
@@ -344,27 +315,27 @@ fn done(account: &AccountState, wallet: String) -> PairingState {
 }
 
 impl FakeAccount {
-    /// Run `f` on an open pairing, once the clock has had its say. False
-    /// if it is unknown or has ended.
-    fn pairing(
+    /// Run `f` on an open pairing: `None` if it is unknown or has ended.
+    fn pairing<T>(
         &self,
         session: &str,
-        f: impl FnOnce(&State, &mut AccountState, &mut Pairing, bool),
-    ) -> bool {
+        f: impl FnOnce(&State, &mut AccountState, &mut Pairing, bool) -> T,
+    ) -> Option<T> {
         let in_use = self.state.identity.lock().unwrap().kit.in_use;
         let mut account = self.state.account.lock().unwrap();
         let account = &mut *account;
         // Out of the map while `f` runs, so it may change the account too.
-        let Some(mut pairing) = account.wallets.open.remove(session) else {
-            return false;
-        };
-        pairing.expire(account.now);
-        let open = !pairing.ended();
-        if open {
-            f(&self.state, account, &mut pairing, in_use);
-        }
-        account.wallets.open.insert(session.into(), pairing);
-        open
+        let mut pairing = account.wallets.by_session.remove(session)?;
+        let done = (!pairing.ended()).then(|| f(&self.state, account, &mut pairing, in_use));
+        account.wallets.by_session.insert(session.into(), pairing);
+        done
+    }
+
+    /// How many statuses are waiting on a pairing now.
+    pub fn waiting_statuses(&self, session: &str) -> usize {
+        let account = self.state.account.lock().unwrap();
+        let pairing = account.wallets.by_session.get(session);
+        pairing.map_or(0, |p| p.states.receiver_count())
     }
 
     /// Later pairings wait for the test at `waiting` and at `signing`,
@@ -376,7 +347,7 @@ impl FakeAccount {
     /// The pairings not yet ended: their sessions.
     pub fn open_pairings(&self) -> Vec<String> {
         let account = self.state.account.lock().unwrap();
-        let open = account.wallets.open.iter();
+        let open = account.wallets.by_session.iter();
         let waiting = open.filter(|(_, pairing)| !pairing.ended());
         waiting.map(|(session, _)| session.clone()).collect()
     }
@@ -390,39 +361,43 @@ impl FakeAccount {
     /// The phone scans a held pairing's QR code: `connected`, then
     /// `signing`. False if it is not open or was scanned already.
     pub fn scan_pairing(&self, session: &str) -> bool {
-        let mut scanned = false;
-        let open = self.pairing(session, |_, account, pairing, _| {
-            if pairing.phone.is_none() {
+        let scanned = self.pairing(session, |_, account, pairing, _| {
+            let first = pairing.phone.is_none();
+            if first {
                 scan(account, pairing);
-                scanned = true;
             }
+            first
         });
-        open && scanned
+        scanned == Some(true)
     }
 
     /// The person signs on the phone: `done`, or `refused` by the
     /// purpose's rules. False if the pairing is not open.
     pub fn sign_pairing(&self, session: &str) -> bool {
-        self.pairing(session, |state, account, pairing, in_use| {
+        let signed = self.pairing(session, |state, account, pairing, in_use| {
             let signed = signed(state, account, pairing, in_use);
             pairing.push(signed);
-        })
+        });
+        signed.is_some()
     }
 
     /// The person refuses on the phone: `declined`.
     pub fn decline_pairing(&self, session: &str) -> bool {
-        self.pairing(session, |_, _, p, _| p.push(PairingState::Declined))
+        self.end_pairing(session, PairingState::Declined)
     }
 
     /// The pairing or its signature request runs out: `expired`.
     pub fn expire_pairing(&self, session: &str) -> bool {
-        self.pairing(session, |_, _, p, _| p.push(PairingState::Expired))
+        self.end_pairing(session, PairingState::Expired)
     }
 
     /// The engine cannot take the wallet, as for a contract wallet:
     /// `refused` with `why`.
     pub fn refuse_pairing(&self, session: &str, why: &str) -> bool {
-        let refused = PairingState::Refused { why: why.into() };
-        self.pairing(session, |_, _, p, _| p.push(refused))
+        self.end_pairing(session, PairingState::Refused { why: why.into() })
+    }
+
+    fn end_pairing(&self, session: &str, end: PairingState) -> bool {
+        self.pairing(session, |_, _, p, _| p.push(end)).is_some()
     }
 }

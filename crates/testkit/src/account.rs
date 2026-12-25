@@ -23,8 +23,8 @@ use isonomic_proto::account::{
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 use tokio::sync::mpsc;
 
-use crate::account_email::{self, Challenge, Service};
-use crate::waiting::respond;
+use crate::account_email::{self, Challenge, Remote, Service};
+use crate::conn::respond;
 use crate::{account_page, account_wallet, State};
 
 /// The code the scripted sign-in service sends, every time.
@@ -129,14 +129,55 @@ pub(crate) fn unreachable_service() -> WireError {
 /// A sign-in at a wallet's address, by email or wallet: the sign-in
 /// page's and a paired phone wallet's.
 pub(crate) struct SignInAt {
-    /// The service's key for the account: the email, or the wallet.
-    pub(crate) key: String,
     pub(crate) wallet: String,
     pub(crate) kind: AccountKind,
     pub(crate) email: Option<String>,
 }
 
+impl SignInAt {
+    /// The service's key for the account: the email, or the wallet.
+    fn key(&self) -> &str {
+        self.email.as_deref().unwrap_or(&self.wallet)
+    }
+}
+
 impl AccountState {
+    /// This computer's account as the service keeps it.
+    fn record(&self) -> Remote {
+        Remote {
+            address: self.account.address.clone(),
+            created: self.account.created,
+            strict: self.methods.strict,
+            devices: self.devices.clone(),
+        }
+    }
+
+    /// Make this computer's own account, at the local identity's address,
+    /// as `kind`; with `email`, the service keeps it and the email can
+    /// bring computers in. The caller tells the shell.
+    pub(crate) fn make_own(&mut self, kind: AccountKind, email: Option<String>) {
+        self.account.kind = kind;
+        self.methods = SignInMethods {
+            managed: email.is_some(),
+            email,
+            wallet: None,
+            strict: false,
+        };
+        if let Some(email) = self.methods.email.clone() {
+            let record = self.record();
+            self.service.insert(&email, record);
+        }
+    }
+
+    /// Link `wallet` to the signed-in account: it reaches the same
+    /// record as the account's email, so either brings computers in.
+    pub(crate) fn link_wallet(&mut self, wallet: &str) {
+        let record = self.record();
+        let email = self.methods.email.clone();
+        self.service.add_key(wallet, email.as_deref(), || record);
+        self.methods.wallet = Some(wallet.into());
+    }
+
     /// Sign this computer in at `at.wallet`: a first sign-in makes the
     /// account there with this computer in it; one with computers follows
     /// the join rule. A refusal is plain words and changes nothing; the
@@ -147,25 +188,20 @@ impl AccountState {
         }
         let this: Vec<_> = self.devices.iter().filter(|d| d.this).cloned().collect();
         let now = self.now;
-        let known = self.service.accounts.get(&at.key);
-        let joining = known.is_some_and(|r| !r.devices.is_empty());
-        let strict = known.is_some_and(|r| r.strict);
+        let joining = self.service.has_computers(at.key());
+        let strict = self.service.get(at.key()).is_some_and(|r| r.strict);
         if joining && in_use {
             return Err(IN_USE);
         }
         if joining && strict && at.kind == AccountKind::Email {
             return Err(STRICT);
         }
-        let remote = self
-            .service
-            .accounts
-            .entry(at.key)
-            .or_insert_with(|| account_email::Remote {
-                address: at.wallet.clone(),
-                created: now,
-                strict: false,
-                devices: Vec::new(),
-            });
+        let remote = self.service.entry(at.key(), || Remote {
+            address: at.wallet.clone(),
+            created: now,
+            strict: false,
+            devices: Vec::new(),
+        });
         let mut devices = this.clone();
         devices.extend(remote.devices.iter().cloned());
         remote.devices.extend(this);

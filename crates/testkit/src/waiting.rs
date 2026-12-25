@@ -8,41 +8,53 @@
 use isonomic_proto::{Reply, ServerMessage, WireError};
 use tokio::sync::{mpsc, watch};
 
-use crate::conn::{failure, result};
+use crate::conn::respond;
 
-/// A call's outcome as the message that answers it.
-pub(crate) fn respond(id: u64, outcome: Result<Reply, WireError>) -> ServerMessage {
-    match outcome {
-        Ok(reply) => result(id, reply),
-        Err(error) => failure(id, error),
-    }
+/// Answer call `id` once `ready` finds what it waits for in the watched
+/// value: `reply` gets it then, or `None` if the sender went. A
+/// connection that closes first gets no reply.
+pub(crate) fn reply_when<T, V, R>(
+    out: mpsc::Sender<ServerMessage>,
+    id: u64,
+    watched: watch::Receiver<T>,
+    ready: impl FnMut(&T) -> Option<V> + Send + 'static,
+    reply: R,
+) where
+    T: Send + Sync + 'static,
+    V: Send + 'static,
+    R: FnOnce(Option<V>) -> Result<Reply, WireError> + Send + 'static,
+{
+    reply_when_or(out, id, watched, ready, reply, || {});
 }
 
-/// Answer call `id` once `ready` holds for the watched value: `reply`
-/// gets the value then, or `None` if its sender went. If the connection
-/// closes first, `dropped` runs instead and nothing is sent.
-pub(crate) fn reply_when<T, R, D>(
+/// [`reply_when`], and `dropped` runs if the connection closes first.
+pub(crate) fn reply_when_or<T, V, R, D>(
     out: mpsc::Sender<ServerMessage>,
     id: u64,
     mut watched: watch::Receiver<T>,
-    ready: impl Fn(&T) -> bool + Send + Sync + 'static,
+    mut ready: impl FnMut(&T) -> Option<V> + Send + 'static,
     reply: R,
     dropped: D,
 ) where
-    T: Clone + Send + Sync + 'static,
-    R: FnOnce(Option<T>) -> Result<Reply, WireError> + Send + 'static,
+    T: Send + Sync + 'static,
+    V: Send + 'static,
+    R: FnOnce(Option<V>) -> Result<Reply, WireError> + Send + 'static,
     D: FnOnce() + Send + 'static,
 {
     tokio::spawn(async move {
-        let seen = tokio::select! {
-            seen = watched.wait_for(|value| ready(value)) => seen.ok().map(|v| v.clone()),
+        let mut found = None;
+        tokio::select! {
+            _ = watched.wait_for(|value| {
+                found = ready(value);
+                found.is_some()
+            }) => {}
             () = out.closed() => return dropped(),
-        };
+        }
         // Best effort: the connection may still close between this check
         // and the reply.
         if out.is_closed() {
             return dropped();
         }
-        let _ = out.send(respond(id, reply(seen))).await;
+        let _ = out.send(respond(id, reply(found))).await;
     });
 }

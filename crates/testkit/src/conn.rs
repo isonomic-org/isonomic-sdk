@@ -183,6 +183,14 @@ pub(crate) fn failure(id: u64, error: WireError) -> ServerMessage {
     }
 }
 
+/// A call's outcome as the message that answers it.
+pub(crate) fn respond(id: u64, outcome: Result<Reply, WireError>) -> ServerMessage {
+    match outcome {
+        Ok(reply) => result(id, reply),
+        Err(error) => failure(id, error),
+    }
+}
+
 pub(crate) fn result(id: u64, reply: Reply) -> ServerMessage {
     ServerMessage::Response {
         id,
@@ -271,18 +279,8 @@ async fn dispatch(
     };
     match call.interface() {
         Interface::Models => return models::dispatch(state, conn, id, caller, token, call).await,
-        Interface::Identity => {
-            return Some(match crate::identity::answer(state, call) {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            })
-        }
-        Interface::Blobs => {
-            return Some(match blobs::answer(state, app, call) {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            })
-        }
+        Interface::Identity => return Some(respond(id, crate::identity::answer(state, call))),
+        Interface::Blobs => return Some(respond(id, blobs::answer(state, app, call))),
         Interface::Events => {
             let app = app.map(str::to_string);
             return events::dispatch(state, conn, id, app.as_deref(), token, call).await;
@@ -303,37 +301,21 @@ async fn dispatch(
             // An unlinked folder's changes can no longer be undone.
             let reply = permissions::answer(state, app, call);
             files::sync(state);
-            return Some(match reply {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            });
+            return Some(respond(id, reply));
         }
         Interface::Settings => {
             let app = app.map(str::to_string);
             return crate::settings::dispatch(state, conn, id, app.as_deref(), token, call).await;
         }
-        Interface::Agent => {
-            return Some(match crate::agent::answer(state, call) {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            })
-        }
+        Interface::Agent => return Some(respond(id, crate::agent::answer(state, call))),
         Interface::Account => return crate::account::dispatch(state, conn.out.clone(), id, call),
         Interface::Backup => return crate::backup::dispatch(state, conn, id, call).await,
         Interface::Files => {
             let reply = files::answer(state, app, call);
             files::sync(state);
-            return Some(match reply {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            });
+            return Some(respond(id, reply));
         }
-        Interface::Skills => {
-            return Some(match crate::skills::answer(state, app, call) {
-                Ok(reply) => result(id, reply),
-                Err(error) => failure(id, error),
-            })
-        }
+        Interface::Skills => return Some(respond(id, crate::skills::answer(state, app, call))),
         _ => {}
     }
     Some(match call {
@@ -352,10 +334,7 @@ async fn dispatch(
             Ok((app, token)) => result(id, Reply::Granted { app, token }),
             Err(error) => failure(id, error),
         },
-        call => match system::answer(state, call) {
-            Ok(reply) => result(id, reply),
-            Err(error) => failure(id, error),
-        },
+        call => respond(id, system::answer(state, call)),
     })
 }
 

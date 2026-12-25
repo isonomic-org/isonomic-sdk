@@ -22,7 +22,8 @@ use crate::State;
 /// Wrong codes one challenge takes before it ends.
 const TRIES: u32 = 5;
 
-/// One email account the service knows.
+/// One account the service knows.
+#[derive(Clone)]
 pub(crate) struct Remote {
     pub(crate) address: String,
     pub(crate) created: u64,
@@ -33,8 +34,11 @@ pub(crate) struct Remote {
 
 pub(crate) struct Service {
     pub(crate) reachable: bool,
-    /// By email, or by wallet address for a wallet account.
-    pub(crate) accounts: HashMap<String, Remote>,
+    /// One record per account.
+    records: Vec<Remote>,
+    /// Each key (an email or a wallet address) to its account's record:
+    /// an account's keys share one record, so they never drift apart.
+    keys: HashMap<String, usize>,
     /// When each address may be sent a new code.
     resend_at: HashMap<String, u64>,
     /// `(to, what)`: `code` or `notice`.
@@ -45,7 +49,8 @@ impl Default for Service {
     fn default() -> Self {
         Self {
             reachable: true,
-            accounts: HashMap::new(),
+            records: Vec::new(),
+            keys: HashMap::new(),
             resend_at: HashMap::new(),
             sent: Vec::new(),
         }
@@ -53,6 +58,49 @@ impl Default for Service {
 }
 
 impl Service {
+    pub(crate) fn get(&self, key: &str) -> Option<&Remote> {
+        self.keys.get(key).map(|&at| &self.records[at])
+    }
+
+    pub(crate) fn get_mut(&mut self, key: &str) -> Option<&mut Remote> {
+        self.keys.get(key).map(|&at| &mut self.records[at])
+    }
+
+    /// Whether `key` belongs to an account with computers in it.
+    pub(crate) fn has_computers(&self, key: &str) -> bool {
+        self.get(key).is_some_and(|r| !r.devices.is_empty())
+    }
+
+    /// A new account under `key`.
+    pub(crate) fn insert(&mut self, key: &str, remote: Remote) {
+        self.records.push(remote);
+        self.keys.insert(key.into(), self.records.len() - 1);
+    }
+
+    /// `key`'s account, made with `make` if it has none.
+    pub(crate) fn entry(&mut self, key: &str, make: impl FnOnce() -> Remote) -> &mut Remote {
+        if !self.keys.contains_key(key) {
+            self.insert(key, make());
+        }
+        self.get_mut(key).expect("inserted above")
+    }
+
+    /// `key` also reaches the account of `of`, or a new one from `make`
+    /// when `of` has none.
+    pub(crate) fn add_key(&mut self, key: &str, of: Option<&str>, make: impl FnOnce() -> Remote) {
+        match of.and_then(|of| self.keys.get(of).copied()) {
+            Some(at) => drop(self.keys.insert(key.into(), at)),
+            None => self.insert(key, make()),
+        }
+    }
+
+    /// `old` no longer reaches its account; `new` does instead, if given.
+    pub(crate) fn move_key(&mut self, old: &str, new: Option<&str>) {
+        if let (Some(at), Some(new)) = (self.keys.remove(old), new) {
+            self.keys.insert(new.into(), at);
+        }
+    }
+
     pub(crate) fn existing(&mut self, email: &str, address: &str, now: u64) {
         let other = Device {
             id: "dev-other".into(),
@@ -70,22 +118,20 @@ impl Service {
             strict: false,
             devices: vec![other],
         };
-        self.accounts.insert(email.into(), remote);
+        self.insert(email, remote);
     }
 
     pub(crate) fn set_strict(&mut self, email: &str, on: bool) {
-        if let Some(remote) = self.accounts.get_mut(email) {
+        if let Some(remote) = self.get_mut(email) {
             remote.strict = on;
         }
     }
 
-    /// A computer left an email account: its admission closes.
+    /// A computer left the account: its admission closes.
     pub(crate) fn forget_device(&mut self, methods: &SignInMethods, device: &str) {
-        let keys = methods.email.iter().chain(methods.wallet.iter());
-        for key in keys {
-            if let Some(remote) = self.accounts.get_mut(key) {
-                remote.devices.retain(|d| d.id != device);
-            }
+        let key = methods.email.as_ref().or(methods.wallet.as_ref());
+        if let Some(remote) = key.and_then(|key| self.get_mut(key)) {
+            remote.devices.retain(|d| d.id != device);
         }
     }
 }
@@ -224,7 +270,7 @@ pub(crate) fn join(
         return Err(refused(crate::account::IN_USE));
     }
     let this = account.devices.iter().find(|d| d.this).cloned();
-    let Some(remote) = account.service.accounts.get_mut(email) else {
+    let Some(remote) = account.service.get_mut(email) else {
         return Err(expired());
     };
     let mut devices: Vec<Device> = this.into_iter().collect();
@@ -275,11 +321,7 @@ pub(crate) fn answer(
             let challenge = account.challenges.get_mut(&verify.challenge);
             let challenge = challenge.expect("checked above");
             let email = challenge.email.clone().unwrap_or_default();
-            let address = account
-                .service
-                .accounts
-                .get(&email)
-                .map(|r| r.address.clone());
+            let address = account.service.get(&email).map(|r| r.address.clone());
             let outcome = match address {
                 Some(_) => EmailOutcome::Existing,
                 None => EmailOutcome::New,
@@ -293,31 +335,13 @@ pub(crate) fn answer(
         }
         Call::AccountEmailCreate(create) => {
             let email = take_verified(account, &create.challenge, EmailOutcome::New)?;
-            let devices = account.devices.clone();
-            let remote = Remote {
-                address: account.account.address.clone(),
-                created: account.account.created,
-                strict: false,
-                devices,
-            };
-            account.service.accounts.insert(email.clone(), remote);
-            account.account.kind = AccountKind::Email;
-            account.methods = SignInMethods {
-                email: Some(email),
-                wallet: None,
-                managed: true,
-                strict: false,
-            };
+            account.make_own(AccountKind::Email, Some(email));
             tell(state, ChangeKind::SignedIn, None, &account.account);
             Ok(Reply::Account(account.account.clone()))
         }
         Call::AccountEmailJoin(join_) => {
             let email = take_verified(account, &join_.challenge, EmailOutcome::Existing)?;
-            let strict = account
-                .service
-                .accounts
-                .get(&email)
-                .is_some_and(|r| r.strict);
+            let strict = account.service.get(&email).is_some_and(|r| r.strict);
             if strict {
                 return Err(refused(crate::account::STRICT));
             }
@@ -341,8 +365,8 @@ pub(crate) fn answer(
             let challenge = account.challenges.remove(&finish.challenge);
             let new = challenge.and_then(|c| c.email).unwrap_or_default();
             let old = account.methods.email.replace(new.clone());
-            if let Some(remote) = old.and_then(|old| account.service.accounts.remove(&old)) {
-                account.service.accounts.insert(new, remote);
+            if let Some(old) = old {
+                account.service.move_key(&old, Some(&new));
             }
             tell(state, ChangeKind::MethodChanged, None, &account.account);
             Ok(Reply::SignInMethods(account.methods.clone()))
@@ -357,7 +381,7 @@ pub(crate) fn answer(
                     "The email is this account's only way to sign in. Link a wallet first.",
                 ));
             }
-            account.service.accounts.remove(&email);
+            account.service.move_key(&email, None);
             account.methods.email = None;
             account.methods.managed = false;
             account.methods.strict = false;
@@ -402,7 +426,7 @@ pub(crate) fn answer(
             account.challenges.remove(&close.challenge);
             let wallet = account.methods.wallet.clone();
             for key in email.into_iter().chain(wallet) {
-                account.service.accounts.remove(&key);
+                account.service.move_key(&key, None);
             }
             account.go_local();
             tell(state, ChangeKind::Closed, None, &account.account);

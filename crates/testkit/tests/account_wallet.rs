@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use isonomic_client::{Client, ClientError};
 use isonomic_proto::account::{
-    AccountKind, Anchor, ChangeKind, EmailOutcome, OneTimeCode, PairingPurpose, PairingState,
-    WalletCreate,
+    AccountKind, Anchor, ChangeKind, EmailOutcome, OneTimeCode, PairingBegin, PairingPurpose,
+    PairingState, WalletCreate,
 };
-use isonomic_proto::ErrorCode;
+use isonomic_proto::{Call, ErrorCode};
 use isonomic_testkit::{
     TestEngine, ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_URI, PHONE_WALLET, PHONE_WALLET_NAME,
 };
@@ -36,6 +36,14 @@ fn online() -> (TestEngine, Client) {
 async fn subscribed(shell: &Client) {
     let mut live = shell.live();
     live.wait_for(|l| l.system.is_some()).await.unwrap();
+}
+
+/// Wait until a status is waiting on `session`, so what the test does next
+/// has to wake it.
+async fn until_waiting(engine: &TestEngine, session: &str) {
+    while engine.account().waiting_statuses(session) == 0 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
 }
 
 fn kit() -> WalletCreate {
@@ -135,7 +143,7 @@ async fn a_phone_wallet_signs_up_through_every_state() {
         let session = session.clone();
         tokio::spawn(async move { account.wallet_pair_status(&session, Some(1)).await })
     };
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    until_waiting(&engine, &session).await;
     assert!(!next.is_finished());
     assert!(engine.account().scan_pairing(&session));
     let connected = next.await.unwrap().unwrap();
@@ -246,7 +254,7 @@ async fn join_sign_up_and_link_follow_their_rules() {
     };
     assert!(joined.deployed);
     assert_eq!(account.devices().await.unwrap().len(), 2);
-    // Signed in: link another wallet.
+    // A wallet account has its wallet: linking a second is refused.
     engine
         .account()
         .set_phone_wallet(OTHER_WALLET, "Another wallet");
@@ -256,10 +264,10 @@ async fn join_sign_up_and_link_follow_their_rules() {
         .unwrap();
     assert!(matches!(
         last(link.session).await,
-        PairingState::Done { .. }
+        PairingState::Refused { .. }
     ));
     let methods = account.methods().await.unwrap();
-    assert_eq!(methods.wallet.as_deref(), Some(OTHER_WALLET));
+    assert_eq!(methods.wallet.as_deref(), Some(PHONE_WALLET));
 }
 
 #[tokio::test]
@@ -284,7 +292,7 @@ async fn a_pairing_ends_declined_cancelled_expired_or_refused() {
         let session = cancelled.clone();
         tokio::spawn(async move { account.wallet_pair_status(&session, Some(1)).await })
     };
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    until_waiting(&engine, &cancelled).await;
     account.wallet_pair_cancel(&cancelled).await.unwrap();
     let ended = waiting.await.unwrap().unwrap();
     assert_eq!((ended.step, ended.state), (2, PairingState::Declined));
@@ -326,10 +334,32 @@ async fn pairing_needs_the_network_and_a_well_formed_call() {
     assert_eq!(code(empty), ErrorCode::BadRequest);
     // Cancelling works offline.
     account.wallet_pair_cancel("pair-1").await.unwrap();
+    let offline = account.wallet_pair_status("pair-1", None).await;
+    assert_eq!(code(offline), ErrorCode::RemoteDisabled);
+    let unknown = Call::AccountWalletPairBegin(PairingBegin {
+        purpose: PairingPurpose::Unrecognized,
+    });
+    assert_eq!(code(shell.call(unknown).await), ErrorCode::BadRequest);
     engine.models().set_remote_enabled(true);
+    engine.account().set_reachable(false);
+    let email = WalletCreate {
+        email_challenge: Some("ch-1".into()),
+        kit_confirmed: false,
+    };
+    assert_eq!(
+        code(account.wallet_create(email).await),
+        ErrorCode::ServiceUnreachable
+    );
+    engine.account().set_reachable(true);
+    let pairing = account
+        .wallet_pair_begin(PairingPurpose::SignUp)
+        .await
+        .unwrap();
     engine.account().set_reachable(false);
     let unreachable = account.wallet_pair_begin(PairingPurpose::SignUp).await;
     assert_eq!(code(unreachable), ErrorCode::ServiceUnreachable);
+    let status = account.wallet_pair_status(&pairing.session, None).await;
+    assert_eq!(code(status), ErrorCode::ServiceUnreachable);
 }
 
 #[tokio::test]
@@ -348,8 +378,7 @@ async fn a_waiting_status_wakes_when_the_pairing_ends_or_the_clock_passes() {
         .await
         .unwrap();
     let waiting = wait(far.session.clone(), 5);
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert!(!waiting.is_finished());
+    until_waiting(&engine, &far.session).await;
     assert!(fake.decline_pairing(&far.session));
     let ended = waiting.await.unwrap().unwrap();
     assert_eq!((ended.step, ended.state), (2, PairingState::Declined));
@@ -359,7 +388,7 @@ async fn a_waiting_status_wakes_when_the_pairing_ends_or_the_clock_passes() {
         .await
         .unwrap();
     let waiting = wait(late.session.clone(), 1);
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    until_waiting(&engine, &late.session).await;
     fake.set_now(late.expires_at);
     let ended = waiting.await.unwrap().unwrap();
     assert_eq!((ended.step, ended.state), (2, PairingState::Expired));
@@ -383,7 +412,7 @@ async fn a_dropped_connection_leaves_the_pairing_to_follow_again() {
         let session = pairing.session.clone();
         tokio::spawn(async move { account.wallet_pair_status(&session, Some(1)).await })
     };
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    until_waiting(&engine, &pairing.session).await;
     engine.go_offline();
     assert!(waiting.await.unwrap().is_err());
     let mut live = shell.live();

@@ -139,8 +139,9 @@ impl std::fmt::Debug for RecoveryWords {
     }
 }
 
-/// Params of `identity.kit_export`. Refused (`recovery_refused`) unless the
-/// person asked, in the window, for the kit.
+/// Params of `identity.kit_export`, shell only: the recovery kit's words
+/// and document. Refused (`recovery_refused`) unless the person asked, in
+/// the window, for the kit.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KitExport {
     pub person_asked: bool,

@@ -323,7 +323,8 @@ pub struct ResetMemories {
     pub user_action: Option<crate::agents::UserActionToken>,
 }
 
-/// Params of `memory.resolve`: the text a session's `memory_ref` names.
+/// Params of `memory.resolve`: the text a session's `memory_ref` names,
+/// within the caller's scopes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolveMemory {
     #[serde(rename = "ref")]

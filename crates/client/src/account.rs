@@ -249,8 +249,9 @@ impl AccountCalls {
 
     /// A pairing's state: the latest now with `after: None`, otherwise
     /// step `after + 1` (or the last, if the pairing ends first), waited
-    /// for with no call timeout unless the handle sets one. Pass each answer's `step` as the next `after`
-    /// until [`PairingState::ended`](isonomic_proto::account::PairingState::ended).
+    /// for with no call timeout unless the handle sets one. Pass each
+    /// answer's `step` as the next `after` until the state has
+    /// [`ended`](isonomic_proto::account::PairingState::ended).
     pub async fn wallet_pair_status(
         &self,
         session: &str,

@@ -403,7 +403,6 @@ pub enum Call {
     AccountWalletCreate(account::WalletCreate),
     #[serde(rename = "account.wallet_pair_begin")]
     AccountWalletPairBegin(account::PairingBegin),
-    /// Waits for the state after `after`.
     #[serde(rename = "account.wallet_pair_status")]
     AccountWalletPairStatus(account::PairingStatus),
     #[serde(rename = "account.wallet_pair_cancel")]
