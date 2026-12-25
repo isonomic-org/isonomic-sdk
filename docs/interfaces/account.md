@@ -39,10 +39,16 @@ The person's Isonomic Account: what it is, the computers in it, signing in on th
 | `account.sign_in_finish` | `{ session }` | `signed_in { account, method, wallet, email? }`, once the person finishes on the page |
 | `account.sign_in_cancel` | `{ session }` | `done` |
 | `account.passkey` | `{}` | `passkey { set_up, added? }` |
+| `account.wallet_create` | `{ email_challenge?, kit_confirmed? }` | `account Account`: the built-in wallet |
+| `account.wallet_connect_begin` | `{ purpose }` | `wallet_pairing { session, uri, expires_at, computer_name, fingerprint }` |
+| `account.wallet_connect_status` | `{ session, after? }` | `pairing_step { step, state, ... }` |
+| `account.wallet_connect_cancel` | `{ session }` | `done` |
+
+The built-in wallet and a phone wallet paired by QR code, with no browser: `docs/interfaces/account-wallet.md`.
 
 ## Shapes
 
-- **`Account`**: `address` (opaque: show it as given), `kind` (`local`, `email`, `wallet`), `deployed` (whether it exists on the chain), `anchor`, `created` (Unix seconds). `Account::signed_in()` is any kind but `local`.
+- **`Account`**: `address` (opaque: show it as given), `kind` (`local`, `email`, `wallet`, `isonomic_wallet` for the built-in wallet), `deployed` (whether it exists on the chain), `anchor`, `created` (Unix seconds). `Account::signed_in()` is any kind but `local`.
 - **`anchor`**: `not_anchored` (shown as "Not on the chain yet": an ordinary state, and the only one before a network is live), `anchored`, `behind` (a change is waiting to reach the chain), `checking`, `fork` (the chain holds a key change this computer did not make: the window raises it), `paused` ("Only this device" is on).
 - **`Device`**: `id`, `name` (the person's, kept in the account's records on the person's computers, never on the chain), `kind` (`laptop`, `desktop`, `other`), `added`, `fingerprint`, `key_store?` (`secure_chip`, `system`), `this`, `pending` (a key change for it is waiting to reach the chain). A name is 1 to 64 bytes of plain text.
 - **`SignInMethods`**: `email?`, `wallet?` (a linked wallet's address), `managed` (the service holds a key of the account, so an email code alone brings a computer in) and `strict`.

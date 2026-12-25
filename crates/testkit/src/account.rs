@@ -4,7 +4,8 @@
 //! The `account` interface of the in-memory engine: this computer's local
 //! identity as an account, the computers in it, and a scripted sign-in
 //! service (`crate::account_email`) that sends every code as [`CODE`],
-//! and its sign-in page (`crate::account_page`).
+//! its sign-in page (`crate::account_page`) and a scripted phone wallet
+//! (`crate::account_wallet`).
 //!
 //! Every change is told to the shell's status subscriptions as an
 //! `account_change` event. The network side follows the test engine's
@@ -51,6 +52,7 @@ pub(crate) struct AccountState {
     /// The `keep_data` of each sign-out, oldest first.
     pub(crate) sign_outs: Vec<bool>,
     pub(crate) pages: crate::account_page::Pages,
+    pub(crate) wallets: crate::account_wallet::Pairings,
 }
 
 fn this_device(now: u64) -> Device {
@@ -92,12 +94,95 @@ impl Default for AccountState {
             next: 1,
             sign_outs: Vec::new(),
             pages: Default::default(),
+            wallets: Default::default(),
         }
     }
 }
 
 pub(crate) fn refused(message: &str) -> WireError {
     WireError::new(ErrorCode::AccountRefused, message)
+}
+
+/// Why a signed-in computer can't sign in again.
+pub(crate) const ALREADY_IN: &str = "This computer is already signed in.";
+
+/// Why a computer holding data under its own identity can't join.
+pub(crate) const IN_USE: &str = "This computer has apps and chats under its own identity. Joining another account with them is not available yet.";
+
+/// Why an email sign-in can't join an account in strict mode.
+pub(crate) const STRICT: &str =
+    "This account asks for approval from one of its computers, or its recovery kit.";
+
+/// What the service says when it can't be reached.
+pub(crate) const UNREACHABLE: &str =
+    "Isonomic's sign-in service could not be reached. Nothing changed.";
+
+pub(crate) fn unreachable_service() -> WireError {
+    WireError::new(ErrorCode::ServiceUnreachable, UNREACHABLE)
+}
+
+/// A sign-in at a wallet's address: the sign-in page's and a paired
+/// phone wallet's.
+pub(crate) struct AtWallet {
+    /// The service's key for the account: the email, or the wallet.
+    pub(crate) key: String,
+    pub(crate) wallet: String,
+    pub(crate) kind: AccountKind,
+    pub(crate) email: Option<String>,
+}
+
+impl AccountState {
+    /// Sign this computer in at `at.wallet`: a first sign-in makes the
+    /// account there with this computer in it; one with computers follows
+    /// the join rule. A refusal is plain words and changes nothing; the
+    /// caller tells the shell.
+    pub(crate) fn sign_in_at(&mut self, at: AtWallet, in_use: bool) -> Result<(), &'static str> {
+        if self.account.signed_in() {
+            return Err(ALREADY_IN);
+        }
+        let this: Vec<_> = self.devices.iter().filter(|d| d.this).cloned().collect();
+        let now = self.now;
+        let known = self.service.accounts.get(&at.key);
+        let joining = known.is_some_and(|r| !r.devices.is_empty());
+        let strict = known.is_some_and(|r| r.strict);
+        if joining && in_use {
+            return Err(IN_USE);
+        }
+        if joining && strict && at.kind == AccountKind::Email {
+            return Err(STRICT);
+        }
+        let remote = self
+            .service
+            .accounts
+            .entry(at.key)
+            .or_insert_with(|| account_email::Remote {
+                address: at.wallet.clone(),
+                created: now,
+                strict: false,
+                devices: Vec::new(),
+            });
+        let mut devices = this.clone();
+        devices.extend(remote.devices.iter().cloned());
+        remote.devices.extend(this);
+        self.account = Account {
+            address: remote.address.clone(),
+            kind: at.kind,
+            deployed: joining,
+            anchor: match joining {
+                true => Anchor::Checking,
+                false => Anchor::NotAnchored,
+            },
+            created: remote.created,
+        };
+        self.methods = SignInMethods {
+            managed: at.kind == AccountKind::Email,
+            email: at.email,
+            wallet: Some(at.wallet),
+            strict,
+        };
+        self.devices = devices;
+        Ok(())
+    }
 }
 
 impl AccountState {
@@ -157,6 +242,7 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
     let online = gate(state, &call)?;
     // The kit's state, read before the account's lock: identity first.
     let in_use = state.identity.lock().unwrap().kit.in_use;
+    let kit_saved = state.identity.lock().unwrap().kit.saved_at.is_some();
     let mut account = state.account.lock().unwrap();
     let account = &mut *account;
     match call {
@@ -196,7 +282,7 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
         Call::AccountAddDeviceFinish(finish) => {
             check_code(&finish.code)?;
             if account.account.signed_in() {
-                return Err(refused("This computer is already signed in."));
+                return Err(refused(ALREADY_IN));
             }
             let Some(email) = account.pairings.remove(finish.code.reveal()) else {
                 let message = "That code is not right.";
@@ -232,6 +318,11 @@ pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
         }
         Call::AccountSignInBegin(_) | Call::AccountSignInCancel(_) | Call::AccountPasskey(_) => {
             crate::account_page::answer(account, call)
+        }
+        Call::AccountWalletCreate(_)
+        | Call::AccountWalletConnectBegin(_)
+        | Call::AccountWalletConnectCancel(_) => {
+            crate::account_wallet::answer(state, account, call, kit_saved, in_use)
         }
         call => account_email::answer(state, account, call, in_use),
     }

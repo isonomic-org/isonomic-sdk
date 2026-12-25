@@ -78,3 +78,32 @@
 {"type":"response","id":848,"result":{"passkey":{"set_up":false}}}
 {"type":"request","id":849,"token":"tok-chat-1","method":"account.sign_in_begin","params":{"method":"wallet"}}
 {"type":"response","id":849,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call account.sign_in_begin"}}
+{"type":"request","id":900,"method":"account.wallet_create","params":{"kit_confirmed":true}}
+{"type":"response","id":900,"result":{"account":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","kind":"isonomic_wallet","deployed":false,"anchor":"not_anchored","created":1794850000}}}
+{"type":"event","subscription":1,"event":"account_change","data":{"what":"signed_in","account":{"address":"0x5a1e7d2c9b40f3e6a8d1c7b2e9f04a3d6c8b1e27","kind":"isonomic_wallet","deployed":false,"anchor":"not_anchored","created":1794850000}}}
+{"type":"request","id":901,"method":"account.wallet_create","params":{"email_challenge":"ch-1"}}
+{"type":"request","id":902,"method":"account.wallet_create","params":{}}
+{"type":"response","id":902,"error":{"code":"bad_request","message":"the wallet needs an email or the recovery kit"}}
+{"type":"request","id":903,"method":"account.wallet_create","params":{"kit_confirmed":true}}
+{"type":"response","id":903,"error":{"code":"account_refused","message":"Save your recovery kit first, then confirm it."}}
+{"type":"request","id":904,"method":"account.wallet_connect_begin","params":{"purpose":"sign_up"}}
+{"type":"response","id":904,"result":{"wallet_pairing":{"session":"wc-1","uri":"wc:7f3a9c1e@2?relay-protocol=irn&symKey=5d2b8e","expires_at":1794850300,"computer_name":"This computer","fingerprint":"7Q4K M2XD 9PLV 3HCA"}}}
+{"type":"request","id":905,"method":"account.wallet_connect_status","params":{"session":"wc-1"}}
+{"type":"response","id":905,"result":{"pairing_step":{"step":1,"state":"waiting"}}}
+{"type":"request","id":906,"method":"account.wallet_connect_status","params":{"session":"wc-1","after":1}}
+{"type":"response","id":906,"result":{"pairing_step":{"step":2,"state":"connected","wallet":"0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19","wallet_name":"Phone wallet"}}}
+{"type":"request","id":907,"method":"account.wallet_connect_status","params":{"session":"wc-1","after":2}}
+{"type":"response","id":907,"result":{"pairing_step":{"step":3,"state":"signing"}}}
+{"type":"request","id":908,"method":"account.wallet_connect_status","params":{"session":"wc-1","after":3}}
+{"type":"response","id":908,"result":{"pairing_step":{"step":4,"state":"done","account":{"address":"0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19","kind":"wallet","deployed":false,"anchor":"not_anchored","created":1794850200},"wallet":"0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19"}}}
+{"type":"response","id":909,"result":{"pairing_step":{"step":3,"state":"declined"}}}
+{"type":"response","id":910,"result":{"pairing_step":{"step":2,"state":"expired"}}}
+{"type":"response","id":911,"result":{"pairing_step":{"step":3,"state":"refused","why":"This wallet is a contract wallet. Isonomic cannot check its signature on this computer yet."}}}
+{"type":"request","id":912,"method":"account.wallet_connect_cancel","params":{"session":"wc-1"}}
+{"type":"response","id":912,"result":{"done":{}}}
+{"type":"request","id":913,"method":"account.wallet_connect_begin","params":{"purpose":"link"}}
+{"type":"response","id":913,"error":{"code":"account_refused","message":"This computer is not signed in."}}
+{"type":"request","id":914,"method":"account.wallet_connect_begin","params":{"purpose":"join"}}
+{"type":"response","id":914,"error":{"code":"remote_disabled","message":"Only this device is on. Turn it off for this step."}}
+{"type":"request","id":915,"token":"tok-chat-1","method":"account.wallet_connect_begin","params":{"purpose":"sign_up"}}
+{"type":"response","id":915,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call account.wallet_connect_begin"}}

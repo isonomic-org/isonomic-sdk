@@ -25,8 +25,9 @@ pub async fn local(target: Target) -> Outcome {
     })
 }
 
-/// A malformed email, code, name or sign-in session is `bad_request` before anything else,
-/// whether "Only this device" is on or the service is reachable.
+/// A malformed email, code, name, sign-in session or pairing, or a
+/// built-in wallet with no way back, is `bad_request` before anything
+/// else, whether "Only this device" is on or the service is reachable.
 pub async fn checked(target: Target) -> Outcome {
     let account = target.shell.account();
     let bad = ErrorCode::BadRequest;
@@ -53,5 +54,15 @@ pub async fn checked(target: Target) -> Outcome {
         account.sign_in_finish("").await,
         bad,
         "an empty sign-in session",
+    )?;
+    refused(
+        account.wallet_connect_status("", None).await,
+        bad,
+        "an empty pairing session",
+    )?;
+    refused(
+        account.wallet_create(Default::default()).await,
+        bad,
+        "a built-in wallet with neither an email nor the recovery kit",
     )
 }

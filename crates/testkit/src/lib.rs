@@ -16,6 +16,7 @@
 mod account;
 mod account_email;
 mod account_page;
+mod account_wallet;
 mod agent;
 mod agents;
 mod agents_map;
@@ -56,6 +57,7 @@ mod user_actions;
 
 pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE};
 pub use account_page::*;
+pub use account_wallet::{PAIRING_URI, PHONE_WALLET, PHONE_WALLET_NAME};
 pub use agent::{FakeAgent, MAIN_CHANNEL, MAIN_CREATED_AT};
 pub use agents::FakeAgents;
 pub use backup::{BACKUP_NAME, COMPUTER, OTHER_COMPUTER, RESTORED_FILES, SNAPSHOT_BYTES};

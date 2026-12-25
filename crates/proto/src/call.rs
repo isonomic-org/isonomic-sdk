@@ -3,7 +3,8 @@
 
 //! The [`Call`] enum: every method of every interface, kept apart from the
 //! crate root so the root stays small. Method names and interfaces are in
-//! `calls`.
+//! `calls`. The account variants are in `call_account`, which declares
+//! the enum around these.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,7 @@ use crate::{
 };
 use crate::{Bytes, Json, Manifest, SqlValue};
 
+crate::call_account::declare_call! {
 /// Every method of every interface. Each method is named
 /// `<interface>.<verb>`; new methods are added, never changed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -380,53 +382,6 @@ pub enum Call {
     SettingsSubscribe(settings::SubscribeSettings),
     #[serde(rename = "settings.unsubscribe")]
     SettingsUnsubscribe { subscription: u64 },
-    // The account interface, shell only.
-    #[serde(rename = "account.get")]
-    AccountGet(account::GetAccount),
-    #[serde(rename = "account.devices")]
-    AccountDevices(account::ListDevices),
-    #[serde(rename = "account.remove_device")]
-    AccountRemoveDevice(account::RemoveDevice),
-    #[serde(rename = "account.rename_device")]
-    AccountRenameDevice(account::RenameDevice),
-    #[serde(rename = "account.add_device_begin")]
-    AccountAddDeviceBegin(account::AddDeviceBegin),
-    #[serde(rename = "account.add_device_finish")]
-    AccountAddDeviceFinish(account::AddDeviceFinish),
-    #[serde(rename = "account.methods")]
-    AccountMethods(account::GetMethods),
-    #[serde(rename = "account.email_begin")]
-    AccountEmailBegin(account::EmailBegin),
-    #[serde(rename = "account.email_verify")]
-    AccountEmailVerify(account::EmailVerify),
-    #[serde(rename = "account.email_create")]
-    AccountEmailCreate(account::EmailFinish),
-    #[serde(rename = "account.email_join")]
-    AccountEmailJoin(account::EmailFinish),
-    #[serde(rename = "account.email_change_begin")]
-    AccountEmailChangeBegin(account::EmailBegin),
-    #[serde(rename = "account.email_change_finish")]
-    AccountEmailChangeFinish(account::EmailChangeFinish),
-    #[serde(rename = "account.email_remove")]
-    AccountEmailRemove(account::EmailRemove),
-    #[serde(rename = "account.email_strict")]
-    AccountEmailStrict(account::EmailStrict),
-    #[serde(rename = "account.sign_out")]
-    AccountSignOut(account::SignOut),
-    #[serde(rename = "account.close_begin")]
-    AccountCloseBegin(account::CloseBegin),
-    #[serde(rename = "account.close_finish")]
-    AccountCloseFinish(account::CloseFinish),
-    #[serde(rename = "account.export")]
-    AccountExport(account::ExportAccount),
-    #[serde(rename = "account.sign_in_begin")]
-    AccountSignInBegin(account::SignInBegin),
-    #[serde(rename = "account.sign_in_finish")]
-    AccountSignInFinish(account::SignInSession),
-    #[serde(rename = "account.sign_in_cancel")]
-    AccountSignInCancel(account::SignInSession),
-    #[serde(rename = "account.passkey")]
-    AccountPasskey(account::GetPasskey),
     // The agent interface: the personal assistant's places, read only.
     /// The person's channels; the main one is made on the first call.
     #[serde(rename = "agent.channels")]
@@ -453,4 +408,5 @@ pub enum Call {
     BackupRestore(backup::Restore),
     #[serde(rename = "backup.restore_cancel")]
     BackupRestoreCancel(backup::CancelRestore),
+}
 }

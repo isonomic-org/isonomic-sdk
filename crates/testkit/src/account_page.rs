@@ -18,14 +18,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use isonomic_proto::account::{
-    Account, AccountKind, Anchor, ChangeKind, Passkey, SignInMethod, SignInMethods, SignInPage,
-    SignedIn,
+    AccountKind, ChangeKind, Passkey, SignInMethod, SignInPage, SignedIn,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 use tokio::sync::watch;
 
-use crate::account::{refused, tell, AccountState, FakeAccount};
-use crate::account_email::Remote;
+use crate::account::{
+    refused, tell, unreachable_service, AccountState, AtWallet, FakeAccount, ALREADY_IN,
+};
 use crate::conn::{failure, result, Conn};
 use crate::State;
 
@@ -70,11 +70,6 @@ pub(crate) struct Pages {
     passkey: Option<u64>,
 }
 
-fn unreachable_service() -> WireError {
-    let message = "Isonomic's sign-in service could not be reached. Nothing changed.";
-    WireError::new(ErrorCode::ServiceUnreachable, message)
-}
-
 fn expired() -> WireError {
     WireError::new(
         ErrorCode::CodeExpired,
@@ -90,7 +85,7 @@ pub(crate) fn answer(account: &mut AccountState, call: Call) -> Result<Reply, Wi
                 return Err(unreachable_service());
             }
             if account.account.signed_in() {
-                return Err(refused("This computer is already signed in."));
+                return Err(refused(ALREADY_IN));
             }
             let session = account.mint("si");
             let expires_at = account.now + 600;
@@ -142,6 +137,9 @@ pub(crate) async fn dispatch(
     id: u64,
     call: Call,
 ) -> Option<ServerMessage> {
+    if let Call::AccountWalletConnectStatus(_) = &call {
+        return crate::account_wallet::dispatch(state, conn, id, call);
+    }
     let Call::AccountSignInFinish(finish) = &call else {
         return Some(match crate::account::answer(state, call) {
             Ok(reply) => result(id, reply),
@@ -220,9 +218,6 @@ fn complete(state: &State, session: &str, ended: Outcome) -> Result<Reply, WireE
     if !account.service.reachable {
         return Err(unreachable_service());
     }
-    if account.account.signed_in() {
-        return Err(refused("This computer is already signed in."));
-    }
     let pages = &account.pages;
     let (email, wallet) = match method {
         SignInMethod::Email => {
@@ -234,54 +229,17 @@ fn complete(state: &State, session: &str, ended: Outcome) -> Result<Reply, WireE
         }
         _ => (None, pages.wallet.clone().unwrap_or(WALLET_ADDRESS.into())),
     };
-    let key = email.clone().unwrap_or_else(|| wallet.clone());
     let kind = match method {
         SignInMethod::Email => AccountKind::Email,
         _ => AccountKind::Wallet,
     };
-    let this: Vec<_> = account.devices.iter().filter(|d| d.this).cloned().collect();
-    let now = account.now;
-    let remote = account
-        .service
-        .accounts
-        .entry(key)
-        .or_insert_with(|| Remote {
-            address: wallet.clone(),
-            created: now,
-            strict: false,
-            devices: Vec::new(),
-        });
-    let joining = !remote.devices.is_empty();
-    if joining && in_use {
-        return Err(refused(
-            "This computer has apps and chats under its own identity. Joining another account with them is not available yet.",
-        ));
-    }
-    if joining && remote.strict && kind == AccountKind::Email {
-        return Err(refused(
-            "This account asks for approval from one of its computers, or its recovery kit.",
-        ));
-    }
-    let mut devices = this.clone();
-    devices.extend(remote.devices.iter().cloned());
-    remote.devices.extend(this);
-    account.account = Account {
-        address: remote.address.clone(),
+    let at = AtWallet {
+        key: email.clone().unwrap_or_else(|| wallet.clone()),
+        wallet: wallet.clone(),
         kind,
-        deployed: joining,
-        anchor: match joining {
-            true => Anchor::Checking,
-            false => Anchor::NotAnchored,
-        },
-        created: remote.created,
-    };
-    account.methods = SignInMethods {
         email: email.clone(),
-        wallet: Some(wallet.clone()),
-        managed: kind == AccountKind::Email,
-        strict: remote.strict,
     };
-    account.devices = devices;
+    account.sign_in_at(at, in_use).map_err(refused)?;
     tell(state, ChangeKind::SignedIn, None, &account.account);
     Ok(Reply::SignedIn(SignedIn {
         account: account.account.clone(),

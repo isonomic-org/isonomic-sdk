@@ -81,7 +81,8 @@ impl Options {
 /// first stream or embedding (it may have to load), adding a model
 /// provider or a tool server (each reaches out and checks), exporting or
 /// restoring the recovery kit, starting a download, waiting for the
-/// person on the sign-in page, and a backup's save or fetch.
+/// person on the sign-in page or a paired phone wallet, and a backup's
+/// save or fetch.
 pub fn waits_long(call: &Call) -> bool {
     matches!(
         call,
@@ -93,6 +94,7 @@ pub fn waits_long(call: &Call) -> bool {
             | Call::IdentityKitExport(_)
             | Call::IdentityKitRestore(_)
             | Call::AccountSignInFinish(_)
+            | Call::AccountWalletConnectStatus(_)
             | Call::BackupNow(_)
             | Call::BackupRestore(_)
     )

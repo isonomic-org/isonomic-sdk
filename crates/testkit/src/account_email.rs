@@ -181,7 +181,7 @@ fn check(
 }
 
 /// A verified sign-in challenge with this outcome, taken.
-fn take_verified(
+pub(crate) fn take_verified(
     account: &mut AccountState,
     id: &str,
     outcome: EmailOutcome,
@@ -220,9 +220,7 @@ pub(crate) fn join(
     in_use: bool,
 ) -> Result<Reply, WireError> {
     if in_use {
-        return Err(refused(
-            "This computer has apps and chats under its own identity. Joining another account with them is not available yet.",
-        ));
+        return Err(refused(crate::account::IN_USE));
     }
     let this = account.devices.iter().find(|d| d.this).cloned();
     let Some(remote) = account.service.accounts.get_mut(email) else {
@@ -261,14 +259,13 @@ pub(crate) fn answer(
     in_use: bool,
 ) -> Result<Reply, WireError> {
     if !account.service.reachable {
-        let message = "Isonomic's sign-in service could not be reached. Nothing changed.";
-        return Err(WireError::new(ErrorCode::ServiceUnreachable, message));
+        return Err(crate::account::unreachable_service());
     }
     match call {
         Call::AccountEmailBegin(begin_) => {
             check_email(&begin_.email)?;
             if account.account.signed_in() {
-                return Err(refused("This computer is already signed in."));
+                return Err(refused(crate::account::ALREADY_IN));
             }
             begin(account, Purpose::SignIn, Some(begin_.email))
         }
@@ -321,9 +318,7 @@ pub(crate) fn answer(
                 .get(&email)
                 .is_some_and(|r| r.strict);
             if strict {
-                return Err(refused(
-                    "This account asks for approval from one of its computers, or its recovery kit.",
-                ));
+                return Err(refused(crate::account::STRICT));
             }
             join(state, account, &email, in_use)
         }
