@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 
 use isonomic_proto::models::{
-    CatalogueEntry, LicenceTerms, Link, Maker, MemoryRefusal, ModelDetail, ModelState,
+    CatalogueEntry, Maker, MemoryRefusal, ModelDetail, ModelFacts, ModelState,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, WireError};
 
@@ -24,30 +24,17 @@ use crate::downloads::{recommended_id, state_of};
 use crate::models::FakeModels;
 use crate::State;
 
-/// The catalogue's facts about one model, beyond `models.info`. Each is
-/// copied to its field of the model's `CatalogueEntry`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CatalogueFacts {
-    pub kind: Option<String>,
-    pub jobs: Vec<String>,
-    pub maker: Option<String>,
-    pub links: Vec<Link>,
-    pub licence_terms: Option<LicenceTerms>,
-    pub languages: Vec<String>,
-    pub released: Option<String>,
-}
-
 /// The test engine's facts and makers.
 #[derive(Default)]
 pub(crate) struct Shelf {
-    facts: HashMap<String, CatalogueFacts>,
+    facts: HashMap<String, ModelFacts>,
     makers: Vec<Maker>,
 }
 
 impl FakeModels {
     /// What `models.catalogue` adds to a model's entry; replaces what was
     /// set before. A model added later under the same id keeps them.
-    pub fn catalogue_facts(&self, id: &str, facts: CatalogueFacts) {
+    pub fn catalogue_facts(&self, id: &str, facts: ModelFacts) {
         self.with_model(id, |_| {});
         let mut models = self.state.models.lock().unwrap();
         models.shelf.facts.insert(id.to_string(), facts);
@@ -91,14 +78,8 @@ fn catalogue(state: &State) -> Reply {
             entry.publisher = m.publisher.clone();
             entry.fit_reason = Some(fit_reason(m.refusal.as_ref(), m.size_bytes, memory));
             entry.required_bytes = required_bytes(m.refusal.as_ref(), m.size_bytes, memory);
-            if let Some(facts) = models.shelf.facts.get(&m.info.id).cloned() {
-                entry.kind = facts.kind;
-                entry.jobs = facts.jobs;
-                entry.maker = facts.maker;
-                entry.links = facts.links;
-                entry.licence_terms = facts.licence_terms;
-                entry.languages = facts.languages;
-                entry.released = facts.released;
+            if let Some(facts) = models.shelf.facts.get(&m.info.id) {
+                entry.facts = facts.clone();
             }
             entry
         })

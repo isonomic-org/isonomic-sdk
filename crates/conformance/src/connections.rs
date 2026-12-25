@@ -108,7 +108,7 @@ pub async fn catalogue_local(target: Target) -> Outcome {
         ensure(entry.required_bytes != Some(0), || {
             format!("{id} needs required_bytes 0")
         })?;
-        if let Some(maker) = &entry.maker {
+        if let Some(maker) = &entry.facts.maker {
             let found = ok(target.shell.models().maker(maker).await, "models.maker")?;
             ensure(&found.id == maker, || {
                 format!("{id}: maker {maker} answers {}", found.id)

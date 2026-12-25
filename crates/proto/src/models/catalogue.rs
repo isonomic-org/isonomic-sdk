@@ -75,6 +75,37 @@ impl LicenceTerms {
     }
 }
 
+/// What the engine's catalogue records of a model, beyond `models.info`:
+/// flattened into its `CatalogueEntry`. Every fact is optional; one the
+/// engine does not know is left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelFacts {
+    /// What a person looks for: `text`, `search`, `speech`, `voice`,
+    /// `music`, `image`, `video`, `vision`, `3d`, `biology`, or a word a
+    /// newer engine adds. The window groups the list by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// What an app can ask of it (`chat`, `embeddings`, `rerank`,
+    /// `transcription`, `speech_detection` ...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<String>,
+    /// Who trained it, by id: `models.maker` gives its name, links and logo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    /// Its own addresses, one button each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Link>,
+    /// What its licence allows, beyond the name `license` gives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence_terms: Option<LicenceTerms>,
+    /// The languages it reads or speaks, as ISO 639-1 codes (`en`, `zh`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    /// When its maker published the weights, as `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
+}
+
 /// Params of `models.maker`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GetMaker {

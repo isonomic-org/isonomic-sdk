@@ -10,8 +10,8 @@ use std::sync::Arc;
 use isonomic_client::{BoxedStream, Connector};
 use isonomic_conformance::{run, run_endpoints, run_only, CHECKS, ENDPOINT_CHECKS};
 use isonomic_proto::io::read_frame;
-use isonomic_proto::models::Maker;
-use isonomic_testkit::{CatalogueFacts, TestEngine};
+use isonomic_proto::models::{Maker, ModelFacts};
+use isonomic_testkit::TestEngine;
 use tokio::io::AsyncWriteExt;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -211,7 +211,7 @@ async fn the_remote_group_catches_a_device_served_as_the_shell() {
 async fn the_catalogue_check_asks_for_every_maker_named() {
     let only = |name: &str| name == "models.catalogue_local";
     let engine = TestEngine::new();
-    let facts = CatalogueFacts {
+    let facts = ModelFacts {
         maker: Some("test-lab".into()),
         ..Default::default()
     };

@@ -61,7 +61,6 @@ pub use agents::FakeAgents;
 pub use backup::{BACKUP_NAME, COMPUTER, OTHER_COMPUTER, RESTORED_FILES, SNAPSHOT_BYTES};
 pub use backup_fake::FakeBackup;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
-pub use catalogue::CatalogueFacts;
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
 pub use devices::RemotePeer;
 pub use downloads::{DownloadStep, DISK_HEADROOM, MEMORY_FLOOR};

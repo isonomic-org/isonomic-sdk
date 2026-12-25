@@ -8,10 +8,10 @@
 use isonomic_client::ClientError;
 use isonomic_proto::manifest::ModelAccess;
 use isonomic_proto::models::{
-    Commercial, GetMaker, LicenceTerms, Link, LogoPermission, Maker, MakerLogo,
+    Commercial, GetMaker, LicenceTerms, Link, LogoPermission, Maker, MakerLogo, ModelFacts,
 };
 use isonomic_proto::{Call, Capabilities, ErrorCode, Manifest};
-use isonomic_testkit::{CatalogueFacts, TestEngine};
+use isonomic_testkit::TestEngine;
 use serde_json::Value;
 
 /// The `result` or `error` of the frozen fixture response with this id.
@@ -38,12 +38,12 @@ fn test_lab() -> Maker {
     maker
 }
 
-fn chat_facts() -> CatalogueFacts {
+fn chat_facts() -> ModelFacts {
     let mut terms = LicenceTerms::new("Test License", Commercial::Limits);
     terms.url = Some("https://licences.example/test".into());
     terms.conditions = Some("Name the model in what you publish.".into());
     terms.excluded_regions = vec!["Nowhere Land".into()];
-    CatalogueFacts {
+    ModelFacts {
         kind: Some("text".into()),
         jobs: vec!["chat".into()],
         maker: Some("test-lab".into()),
@@ -82,9 +82,7 @@ async fn the_catalogue_carries_the_facts_set_and_nothing_else() {
     }
     let embed = &entries[1];
     assert_eq!(embed.detail.info.id, "embed-small");
-    assert!(embed.kind.is_none() && embed.jobs.is_empty() && embed.maker.is_none());
-    assert!(embed.links.is_empty() && embed.licence_terms.is_none());
-    assert!(embed.languages.is_empty() && embed.released.is_none());
+    assert_eq!(embed.facts, ModelFacts::default());
 }
 
 #[tokio::test]
