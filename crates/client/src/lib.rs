@@ -31,6 +31,7 @@ mod account;
 mod actor;
 mod agent;
 mod agents;
+mod backup;
 mod blobs;
 mod connections;
 mod events;
@@ -123,6 +124,7 @@ pub enum ClientError {
 pub use account::AccountCalls;
 pub use agent::Agent;
 pub use agents::{Agents, SessionStream, SessionUpdate};
+pub use backup::BackupCalls;
 pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
