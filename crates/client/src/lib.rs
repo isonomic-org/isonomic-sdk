@@ -305,8 +305,8 @@ impl Client {
 
     /// The same connection, with every call made through the returned
     /// handle (and the interfaces and app clients taken from it) waiting
-    /// `timeout` for a reply instead of `Options::call_timeout`, the long
-    /// calls of [`waits_long`] included; `None` for no limit. For a call
+    /// `timeout` for a reply instead of `Options::call_timeout` and
+    /// `service_call_timeout`, the long calls of [`waits_long`] included; `None` for no limit. For a call
     /// known to take long, such as a large query.
     pub fn with_call_timeout(&self, timeout: Option<Duration>) -> Self {
         Self {

@@ -7,7 +7,7 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 **Client only; no wire change.** A call whose answer waits on a service over the network now waits `Options::service_call_timeout` (new; `SERVICE_CALL_TIMEOUT`, 90 seconds unless set with `with_service_call_timeout`) in place of the 30-second call timeout: the account calls that reach the sign-in service (`proto::account::needs_network`), `models.provider_test`, `models.provider_edit` and `connections.sign_in`. `isonomic_client::reaches_service` names them. The long calls of `waits_long` still have no limit, and a handle's `with_call_timeout` still sets every call.
 
 - **Engine:** nothing. **Window:** nothing, unless it set its own call timeout and wants the sign-in calls longer too.
-- **Breaking for Rust:** `Options` gains a field (it is non-exhaustive: build it with `Options::new`).
+- **Rust:** `Options` gains a field; it is non-exhaustive already, so nothing breaks.
 
 ## Unreleased: a wallet account adds an email (#195)
 
