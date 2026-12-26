@@ -44,6 +44,10 @@ pub async fn round_trip(target: Target) -> Outcome {
         .set("Conformance", json(serde_json::json!(1)))
         .await;
     refused(upper, ErrorCode::BadRequest, "a key with a capital")?;
+    let reserved = settings
+        .set("workspace.conformance", json(serde_json::json!(1)))
+        .await;
+    refused(reserved, ErrorCode::BadRequest, "a key under workspace.")?;
     let big = json(serde_json::json!("x".repeat(MAX_VALUE_BYTES + 1)));
     refused(
         settings.set(key, big).await,
