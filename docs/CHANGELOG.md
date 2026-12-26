@@ -8,6 +8,13 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 - **Engine:** pass `backup.saved`; run the `sign_in` group in its own tests against its test sign-in program, reading codes from the mailbox file. **Window:** nothing.
 
+## Unreleased: calls that reach a service wait 90 seconds
+
+**Client only; no wire change.** A call whose answer waits on a service over the network now waits `Options::service_call_timeout` (new; `SERVICE_CALL_TIMEOUT`, 90 seconds unless set with `with_service_call_timeout`) in place of the 30-second call timeout: the account calls that reach the sign-in service (`proto::account::needs_network`), `models.provider_test`, `models.provider_edit` and `connections.sign_in`. `isonomic_client::reaches_service` names them. The long calls of `waits_long` still have no limit, and a handle's `with_call_timeout` still sets every call.
+
+- **Engine:** nothing. **Window:** nothing, unless it set its own call timeout and wants the sign-in calls longer too.
+- **Rust:** `Options` gains a field; it is non-exhaustive already, so nothing breaks.
+
 ## Unreleased: a wallet account adds an email (#195)
 
 **Wire, additive.** Two shell-only `account` calls let an account with no email add one, with the code step of signing in (`docs/interfaces/account.md`, "Adding an email"): `account.email_add_begin { email }` answers `challenge`, and `account.email_add_finish { challenge, code }` answers `sign_in_methods` with the `email` and `managed: true`, then an `account_change` with `method_changed`. A local computer, an account that has an email, or an email with an account of its own is `account_refused`. Both need the network (`proto::account::needs_network`) and are checked first (`proto::account::check`). No new error codes. Fixture lines 760 to 764 in `account.jsonl`. Client: `AccountCalls::email_add_begin`, `email_add_finish`. Test engine: the added email reaches the account's record, as a linked wallet does. Conformance: `account.checked` also refuses a malformed email to add. Signing out ends the challenges the account opened (change, add, close) in the test engine, as an engine must. The account document's "Not on the wire yet" now lists only unlinking a wallet: linking is `wallet_pair_begin { purpose: link }`.
@@ -49,33 +56,4 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 - **Window:** draw pages from `Registration::page_data()` and reach values with `settings::named`; ask an act's question, then call `run_act`; leave out `Unknown` rows. **Apps:** build rows with the constructors; move any `.check` on a page setting to a range, choices or a text limit. **Engine:** nothing.
 - **Breaking for Rust:** `Row` and each of its kinds are non-exhaustive, so build rows with the constructors; `Row::Act` gains `ask`; `AnySetting` gains `was` and `checked`; `PageData::from_json` returns `PageError`. New page problems: `HiddenCheck`, `BadRange`, `SharedOldKey`, `BadActId`.
 
-## Unreleased: apps hand over their settings page
-
-**App crate only; no wire change.** New module `isonomic_app::settings` (step S1 of the settings design, with the page): `Setting<T>`, one constant per setting (key, scope, default, title, help, search words, old keys, check, range); `choices!`; the value types (`bool`, `f64`, `String`, `Option<String>`, `Time`); one live slot per setting (`get` while drawing redraws only the views that read it, `set` shows at once, one write per key in flight, a refusal puts the old value back with `failed`); the `Keeper` trait with `LocalKeeper` over `SettingsStore` and `ScriptedKeeper` for tests; `init`, `add`, `changed`, `started`. The page as plain data: `Page`, `Group`, `Row` (switch, choice, time, amount, text, model, list, with, link, act), `Shared`, `ModelKind`, `ChoiceStyle`, `Choice`; `settings::check` and `PageProblem`. `App` gains `settings()`, `all_settings()`, `options`, `run_act` and `row_note(id, cx)`, each with a default, so no app breaks. `Registration::settings`, `all_settings`, `add_settings`; `LoadedApp::options`, `run_act`, `row_note`. `WindowRequest::open_own_settings()` (`OpenSettings { page: "app" }`, `OWN_PAGE`) is the asking app's page; `allowed()` refuses a page key with `/` or `.`. `Setting`, `Page` and `Group` are non-exhaustive: make them with `new` and the builders. Calling `init` again swaps the keeper and keeps the slots. `testing::check_page::<A>()`; `TestHost::open` starts the slots over its store. `docs/guide/app-settings.md`. The engine keeper and the old `SettingsStore`'s removal are later steps.
-
-- **Window:** draw the Apps section and each app's page from `Registration::settings`, start the slots with `LocalKeeper` over its store and `add_settings` per app, route lists, acts and notes to the built app, and open the asking app's page for `OpenSettings { page: "app" }`. **Chat, Agent:** define constants with `.scope(<manifest id>)`, return `settings()` and `all_settings()`, call `check_page` in tests.
-
-## Unreleased: signing out of the only computer needs no recovery kit
-
-**Rule change, no new shape.** `account.sign_out` is no longer refused on the only computer of an account whose recovery kit was never saved: the kit is not shown any more, and an email account signs in again with its email (a wallet account with its wallet, as before). The test engine follows; `docs/interfaces/account.md` is corrected, and fixture id 756 stays frozen as a shape only.
-
-- **Engine:** drop the "save your recovery kit first" refusal on `sign_out`. **Window:** no kit step before signing out.
-## Unreleased: open links and Settings pages, save and open files through the window
-
-**App crate only; no wire change.** `WindowRequest` gains `OpenLink { url }`, `OpenSettings { page }`, `SaveFile(SaveFile)` and `OpenFiles(OpenFiles)`; `App::files_opened(tag, files, cx)` (default does nothing) takes what the person picked, as `Vec<OpenedFile>`, routed by `LoadedApp::files_opened`; `MAX_OPENED_FILE` (256 MiB). `OpenLink` takes only `isonomic://` links. `docs/guide/window-requests.md`.
-
-- **Window:** route `OpenLink` as a search hit's link; open the Settings page named; show the save and open dialogs and write or read the bytes, then call `LoadedApp::files_opened` (an empty list on cancel). Answer `false` for a kind it does not handle yet. **Design:** Export with `SaveFile`, Import with `OpenFiles`. **Voice:** `OpenSettings { page: "voice" }`.
-
-## Unreleased: apps answer and skip plain questions with the person's token
-
-**App crate only; no wire change.** `AppContext::question_user_action(session, question)` asks the window for the person's token to answer or skip an open question (`ask_user`), for `AnswerQuestion::user_action`; the engine refuses `questions.answer` without one, skips included. `UserActionSource::question_action` has a default that answers `Unavailable`; `ShellUserActions` mints with the shell's `questions.user_action`, and the test host mints under its usual input policy.
-
-- **Window:** nothing to change if it uses `ShellUserActions`; a custom source implements `question_action`. **Chat:** ask from the answer and skip handlers, and send the token on `answer`.
-
-## Unreleased: signing in on the sign-in page, by email or with a wallet; the passkey read (#169)
-
-**Wire, additive.** Four shell-only calls (`docs/interfaces/account.md`): `account.sign_in_begin { method }` (`email` or `wallet`) answers `sign_in_page { session, url, code, expires_at }`, the page the window opens in the person's browser and the code it shows beside it; `account.sign_in_finish { session }` waits until the person finishes there and answers `signed_in { account, method, wallet, email? }`; `account.sign_in_cancel { session }` answers `done` and ends a waiting finish; `account.passkey` answers `passkey { set_up, added? }`, read only: a passkey never makes an account. The account's address and the wallet's address are separate fields (the same today). New error code `sign_in_declined`; an older client decodes it as `unrecognized`. `proto::account` gains the `sign_in` module (`SignInMethod`, `SignInBegin`, `SignInPage`, `SignInSession`, `SignedIn`, `GetPasskey`, `Passkey`), `check_session`, and `sign_in_begin` and `sign_in_finish` in `needs_network`. Fixture lines 840 to 849 in `account.jsonl`. Client: `AccountCalls::sign_in_begin`, `sign_in_finish` (no call timeout: `waits_long`), `sign_in_cancel` and `passkey`. Test engine: a scripted sign-in page (`PAGE_EMAIL`, `EMAIL_WALLET`, `WALLET_ADDRESS`, `PAGE_CODE`, `SIGN_IN_PAGE_URL`; `FakeAccount::hold_pages`, `open_pages`, `finish_page`, `decline_page`, `expire_page`, `set_page_email`, `set_page_wallet`, `existing_wallet`, `set_passkey`). Conformance: `account.checked` also refuses an empty session.
-
-- **Engine:** answer the four calls through the sign-in service, `sign_in_finish` once the page ends or by `expires_at`; treat a connection that drops while its finish waits as a cancel (nothing signs in); check the remote switch and the service again when the page ends (`remote_disabled`, `service_unreachable`); answer one finish per page, and `code_expired` after that; apply the join rule to an account that already has computers; send `account_change` (`signed_in`); keep the passkey state from the service for the offline read. Until then, `unknown_method`. **Window:** one sign-in step that opens the page and shows its code, then the optional passkey step and its Settings row, reading `account.passkey`.
-
-Earlier entries: `docs/CHANGELOG-archive-9.md`.
+Earlier entries: `docs/CHANGELOG-archive-10.md`.
