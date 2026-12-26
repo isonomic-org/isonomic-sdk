@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: a backup save round trip and an email sign-in round trip in conformance
+
+**Conformance only; no wire change.** `backup.saved` saves to a scratch folder: `backup.now` answers the snapshot, `backup.get` keeps it as `last`, the folder lists it first, and its restore is fetched then cancelled (or `backup_not_fresh` on a Capsule that holds data). It leaves the deleted scratch folder as the destination, not automatic. A new group runs apart: `run_sign_in(connector, service)` with the caller's `TestSignIn` (`code`, `allow_resend`), one check `sign_in.email_round_trip`: a new email makes an `email` account at this computer's address, and after a sign-out the same email brings this computer back to it (`docs/conformance-sign-in.md`). `SIGN_IN_EMAIL`, `SIGN_IN_LIMIT`. The engine endpoint section moves to `docs/conformance-endpoints.md`.
+
+- **Engine:** pass `backup.saved`; run the `sign_in` group in its own tests against its test sign-in program, reading codes from the mailbox file. **Window:** nothing.
+
 ## Unreleased: a wallet account adds an email (#195)
 
 **Wire, additive.** Two shell-only `account` calls let an account with no email add one, with the code step of signing in (`docs/interfaces/account.md`, "Adding an email"): `account.email_add_begin { email }` answers `challenge`, and `account.email_add_finish { challenge, code }` answers `sign_in_methods` with the `email` and `managed: true`, then an `account_change` with `method_changed`. A local computer, an account that has an email, or an email with an account of its own is `account_refused`. Both need the network (`proto::account::needs_network`) and are checked first (`proto::account::check`). No new error codes. Fixture lines 760 to 764 in `account.jsonl`. Client: `AccountCalls::email_add_begin`, `email_add_finish`. Test engine: the added email reaches the account's record, as a linked wallet does. Conformance: `account.checked` also refuses a malformed email to add. Signing out ends the challenges the account opened (change, add, close) in the test engine, as an engine must. The account document's "Not on the wire yet" now lists only unlinking a wallet: linking is `wallet_pair_begin { purpose: link }`.
