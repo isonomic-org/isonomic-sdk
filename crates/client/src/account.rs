@@ -7,9 +7,10 @@
 
 use isonomic_proto::account::{
     Account, AccountChange, AddDeviceFinish, Challenge, CloseFinish, Device, EmailBegin,
-    EmailChangeFinish, EmailFinish, EmailStrict, EmailVerified, EmailVerify, OneTimeCode, Passkey,
+    EmailChangeFinish, EmailFinish, EmailStrict, EmailVerified, EmailVerify, OneTimeCode,
+    PairingBegin, PairingPurpose, PairingSession, PairingStatus, PairingStep, Passkey,
     RemoveDevice, RenameDevice, SignInBegin, SignInMethod, SignInMethods, SignInPage,
-    SignInSession, SignOut, SignedIn,
+    SignInSession, SignOut, SignedIn, WalletCreate, WalletPairing,
 };
 use isonomic_proto::{Call, Reply};
 use tokio::sync::watch;
@@ -225,6 +226,50 @@ impl AccountCalls {
     /// on the sign-in page; it never makes an account.
     pub async fn passkey(&self) -> Result<Passkey, ClientError> {
         expect!(self, Call::AccountPasskey(Default::default()), Reply::Passkey(p) => p)
+    }
+
+    /// Make the person's account as Isonomic's built-in wallet, signed for
+    /// by this computer's own key. It needs a way back: an email challenge
+    /// `email_verify` answered `new` for, or `kit_confirmed` once the
+    /// person confirmed saving the recovery kit.
+    pub async fn wallet_create(&self, create: WalletCreate) -> Result<Account, ClientError> {
+        let call = Call::AccountWalletCreate(create);
+        expect!(self, call, Reply::Account(a) => a)
+    }
+
+    /// Pair a phone wallet: draw the answer's `uri` as a QR code, then
+    /// follow [`wallet_pair_status`](Self::wallet_pair_status).
+    pub async fn wallet_pair_begin(
+        &self,
+        purpose: PairingPurpose,
+    ) -> Result<WalletPairing, ClientError> {
+        let call = Call::AccountWalletPairBegin(PairingBegin { purpose });
+        expect!(self, call, Reply::WalletPairing(p) => p)
+    }
+
+    /// A pairing's state: the latest now with `after: None`, otherwise
+    /// step `after + 1` (or the last, if the pairing ends first), waited
+    /// for with no call timeout unless the handle sets one. Pass each
+    /// answer's `step` as the next `after` until the state has
+    /// [`ended`](isonomic_proto::account::PairingState::ended).
+    pub async fn wallet_pair_status(
+        &self,
+        session: &str,
+        after: Option<u32>,
+    ) -> Result<PairingStep, ClientError> {
+        let call = Call::AccountWalletPairStatus(PairingStatus {
+            session: session.into(),
+            after,
+        });
+        expect!(self, call, Reply::PairingStep(w) => w)
+    }
+
+    /// End a pairing: a waiting status answers `declined`.
+    pub async fn wallet_pair_cancel(&self, session: &str) -> Result<(), ClientError> {
+        let call = Call::AccountWalletPairCancel(PairingSession {
+            session: session.into(),
+        });
+        expect!(self, call, Reply::Done {} => ())
     }
 
     /// The latest `account_change` event since this client connected:

@@ -153,7 +153,8 @@ pub struct GrantPermission {
     pub expires_at: Option<u64>,
 }
 
-/// Params of `permissions.list`. An app's `{}` means its own; the shell
+/// Params of `permissions.list`: an app's linked folders, kit switches and
+/// remembered approvals. An app's `{}` means its own; the shell
 /// must name the app.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListPermissions {
@@ -202,7 +203,8 @@ impl Asked {
     }
 }
 
-/// Params of `permissions.request`. Needs a user-action token; the window
+/// Params of `permissions.request`: an app asks the window for the folder
+/// picker or a kit's first question. Needs a user-action token; the window
 /// decides what to show. `Debug` never prints the token: `user_action` is a
 /// [`crate::agents::UserActionToken`], whose `Debug` hides it; keep that type
 /// if the field changes.

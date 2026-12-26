@@ -98,7 +98,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `settings.scoped` | Keep an app's key in its own scope, with no capability; never show it to another app; refuse an app naming another app's scope with `capability_denied`; let the shell read it by naming the app, and keep it out of the window's own |
 | `settings.subscribe` | Answer `settings.subscribe` with the scope as it is, then deliver the shell's change and removal of the app's key to the app's stream, in order, the removal with no value |
 | `account.local` | Answer `account.get` with a non-blank address and kind `local` on a test engine nobody signed in to, and list exactly one computer as this one |
-| `account.checked` | Refuse a malformed email, a code that is not six digits and a blank computer name with `bad_request`, whatever "Only this device" is set to and whether the sign-in service is reachable |
+| `account.checked` | Refuse a malformed email, a code that is not six digits, a blank computer name, an empty sign-in or pairing session and a built-in wallet with neither an email nor the recovery kit with `bad_request`, whatever "Only this device" is set to and whether the sign-in service is reachable |
 | `agent.main_channel` | List exactly one `main` channel, first and not archived; list the same on a second call and to an app with the `agent` capability; refuse an app without it (`capability_denied`) |
 | `agent.messages` | Page the main channel: at most `limit` messages, oldest first, all of that place; an `earlier` page repeats none; an unknown thread is `not_found` |
 | `backup.state` | Answer `backup.get` and a `backup.configure {}` that changes nothing with the same backup |

@@ -67,7 +67,9 @@ pub struct ModelUsage {
     pub cached_input_tokens: u64,
 }
 
-/// Params of `models.remote`: turn every remote model on or off.
+/// Params of `models.remote`, shell only: turn every remote model on or
+/// off. Turning them off ends each remote stream with a last chunk,
+/// `stop: cancelled`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetRemote {
     pub on: bool,

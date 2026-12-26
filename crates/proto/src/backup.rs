@@ -195,6 +195,8 @@ pub struct Snapshots {
 }
 
 /// Params of `backup.restore`: one snapshot from `backup.snapshots`.
+/// Answered when the snapshot is fetched; the engine's next start puts it
+/// in place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Restore {
     pub folder: String,

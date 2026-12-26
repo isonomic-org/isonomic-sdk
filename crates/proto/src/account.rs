@@ -11,7 +11,8 @@
 //! computer joins the account the email already has.
 //!
 //! Signing in on Isonomic's sign-in page, by email or with a wallet, is
-//! [`sign_in`]: `sign_in_begin`, then `sign_in_finish`.
+//! [`sign_in`]: `sign_in_begin`, then `sign_in_finish`. Signing in with
+//! the built-in wallet or a phone wallet, with no browser, is [`wallet`].
 //!
 //! The email flow is a one-time code: `email_begin` sends it,
 //! `email_verify` checks it and says whether the email has an account,
@@ -32,9 +33,14 @@ use serde::{Deserialize, Serialize};
 use crate::{Call, ErrorCode, WireError};
 
 pub mod sign_in;
+pub mod wallet;
 
 pub use sign_in::{
     GetPasskey, Passkey, SignInBegin, SignInMethod, SignInPage, SignInSession, SignedIn,
+};
+pub use wallet::{
+    PairingBegin, PairingPurpose, PairingSession, PairingState, PairingStatus, PairingStep,
+    WalletCreate, WalletPairing,
 };
 
 /// How the account came to be.
@@ -48,6 +54,8 @@ pub enum AccountKind {
     Email,
     /// The account lives at a wallet's address.
     Wallet,
+    /// Isonomic's built-in wallet: this computer's own key signs for it.
+    IsonomicWallet,
     #[serde(other)]
     Unrecognized,
 }
@@ -437,6 +445,17 @@ pub fn check(call: &Call) -> Result<(), WireError> {
         Call::AccountSignInFinish(page) | Call::AccountSignInCancel(page) => {
             check_session(&page.session)
         }
+        Call::AccountWalletCreate(create) => match &create.email_challenge {
+            Some(challenge) => check_session(challenge),
+            None if create.kit_confirmed => Ok(()),
+            None => Err(bad("the wallet needs an email or the recovery kit")),
+        },
+        Call::AccountWalletPairBegin(begin) => match begin.purpose {
+            PairingPurpose::Unrecognized => Err(bad("not a pairing this engine knows")),
+            _ => Ok(()),
+        },
+        Call::AccountWalletPairStatus(status) => check_session(&status.session),
+        Call::AccountWalletPairCancel(pairing) => check_session(&pairing.session),
         _ => Ok(()),
     }
 }
@@ -444,7 +463,8 @@ pub fn check(call: &Call) -> Result<(), WireError> {
 /// The account calls that reach the network: refused with
 /// `remote_disabled` while "Only this device" is on. Reading the account,
 /// its computers, its methods and its passkey, renaming or removing a
-/// computer, signing out, exporting and cancelling a sign-in work offline:
+/// computer, signing out, exporting, cancelling a sign-in or a pairing,
+/// and making the built-in wallet with the recovery kit alone work offline:
 /// a key change made offline reaches the chain when the computer is next
 /// online.
 pub fn needs_network(call: &Call) -> bool {
@@ -464,7 +484,9 @@ pub fn needs_network(call: &Call) -> bool {
             | Call::AccountCloseFinish(_)
             | Call::AccountSignInBegin(_)
             | Call::AccountSignInFinish(_)
-    )
+            | Call::AccountWalletPairBegin(_)
+            | Call::AccountWalletPairStatus(_)
+    ) || matches!(call, Call::AccountWalletCreate(c) if c.email_challenge.is_some())
 }
 
 #[cfg(test)]

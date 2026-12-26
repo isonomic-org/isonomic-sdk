@@ -241,6 +241,10 @@ pub enum Reply {
     SignedIn(account::SignedIn),
     /// Answer to `account.passkey`.
     Passkey(account::Passkey),
+    /// Answer to `account.wallet_pair_begin`.
+    WalletPairing(account::WalletPairing),
+    /// Answer to `account.wallet_pair_status`.
+    PairingStep(account::PairingStep),
     /// Answer to `agent.channels`: main first, then the rest by when they
     /// were made.
     AgentChannels(Vec<agent::Channel>),

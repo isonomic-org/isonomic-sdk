@@ -194,7 +194,8 @@ pub struct AddConnection {
     pub secret: Option<ConnectionSecret>,
 }
 
-/// Params of `connections.sign_in`.
+/// Params of `connections.sign_in`, shell only: start a server's browser
+/// sign-in. The outcome arrives as a `connection` event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignIn {
     pub id: String,

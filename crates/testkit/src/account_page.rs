@@ -12,21 +12,22 @@
 //! called after `expires_at` answers `code_expired`). A first sign-in
 //! makes the account at the wallet's address with this computer in it.
 //! Signing in to an account that already has computers follows the join
-//! rule of `account_email::join`.
+//! rule of `AccountState::sign_in_at`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use isonomic_proto::account::{
-    Account, AccountKind, Anchor, ChangeKind, Passkey, SignInMethod, SignInMethods, SignInPage,
-    SignedIn,
+    AccountKind, ChangeKind, Passkey, SignInBegin, SignInMethod, SignInPage, SignedIn,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
-use crate::account::{refused, tell, AccountState, FakeAccount};
-use crate::account_email::Remote;
-use crate::conn::{failure, result, Conn};
+use crate::account::{
+    refused, tell, unreachable_service, AccountState, FakeAccount, SignInAt, ALREADY_IN,
+};
+use crate::conn::failure;
+use crate::waiting::reply_when_or;
 use crate::State;
 
 /// The email the page signs in with, unless a test sets another.
@@ -70,11 +71,6 @@ pub(crate) struct Pages {
     passkey: Option<u64>,
 }
 
-fn unreachable_service() -> WireError {
-    let message = "Isonomic's sign-in service could not be reached. Nothing changed.";
-    WireError::new(ErrorCode::ServiceUnreachable, message)
-}
-
 fn expired() -> WireError {
     WireError::new(
         ErrorCode::CodeExpired,
@@ -82,98 +78,80 @@ fn expired() -> WireError {
     )
 }
 
-/// Answer `sign_in_begin`, `sign_in_cancel` and `passkey`.
-pub(crate) fn answer(account: &mut AccountState, call: Call) -> Result<Reply, WireError> {
-    match call {
-        Call::AccountSignInBegin(begin) => {
-            if !account.service.reachable {
-                return Err(unreachable_service());
-            }
-            if account.account.signed_in() {
-                return Err(refused("This computer is already signed in."));
-            }
-            let session = account.mint("si");
-            let expires_at = account.now + 600;
-            let outcome = match account.pages.held {
-                true => Outcome::Open,
-                false => Outcome::Finished,
-            };
-            let page = Page {
-                method: begin.method,
-                expires_at,
-                outcome: watch::channel(outcome).0,
-            };
-            account.pages.open.insert(session.clone(), page);
-            Ok(Reply::SignInPage(SignInPage {
-                url: SIGN_IN_PAGE_URL.into(),
-                session,
-                code: PAGE_CODE.into(),
-                expires_at,
-            }))
-        }
-        Call::AccountSignInCancel(cancel) => {
-            if let Some(page) = account.pages.open.remove(&cancel.session) {
-                page.outcome.send_replace(Outcome::Cancelled);
-            }
-            Ok(Reply::Done {})
-        }
-        Call::AccountPasskey(_) => {
-            let added = account
-                .pages
-                .passkey
-                .filter(|_| account.account.signed_in());
-            Ok(Reply::Passkey(Passkey {
-                set_up: added.is_some(),
-                added,
-            }))
-        }
-        other => Err(WireError::new(
-            ErrorCode::UnknownMethod,
-            format!("{} is not an account method", other.method()),
-        )),
+/// `sign_in_begin`: open a page.
+pub(crate) fn begin(account: &mut AccountState, begin: SignInBegin) -> Result<Reply, WireError> {
+    if !account.service.reachable {
+        return Err(unreachable_service());
     }
+    if account.account.signed_in() {
+        return Err(refused(ALREADY_IN));
+    }
+    let session = account.mint("si");
+    let expires_at = account.now + 600;
+    let outcome = match account.pages.held {
+        true => Outcome::Open,
+        false => Outcome::Finished,
+    };
+    let page = Page {
+        method: begin.method,
+        expires_at,
+        outcome: watch::channel(outcome).0,
+    };
+    account.pages.open.insert(session.clone(), page);
+    Ok(Reply::SignInPage(SignInPage {
+        url: SIGN_IN_PAGE_URL.into(),
+        session,
+        code: PAGE_CODE.into(),
+        expires_at,
+    }))
 }
 
-/// Answer an `account.*` call: `sign_in_finish` from a task of its own
-/// once its page ends, every other call here and now.
-pub(crate) async fn dispatch(
+/// `sign_in_cancel`: a waiting finish answers `sign_in_declined`.
+pub(crate) fn cancel(account: &mut AccountState, session: &str) -> Reply {
+    if let Some(page) = account.pages.open.remove(session) {
+        page.outcome.send_replace(Outcome::Cancelled);
+    }
+    Reply::Done {}
+}
+
+/// `passkey`, read only while signed in.
+pub(crate) fn passkey(account: &AccountState) -> Reply {
+    let added = account
+        .pages
+        .passkey
+        .filter(|_| account.account.signed_in());
+    Reply::Passkey(Passkey {
+        set_up: added.is_some(),
+        added,
+    })
+}
+
+/// `sign_in_finish`: answered from a task of its own once the page ends.
+/// A connection that drops gives the sign-in up, as a cancel: one finish
+/// waits per page.
+pub(crate) fn finish(
     state: &Arc<State>,
-    conn: &mut Conn,
+    out: mpsc::Sender<ServerMessage>,
     id: u64,
-    call: Call,
+    call: &Call,
+    session: String,
 ) -> Option<ServerMessage> {
-    let Call::AccountSignInFinish(finish) = &call else {
-        return Some(match crate::account::answer(state, call) {
-            Ok(reply) => result(id, reply),
-            Err(error) => failure(id, error),
-        });
-    };
-    let session = finish.session.clone();
-    let mut outcome = match watch_page(state, &call, &session) {
+    let outcome = match watch_page(state, call, &session) {
         Ok(outcome) => outcome,
         Err(error) => return Some(failure(id, error)),
     };
-    let (state, out) = (Arc::clone(state), conn.out.clone());
-    tokio::spawn(async move {
-        // A connection that drops gives the sign-in up: a cancel.
-        let ended = tokio::select! {
-            ended = outcome.wait_for(|o| *o != Outcome::Open) => {
-                ended.map(|o| *o).unwrap_or(Outcome::Cancelled)
-            }
-            () = out.closed() => Outcome::Cancelled,
-        };
-        // Best effort: the connection may still close between this check
-        // and the reply. One finish waits per page; a dropped one ends it.
-        if out.is_closed() {
-            state.account.lock().unwrap().pages.open.remove(&session);
-            return;
-        }
-        let reply = match complete(&state, &session, ended) {
-            Ok(reply) => result(id, reply),
-            Err(error) => failure(id, error),
-        };
-        let _ = out.send(reply).await;
-    });
+    let (answering, dropping) = (Arc::clone(state), Arc::clone(state));
+    let gone = session.clone();
+    reply_when_or(
+        out,
+        id,
+        outcome,
+        |o| (*o != Outcome::Open).then_some(*o),
+        move |ended| complete(&answering, &session, ended.unwrap_or(Outcome::Cancelled)),
+        move || {
+            dropping.account.lock().unwrap().pages.open.remove(&gone);
+        },
+    );
     None
 }
 
@@ -220,9 +198,6 @@ fn complete(state: &State, session: &str, ended: Outcome) -> Result<Reply, WireE
     if !account.service.reachable {
         return Err(unreachable_service());
     }
-    if account.account.signed_in() {
-        return Err(refused("This computer is already signed in."));
-    }
     let pages = &account.pages;
     let (email, wallet) = match method {
         SignInMethod::Email => {
@@ -234,54 +209,16 @@ fn complete(state: &State, session: &str, ended: Outcome) -> Result<Reply, WireE
         }
         _ => (None, pages.wallet.clone().unwrap_or(WALLET_ADDRESS.into())),
     };
-    let key = email.clone().unwrap_or_else(|| wallet.clone());
     let kind = match method {
         SignInMethod::Email => AccountKind::Email,
         _ => AccountKind::Wallet,
     };
-    let this: Vec<_> = account.devices.iter().filter(|d| d.this).cloned().collect();
-    let now = account.now;
-    let remote = account
-        .service
-        .accounts
-        .entry(key)
-        .or_insert_with(|| Remote {
-            address: wallet.clone(),
-            created: now,
-            strict: false,
-            devices: Vec::new(),
-        });
-    let joining = !remote.devices.is_empty();
-    if joining && in_use {
-        return Err(refused(
-            "This computer has apps and chats under its own identity. Joining another account with them is not available yet.",
-        ));
-    }
-    if joining && remote.strict && kind == AccountKind::Email {
-        return Err(refused(
-            "This account asks for approval from one of its computers, or its recovery kit.",
-        ));
-    }
-    let mut devices = this.clone();
-    devices.extend(remote.devices.iter().cloned());
-    remote.devices.extend(this);
-    account.account = Account {
-        address: remote.address.clone(),
+    let at = SignInAt {
+        wallet: wallet.clone(),
         kind,
-        deployed: joining,
-        anchor: match joining {
-            true => Anchor::Checking,
-            false => Anchor::NotAnchored,
-        },
-        created: remote.created,
-    };
-    account.methods = SignInMethods {
         email: email.clone(),
-        wallet: Some(wallet.clone()),
-        managed: kind == AccountKind::Email,
-        strict: remote.strict,
     };
-    account.devices = devices;
+    account.sign_in_at(at, in_use).map_err(refused)?;
     tell(state, ChangeKind::SignedIn, None, &account.account);
     Ok(Reply::SignedIn(SignedIn {
         account: account.account.clone(),
