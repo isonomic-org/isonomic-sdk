@@ -27,6 +27,16 @@
 //! watch do not, so they can be awaited from any executor, including a UI
 //! framework's own.
 
+/// Await a call's reply and take the one reply it should be.
+macro_rules! expect {
+    ($reply:expr, $pattern:pat => $out:expr) => {
+        match $reply.await? {
+            $pattern => Ok($out),
+            _ => Err($crate::ClientError::UnexpectedReply),
+        }
+    };
+}
+
 mod account;
 mod actor;
 mod agent;
@@ -47,6 +57,7 @@ mod settings;
 mod skills;
 mod sql;
 mod transport;
+mod wallet;
 
 use std::future::Future;
 use std::io;
@@ -142,6 +153,7 @@ pub use sql::{LiveQuery, Sql};
 pub use transport::pipe_connector;
 #[cfg(unix)]
 pub use transport::unix_connector;
+pub use wallet::{WalletAsks, WalletCalls};
 
 pub(crate) struct Request {
     pub(crate) token: Option<Token>,

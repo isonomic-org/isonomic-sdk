@@ -55,6 +55,8 @@ mod status;
 mod system;
 mod user_actions;
 mod waiting;
+mod wallet;
+mod wallet_fake;
 
 pub use account::{FakeAccount, CODE as ACCOUNT_CODE, LOCAL_ADDRESS, PAIRING_CODE};
 pub use account_page::*;
@@ -80,6 +82,8 @@ pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTOR
 pub use settings::FakeSettings;
 pub use skills::FakeSkills;
 pub use sql::{FakeSql, SqlCall};
+pub use wallet::{native, summary as wallet_summary, FEE, NATIVE, NATIVE_DECIMALS};
+pub use wallet_fake::FakeWallet;
 
 use std::collections::HashMap;
 use std::io;
@@ -155,6 +159,8 @@ pub(crate) struct State {
     pub(crate) settings: Mutex<settings::SettingsState>,
     pub(crate) agent: Mutex<agent::AgentState>,
     pub(crate) backup: backup::Backups,
+    /// Lock its `inner` after `account`.
+    pub(crate) wallet: wallet::Wallets,
     /// Lock it after `identity` and `models`.
     pub(crate) account: Mutex<account::AccountState>,
     /// Account changes and remote switch turns, for shell status
@@ -262,6 +268,7 @@ impl TestEngine {
                 settings: Mutex::default(),
                 agent: Mutex::default(),
                 backup: Default::default(),
+                wallet: Default::default(),
                 account: Mutex::default(),
                 account_changes: broadcast::channel(64).0,
                 remote_changes: broadcast::channel(64).0,

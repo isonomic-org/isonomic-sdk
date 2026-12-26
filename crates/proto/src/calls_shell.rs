@@ -11,8 +11,8 @@ impl Call {
     /// or revoking a permission, undoing a change in a linked folder,
     /// approving, switching, pinning or removing a skill or minting its
     /// token, purging an app's sessions (which also clears the app's usage
-    /// meter and the record of what it did), and the person's memory export
-    /// and switches.
+    /// meter and the record of what it did), the person's memory export
+    /// and switches, and every wallet call but asking and its answer.
     pub fn window_only(&self) -> bool {
         self.installs_models()
             || matches!(
@@ -33,6 +33,11 @@ impl Call {
                     | Call::SkillsRemove(_)
                     | Call::SkillsUserAction(_)
                     | Call::FilesUndo(_)
+                    | Call::WalletGet(_)
+                    | Call::WalletPending(_)
+                    | Call::WalletApprove(_)
+                    | Call::WalletDecline(_)
+                    | Call::WalletActivity(_)
             )
     }
 

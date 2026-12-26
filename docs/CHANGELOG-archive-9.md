@@ -2,6 +2,23 @@
 
 Moved from `docs/CHANGELOG.md` to keep it under the size limit. Newest first. Older still: `docs/CHANGELOG-archive-8.md`.
 
+## Unreleased: typed confirmation, batch approvals and streamed calls
+
+**Wire, additive.** `sessions.create { batch? }`: `true` says the app draws one approval over several calls (a confirmation card), so the engine may ask for consecutive calls to the same tool once; absent or `false` is not written. The harness types at `beefcda` already carry `approval.request`'s `confirm` (`click`, `typed`) and `calls` (the batch), and `live_delta`'s `call` and `tool` with the `tool_input` and new `tool_output` kinds; this documents them (`docs/interfaces/agents-calls.md`) and freezes them in the new fixture file `agents-3.jsonl` (line 360 and four events). The person's token on ask answers and component actions stays `calls.user_action` (#182). Test engine: `batch` reaches the host's session, so batches and typed confirmation come from the host's own policy.
+
+- **Engine:** pass `batch` into the session's components; emit `ModelEvent::ToolInput` where it streams a model. **Window and Chat:** set `batch` where the app draws the confirmation card, draw `confirm: typed` as the typed confirm dialog, and draw a call's input and output from its deltas.
+- **Breaking for Rust:** `CreateSession` has a new field `batch`; a literal built without `..CreateSession::new(..)` needs `batch: false`.
+
+## Unreleased: the person's token on ask answers and component actions (O33), harness at beefcda
+
+**Wire, additive.** New shell-only `calls.user_action { session, call, target: result|action, app? }` answering `user_action { token }`. `tools.result` and `sessions.send` take an optional `user_action`: an answer with values to an open ask call needs a `result` token, and a message holding a component action needs an `action` token; without one the engine answers `missing_user_action` and nothing is taken. Skips, errors and other tools' results need none. Fixture ids 808 to 814 in `agents-2.jsonl`. `docs/interfaces/user-actions.md`.
+
+**Harness pin** moves from `25a19d8` to `beefcda`: the schema now carries typed confirmation and batch approvals, streamed calls, the widget tier (`show_cards`, `show_recommendation`, `ask_review`, found with `find_widget`), and an eighth files kit tool. `components::MAX_ASK_TOOLS` follows the engine's cap, now 5, and `ENTRIES` has the three new components. The engine's host now requires a token on every `questions.answer`; the testkit does too.
+
+**Engine (capsule):** serve `calls.user_action` (shell only, never over the device link) by minting the host's `Target::Result` or `Target::Action` token, and pass `user_action` from `tools.result` and `sessions.send` to the host's `client_tool_result` and `Input`. **Window (desktop):** mint with `calls.user_action` from the person's input on an ask card or a shown component (`ShellUserActions` does it for an app through `AppContext::call_user_action`). **Chat:** send the token on `tools.result` and `send_action`, drop `conversation_sdk::cross`, and say yes to `takes_actions`.
+
+**Breaking for Rust:** `ClientToolResult` and `SendInput` have a new field `user_action`. `UserActionSource` has a new method `call_action` with a default that answers `Unavailable`.
+
 ## Unreleased: scripted settings engines in the test kit
 
 **Test engine only; no wire change.** `TestEngine::fail_next(method, error)`: the next call of that method answers the error and does nothing (queued, one per call). `FakeConnections::hold_sign_ins(bool)` (a sign-in that opens its page and never ends) and `insert(request, state, error)` (a connection as if added earlier). `FakeModels::set_free_disk(Option<u64>)` and `DISK_HEADROOM`: a download that does not fit answers `too_large` with the engine's wording. Docs: the Testing sections of `connections.md` and `models.md`. Nothing for the engine or the window to do on moving `SDK_REF`; the window's settings tests may use them.

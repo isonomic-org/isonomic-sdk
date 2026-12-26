@@ -428,7 +428,7 @@ pub(crate) fn answer(
             for key in email.into_iter().chain(wallet) {
                 account.service.move_key(&key, None);
             }
-            account.go_local();
+            crate::account::leave(state, account);
             tell(state, ChangeKind::Closed, None, &account.account);
             Ok(Reply::Account(account.account.clone()))
         }

@@ -319,6 +319,9 @@ fn route(
                     Event::BackupChange(b) => {
                         watches.shell.backup.send_replace(Some(*b));
                     }
+                    Event::WalletChange(change) => {
+                        watches.shell.wallet.send_replace(Some(change));
+                    }
                     // The engine ended it (it is shutting down, say): no
                     // more changes come on it, so no view claims to know
                     // any more. The next connection subscribes again.

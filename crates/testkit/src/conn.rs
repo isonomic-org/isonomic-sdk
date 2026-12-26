@@ -310,6 +310,9 @@ async fn dispatch(
         Interface::Agent => return Some(respond(id, crate::agent::answer(state, call))),
         Interface::Account => return crate::account::dispatch(state, conn.out.clone(), id, call),
         Interface::Backup => return crate::backup::dispatch(state, conn, id, call).await,
+        Interface::Wallet => {
+            return crate::wallet::dispatch(state, conn.out.clone(), id, app, call)
+        }
         Interface::Files => {
             let reply = files::answer(state, app, call);
             files::sync(state);

@@ -9,7 +9,7 @@ use tokio::sync::watch;
 
 use crate::{
     Agent, Agents, Blobs, Client, ClientError, Events, Files, Live, Memory, Models, Permissions,
-    Settings, Skills, Sql, Subscription,
+    Settings, Skills, Sql, Subscription, WalletAsks,
 };
 
 /// A [`Client`] scoped to one app's capability token. Cheap to clone.
@@ -95,6 +95,12 @@ impl AppClient {
     /// The `agent` interface: needs the `agent` capability.
     pub fn agent(&self) -> Agent {
         Agent::new(self.client.clone(), Some(self.token.clone()))
+    }
+
+    /// The `wallet` interface: asking the person to approve calls on the
+    /// chain. Needs the `wallet` capability.
+    pub fn wallet(&self) -> WalletAsks {
+        WalletAsks::new(self.client.clone(), Some(self.token.clone()))
     }
 
     /// The `sql` interface, in this app's schemas.

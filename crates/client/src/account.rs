@@ -17,13 +17,14 @@ use tokio::sync::watch;
 
 use crate::{Client, ClientError};
 
-/// The latest `account_change`, `remote_state` and `backup_change` events
-/// on the status subscription. Cleared when the connection to the engine
-/// drops.
+/// The latest `account_change`, `remote_state`, `backup_change` and
+/// `wallet_change` events on the status subscription. Cleared when the
+/// connection to the engine drops.
 pub(crate) struct ShellWatches {
     pub(crate) account: watch::Sender<Option<AccountChange>>,
     pub(crate) remote: watch::Sender<Option<bool>>,
     pub(crate) backup: watch::Sender<Option<isonomic_proto::backup::Backup>>,
+    pub(crate) wallet: watch::Sender<Option<isonomic_proto::wallet::WalletChange>>,
 }
 
 impl Default for ShellWatches {
@@ -32,6 +33,7 @@ impl Default for ShellWatches {
             account: watch::channel(None).0,
             remote: watch::channel(None).0,
             backup: watch::channel(None).0,
+            wallet: watch::channel(None).0,
         }
     }
 }
@@ -41,6 +43,7 @@ impl ShellWatches {
         self.account.send_if_modified(|last| last.take().is_some());
         self.remote.send_if_modified(|last| last.take().is_some());
         self.backup.send_if_modified(|last| last.take().is_some());
+        self.wallet.send_if_modified(|last| last.take().is_some());
     }
 }
 
@@ -50,25 +53,16 @@ pub struct AccountCalls {
     client: Client,
 }
 
-macro_rules! expect {
-    ($self:ident, $call:expr, $pattern:pat => $out:expr) => {
-        match $self.client.call($call).await? {
-            $pattern => Ok($out),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    };
-}
-
 impl AccountCalls {
     /// The account: this computer's local identity (kind `local`) until
     /// the person signs in.
     pub async fn get(&self) -> Result<Account, ClientError> {
-        expect!(self, Call::AccountGet(Default::default()), Reply::Account(a) => a)
+        expect!(self.client.call(Call::AccountGet(Default::default())), Reply::Account(a) => a)
     }
 
     /// The computers in the account, this one first.
     pub async fn devices(&self) -> Result<Vec<Device>, ClientError> {
-        expect!(self, Call::AccountDevices(Default::default()), Reply::Devices(d) => d)
+        expect!(self.client.call(Call::AccountDevices(Default::default())), Reply::Devices(d) => d)
     }
 
     /// Take another computer out of the account. This one leaves with
@@ -77,7 +71,7 @@ impl AccountCalls {
         let call = Call::AccountRemoveDevice(RemoveDevice {
             device: device.into(),
         });
-        expect!(self, call, Reply::Devices(d) => d)
+        expect!(self.client.call(call), Reply::Devices(d) => d)
     }
 
     pub async fn rename_device(
@@ -89,24 +83,24 @@ impl AccountCalls {
             device: device.into(),
             name: name.into(),
         });
-        expect!(self, call, Reply::Devices(d) => d)
+        expect!(self.client.call(call), Reply::Devices(d) => d)
     }
 
     /// A pairing code to show, for a computer joining the account to type,
     /// and when it stops working (Unix seconds).
     pub async fn add_device_begin(&self) -> Result<(OneTimeCode, u64), ClientError> {
         let call = Call::AccountAddDeviceBegin(Default::default());
-        expect!(self, call, Reply::Pairing { code, expires_at } => (code, expires_at))
+        expect!(self.client.call(call), Reply::Pairing { code, expires_at } => (code, expires_at))
     }
 
     /// On the joining computer: the code another computer shows.
     pub async fn add_device_finish(&self, code: OneTimeCode) -> Result<Account, ClientError> {
         let call = Call::AccountAddDeviceFinish(AddDeviceFinish { code });
-        expect!(self, call, Reply::Account(a) => a)
+        expect!(self.client.call(call), Reply::Account(a) => a)
     }
 
     pub async fn methods(&self) -> Result<SignInMethods, ClientError> {
-        expect!(self, Call::AccountMethods(Default::default()), Reply::SignInMethods(m) => m)
+        expect!(self.client.call(Call::AccountMethods(Default::default())), Reply::SignInMethods(m) => m)
     }
 
     /// Send a one-time code to `email`.
@@ -114,7 +108,7 @@ impl AccountCalls {
         let call = Call::AccountEmailBegin(EmailBegin {
             email: email.into(),
         });
-        expect!(self, call, Reply::Challenge(c) => c)
+        expect!(self.client.call(call), Reply::Challenge(c) => c)
     }
 
     /// Check the code; the answer says whether the email has an account.
@@ -127,7 +121,7 @@ impl AccountCalls {
             challenge: challenge.into(),
             code,
         });
-        expect!(self, call, Reply::EmailVerified(v) => v)
+        expect!(self.client.call(call), Reply::EmailVerified(v) => v)
     }
 
     /// After `new`: make the account from this computer's identity.
@@ -135,7 +129,7 @@ impl AccountCalls {
         let call = Call::AccountEmailCreate(EmailFinish {
             challenge: challenge.into(),
         });
-        expect!(self, call, Reply::Account(a) => a)
+        expect!(self.client.call(call), Reply::Account(a) => a)
     }
 
     /// After `existing`: bring this computer into the email's account.
@@ -143,7 +137,7 @@ impl AccountCalls {
         let call = Call::AccountEmailJoin(EmailFinish {
             challenge: challenge.into(),
         });
-        expect!(self, call, Reply::Account(a) => a)
+        expect!(self.client.call(call), Reply::Account(a) => a)
     }
 
     /// Send codes to a new address and to the current one.
@@ -151,48 +145,48 @@ impl AccountCalls {
         let call = Call::AccountEmailChangeBegin(EmailBegin {
             email: email.into(),
         });
-        expect!(self, call, Reply::Challenge(c) => c)
+        expect!(self.client.call(call), Reply::Challenge(c) => c)
     }
 
     pub async fn email_change_finish(
         &self,
         finish: EmailChangeFinish,
     ) -> Result<SignInMethods, ClientError> {
-        expect!(self, Call::AccountEmailChangeFinish(finish), Reply::SignInMethods(m) => m)
+        expect!(self.client.call(Call::AccountEmailChangeFinish(finish)), Reply::SignInMethods(m) => m)
     }
 
     pub async fn email_remove(&self) -> Result<SignInMethods, ClientError> {
         let call = Call::AccountEmailRemove(Default::default());
-        expect!(self, call, Reply::SignInMethods(m) => m)
+        expect!(self.client.call(call), Reply::SignInMethods(m) => m)
     }
 
     /// Turn strict mode on or off.
     pub async fn email_strict(&self, on: bool) -> Result<SignInMethods, ClientError> {
         let call = Call::AccountEmailStrict(EmailStrict { on });
-        expect!(self, call, Reply::SignInMethods(m) => m)
+        expect!(self.client.call(call), Reply::SignInMethods(m) => m)
     }
 
     /// This computer leaves the account. Asked of the person each time;
     /// `keep_data: false` deletes everything the engine holds here.
     pub async fn sign_out(&self, keep_data: bool) -> Result<Account, ClientError> {
         let call = Call::AccountSignOut(SignOut { keep_data });
-        expect!(self, call, Reply::Account(a) => a)
+        expect!(self.client.call(call), Reply::Account(a) => a)
     }
 
     /// Start closing the account: an email account is sent a code.
     pub async fn close_begin(&self) -> Result<Challenge, ClientError> {
-        expect!(self, Call::AccountCloseBegin(Default::default()), Reply::Challenge(c) => c)
+        expect!(self.client.call(Call::AccountCloseBegin(Default::default())), Reply::Challenge(c) => c)
     }
 
     pub async fn close_finish(&self, finish: CloseFinish) -> Result<Account, ClientError> {
-        expect!(self, Call::AccountCloseFinish(finish), Reply::Account(a) => a)
+        expect!(self.client.call(Call::AccountCloseFinish(finish)), Reply::Account(a) => a)
     }
 
     /// The account record, its key log and its sign-in methods, as one
     /// file's text to save as given.
     pub async fn export(&self) -> Result<String, ClientError> {
         let call = Call::AccountExport(Default::default());
-        expect!(self, call, Reply::AccountExport { file } => file)
+        expect!(self.client.call(call), Reply::AccountExport { file } => file)
     }
 
     /// Ask for a sign-in page: open its `url` in the person's browser and
@@ -200,7 +194,7 @@ impl AccountCalls {
     /// [`sign_in_finish`](Self::sign_in_finish).
     pub async fn sign_in_begin(&self, method: SignInMethod) -> Result<SignInPage, ClientError> {
         let call = Call::AccountSignInBegin(SignInBegin { method });
-        expect!(self, call, Reply::SignInPage(p) => p)
+        expect!(self.client.call(call), Reply::SignInPage(p) => p)
     }
 
     /// Wait until the person finishes on the page: no call timeout
@@ -211,7 +205,7 @@ impl AccountCalls {
         let call = Call::AccountSignInFinish(SignInSession {
             session: session.into(),
         });
-        expect!(self, call, Reply::SignedIn(s) => s)
+        expect!(self.client.call(call), Reply::SignedIn(s) => s)
     }
 
     /// Stop a sign-in: a waiting `sign_in_finish` answers `sign_in_declined`.
@@ -219,13 +213,13 @@ impl AccountCalls {
         let call = Call::AccountSignInCancel(SignInSession {
             session: session.into(),
         });
-        expect!(self, call, Reply::Done {} => ())
+        expect!(self.client.call(call), Reply::Done {} => ())
     }
 
     /// Whether the person has a passkey for signing in. Added and removed
     /// on the sign-in page; it never makes an account.
     pub async fn passkey(&self) -> Result<Passkey, ClientError> {
-        expect!(self, Call::AccountPasskey(Default::default()), Reply::Passkey(p) => p)
+        expect!(self.client.call(Call::AccountPasskey(Default::default())), Reply::Passkey(p) => p)
     }
 
     /// Make the person's account as Isonomic's built-in wallet, signed for
@@ -234,7 +228,7 @@ impl AccountCalls {
     /// person confirmed saving the recovery kit.
     pub async fn wallet_create(&self, create: WalletCreate) -> Result<Account, ClientError> {
         let call = Call::AccountWalletCreate(create);
-        expect!(self, call, Reply::Account(a) => a)
+        expect!(self.client.call(call), Reply::Account(a) => a)
     }
 
     /// Pair a phone wallet: draw the answer's `uri` as a QR code, then
@@ -244,7 +238,7 @@ impl AccountCalls {
         purpose: PairingPurpose,
     ) -> Result<WalletPairing, ClientError> {
         let call = Call::AccountWalletPairBegin(PairingBegin { purpose });
-        expect!(self, call, Reply::WalletPairing(p) => p)
+        expect!(self.client.call(call), Reply::WalletPairing(p) => p)
     }
 
     /// A pairing's state: the latest now with `after: None`, otherwise
@@ -261,7 +255,7 @@ impl AccountCalls {
             session: session.into(),
             after,
         });
-        expect!(self, call, Reply::PairingStep(w) => w)
+        expect!(self.client.call(call), Reply::PairingStep(w) => w)
     }
 
     /// End a pairing: a waiting status answers `declined`.
@@ -269,7 +263,7 @@ impl AccountCalls {
         let call = Call::AccountWalletPairCancel(PairingSession {
             session: session.into(),
         });
-        expect!(self, call, Reply::Done {} => ())
+        expect!(self.client.call(call), Reply::Done {} => ())
     }
 
     /// The latest `account_change` event since this client connected:

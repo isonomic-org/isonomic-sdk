@@ -59,6 +59,7 @@ A schema name starts with a lowercase letter, has only lowercase letters, digits
 | `egress` | `["example.com"]` | Outbound HTTP to those hosts, once the user approves |
 | `blobs` | `{"max_bytes":10485760}` | The blob store, up to that size per blob |
 | `agents` | `{}` or `{"kits":["files","web"]}` | Its own agent sessions, presets and artifacts (`docs/interfaces/agents.md`). `kits` names the tool kits the app may ever be offered; one it does not name is never granted, and what it held for a kit a later manifest drops is ended. Each kit is named once, and never empty (`docs/interfaces/permissions.md`) |
+| `wallet` | `{}` | Asking the person to approve calls on the chain, and waiting for the answer to its own asks (`docs/interfaces/wallet.md`). Never the balance, a key or another app's asks |
 | `memory` | `{}` or `{"user":true}` | Its own memory scope; with `user`, also the person's memories, which every app granted them shares (`docs/interfaces/memory.md`) |
 
 ## Errors

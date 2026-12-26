@@ -20,24 +20,15 @@ pub struct BackupCalls {
     client: Client,
 }
 
-macro_rules! expect {
-    ($self:ident, $call:expr, $pattern:pat => $out:expr) => {
-        match $self.client.call($call).await? {
-            $pattern => Ok($out),
-            _ => Err(ClientError::UnexpectedReply),
-        }
-    };
-}
-
 impl BackupCalls {
     /// Where backups go, how often, the last snapshot, and what runs now.
     pub async fn get(&self) -> Result<Backup, ClientError> {
-        expect!(self, Call::BackupGet(Default::default()), Reply::Backup(b) => *b)
+        expect!(self.client.call(Call::BackupGet(Default::default())), Reply::Backup(b) => *b)
     }
 
     /// Change what `change` names; the rest stays. Answers the backup now.
     pub async fn configure(&self, change: Configure) -> Result<Backup, ClientError> {
-        expect!(self, Call::BackupConfigure(change), Reply::Backup(b) => *b)
+        expect!(self.client.call(Call::BackupConfigure(change)), Reply::Backup(b) => *b)
     }
 
     /// Back up to `path`, a full path the person picked.
@@ -64,7 +55,7 @@ impl BackupCalls {
     /// `backup_conflict`, `after` is the other computer's snapshot the
     /// person chose to save on top of.
     pub async fn now(&self, after: Option<u64>) -> Result<Snapshot, ClientError> {
-        expect!(self, Call::BackupNow(BackUpNow { after }), Reply::Snapshot(s) => s)
+        expect!(self.client.call(Call::BackupNow(BackUpNow { after })), Reply::Snapshot(s) => s)
     }
 
     /// This Capsule's snapshots at its destination, or with `folder` every
@@ -73,7 +64,7 @@ impl BackupCalls {
         let call = Call::BackupSnapshots(ListSnapshots {
             folder: folder.map(str::to_string),
         });
-        expect!(self, call, Reply::Snapshots(s) => s)
+        expect!(self.client.call(call), Reply::Snapshots(s) => s)
     }
 
     /// Fetch one snapshot, and wait until it is ready. The engine puts it
@@ -88,13 +79,13 @@ impl BackupCalls {
             backup: snapshot.backup.clone(),
             number: snapshot.number,
         });
-        expect!(self, call, Reply::RestoreReady(r) => r)
+        expect!(self.client.call(call), Reply::RestoreReady(r) => r)
     }
 
     /// Stop a running fetch (its `restore` answers `backup_cancelled`), or
     /// throw away a fetched restore that is not in place yet.
     pub async fn restore_cancel(&self) -> Result<(), ClientError> {
-        expect!(self, Call::BackupRestoreCancel(Default::default()), Reply::Done {} => ())
+        expect!(self.client.call(Call::BackupRestoreCancel(Default::default())), Reply::Done {} => ())
     }
 
     /// The latest `backup_change` event since this client connected:
