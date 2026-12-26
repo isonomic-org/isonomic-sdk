@@ -28,7 +28,8 @@ pub const SIGN_IN_EMAIL: &str = "conformance-sign-in@example.com";
 
 /// The test sign-in service behind the engine, as the caller reaches it.
 pub trait TestSignIn: Send + Sync {
-    /// The last code the service sent to `email`.
+    /// The code the service sent to `email` just now, once it has come:
+    /// never one read before. `None` when none came.
     fn code(&self, email: &str) -> Option<OneTimeCode>;
 
     /// Let the service send `email` a new code now, after one sent at
@@ -49,14 +50,21 @@ pub async fn run_sign_in(connector: Connector, service: &dyn TestSignIn) -> Repo
         Err(report) => return report,
     };
     let models = target.shell.models();
+    let account = target.shell.account();
     let was = models.remote().await;
+    let started_local = matches!(account.get().await, Ok(a) if !a.signed_in());
     let check = async {
         ok(models.set_remote(true).await, "models.remote on")?;
-        email_round_trip(&target.shell.account(), service).await
+        email_round_trip(&account, service).await
     };
     let outcome = tokio::time::timeout(SIGN_IN_LIMIT, check)
         .await
         .unwrap_or_else(|_| Err(format!("no result within {SIGN_IN_LIMIT:?}")));
+    // A check that failed half way leaves no account it made behind.
+    let signed_in = matches!(account.get().await, Ok(a) if a.signed_in());
+    if started_local && signed_in {
+        let _ = account.sign_out(true).await;
+    }
     if let Ok(was) = was {
         let _ = models.set_remote(was).await;
     }

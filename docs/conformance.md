@@ -103,7 +103,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `agent.messages` | Page the main channel: at most `limit` messages, oldest first, all of that place; an `earlier` page repeats none; an unknown thread is `not_found` |
 | `backup.state` | Answer `backup.get` and a `backup.configure {}` that changes nothing with the same backup |
 | `backup.checked` | Refuse a relative folder on `backup.configure`, one with `..` on `backup.snapshots` and a relative one on `backup.restore` with `bad_request`, and keep the destination as it was |
-| `backup.saved` | Save to a scratch folder: `backup.now` answers the snapshot, `backup.get` keeps it as `last`, the folder lists it first. Its restore is fetched then cancelled, or `backup_not_fresh`. The folder is deleted and stays the destination, not automatic |
+| `backup.saved` | Save to a scratch folder: `backup.now` answers the snapshot, `backup.get` keeps it as `last`, the folder lists it first. Its restore is fetched then cancelled, or `backup_not_fresh`. Compared by name and number. The folder is deleted and stays the destination, with automatic backups off |
 | `wallet.checked` | Refuse a wallet request with no calls, a short address, a value that is not whole, data that is not whole bytes or a blank reason, and an empty request id, with `bad_request` |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 

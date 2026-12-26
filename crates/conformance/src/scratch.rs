@@ -5,13 +5,18 @@
 //! removes with what the engine put in it.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Tells apart the folders of runs in one process.
+static NEXT: AtomicU32 = AtomicU32::new(0);
 
 /// An empty folder under the temporary directory, removed on drop.
 pub(crate) struct ScratchFolder(PathBuf);
 
 impl ScratchFolder {
     pub(crate) fn new(name: &str) -> Result<Self, String> {
-        let unique = format!("isonomic-conformance-{name}-{}", std::process::id());
+        let run = NEXT.fetch_add(1, Ordering::Relaxed);
+        let unique = format!("isonomic-conformance-{name}-{}-{run}", std::process::id());
         let path = std::env::temp_dir().join(unique);
         std::fs::create_dir_all(&path).map_err(|e| format!("a scratch folder: {e}"))?;
         Ok(Self(path))
