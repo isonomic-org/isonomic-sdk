@@ -10,10 +10,22 @@ use isonomic_proto::ErrorCode;
 use isonomic_testkit::{TestEngine, ACCOUNT_CODE, LOCAL_ADDRESS, WALLET_ADDRESS};
 
 const EMAIL: &str = "added@example.com";
+const OTHER_WALLET: &str = "0x6d2a9f4c1e8b37d05a3c9e1f7b4d2a8c6e0f5b93";
 
 fn code<T: std::fmt::Debug>(result: Result<T, ClientError>) -> ErrorCode {
     match result {
         Err(ClientError::Engine(error)) => error.code,
+        other => panic!("expected an engine error, got {other:?}"),
+    }
+}
+
+/// The refusal's code, after checking its words never repeat `email`.
+fn quiet<T: std::fmt::Debug>(result: Result<T, ClientError>, email: &str) -> ErrorCode {
+    match result {
+        Err(ClientError::Engine(error)) => {
+            assert!(!error.message.contains(email), "{}", error.message);
+            error.code
+        }
         other => panic!("expected an engine error, got {other:?}"),
     }
 }
@@ -91,7 +103,7 @@ async fn only_an_account_with_no_email_adds_one() {
     let account = shell.account();
     // A local computer is not signed in.
     let local = account.email_add_begin(EMAIL).await;
-    assert_eq!(code(local), ErrorCode::AccountRefused);
+    assert_eq!(quiet(local, EMAIL), ErrorCode::AccountRefused);
     assert_eq!(account.get().await.unwrap().address, LOCAL_ADDRESS);
 
     // An email account changes its email instead.
@@ -102,7 +114,56 @@ async fn only_an_account_with_no_email_adds_one() {
         .unwrap();
     account.email_create(&begin.challenge).await.unwrap();
     let again = account.email_add_begin(EMAIL).await;
-    assert_eq!(code(again), ErrorCode::AccountRefused);
+    assert_eq!(quiet(again, EMAIL), ErrorCode::AccountRefused);
+}
+
+#[tokio::test]
+async fn a_second_email_begun_alongside_is_refused_once_one_is_added() {
+    let (_engine, shell) = wallet_account().await;
+    let account = shell.account();
+    let first = account.email_add_begin(EMAIL).await.unwrap().challenge;
+    let second = account
+        .email_add_begin("second@example.com")
+        .await
+        .unwrap()
+        .challenge;
+    account.email_add_finish(&first, the_code()).await.unwrap();
+    let late = account.email_add_finish(&second, the_code()).await;
+    assert_eq!(code(late), ErrorCode::AccountRefused);
+    let methods = account.methods().await.unwrap();
+    assert_eq!(methods.email.as_deref(), Some(EMAIL));
+}
+
+#[tokio::test]
+async fn signing_out_ends_the_challenge_and_sign_in_challenges_add_nothing() {
+    let (engine, shell) = wallet_account().await;
+    let account = shell.account();
+    let challenge = account.email_add_begin(EMAIL).await.unwrap().challenge;
+    account.sign_out(true).await.unwrap();
+    // Local again, a sign-in challenge is opened and its code checked.
+    let sign_in = account.email_begin("local@example.com").await.unwrap();
+    let sign_in = sign_in.challenge;
+    account.email_verify(&sign_in, the_code()).await.unwrap();
+    // Another wallet account signs in on this computer.
+    engine.account().set_page_wallet(OTHER_WALLET);
+    let page = account.sign_in_begin(SignInMethod::Wallet).await.unwrap();
+    account.sign_in_finish(&page.session).await.unwrap();
+    let old = account.email_add_finish(&challenge, the_code()).await;
+    assert_eq!(code(old), ErrorCode::CodeExpired);
+    let foreign = account.email_add_finish(&sign_in, the_code()).await;
+    assert_eq!(code(foreign), ErrorCode::CodeExpired);
+    assert!(account.methods().await.unwrap().email.is_none());
+}
+
+#[tokio::test]
+async fn codes_are_resent_only_after_the_wait() {
+    let (engine, shell) = wallet_account().await;
+    let account = shell.account();
+    let first = account.email_add_begin(EMAIL).await.unwrap();
+    let soon = account.email_add_begin(EMAIL).await;
+    assert_eq!(quiet(soon, EMAIL), ErrorCode::RateLimited);
+    engine.account().set_now(first.resend_at);
+    account.email_add_begin(EMAIL).await.unwrap();
 }
 
 #[tokio::test]
@@ -110,10 +171,12 @@ async fn an_email_with_an_account_of_its_own_is_refused() {
     let (engine, shell) = wallet_account().await;
     engine.account().existing(EMAIL, "0x7c1d");
     let account = shell.account();
-    assert_eq!(
-        code(added(&account, EMAIL).await),
-        ErrorCode::AccountRefused
-    );
+    let challenge = account.email_add_begin(EMAIL).await.unwrap().challenge;
+    let taken = account.email_add_finish(&challenge, the_code()).await;
+    assert_eq!(quiet(taken, EMAIL), ErrorCode::AccountRefused);
+    // The checked code spent the challenge.
+    let again = account.email_add_finish(&challenge, the_code()).await;
+    assert_eq!(code(again), ErrorCode::CodeExpired);
     let methods = account.methods().await.unwrap();
     assert!(methods.email.is_none() && !methods.managed);
     // Another email still works.

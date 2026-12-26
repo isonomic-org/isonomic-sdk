@@ -153,6 +153,14 @@ pub(crate) struct Challenge {
     verified: Option<EmailOutcome>,
 }
 
+impl Challenge {
+    /// Opened by a signed-in account, so it ends when this computer
+    /// leaves it; a sign-in challenge belongs to the local computer.
+    pub(crate) fn for_the_account(&self) -> bool {
+        self.purpose != Purpose::SignIn
+    }
+}
+
 fn expired() -> WireError {
     let message = "That code has expired. Send a new one.";
     WireError::new(ErrorCode::CodeExpired, message)
@@ -417,9 +425,10 @@ pub(crate) fn answer(
         }
         Call::AccountEmailAddFinish(add) => {
             check(account, &add.challenge, Purpose::Add, &add.code)?;
-            may_add(account)?;
+            // A checked code spends the challenge, whatever comes next.
             let challenge = account.challenges.remove(&add.challenge);
             let email = challenge.and_then(|c| c.email).unwrap_or_default();
+            may_add(account)?;
             if account.service.get(&email).is_some() {
                 return Err(refused(
                     "This email has an account of its own. Use another email.",
