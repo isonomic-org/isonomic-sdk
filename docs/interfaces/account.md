@@ -105,7 +105,7 @@ The email code flow, without the page. Its calls stay as they are.
 
 An account with no email (a wallet account, or one whose email was removed) adds one with the same code step as signing in: `email_add_begin` sends a code to the address, and `email_add_finish` checks it and answers the account's `sign_in_methods`, now with the `email` and `managed: true`. From then on the email brings the account to a new computer, as for an email account; the account's address does not change. An `account_change` with `method_changed` follows.
 
-- A computer that is not signed in, or an account that already has an email, is `account_refused` (the email changes with `email_change_*`). An email that has an account of its own is `account_refused` at the finish.
+- `email_add_begin` on a computer that is not signed in, or on an account that already has an email, is `account_refused` (the email changes with `email_change_*`). An email that has an account of its own is `account_refused` at the finish.
 - Codes, expiry, resending and wrong codes work as for signing in. A challenge from another call is `code_expired`, and so is one this computer opened before it signed out: signing out ends the account's open challenges.
 - Once the code is right, the challenge is spent, whether the email is added or refused.
 
