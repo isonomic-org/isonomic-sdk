@@ -172,10 +172,23 @@ impl AccountState {
     /// Link `wallet` to the signed-in account: it reaches the same
     /// record as the account's email, so either brings computers in.
     pub(crate) fn link_wallet(&mut self, wallet: &str) {
-        let record = self.record();
-        let email = self.methods.email.clone();
-        self.service.add_key(wallet, email.as_deref(), || record);
+        self.link_key(wallet, self.methods.email.clone());
         self.methods.wallet = Some(wallet.into());
+    }
+
+    /// Add `email` to the signed-in account, which has none: it reaches
+    /// the same record as the account's wallet, and brings computers in.
+    pub(crate) fn link_email(&mut self, email: &str) {
+        self.link_key(email, self.methods.wallet.clone());
+        self.methods.email = Some(email.into());
+        self.methods.managed = true;
+    }
+
+    /// `key` reaches the record of the account's `other` key, or a new
+    /// record of this account when it has none.
+    fn link_key(&mut self, key: &str, other: Option<String>) {
+        let record = self.record();
+        self.service.add_key(key, other.as_deref(), || record);
     }
 
     /// Sign this computer in at `at.wallet`: a first sign-in makes the
@@ -233,6 +246,8 @@ impl AccountState {
         self.methods = SignInMethods::default();
         let this = self.devices.iter().find(|d| d.this).cloned();
         self.devices = vec![this.unwrap_or_else(|| this_device(self.now))];
+        // A change, an add or a close was for the account just left.
+        self.challenges.retain(|_, c| !c.for_the_account());
     }
 
     pub(crate) fn signed_in(&self) -> Result<(), WireError> {

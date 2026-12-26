@@ -140,6 +140,8 @@ impl Service {
 pub(crate) enum Purpose {
     SignIn,
     Change,
+    /// An email for an account that has none.
+    Add,
     Close,
 }
 
@@ -149,6 +151,14 @@ pub(crate) struct Challenge {
     expires_at: u64,
     tries_left: u32,
     verified: Option<EmailOutcome>,
+}
+
+impl Challenge {
+    /// Opened by a signed-in account, so it ends when this computer
+    /// leaves it; a sign-in challenge belongs to the local computer.
+    pub(crate) fn for_the_account(&self) -> bool {
+        self.purpose != Purpose::SignIn
+    }
 }
 
 fn expired() -> WireError {
@@ -298,6 +308,16 @@ pub(crate) fn join(
     Ok(Reply::Account(account.account.clone()))
 }
 
+/// An email may be added to a signed-in account that has none; one that
+/// has an email changes it instead.
+fn may_add(account: &AccountState) -> Result<(), WireError> {
+    account.signed_in()?;
+    match account.methods.email {
+        Some(_) => Err(refused("This account has an email. Change it instead.")),
+        None => Ok(()),
+    }
+}
+
 /// Answer the calls that go through the sign-in service.
 pub(crate) fn answer(
     state: &State,
@@ -395,6 +415,26 @@ pub(crate) fn answer(
             };
             account.service.set_strict(&email, strict.on);
             account.methods.strict = strict.on;
+            tell(state, ChangeKind::MethodChanged, None, &account.account);
+            Ok(Reply::SignInMethods(account.methods.clone()))
+        }
+        Call::AccountEmailAddBegin(add) => {
+            check_email(&add.email)?;
+            may_add(account)?;
+            begin(account, Purpose::Add, Some(add.email))
+        }
+        Call::AccountEmailAddFinish(add) => {
+            check(account, &add.challenge, Purpose::Add, &add.code)?;
+            // A checked code spends the challenge, whatever comes next.
+            let challenge = account.challenges.remove(&add.challenge);
+            let email = challenge.and_then(|c| c.email).unwrap_or_default();
+            may_add(account)?;
+            if account.service.get(&email).is_some() {
+                return Err(refused(
+                    "This email has an account of its own. Use another email.",
+                ));
+            }
+            account.link_email(&email);
             tell(state, ChangeKind::MethodChanged, None, &account.account);
             Ok(Reply::SignInMethods(account.methods.clone()))
         }

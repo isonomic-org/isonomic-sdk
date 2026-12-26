@@ -222,13 +222,13 @@ pub enum Reply {
         code: account::OneTimeCode,
         expires_at: u64,
     },
-    /// Answer to `account.email_begin`, `email_change_begin` and
-    /// `close_begin`.
+    /// Answer to `account.email_begin`, `email_change_begin`,
+    /// `email_add_begin` and `close_begin`.
     Challenge(account::Challenge),
     /// Answer to `account.email_verify`.
     EmailVerified(account::EmailVerified),
-    /// Answer to `account.methods`, `email_change_finish`, `email_remove`
-    /// and `email_strict`.
+    /// Answer to `account.methods`, `email_change_finish`, `email_remove`,
+    /// `email_strict` and `email_add_finish`.
     SignInMethods(account::SignInMethods),
     /// Answer to `account.export`: one file's text, the account record,
     /// its key log and its sign-in methods. Opaque: save it as given.

@@ -305,13 +305,15 @@ pub struct AddDeviceFinish {
     pub code: OneTimeCode,
 }
 
-/// Params of `account.email_begin` and `account.email_change_begin`.
+/// Params of `account.email_begin`, `account.email_change_begin` and
+/// `account.email_add_begin`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmailBegin {
     pub email: String,
 }
 
-/// Params of `account.email_verify`.
+/// Params of `account.email_verify` and `account.email_add_finish`: a
+/// challenge and the code sent for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmailVerify {
     pub challenge: String,
@@ -428,10 +430,12 @@ pub fn check_session(session: &str) -> Result<(), WireError> {
 /// whatever the account's state.
 pub fn check(call: &Call) -> Result<(), WireError> {
     match call {
-        Call::AccountEmailBegin(begin) | Call::AccountEmailChangeBegin(begin) => {
-            check_email(&begin.email)
+        Call::AccountEmailBegin(begin)
+        | Call::AccountEmailChangeBegin(begin)
+        | Call::AccountEmailAddBegin(begin) => check_email(&begin.email),
+        Call::AccountEmailVerify(verify) | Call::AccountEmailAddFinish(verify) => {
+            check_code(&verify.code)
         }
-        Call::AccountEmailVerify(verify) => check_code(&verify.code),
         Call::AccountEmailChangeFinish(finish) => {
             check_code(&finish.code).and_then(|()| check_code(&finish.old_code))
         }
@@ -480,6 +484,8 @@ pub fn needs_network(call: &Call) -> bool {
             | Call::AccountEmailChangeFinish(_)
             | Call::AccountEmailRemove(_)
             | Call::AccountEmailStrict(_)
+            | Call::AccountEmailAddBegin(_)
+            | Call::AccountEmailAddFinish(_)
             | Call::AccountCloseBegin(_)
             | Call::AccountCloseFinish(_)
             | Call::AccountSignInBegin(_)

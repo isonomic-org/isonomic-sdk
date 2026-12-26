@@ -31,6 +31,8 @@ The person's Isonomic Account: what it is, the computers in it, signing in on th
 | `account.email_change_finish` | `{ challenge, code, old_code }` | `sign_in_methods` |
 | `account.email_remove` | `{}` | `sign_in_methods`; only with a linked wallet |
 | `account.email_strict` | `{ on }` | `sign_in_methods` |
+| `account.email_add_begin` | `{ email }` | `challenge`: a code to an email for an account that has none |
+| `account.email_add_finish` | `{ challenge, code }` | `sign_in_methods` |
 | `account.sign_out` | `{ keep_data }` | `account Account`: local again |
 | `account.close_begin` | `{}` | `challenge`: a code for an email account, none for a wallet account |
 | `account.close_finish` | `{ challenge, code?, person_confirmed }` | `account Account`: local again |
@@ -99,6 +101,20 @@ The email code flow, without the page. Its calls stay as they are.
 - **Changing the email** sends a code to the new address and one to the current one; `email_change_finish` takes both.
 - **Removing the email** is refused while it is the account's only way to sign in.
 
+## Adding an email
+
+An account with no email (a wallet account, or one whose email was removed) adds one with the same code step as signing in: `email_add_begin` sends a code to the address, and `email_add_finish` checks it and answers the account's `sign_in_methods`, now with the `email` and `managed: true`. From then on the email brings the account to a new computer, as for an email account; the account's address does not change. An `account_change` with `method_changed` follows.
+
+- `email_add_begin` on a computer that is not signed in, or on an account that already has an email, is `account_refused` (the email changes with `email_change_*`). An email that has an account of its own is `account_refused` at the finish.
+- Codes, expiry, resending and wrong codes work as for signing in. A challenge from another call is `code_expired`, and so is one this computer opened before it signed out: signing out ends the account's open challenges.
+- Once the code is right, the challenge is spent, whether the email is added or refused.
+
+```json
+{"type":"request","id":760,"method":"account.email_add_begin","params":{"email":"name@example.com"}}
+{"type":"request","id":761,"method":"account.email_add_finish","params":{"challenge":"ch-6","code":"482913"}}
+{"type":"response","id":761,"result":{"sign_in_methods":{"email":"name@example.com","wallet":"0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19","managed":true,"strict":false}}}
+```
+
 ## Computers
 
 `add_device_begin` on a computer in the account shows a code; the joining computer types it into `add_device_finish`. `remove_device` takes another computer out; this computer leaves with `sign_out`, and naming it is `bad_request`. An unknown id is `not_found`.
@@ -143,7 +159,7 @@ Answer `account.get` from the local identity until the person signs in; for `sig
 | `rate_limited` | A new code asked for too soon, or too many emails: the message says when to try again |
 | `service_unreachable` | The sign-in service or the network could not be reached. Nothing changed |
 | `remote_disabled` | A network call while "Only this device" is on |
-| `account_refused` | Strict mode, the last sign-in method, a sign-out on a local computer, a computer with data joining, a close without the person's confirmation, a call that needs a sign-in on a local computer. The message is plain words to show as written; nothing changed |
+| `account_refused` | Strict mode, the last sign-in method, an email to add to an account that has one or to add that has an account of its own, a sign-out on a local computer, a computer with data joining, a close without the person's confirmation, a call that needs a sign-in on a local computer. The message is plain words to show as written; nothing changed |
 | `not_found` | No computer with that id |
 | `capability_denied` | An app token, on any `account` method |
 
@@ -151,7 +167,7 @@ Answer `account.get` from the local identity until the person signs in; for `sig
 
 ## Not on the wire yet
 
-- Linking a wallet to an email account and unlinking it (#169).
+- Unlinking a wallet from an account (#169). A wallet is linked with `wallet_pair_begin { purpose: link }` (`account-wallet.md`).
 - `account.sign` (a signature verifiable against the account, with the person present) and `account.sponsorship` (what the network paid for) (#170).
 - Self-custody: leaving the managed key with the recovery kit.
 - Joining an account from a computer that holds data under its own identity.
