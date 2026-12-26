@@ -156,6 +156,8 @@ calls! {
     Call::AccountEmailChangeFinish(_) => "account.email_change_finish" in Account,
     Call::AccountEmailRemove(_) => "account.email_remove" in Account,
     Call::AccountEmailStrict(_) => "account.email_strict" in Account,
+    Call::AccountEmailAddBegin(_) => "account.email_add_begin" in Account,
+    Call::AccountEmailAddFinish(_) => "account.email_add_finish" in Account,
     Call::AccountSignOut(_) => "account.sign_out" in Account,
     Call::AccountCloseBegin(_) => "account.close_begin" in Account,
     Call::AccountCloseFinish(_) => "account.close_finish" in Account,

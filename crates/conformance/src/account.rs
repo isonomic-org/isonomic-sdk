@@ -36,6 +36,11 @@ pub async fn checked(target: Target) -> Outcome {
         bad,
         "a malformed email",
     )?;
+    refused(
+        account.email_add_begin("not an email").await,
+        bad,
+        "a malformed email to add",
+    )?;
     let verify = Call::AccountEmailVerify(EmailVerify {
         challenge: "conformance-none".into(),
         code: OneTimeCode::new("12"),

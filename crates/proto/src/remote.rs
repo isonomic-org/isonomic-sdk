@@ -193,6 +193,8 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::AccountEmailChangeFinish(_)
         | Call::AccountEmailRemove(_)
         | Call::AccountEmailStrict(_)
+        | Call::AccountEmailAddBegin(_)
+        | Call::AccountEmailAddFinish(_)
         | Call::AccountSignOut(_)
         | Call::AccountCloseBegin(_)
         | Call::AccountCloseFinish(_)

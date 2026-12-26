@@ -160,6 +160,29 @@ impl AccountCalls {
         expect!(self.client.call(call), Reply::SignInMethods(m) => m)
     }
 
+    /// Send a code to an email for an account that has none, as a wallet
+    /// account: the code is the same step as signing in.
+    pub async fn email_add_begin(&self, email: &str) -> Result<Challenge, ClientError> {
+        let call = Call::AccountEmailAddBegin(EmailBegin {
+            email: email.into(),
+        });
+        expect!(self.client.call(call), Reply::Challenge(c) => c)
+    }
+
+    /// Check the code and add the email: it then brings the account to a
+    /// new computer, as for an email account.
+    pub async fn email_add_finish(
+        &self,
+        challenge: &str,
+        code: OneTimeCode,
+    ) -> Result<SignInMethods, ClientError> {
+        let call = Call::AccountEmailAddFinish(EmailVerify {
+            challenge: challenge.into(),
+            code,
+        });
+        expect!(self.client.call(call), Reply::SignInMethods(m) => m)
+    }
+
     /// Turn strict mode on or off.
     pub async fn email_strict(&self, on: bool) -> Result<SignInMethods, ClientError> {
         let call = Call::AccountEmailStrict(EmailStrict { on });

@@ -113,3 +113,14 @@
 {"type":"response","id":915,"error":{"code":"code_expired","message":"That pairing expired. Start again."}}
 {"type":"request","id":916,"token":"tok-chat-1","method":"account.wallet_pair_begin","params":{"purpose":"sign_up"}}
 {"type":"response","id":916,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call account.wallet_pair_begin"}}
+{"type":"request","id":760,"method":"account.email_add_begin","params":{"email":"name@example.com"}}
+{"type":"response","id":760,"result":{"challenge":{"challenge":"ch-6","email":"name@example.com","expires_at":1794850600,"resend_at":1794850030}}}
+{"type":"request","id":761,"method":"account.email_add_finish","params":{"challenge":"ch-6","code":"482913"}}
+{"type":"response","id":761,"result":{"sign_in_methods":{"email":"name@example.com","wallet":"0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19","managed":true,"strict":false}}}
+{"type":"event","subscription":1,"event":"account_change","data":{"what":"method_changed","account":{"address":"0x3b7e9d1c5a2f48e06d9c1b7a4e3f2d8c6a5b0e19","kind":"wallet","deployed":false,"anchor":"not_anchored","created":1794850200}}}
+{"type":"request","id":762,"method":"account.email_add_begin","params":{"email":"other@example.com"}}
+{"type":"response","id":762,"error":{"code":"account_refused","message":"This account has an email. Change it instead."}}
+{"type":"request","id":763,"method":"account.email_add_finish","params":{"challenge":"ch-7","code":"482913"}}
+{"type":"response","id":763,"error":{"code":"account_refused","message":"This email has an account of its own. Use another email."}}
+{"type":"request","id":764,"token":"tok-chat-1","method":"account.email_add_begin","params":{"email":"name@example.com"}}
+{"type":"response","id":764,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not call account.email_add_begin"}}

@@ -383,6 +383,10 @@ pub enum Call {
     AccountEmailRemove(account::EmailRemove),
     #[serde(rename = "account.email_strict")]
     AccountEmailStrict(account::EmailStrict),
+    #[serde(rename = "account.email_add_begin")]
+    AccountEmailAddBegin(account::EmailBegin),
+    #[serde(rename = "account.email_add_finish")]
+    AccountEmailAddFinish(account::EmailVerify),
     #[serde(rename = "account.sign_out")]
     AccountSignOut(account::SignOut),
     #[serde(rename = "account.close_begin")]

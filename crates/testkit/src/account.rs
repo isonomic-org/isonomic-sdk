@@ -178,6 +178,16 @@ impl AccountState {
         self.methods.wallet = Some(wallet.into());
     }
 
+    /// Add `email` to the signed-in account, which has none: it reaches
+    /// the same record as the account's wallet, and brings computers in.
+    pub(crate) fn link_email(&mut self, email: &str) {
+        let record = self.record();
+        let wallet = self.methods.wallet.clone();
+        self.service.add_key(email, wallet.as_deref(), || record);
+        self.methods.email = Some(email.into());
+        self.methods.managed = true;
+    }
+
     /// Sign this computer in at `at.wallet`: a first sign-in makes the
     /// account there with this computer in it; one with computers follows
     /// the join rule. A refusal is plain words and changes nothing; the
