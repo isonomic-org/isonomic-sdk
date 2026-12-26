@@ -102,7 +102,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `agent.main_channel` | List exactly one `main` channel, first and not archived; list the same on a second call and to an app with the `agent` capability; refuse an app without it (`capability_denied`) |
 | `agent.messages` | Page the main channel: at most `limit` messages, oldest first, all of that place; an `earlier` page repeats none; an unknown thread is `not_found` |
 | `backup.state` | Answer `backup.get` and a `backup.configure {}` that changes nothing with the same backup |
-| `backup.checked` | Refuse a relative folder on `backup.configure`, one with `..` on `backup.snapshots` and a relative one on `backup.restore` with `bad_request`, and keep the destination as it was. Nothing is saved or restored |
+| `backup.checked` | Refuse a relative folder on `backup.configure`, one with `..` on `backup.snapshots` and a relative one on `backup.restore` with `bad_request`, and keep the destination as it was |
+| `backup.saved` | Save to a scratch folder: `backup.now` answers the snapshot, `backup.get` keeps it as `last`, the folder lists it first. Its restore is fetched then cancelled, or `backup_not_fresh`. The folder is deleted and stays the destination, not automatic |
 | `wallet.checked` | Refuse a wallet request with no calls, a short address, a value that is not whole, data that is not whole bytes or a blank reason, and an empty request id, with `bad_request` |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
@@ -123,16 +124,15 @@ Three checks the tool kits design names are not here yet: `permissions.revoked` 
 
 ## The engine endpoint
 
-`run` takes the window's connector alone. An engine that serves both endpoints (`docs/interfaces/apps.md`, "Who is the shell") runs `run_endpoints(window, engine)` instead: every check above on the window endpoint, then `ENDPOINT_CHECKS` on a connection opened as an app opens one, to `locate::engine_socket` (`engine_pipe` on Windows):
-
-- `endpoints.tokenless_refused`: `system.status`, `apps.grant` and `models.list` without a token are each refused with `capability_denied`.
-- `endpoints.token_carried`: an app's token, granted on the window endpoint, works there for what its manifest allows and is refused `system.status`.
-
-`crates/conformance/tests/testkit.rs` runs them against the testkit, and against an engine whose two endpoints both speak for the shell, which must fail `endpoints.tokenless_refused`.
+`run_endpoints(window, engine)` adds `ENDPOINT_CHECKS` on the engine endpoint, where apps connect: [conformance-endpoints.md](conformance-endpoints.md).
 
 ## The `remote` group
 
 `run_remote(connector, roles)` runs apart from `run`, against the engine reached as another of the person's devices. Its checks are in [conformance-remote.md](conformance-remote.md).
+
+## The `sign_in` group
+
+`run_sign_in(connector, service)` runs apart from `run`, against an engine whose sign-in service is a test one the caller reads codes from: [conformance-sign-in.md](conformance-sign-in.md).
 
 ## How we know the checks bite
 

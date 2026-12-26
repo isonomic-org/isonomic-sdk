@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The backup interface: its state reads the same however it is asked,
-//! and a folder that is not a full path is refused before anything is
-//! kept or read. The checks save nothing and restore nothing.
+//! a folder that is not a full path is refused before anything is kept or
+//! read, and a save to a folder comes back. `backup.saved` saves one
+//! snapshot to a scratch folder it then deletes, and leaves that folder as
+//! the destination, with backups not running on their own.
 
 use isonomic_proto::backup::{Configure, Destination, ListSnapshots, Restore};
 use isonomic_proto::{Call, ErrorCode};
 
+use crate::scratch::ScratchFolder;
 use crate::{ensure, ok, refused, Outcome, Target};
 
 /// `backup.get` and a `backup.configure` that changes nothing answer the
@@ -49,4 +52,35 @@ pub async fn checked(target: Target) -> Outcome {
     ensure(after.destination == before.destination, || {
         format!("the destination moved to {:?}", after.destination)
     })
+}
+
+/// A save to a folder answers its snapshot, which `backup.get` keeps as
+/// the last and the folder then lists. A restore of it is either fetched,
+/// then thrown away with `backup.restore_cancel`, or, on a Capsule that
+/// holds data, `backup_not_fresh`.
+pub async fn saved(target: Target) -> Outcome {
+    let backup = target.shell.backup();
+    let folder = ScratchFolder::new("backup")?;
+    let path = folder.path();
+    ok(backup.set_folder(path.clone()).await, "set the folder")?;
+    let snapshot = ok(backup.now(None).await, "backup.now")?;
+    let last = ok(backup.get().await, "backup.get")?.last;
+    ensure(last.as_ref() == Some(&snapshot), || {
+        format!("saved {snapshot:?}, the last is {last:?}")
+    })?;
+    let listed = ok(backup.snapshots(Some(&path)).await, "snapshots there")?;
+    ensure(listed.items.first() == Some(&snapshot), || {
+        format!("saved {snapshot:?}, the folder lists {:?}", listed.items)
+    })?;
+    match backup.restore(&path, &snapshot).await {
+        Ok(ready) => {
+            ensure(ready.snapshot == snapshot, || {
+                format!("asked for {snapshot:?}, fetched {:?}", ready.snapshot)
+            })?;
+            ok(backup.restore_cancel().await, "backup.restore_cancel")?;
+            let waiting = ok(backup.get().await, "backup.get after cancel")?.restore;
+            ensure(waiting.is_none(), || format!("still waiting: {waiting:?}"))
+        }
+        not_fresh => refused(not_fresh, ErrorCode::BackupNotFresh, "backup.restore"),
+    }
 }
