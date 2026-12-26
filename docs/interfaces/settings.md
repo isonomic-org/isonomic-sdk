@@ -33,7 +33,7 @@ A scope is a set of keys, each holding one JSON value.
 ## Rules
 
 - **Keys** are 1 to 128 bytes of lower-case ASCII letters, digits, `.`, `_` and `-`, starting with a letter (`proto::settings::check_key`). Use a dotted prefix per page or feature: `general.confirm_quit`, `appearance.theme`. Anything else is `bad_request`.
-- **Two prefixes are reserved**, in every scope. `workspace.` keys will be kept in a workspace and follow it; until workspaces are on the wire, a `workspace.` key is `bad_request`. `device.` keys are this computer's own: an engine keeps them as any other key today, and never syncs them or moves them into a workspace. Name nothing else with either prefix (`proto::settings::WORKSPACE_PREFIX`, `DEVICE_PREFIX`).
+- **Two prefixes are reserved**, in every scope. `workspace.` keys will be kept in a workspace and follow it; until workspaces are on the wire, a `workspace.` key is `bad_request` on every call, so none is ever stored. `device.` keys are this computer's own: an engine keeps them as any other key today, and never syncs them or moves them into a workspace. Name nothing else with either prefix (`proto::settings::WORKSPACE_PREFIX`, `DEVICE_PREFIX`).
 - **Values** are any JSON but `null`, at most 64 KiB as compact JSON (`check_value`); `null` is `bad_request` (remove the key instead), a larger value `too_large`. A scope holds at most 512 keys; a new key past that is `too_large`.
 - **A value is replaced whole.** There is no merge: a page that keeps one object reads it, changes it and sets it back. Keep fields an older or newer build does not know when writing back.
 - **Setting the same value again** changes nothing and tells no subscriber. So does removing a key that holds nothing.
