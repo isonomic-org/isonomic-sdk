@@ -250,7 +250,10 @@ fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Reply, WireErr
             }))
         }
         Call::WalletRequest(Request { calls, reason }) => {
-            state.account.lock().unwrap().signed_in()?;
+            // Held until the request is in, so a sign-out cannot slip
+            // between the check and the push and leave it behind.
+            let account = state.account.lock().unwrap();
+            account.signed_in()?;
             let mut inner = wallets.inner.lock().unwrap();
             let pending = Pending {
                 id: inner.mint("req"),
