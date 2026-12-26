@@ -16,7 +16,8 @@
 //!   most five seconds for an engine that connects and never answers), and
 //!   with `TimedOut` when a connected engine does not answer within
 //!   `Options::call_timeout` (30 seconds unless set; see `waits_long` for
-//!   the calls it does not time).
+//!   the calls it does not time, and `reaches_service` for those that
+//!   wait `Options::service_call_timeout`, 90 seconds unless set).
 //! - `Client::scoped(token)`: an [`AppClient`] that names one app's
 //!   capability token on every call. This is the only client an app sees.
 //! - subscriptions: a call whose reply opens a subscription hands back a
@@ -142,7 +143,9 @@ pub use events::{EventStream, Events};
 pub use files::{ChangesPage, FileChangeStates, Files};
 pub use memory::{Memory, MemoryStream};
 pub use models::{DownloadStream, ModelStream, Models};
-pub use options::{waits_long, Options, DEFAULT_CALL_TIMEOUT};
+pub use options::{
+    reaches_service, waits_long, Options, DEFAULT_CALL_TIMEOUT, SERVICE_CALL_TIMEOUT,
+};
 pub use permissions::Permissions;
 pub use queue::{MAX_QUEUED, MAX_QUEUED_BYTES};
 pub use scoped::AppClient;
@@ -272,7 +275,7 @@ impl Client {
         let (skills, skills_live) = watch::channel(SkillStates::new());
         let (files_tx, files_live) = watch::channel(FileChangeStates::new());
         let files_tx = std::sync::Arc::new(files_tx);
-        let timeout = options::CallTimeout::Default(options.call_timeout);
+        let timeout = options.timeouts();
         let shell = std::sync::Arc::new(account::ShellWatches::default());
         let watches = actor::Watches {
             shell: std::sync::Arc::clone(&shell),
@@ -302,8 +305,8 @@ impl Client {
 
     /// The same connection, with every call made through the returned
     /// handle (and the interfaces and app clients taken from it) waiting
-    /// `timeout` for a reply instead of `Options::call_timeout`, the long
-    /// calls of [`waits_long`] included; `None` for no limit. For a call
+    /// `timeout` for a reply instead of `Options::call_timeout` and
+    /// `service_call_timeout`, the long calls of [`waits_long`] included; `None` for no limit. For a call
     /// known to take long, such as a large query.
     pub fn with_call_timeout(&self, timeout: Option<Duration>) -> Self {
         Self {
