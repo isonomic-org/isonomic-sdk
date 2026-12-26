@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: workspace. and device. settings keys are reserved
+
+**Wire, a new refusal.** `proto::settings::check_key` refuses a key under `workspace.` with `bad_request`, in every scope, until workspaces are on the wire: those keys will be kept in a workspace and follow it. `device.` keys are this computer's own: kept as any other key today, never synced or moved into a workspace. New constants `WORKSPACE_PREFIX` and `DEVICE_PREFIX`. Fixture line 717 in `settings.jsonl`. Conformance: `settings.round_trip` also refuses a `workspace.` key. An app's settings check (`isonomic_app::settings`) reports such a key, as the engine would refuse it.
+
+- **Engine:** check keys with `proto::settings::check_key` (it then refuses `workspace.` keys); keep `device.` keys out of sync once it syncs. **Window and apps:** name no key `workspace.` or `device.` but for those meanings.
+
 ## Unreleased: a wallet account adds an email (#195)
 
 **Wire, additive.** Two shell-only `account` calls let an account with no email add one, with the code step of signing in (`docs/interfaces/account.md`, "Adding an email"): `account.email_add_begin { email }` answers `challenge`, and `account.email_add_finish { challenge, code }` answers `sign_in_methods` with the `email` and `managed: true`, then an `account_change` with `method_changed`. A local computer, an account that has an email, or an email with an account of its own is `account_refused`. Both need the network (`proto::account::needs_network`) and are checked first (`proto::account::check`). No new error codes. Fixture lines 760 to 764 in `account.jsonl`. Client: `AccountCalls::email_add_begin`, `email_add_finish`. Test engine: the added email reaches the account's record, as a linked wallet does. Conformance: `account.checked` also refuses a malformed email to add. Signing out ends the challenges the account opened (change, add, close) in the test engine, as an engine must. The account document's "Not on the wire yet" now lists only unlinking a wallet: linking is `wallet_pair_begin { purpose: link }`.
