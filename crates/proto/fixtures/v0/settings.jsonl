@@ -34,3 +34,5 @@
 {"type":"request","id":715,"method":"settings.set","params":{"key":"General","value":1}}
 {"type":"response","id":715,"error":{"code":"bad_request","message":"a setting's key is lower-case letters, digits, '.', '_' and '-', starting with a letter"}}
 {"type":"response","id":716,"error":{"code":"too_large","message":"70000 bytes is over the limit of 65536"}}
+{"type":"request","id":717,"method":"settings.set","params":{"key":"workspace.theme","value":"dark"}}
+{"type":"response","id":717,"error":{"code":"bad_request","message":"keys under workspace. are kept for workspaces, which are not available yet"}}

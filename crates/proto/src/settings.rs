@@ -28,6 +28,14 @@ pub const MAX_VALUE_BYTES: usize = 64 * 1024;
 /// The most keys one scope holds.
 pub const MAX_KEYS: usize = 512;
 
+/// Keys under this prefix are kept in a workspace and follow it. Reserved
+/// until workspaces are on the wire: [`check_key`] refuses them.
+pub const WORKSPACE_PREFIX: &str = "workspace.";
+
+/// Keys under this prefix are this computer's own: an engine never syncs
+/// them, and never moves them into a workspace. Kept as any other key.
+pub const DEVICE_PREFIX: &str = "device.";
+
 /// One key and its value. `value` is absent for a key that holds none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Setting {
@@ -97,6 +105,7 @@ fn bad(why: impl Into<String>) -> WireError {
 
 /// A key is 1 to [`MAX_KEY_BYTES`] bytes of lower-case ASCII letters,
 /// digits, `.`, `_` and `-`, starting with a letter: `general.confirm_quit`.
+/// A key under [`WORKSPACE_PREFIX`] is reserved and refused.
 pub fn check_key(key: &str) -> Result<(), WireError> {
     let plain = key
         .bytes()
@@ -108,6 +117,9 @@ pub fn check_key(key: &str) -> Result<(), WireError> {
         ))),
         Some(first) if !first.is_ascii_lowercase() || !plain => Err(bad(
             "a setting's key is lower-case letters, digits, '.', '_' and '-', starting with a letter",
+        )),
+        _ if key.starts_with(WORKSPACE_PREFIX) => Err(bad(
+            "keys under workspace. are kept for workspaces, which are not available yet",
         )),
         _ => Ok(()),
     }
@@ -146,6 +158,16 @@ mod tests {
         for wrong in ["", "General", "1st", ".a", "a b", "é", long.as_str()] {
             assert_eq!(check_key(wrong).unwrap_err().code, ErrorCode::BadRequest);
         }
+    }
+
+    #[test]
+    fn workspace_keys_are_reserved_and_device_keys_are_kept() {
+        let refused = check_key("workspace.theme").unwrap_err();
+        assert_eq!(refused.code, ErrorCode::BadRequest);
+        assert!(check_key("workspace.device.size").is_err());
+        assert!(check_key("device.window_size").is_ok());
+        // Only the prefix with its dot is reserved.
+        assert!(check_key("workspaces_seen").is_ok());
     }
 
     #[test]
