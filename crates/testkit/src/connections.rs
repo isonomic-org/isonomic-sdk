@@ -13,15 +13,16 @@
 //! that with [`FakeConnections::fail_sign_ins`]. With
 //! [`FakeConnections::hold_sign_ins`] it answers the page and nothing
 //! follows, as when the person leaves the page: the test ends the sign-in
-//! with [`FakeConnections::set_state`]. A test seeds connections, as many
+//! with [`FakeConnections::set_state`]. `connections.catalogue` lists
+//! what [`FakeConnections::set_catalogue`] set. A test seeds connections, as many
 //! as it likes, with [`FakeConnections::insert`], and makes the next call of
 //! a method fail once with `TestEngine::fail_next`.
 
 use std::sync::Arc;
 
 use isonomic_proto::connections::{
-    is_connector_key, AddConnection, Connection, ConnectionState, ConnectionTool, Server,
-    SignInStarted,
+    is_connector_key, AddConnection, CatalogueConnector, Connection, ConnectionState,
+    ConnectionTool, Server, SignInStarted,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 
@@ -44,6 +45,7 @@ pub(crate) struct ConnectionsState {
     sign_in_failure: Option<String>,
     sign_in_held: bool,
     connectors: Vec<String>,
+    catalogue: Vec<CatalogueConnector>,
 }
 
 /// Scripting handle for the fake connections. Cheap to clone.
@@ -96,6 +98,13 @@ impl FakeConnections {
     pub fn set_connectors(&self, keys: &[&str]) {
         let mut connections = self.state.connections.lock().unwrap();
         connections.connectors = keys.iter().map(|k| k.to_string()).collect();
+    }
+
+    /// What `connections.catalogue` lists, in order. Empty at first. It
+    /// does not change what `connections.add` takes: that is
+    /// [`set_connectors`](Self::set_connectors).
+    pub fn set_catalogue(&self, connectors: Vec<CatalogueConnector>) {
+        self.state.connections.lock().unwrap().catalogue = connectors;
     }
 
     /// A connection as if added earlier, with no call: in `state`, with
@@ -262,6 +271,7 @@ fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
             let at = find(&connections.held, &request.id)?;
             Ok(Reply::ConnectionTools(connections.held[at].tools.clone()))
         }
+        Call::ConnectionsCatalogue(_) => Ok(Reply::Connectors(connections.catalogue.clone())),
         other => Err(WireError::new(
             ErrorCode::UnknownMethod,
             format!("the testkit has no method {}", other.method()),

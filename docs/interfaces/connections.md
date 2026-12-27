@@ -11,6 +11,7 @@ Shell only: the tool servers the person connects in Settings. A connection is a 
 | `connections.sign_in` | `{ id }` | `sign_in { url }`: the page to open in the person's browser. The outcome arrives as a `connection` event |
 | `connections.remove` | `{ id }` | `done {}`. The engine stops the server and forgets its sign-in and secret |
 | `connections.tools` | `{ id }` | `connection_tools [{ name, description }]` |
+| `connections.catalogue` | `{}` | `connectors [CatalogueConnector]`: what the engine offers to connect, `docs/interfaces/connections-catalogue.md` |
 
 ```json
 {"type":"request","id":171,"method":"connections.add","params":{"name":"Design files","key":"design","server":{"kind":"remote","url":"https://tools.example.com/api"}}}
@@ -68,7 +69,7 @@ The client folds these events into `client.connections().changes()`, a watch of 
 
 ## Client
 
-`client.connections()` gives `list()`, `add(AddConnection)`, `sign_in(id) -> SignInStarted`, `remove(id)`, `tools(id)` and `changes()`. Apps' clients have no such method.
+`client.connections()` gives `list()`, `catalogue()`, `add(AddConnection)`, `sign_in(id) -> SignInStarted`, `remove(id)`, `tools(id)` and `changes()`. Apps' clients have no such method.
 
 ## Testing
 

@@ -67,6 +67,8 @@ pub enum Interface {
     Backup,
     /// The account's wallet: an app asks, the person decides.
     Wallet,
+    /// Who makes a model or a connector.
+    Makers,
 }
 
 impl Interface {
@@ -90,6 +92,7 @@ impl Interface {
             Interface::Agent => "agent",
             Interface::Backup => "backup",
             Interface::Wallet => "wallet",
+            Interface::Makers => "makers",
         }
     }
 
@@ -103,6 +106,7 @@ impl Interface {
                 | Interface::Connections
                 | Interface::Account
                 | Interface::Backup
+                | Interface::Makers
         )
     }
 }

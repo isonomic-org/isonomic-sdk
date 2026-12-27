@@ -56,6 +56,8 @@ The answer, `models-2.jsonl` line 2, has one entry with every fact and one trans
 
 ## Makers
 
+The maker record is shared with the connector catalogue: `makers.get` (`docs/interfaces/makers.md`) answers the same `Maker` for any id, and `models.maker` stays for windows older than it.
+
 - **`models.maker { id }`** answers `maker { id, name, parent?, links?, logo? }` for a `maker` id from the catalogue; `not_found` for an id the engine does not know. An engine older than the call answers `unknown_method`: the window then shows the maker's id as given and no links.
   - `parent`: the id of the maker it belongs to (a lab's company), which `models.maker` answers too.
   - `links`: `{ type, url }` as on an entry: `website`, `code` (its organisation's repositories), `hub` (its page on the model hub).

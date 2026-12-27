@@ -296,6 +296,7 @@ async fn dispatch(
             return reply;
         }
         Interface::Connections => return connections::dispatch(state, conn, id, call).await,
+        Interface::Makers => return Some(respond(id, crate::catalogue::answer(state, call))),
         Interface::Memory => return memory::dispatch(state, conn, id, caller, token, call).await,
         Interface::Permissions => {
             // An unlinked folder's changes can no longer be undone.

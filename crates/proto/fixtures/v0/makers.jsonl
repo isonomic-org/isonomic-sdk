@@ -1,0 +1,6 @@
+{"type":"request","id":952,"method":"makers.get","params":{"id":"test-lab"}}
+{"type":"response","id":952,"result":{"maker":{"id":"test-lab","name":"Test Lab","parent":"test-group","links":[{"type":"website","url":"https://lab.example"},{"type":"code","url":"https://code.example/test-lab"},{"type":"hub","url":"https://models.example/test-lab"}],"logo":{"permission":"open_terms","terms":"https://lab.example/brand"}}}}
+{"type":"request","id":953,"method":"makers.get","params":{"id":"no-such-lab"}}
+{"type":"response","id":953,"error":{"code":"not_found","message":"no maker no-such-lab"}}
+{"type":"request","id":954,"token":"tok-hello-1","method":"makers.get","params":{"id":"test-lab"}}
+{"type":"response","id":954,"error":{"code":"capability_denied","message":"app com.isonomic.hello may not call makers.get"}}

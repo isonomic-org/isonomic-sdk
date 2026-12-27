@@ -10,7 +10,8 @@
 //! `required_bytes` is what the gate asked for, or the file size.
 //!
 //! The `ModelFacts` a test sets with `catalogue_facts` are a model's
-//! entry's facts; `models.maker` answers the makers `add_maker` set.
+//! entry's facts; `models.maker` and `makers.get` answer the makers
+//! `add_maker` set.
 
 use std::collections::HashMap;
 
@@ -40,7 +41,8 @@ impl FakeModels {
         });
     }
 
-    /// A maker `models.maker` answers; replaces one with the same id.
+    /// A maker `makers.get` and `models.maker` answer, for a model's or a
+    /// connector's facts; replaces one with the same id.
     pub fn add_maker(&self, maker: Maker) {
         self.with(|models| models.shelf.makers.insert(maker.id.clone(), maker));
     }
@@ -159,13 +161,14 @@ fn maker(state: &State, id: &str) -> Result<Reply, WireError> {
     }
 }
 
-/// Answer `models.catalogue`, `models.remove` or `models.maker`. The
-/// token check has already kept apps out.
+/// Answer `models.catalogue`, `models.remove`, `models.maker` or
+/// `makers.get`: one maker store serves both. The token check has already
+/// kept apps out.
 pub(crate) fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
     match call {
         Call::ModelsCatalogue(_) => Ok(catalogue(state)),
         Call::ModelsRemove(request) => remove(state, &request.id),
-        Call::ModelsMaker(request) => maker(state, &request.id),
+        Call::ModelsMaker(request) | Call::MakersGet(request) => maker(state, &request.id),
         other => Err(WireError::new(
             ErrorCode::UnknownMethod,
             format!("the testkit has no method {}", other.method()),

@@ -17,9 +17,8 @@ use serde::{Deserialize, Serialize};
 use crate::WireError;
 
 mod catalogue;
-pub use catalogue::{
-    Commercial, GetMaker, LicenceTerms, Link, LogoPermission, Maker, MakerLogo, ModelFacts,
-};
+pub use crate::makers::{GetMaker, Link, LogoPermission, Maker, MakerLogo};
+pub use catalogue::{Commercial, LicenceTerms, ModelFacts};
 
 fn is_false(value: &bool) -> bool {
     !*value

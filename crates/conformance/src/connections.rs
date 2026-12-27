@@ -11,7 +11,7 @@
 
 use std::collections::HashSet;
 
-use isonomic_proto::connections::{AddConnection, Server};
+use isonomic_proto::connections::{AddConnection, Availability, Server};
 use isonomic_proto::providers::EditProvider;
 use isonomic_proto::usage::MAX_PROJECT_BYTES;
 use isonomic_proto::{ErrorCode, Message, StreamRequest};
@@ -88,6 +88,33 @@ pub async fn unknown_id(target: Target) -> Outcome {
     refused(connections.sign_in(NO_SUCH).await, found, "sign_in")?;
     refused(connections.remove(NO_SUCH).await, found, "remove")?;
     refused(connections.tools(NO_SUCH).await, found, "tools")
+}
+
+/// Each connector the catalogue lists has a key once and a name; one coming
+/// soon says why. Every maker one names answers `makers.get` under that
+/// id, and an id the engine does not know is `not_found`.
+pub async fn catalogue(target: Target) -> Outcome {
+    let listed = ok(target.shell.connections().catalogue().await, "catalogue")?;
+    let makers = target.shell.makers();
+    let mut seen = HashSet::new();
+    for connector in &listed {
+        let key = &connector.key;
+        ensure(seen.insert(key.clone()), || format!("{key} twice"))?;
+        ensure(!connector.name.is_empty(), || format!("{key} has no name"))?;
+        if let Availability::ComingSoon { reason } = &connector.availability {
+            ensure(!reason.is_empty(), || {
+                format!("{key} is coming soon, no reason")
+            })?;
+        }
+        if let Some(maker) = &connector.facts.maker {
+            let found = ok(makers.get(maker).await, "makers.get")?;
+            ensure(&found.id == maker, || {
+                format!("{key}: maker {maker} answers {}", found.id)
+            })?;
+        }
+    }
+    let unknown = makers.get("conformance-no-such-maker").await;
+    refused(unknown, ErrorCode::NotFound, "makers.get")
 }
 
 /// The catalogue holds local models only, each once; only a model that

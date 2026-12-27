@@ -136,6 +136,8 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::ConnectionsSignIn(_)
         | Call::ConnectionsRemove(_)
         | Call::ConnectionsTools(_)
+        | Call::ConnectionsCatalogue(_)
+        | Call::MakersGet(_)
         | Call::PermissionsGrant(_)
         | Call::PermissionsList(_)
         | Call::PermissionsRevoke(_)
