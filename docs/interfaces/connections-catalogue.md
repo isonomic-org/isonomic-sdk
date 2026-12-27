@@ -19,6 +19,7 @@ The answer, `connections-2.jsonl` line 2, has one connector with every fact and 
 - `key`: the stable catalogue key. Pass it as the `key` of `connections.add`; it is also the key of a product's own logo image.
 - `name`: the product's name.
 - `server`: where it runs, as on `connections.add` (`remote` with `url`, `local`, `builtin`); a newer kind decodes as `Server::Unrecognized`.
+- `regions?`: for a server with an address per region, `[{ name, url }]` in order (`US`, `EU` ...); the person picks one, and the window sends that `url` as the `server` of `connections.add`. `server` is the first. Absent otherwise.
 - `transport?`: for a remote server, `http` or `sse`, or a word a newer engine adds.
 - `availability`, tagged by `state`: `available` (`connections.add` takes it), or `coming_soon` with `reason`, plain words to show as given. An unknown state decodes as `unrecognized`: show it as not available.
 - The facts (`ConnectorFacts`, flattened beside the fields above). Every one is optional; the window hides what it would draw for a missing one.

@@ -29,8 +29,13 @@ pub struct CatalogueConnector {
     pub key: String,
     /// The product's name, shown to a person.
     pub name: String,
-    /// Where it runs: the `server` of `connections.add`.
+    /// Where it runs: the `server` of `connections.add`. For a server with
+    /// an address per region, the first of `regions`.
     pub server: Server,
+    /// For a server with an address per region, each one the person picks
+    /// from, in order; `server` is the first. Empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regions: Vec<Region>,
     /// How a remote server is reached: `http`, `sse`, or a word a newer
     /// engine adds. Absent for one that is not remote.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -52,11 +57,20 @@ impl CatalogueConnector {
             key: key.into(),
             name: name.into(),
             server,
+            regions: Vec::new(),
             transport: None,
             facts: ConnectorFacts::default(),
             availability,
         }
     }
+}
+
+/// One of a connector's regional addresses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Region {
+    /// What the person picks, such as `US` or `EU`.
+    pub name: String,
+    pub url: String,
 }
 
 /// What the catalogue records of a connector, flattened into its

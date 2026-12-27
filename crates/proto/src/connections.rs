@@ -15,7 +15,7 @@
 use serde::{Deserialize, Serialize};
 
 mod catalogue;
-pub use catalogue::{Availability, CatalogueConnector, ConnectorFacts, ListCatalogue};
+pub use catalogue::{Availability, CatalogueConnector, ConnectorFacts, ListCatalogue, Region};
 
 /// Where a tool server runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

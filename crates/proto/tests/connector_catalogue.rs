@@ -4,7 +4,9 @@
 //! The connector catalogue decodes from a newer engine, whose words this
 //! build does not know, and one maker type serves models and connectors.
 
-use isonomic_proto::connections::{Availability, CatalogueConnector, ConnectorFacts, Server};
+use isonomic_proto::connections::{
+    Availability, CatalogueConnector, ConnectorFacts, Region, Server,
+};
 use isonomic_proto::{makers, models};
 use serde_json::Value;
 
@@ -52,6 +54,26 @@ fn a_newer_engines_words_still_decode() {
     assert!(!connector.availability.is_available());
     let logo = connector.facts.product_logo.unwrap();
     assert_eq!(logo.permission, makers::LogoPermission::Unrecognized);
+}
+
+#[test]
+fn a_connector_with_regions_names_each() {
+    let mut regional = connectors()[0].clone();
+    regional["regions"] = serde_json::json!([
+        {"name": "US", "url": "https://tracker.example/mcp"},
+        {"name": "EU", "url": "https://eu.tracker.example/mcp"}
+    ]);
+    let connector: CatalogueConnector = serde_json::from_value(regional.clone()).unwrap();
+    assert_eq!(connector.regions[1].name, "EU");
+    let first = Region {
+        name: "US".into(),
+        url: "https://tracker.example/mcp".into(),
+    };
+    assert_eq!(connector.regions[0], first);
+    assert_eq!(serde_json::to_value(&connector).unwrap(), regional);
+    // One without regions says none.
+    let plain: CatalogueConnector = serde_json::from_value(connectors()[1].clone()).unwrap();
+    assert!(plain.regions.is_empty());
 }
 
 #[test]
