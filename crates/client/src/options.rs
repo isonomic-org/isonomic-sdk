@@ -129,11 +129,13 @@ pub fn waits_long(call: &Call) -> bool {
 /// Whether a call reaches a service over the network, so the engine's
 /// answer waits on that service: the account calls that reach the sign-in
 /// service (`proto::account::needs_network`), testing or editing a model
-/// provider (each lists the provider's models again), and a connection's
-/// sign-in page. Timed by `Options::service_call_timeout`, unless it is
-/// one of [`waits_long`].
+/// provider (each lists the provider's models again), a connection's
+/// sign-in page, and a backup call that names Cloud Vault
+/// (`proto::backup::names_vault`). Timed by
+/// `Options::service_call_timeout`, unless it is one of [`waits_long`].
 pub fn reaches_service(call: &Call) -> bool {
     isonomic_proto::account::needs_network(call)
+        || isonomic_proto::backup::names_vault(call)
         || matches!(
             call,
             Call::ModelsProviderTest(_) | Call::ModelsProviderEdit(_) | Call::ConnectionsSignIn(_)
@@ -166,6 +168,7 @@ impl CallTimeout {
 #[cfg(test)]
 mod tests {
     use isonomic_proto::account::{EmailBegin, SignInSession};
+    use isonomic_proto::backup::{Destination, ListSnapshots};
     use isonomic_proto::connections::SignIn;
 
     use super::*;
@@ -182,6 +185,8 @@ mod tests {
         assert_eq!(timeouts.of(&email()), Some(SERVICE_CALL_TIMEOUT));
         let sign_in = Call::ConnectionsSignIn(SignIn { id: "c".into() });
         assert_eq!(timeouts.of(&sign_in), Some(SERVICE_CALL_TIMEOUT));
+        let vault = Call::BackupSnapshots(ListSnapshots::of(Some(&Destination::VAULT)).unwrap());
+        assert_eq!(timeouts.of(&vault), Some(SERVICE_CALL_TIMEOUT));
         let page = Call::AccountSignInFinish(SignInSession {
             session: "si-1".into(),
         });

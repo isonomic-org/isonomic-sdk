@@ -16,11 +16,15 @@
 //!   whether backups run on their own, and how often.
 //! - `backup.now` saves one snapshot and answers when it is saved.
 //! - `backup.snapshots` lists this Capsule's snapshots, or every
-//!   Capsule's in a folder, for a restore.
+//!   Capsule's in a folder or in the account's Cloud Vault, for a restore.
 //! - `backup.restore` fetches one snapshot and answers when it is ready;
 //!   the engine puts it in place on its next start, so the window then
 //!   restarts it. `backup.restore_cancel` stops a fetch that runs, or
 //!   throws a fetched one away.
+//!
+//! A destination is a folder or the account's Cloud Vault. Vault keeps the
+//! engine's own snapshot format as it is, encrypted, and never opens it;
+//! it is reached only while "Only this device" is off.
 //!
 //! Every change of [`Backup`] reaches the shell as a `backup_change`
 //! event on its status subscription (`system.subscribe`), progress
@@ -29,10 +33,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ErrorCode, WireError};
+use crate::{Call, ErrorCode, WireError};
 
-/// Where snapshots go.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Where snapshots go, and where a list or a restore looks.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Destination {
@@ -42,8 +46,42 @@ pub enum Destination {
         /// Absolute, as the person picked it.
         path: String,
     },
+    /// The Cloud Vault of the account this computer is in. It needs the
+    /// network: while "Only this device" is on, a save, list or restore
+    /// there is `remote_disabled`.
+    Vault {},
     #[serde(other)]
     Unrecognized,
+}
+
+impl Destination {
+    /// Cloud Vault.
+    pub const VAULT: Self = Self::Vault {};
+
+    /// A folder, at its full path.
+    pub fn folder(path: impl Into<String>) -> Self {
+        Self::Folder { path: path.into() }
+    }
+}
+
+/// Which plan the account's Cloud Vault is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Plan {
+    /// Free while Cloud Vault is tested; nothing is owed.
+    Testing,
+    /// A plan from a newer engine: show no plan name.
+    #[serde(other)]
+    Unrecognized,
+}
+
+/// The account's Cloud Vault, as the engine last heard from it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Vault {
+    pub plan: Plan,
+    /// Bytes this account's snapshots take in Vault, of every computer.
+    pub used: u64,
 }
 
 /// How often backups run on their own.
@@ -148,6 +186,9 @@ pub struct Backup {
     /// A restore is fetched and waits for the engine's restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restore: Option<RestoreReady>,
+    /// While the destination is Vault, once the engine has heard from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault: Option<Vault>,
 }
 
 /// Params of `backup.get`.
@@ -174,13 +215,32 @@ pub struct BackUpNow {
     pub after: Option<u64>,
 }
 
-/// Params of `backup.snapshots`.
+/// Params of `backup.snapshots`. Build one with [`ListSnapshots::of`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListSnapshots {
     /// A folder to look in for a restore: every Capsule's snapshots there.
-    /// Left out, this Capsule's at its own destination.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    /// Look in the account's Cloud Vault instead: every Capsule's
+    /// snapshots there. Not with `folder`. Both left out, this Capsule's
+    /// at its own destination.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vault: bool,
+}
+
+impl ListSnapshots {
+    /// Every Capsule's snapshots at `place`, or with none this Capsule's
+    /// at its own destination. A place of a kind this build does not know
+    /// is `bad_request`.
+    pub fn of(place: Option<&Destination>) -> Result<Self, WireError> {
+        let (folder, vault) = place.map_or(Ok((None, false)), split)?;
+        Ok(Self { folder, vault })
+    }
+
+    /// Where to look: none for this Capsule's own destination.
+    pub fn place(&self) -> Result<Option<Destination>, WireError> {
+        join(self.folder.as_deref(), self.vault)
+    }
 }
 
 /// Answer to `backup.snapshots`: newest first.
@@ -194,14 +254,66 @@ pub struct Snapshots {
     pub as_of: Option<u64>,
 }
 
-/// Params of `backup.restore`: one snapshot from `backup.snapshots`.
-/// Answered when the snapshot is fetched; the engine's next start puts it
-/// in place.
+/// Params of `backup.restore`: one snapshot from `backup.snapshots`, from
+/// a folder or from Vault (exactly one). Answered when the snapshot is
+/// fetched; the engine's next start puts it in place. Build one with
+/// [`Restore::of`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Restore {
-    pub folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vault: bool,
     pub backup: String,
     pub number: u64,
+}
+
+impl Restore {
+    /// Fetch `snapshot` from `place`, where it was listed. A place of a
+    /// kind this build does not know is `bad_request`.
+    pub fn of(place: &Destination, snapshot: &Snapshot) -> Result<Self, WireError> {
+        let (folder, vault) = split(place)?;
+        Ok(Self {
+            folder,
+            vault,
+            backup: snapshot.backup.clone(),
+            number: snapshot.number,
+        })
+    }
+
+    /// Where the snapshot is.
+    pub fn place(&self) -> Result<Destination, WireError> {
+        join(self.folder.as_deref(), self.vault)?.ok_or_else(|| {
+            WireError::new(
+                ErrorCode::BadRequest,
+                "name a folder or Vault to restore from",
+            )
+        })
+    }
+}
+
+/// A place as the `folder` and `vault` fields of a list or a restore.
+fn split(place: &Destination) -> Result<(Option<String>, bool), WireError> {
+    match place {
+        Destination::Folder { path } => Ok((Some(path.clone()), false)),
+        Destination::Vault {} => Ok((None, true)),
+        Destination::Unrecognized => Err(WireError::new(
+            ErrorCode::BadRequest,
+            "this build cannot list or restore there",
+        )),
+    }
+}
+
+fn join(folder: Option<&str>, vault: bool) -> Result<Option<Destination>, WireError> {
+    match (folder, vault) {
+        (Some(_), true) => Err(WireError::new(
+            ErrorCode::BadRequest,
+            "name a folder or Vault, not both",
+        )),
+        (Some(path), false) => Ok(Some(Destination::folder(path))),
+        (None, true) => Ok(Some(Destination::VAULT)),
+        (None, false) => Ok(None),
+    }
 }
 
 /// Params of `backup.restore_cancel`.
@@ -254,10 +366,28 @@ pub fn check_configure(change: &Configure) -> Result<(), WireError> {
         .map_or(Ok(()), check_destination)
 }
 
-/// What `backup.restore` sends: a full-path folder and a listed name.
+/// What `backup.snapshots` sends: a full-path folder, Vault, or neither.
+pub fn check_list(list: &ListSnapshots) -> Result<(), WireError> {
+    list.place()?.as_ref().map_or(Ok(()), check_destination)
+}
+
+/// What `backup.restore` sends: a full-path folder or Vault, and a listed
+/// name.
 pub fn check_restore(restore: &Restore) -> Result<(), WireError> {
-    check_folder(&restore.folder)?;
+    check_destination(&restore.place()?)?;
     check_backup_name(&restore.backup)
+}
+
+/// Whether a call names Vault itself, so reaches the service: a list or a
+/// restore there, or choosing it. A save to Vault, and a restore, wait
+/// with no call timeout anyway.
+pub fn names_vault(call: &Call) -> bool {
+    match call {
+        Call::BackupSnapshots(list) => list.vault,
+        Call::BackupRestore(restore) => restore.vault,
+        Call::BackupConfigure(change) => change.destination == Some(Destination::VAULT),
+        _ => false,
+    }
 }
 
 /// [`check_folder`] for a destination; one of a kind this build does not
@@ -265,6 +395,7 @@ pub fn check_restore(restore: &Restore) -> Result<(), WireError> {
 pub fn check_destination(destination: &Destination) -> Result<(), WireError> {
     match destination {
         Destination::Folder { path } => check_folder(path),
+        Destination::Vault {} => Ok(()),
         Destination::Unrecognized => Err(WireError::new(
             ErrorCode::BadRequest,
             "this engine cannot back up there",
@@ -278,10 +409,14 @@ mod tests {
 
     #[test]
     fn newer_kinds_decode() {
-        let d: Destination = serde_json::from_str(r#"{"kind":"vault","id":"v1"}"#).unwrap();
+        let d: Destination = serde_json::from_str(r#"{"kind":"drive","id":"d1"}"#).unwrap();
         assert_eq!(d, Destination::Unrecognized);
         let e: Every = serde_json::from_str(r#""monthly""#).unwrap();
         assert_eq!(e, Every::Unrecognized);
+        let v: Destination = serde_json::from_str(r#"{"kind":"vault"}"#).unwrap();
+        assert_eq!(v, Destination::VAULT);
+        let p: Plan = serde_json::from_str(r#""family""#).unwrap();
+        assert_eq!(p, Plan::Unrecognized);
         let w: Work = serde_json::from_str(r#""pruning""#).unwrap();
         assert_eq!(w, Work::Unrecognized);
         let b: Backup = serde_json::from_str(r#"{"automatic":false,"every":"daily"}"#).unwrap();
@@ -306,5 +441,54 @@ mod tests {
             ..Default::default()
         };
         assert!(check_configure(&unknown).is_err());
+    }
+
+    #[test]
+    fn a_place_is_a_folder_or_vault() {
+        let snapshot = Snapshot {
+            backup: "c7f2a91d04b6e83f".into(),
+            number: 3,
+            made_at: 1,
+            bytes: 1,
+            computer: None,
+        };
+        for place in [Destination::folder("/Volumes/Backup"), Destination::VAULT] {
+            let restore = Restore::of(&place, &snapshot).unwrap();
+            assert_eq!(restore.place().unwrap(), place);
+            assert!(check_restore(&restore).is_ok());
+            let list = ListSnapshots::of(Some(&place)).unwrap();
+            assert_eq!(list.place().unwrap(), Some(place));
+        }
+        assert_eq!(ListSnapshots::of(None).unwrap().place().unwrap(), None);
+        let unknown = Destination::Unrecognized;
+        assert!(ListSnapshots::of(Some(&unknown)).is_err());
+        assert!(Restore::of(&unknown, &snapshot).is_err());
+        let both = ListSnapshots {
+            folder: Some("/a".into()),
+            vault: true,
+        };
+        assert_eq!(check_list(&both).unwrap_err().code, ErrorCode::BadRequest);
+        let from_vault = Restore::of(&Destination::VAULT, &snapshot).unwrap();
+        let nowhere = Restore {
+            vault: false,
+            ..from_vault.clone()
+        };
+        assert!(check_restore(&nowhere).is_err());
+        let twice = Restore {
+            folder: Some("/a".into()),
+            ..from_vault.clone()
+        };
+        assert_eq!(
+            check_restore(&twice).unwrap_err().code,
+            ErrorCode::BadRequest
+        );
+        assert!(names_vault(&Call::BackupRestore(from_vault)));
+        let choose = Configure {
+            destination: Some(Destination::VAULT),
+            ..Default::default()
+        };
+        assert!(names_vault(&Call::BackupConfigure(choose)));
+        let own = ListSnapshots::default();
+        assert!(!names_vault(&Call::BackupSnapshots(own)));
     }
 }

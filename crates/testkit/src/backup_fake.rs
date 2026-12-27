@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Scripting the test engine's backup: hold saves and fetches, unplug a
-//! folder, let another computer save, lose a snapshot, and the engine's
-//! next start that puts a fetched restore in place.
+//! folder or Vault, let another computer save, lose a snapshot, and the
+//! engine's next start that puts a fetched restore in place.
 
 use std::sync::Arc;
 
-use isonomic_proto::backup::{Backup, RestoreReady, Snapshot};
+use isonomic_proto::backup::{Backup, Destination, RestoreReady, Snapshot};
 
 use crate::backup::{Backups, BACKUP_NAME, OTHER_COMPUTER, SNAPSHOT_BYTES};
 use crate::{State, TestEngine};
@@ -37,10 +37,11 @@ impl FakeBackup {
         self.backups().inner.lock().unwrap().backup.clone()
     }
 
-    /// Every snapshot in `folder`, of every Capsule, oldest first.
-    pub fn snapshots_in(&self, folder: &str) -> Vec<Snapshot> {
+    /// Every snapshot at `place` (a folder, or [`Destination::VAULT`]), of
+    /// every Capsule, oldest first.
+    pub fn snapshots_in(&self, place: &Destination) -> Vec<Snapshot> {
         let inner = self.backups().inner.lock().unwrap();
-        inner.folders.get(folder).cloned().unwrap_or_default()
+        inner.places.get(place).cloned().unwrap_or_default()
     }
 
     /// Saves and fetches show as running and wait for
@@ -66,57 +67,53 @@ impl FakeBackup {
         });
     }
 
-    /// `folder` is gone, as a disk that is not plugged in: calls on it
-    /// answer `backup_unreachable` until [`plug`](Self::plug).
-    pub fn unplug(&self, folder: &str) {
+    /// `place` is gone, as a disk that is not plugged in or a Vault the
+    /// network does not reach: calls on it answer `backup_unreachable`
+    /// until [`plug`](Self::plug).
+    pub fn unplug(&self, place: &Destination) {
         let mut inner = self.backups().inner.lock().unwrap();
-        inner.unplugged.insert(folder.to_string());
+        inner.unplugged.insert(place.clone());
     }
 
-    pub fn plug(&self, folder: &str) {
+    pub fn plug(&self, place: &Destination) {
         let mut inner = self.backups().inner.lock().unwrap();
-        inner.unplugged.remove(folder);
+        inner.unplugged.remove(place);
     }
 
-    /// Another computer saves a snapshot of this Capsule's backup in
-    /// `folder`, on top of the newest there: the next `backup.now` here
+    /// Another computer saves a snapshot of this Capsule's backup at
+    /// `place`, on top of the newest there: the next `backup.now` here
     /// answers `backup_conflict`.
-    pub fn other_computer_saves(&self, folder: &str) -> Snapshot {
-        let mut inner = self.backups().inner.lock().unwrap();
-        let number = inner.newest(folder).map_or(1, |s| s.number + 1);
-        let snapshot = Snapshot {
-            backup: BACKUP_NAME.into(),
-            number,
-            made_at: inner.now,
-            bytes: SNAPSHOT_BYTES,
-            computer: Some(OTHER_COMPUTER.into()),
-        };
-        inner.now += 60;
-        let kept = inner.folders.entry(folder.to_string()).or_default();
-        kept.push(snapshot.clone());
-        snapshot
+    pub fn other_computer_saves(&self, place: &Destination) -> Snapshot {
+        self.backups().change(|inner| {
+            let number = inner.newest(place).map_or(1, |s| s.number + 1);
+            let snapshot = Snapshot {
+                backup: BACKUP_NAME.into(),
+                number,
+                made_at: inner.now,
+                bytes: SNAPSHOT_BYTES,
+                computer: Some(OTHER_COMPUTER.into()),
+            };
+            inner.now += 60;
+            inner.keep(place, snapshot.clone());
+            snapshot
+        })
     }
 
-    /// `folder` loses this Capsule's newest snapshot: the next
+    /// `place` loses this Capsule's newest snapshot: the next
     /// `backup.now` answers `backup_went_back`.
-    pub fn lose_newest(&self, folder: &str) {
-        let mut inner = self.backups().inner.lock().unwrap();
-        let Some(newest) = inner.newest(folder) else {
-            return;
-        };
-        if let Some(kept) = inner.folders.get_mut(folder) {
-            kept.retain(|s| *s != newest);
-        }
+    pub fn lose_newest(&self, place: &Destination) {
+        self.backups().change(|inner| {
+            let newest = inner.newest(place);
+            if let Some(kept) = inner.places.get_mut(place) {
+                kept.retain(|s| Some(s) != newest.as_ref());
+            }
+            inner.show_vault();
+        });
     }
 
-    /// Put a snapshot in `folder`, of any Capsule: one to restore.
-    pub fn seed(&self, folder: &str, snapshot: Snapshot) {
-        let mut inner = self.backups().inner.lock().unwrap();
-        inner
-            .folders
-            .entry(folder.to_string())
-            .or_default()
-            .push(snapshot);
+    /// Put a snapshot at `place`, of any Capsule: one to restore.
+    pub fn seed(&self, place: &Destination, snapshot: Snapshot) {
+        self.backups().change(|inner| inner.keep(place, snapshot));
     }
 
     /// Whether this computer holds chats, memory, automations or files: a

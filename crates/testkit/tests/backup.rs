@@ -16,6 +16,10 @@ use isonomic_testkit::{
 
 const FOLDER: &str = "/Volumes/Backup/Isonomic";
 
+fn here() -> Destination {
+    Destination::folder(FOLDER)
+}
+
 fn code<T: std::fmt::Debug>(result: Result<T, ClientError>) -> ErrorCode {
     match result {
         Err(ClientError::Engine(error)) => error.code,
@@ -71,7 +75,7 @@ async fn a_folder_must_be_a_full_path() {
     for bad in ["Backups", "/a/../b", ""] {
         assert_eq!(code(backup.set_folder(bad).await), ErrorCode::BadRequest);
         assert_eq!(
-            code(backup.snapshots(Some(bad)).await),
+            code(backup.snapshots(Some(&Destination::folder(bad))).await),
             ErrorCode::BadRequest
         );
     }
@@ -150,7 +154,7 @@ async fn a_save_needs_a_folder_that_is_there() {
     let backup = engine.client().backup();
     assert_eq!(code(backup.now(None).await), ErrorCode::BackupNoDestination);
     backup.set_folder(FOLDER).await.unwrap();
-    engine.backup().unplug(FOLDER);
+    engine.backup().unplug(&here());
     assert_eq!(code(backup.now(None).await), ErrorCode::BackupUnreachable);
     let problem = backup.get().await.unwrap().problem.unwrap();
     assert_eq!(problem.code, ErrorCode::BackupUnreachable);
@@ -159,7 +163,7 @@ async fn a_save_needs_a_folder_that_is_there() {
         code(backup.snapshots(None).await),
         ErrorCode::BackupUnreachable
     );
-    engine.backup().plug(FOLDER);
+    engine.backup().plug(&here());
     backup.now(None).await.unwrap();
     assert_eq!(
         backup.get().await.unwrap().problem,
@@ -173,7 +177,7 @@ async fn another_computers_snapshot_is_never_written_over() {
     let (engine, shell) = with_folder().await;
     let backup = shell.backup();
     backup.now(None).await.unwrap();
-    let theirs = engine.backup().other_computer_saves(FOLDER);
+    let theirs = engine.backup().other_computer_saves(&here());
     assert_eq!(theirs.computer.as_deref(), Some(OTHER_COMPUTER));
     let refused = backup.now(None).await;
     let Err(ClientError::Engine(error)) = refused else {
@@ -190,7 +194,7 @@ async fn another_computers_snapshot_is_never_written_over() {
     assert_eq!(code(wrong), ErrorCode::BackupConflict);
     let on_top = backup.now(Some(theirs.number)).await.unwrap();
     assert_eq!(on_top.number, theirs.number + 1);
-    assert_eq!(engine.backup().snapshots_in(FOLDER).len(), 3);
+    assert_eq!(engine.backup().snapshots_in(&here()).len(), 3);
 }
 
 #[tokio::test]
@@ -198,9 +202,9 @@ async fn a_folder_that_lost_a_snapshot_is_not_saved_to() {
     let (engine, shell) = with_folder().await;
     let backup = shell.backup();
     backup.now(None).await.unwrap();
-    engine.backup().lose_newest(FOLDER);
+    engine.backup().lose_newest(&here());
     assert_eq!(code(backup.now(None).await), ErrorCode::BackupWentBack);
-    assert!(engine.backup().snapshots_in(FOLDER).is_empty());
+    assert!(engine.backup().snapshots_in(&here()).is_empty());
 }
 
 fn old_computer() -> Snapshot {
@@ -218,15 +222,15 @@ async fn a_restore_is_fetched_then_put_in_place_on_the_next_start() {
     let engine = TestEngine::new();
     let shell = engine.client();
     subscribed(&shell).await;
-    engine.backup().seed(FOLDER, old_computer());
+    engine.backup().seed(&here(), old_computer());
     let backup = shell.backup();
-    let found = backup.snapshots(Some(FOLDER)).await.unwrap();
+    let found = backup.snapshots(Some(&here())).await.unwrap();
     assert_eq!(found.items, vec![old_computer()]);
     let mut changes = backup.changes();
     engine.backup().hold();
     let fetching = tokio::spawn({
         let backup = backup.clone();
-        async move { backup.restore(FOLDER, &old_computer()).await }
+        async move { backup.restore(&here(), &old_computer()).await }
     });
     let running = changes
         .wait_for(|b| b.as_ref().is_some_and(|b| b.running.is_some()))
@@ -243,7 +247,7 @@ async fn a_restore_is_fetched_then_put_in_place_on_the_next_start() {
     assert_eq!(engine.backup().start_again(), Some(ready));
     assert_eq!(backup.get().await.unwrap().restore, None);
     // The computer now holds what the restore brought.
-    let again = backup.restore(FOLDER, &old_computer()).await;
+    let again = backup.restore(&here(), &old_computer()).await;
     assert_eq!(code(again), ErrorCode::BackupNotFresh);
 }
 
@@ -251,26 +255,26 @@ async fn a_restore_is_fetched_then_put_in_place_on_the_next_start() {
 async fn a_restore_meets_its_refusals_and_can_be_thrown_away() {
     let engine = TestEngine::new();
     let backup = engine.client().backup();
-    engine.backup().seed(FOLDER, old_computer());
+    engine.backup().seed(&here(), old_computer());
     let mut missing = old_computer();
     missing.number = 9;
     assert_eq!(
-        code(backup.restore(FOLDER, &missing).await),
+        code(backup.restore(&here(), &missing).await),
         ErrorCode::NotFound
     );
     engine.backup().set_key(false);
-    let no_key = backup.restore(FOLDER, &old_computer()).await;
+    let no_key = backup.restore(&here(), &old_computer()).await;
     assert_eq!(code(no_key), ErrorCode::BackupKeyMissing);
     engine.backup().set_key(true);
     engine.backup().set_used(true);
-    let used = backup.restore(FOLDER, &old_computer()).await;
+    let used = backup.restore(&here(), &old_computer()).await;
     assert_eq!(code(used), ErrorCode::BackupNotFresh);
     engine.backup().set_used(false);
     let newer = isonomic_proto::WireError::new(ErrorCode::BackupRefused, "made by a newer version");
     engine.fail_next("backup.restore", newer);
-    let refused = backup.restore(FOLDER, &old_computer()).await;
+    let refused = backup.restore(&here(), &old_computer()).await;
     assert_eq!(code(refused), ErrorCode::BackupRefused);
-    backup.restore(FOLDER, &old_computer()).await.unwrap();
+    backup.restore(&here(), &old_computer()).await.unwrap();
     backup.restore_cancel().await.unwrap();
     assert_eq!(backup.get().await.unwrap().restore, None);
     assert_eq!(
@@ -302,13 +306,13 @@ async fn a_running_fetch_can_be_stopped() {
     let engine = TestEngine::new();
     let shell = engine.client();
     subscribed(&shell).await;
-    engine.backup().seed(FOLDER, old_computer());
+    engine.backup().seed(&here(), old_computer());
     let backup = shell.backup();
     let mut changes = backup.changes();
     engine.backup().hold();
     let fetching = tokio::spawn({
         let backup = backup.clone();
-        async move { backup.restore(FOLDER, &old_computer()).await }
+        async move { backup.restore(&here(), &old_computer()).await }
     });
     changes
         .wait_for(|b| b.as_ref().is_some_and(|b| b.running.is_some()))
@@ -321,7 +325,7 @@ async fn a_running_fetch_can_be_stopped() {
     assert_eq!((after.running, after.restore), (None, None));
     // Nothing is left held: the next fetch runs once released.
     engine.backup().release();
-    backup.restore(FOLDER, &old_computer()).await.unwrap();
+    backup.restore(&here(), &old_computer()).await.unwrap();
 }
 
 #[tokio::test]
@@ -329,13 +333,13 @@ async fn a_cancel_stops_only_its_own_fetch() {
     let engine = TestEngine::new();
     let shell = engine.client();
     subscribed(&shell).await;
-    engine.backup().seed(FOLDER, old_computer());
+    engine.backup().seed(&here(), old_computer());
     let backup = shell.backup();
     let mut changes = backup.changes();
     engine.backup().hold();
     let first = tokio::spawn({
         let backup = backup.clone();
-        async move { backup.restore(FOLDER, &old_computer()).await }
+        async move { backup.restore(&here(), &old_computer()).await }
     });
     changes
         .wait_for(|b| b.as_ref().is_some_and(|b| b.running.is_some()))
@@ -345,7 +349,7 @@ async fn a_cancel_stops_only_its_own_fetch() {
     // The window picks again before the stopped fetch has answered.
     let second = tokio::spawn({
         let backup = backup.clone();
-        async move { backup.restore(FOLDER, &old_computer()).await }
+        async move { backup.restore(&here(), &old_computer()).await }
     });
     assert_eq!(code(first.await.unwrap()), ErrorCode::BackupCancelled);
     // The second fetch still runs, held.
@@ -387,7 +391,7 @@ async fn a_new_folder_starts_from_what_it_holds() {
     let (engine, shell) = with_folder().await;
     let backup = shell.backup();
     backup.now(None).await.unwrap();
-    engine.backup().unplug(FOLDER);
+    engine.backup().unplug(&here());
     assert_eq!(code(backup.now(None).await), ErrorCode::BackupUnreachable);
     let moved = backup.set_folder("/Volumes/Other/Isonomic").await.unwrap();
     assert_eq!((moved.last, moved.problem), (None, None));
@@ -403,7 +407,7 @@ async fn a_newer_schedule_and_an_unlisted_name_are_refused() {
     let mut odd = old_computer();
     odd.backup = "../heads".into();
     assert_eq!(
-        code(backup.restore(FOLDER, &odd).await),
+        code(backup.restore(&here(), &odd).await),
         ErrorCode::BadRequest
     );
 }
@@ -413,12 +417,12 @@ async fn a_cancel_after_release_still_stops_the_fetch() {
     // The fetch's task may already be past its wait when the cancel lands.
     for _ in 0..50 {
         let engine = TestEngine::new();
-        engine.backup().seed(FOLDER, old_computer());
+        engine.backup().seed(&here(), old_computer());
         let backup = engine.client().backup();
         engine.backup().hold();
         let fetching = tokio::spawn({
             let backup = backup.clone();
-            async move { backup.restore(FOLDER, &old_computer()).await }
+            async move { backup.restore(&here(), &old_computer()).await }
         });
         while engine.backup().get().running.is_none() {
             tokio::task::yield_now().await;

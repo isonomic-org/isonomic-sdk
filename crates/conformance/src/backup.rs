@@ -26,24 +26,30 @@ pub async fn state(target: Target) -> Outcome {
 }
 
 /// A relative folder, or one that steps out with `..`, is `bad_request`
-/// on every call that names one, and the destination stays as it was.
+/// on every call that names one, and so is a list or a restore that names
+/// a folder and Vault both. The destination stays as it was.
 pub async fn checked(target: Target) -> Outcome {
     let backup = target.shell.backup();
     let before = ok(backup.get().await, "backup.get")?;
     let bad = ErrorCode::BadRequest;
     let configure = Call::BackupConfigure(Configure {
-        destination: Some(Destination::Folder {
-            path: "Backups".into(),
-        }),
+        destination: Some(Destination::folder("Backups")),
         ..Default::default()
     });
     refused(target.shell.call(configure).await, bad, "a relative folder")?;
     let list = Call::BackupSnapshots(ListSnapshots {
         folder: Some("/conformance/../none".into()),
+        vault: false,
     });
     refused(target.shell.call(list).await, bad, "a folder with ..")?;
+    let both = Call::BackupSnapshots(ListSnapshots {
+        folder: Some("/conformance".into()),
+        vault: true,
+    });
+    refused(target.shell.call(both).await, bad, "a folder and Vault")?;
     let restore = Call::BackupRestore(Restore {
-        folder: "conformance-none".into(),
+        folder: Some("conformance-none".into()),
+        vault: false,
         backup: "conformance-none".into(),
         number: 1,
     });
@@ -62,9 +68,9 @@ pub async fn checked(target: Target) -> Outcome {
 pub async fn saved(target: Target) -> Outcome {
     let backup = target.shell.backup();
     let folder = ScratchFolder::new("backup")?;
-    let path = folder.path();
+    let place = Destination::folder(folder.path());
     let to_folder = Configure {
-        destination: Some(Destination::Folder { path: path.clone() }),
+        destination: Some(place.clone()),
         automatic: Some(false),
         every: None,
     };
@@ -75,11 +81,11 @@ pub async fn saved(target: Target) -> Outcome {
     ensure(last.as_ref().is_some_and(same), || {
         format!("saved {snapshot:?}, the last is {last:?}")
     })?;
-    let listed = ok(backup.snapshots(Some(&path)).await, "snapshots there")?;
+    let listed = ok(backup.snapshots(Some(&place)).await, "snapshots there")?;
     ensure(listed.items.first().is_some_and(same), || {
         format!("saved {snapshot:?}, the folder lists {:?}", listed.items)
     })?;
-    match backup.restore(&path, &snapshot).await {
+    match backup.restore(&place, &snapshot).await {
         Ok(ready) => {
             // Thrown away first, so a wrong answer leaves nothing waiting.
             ok(backup.restore_cancel().await, "backup.restore_cancel")?;
