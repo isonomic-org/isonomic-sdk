@@ -3,8 +3,7 @@
 
 //! The `backup` interface: snapshots of the whole Capsule at a folder the
 //! person picks or in the account's Cloud Vault, and a restore on another
-//! computer. Shell only; an app's
-//! client has no way to reach it.
+//! computer. Shell only; an app's client has no way to reach it.
 
 use isonomic_proto::backup::{
     BackUpNow, Backup, Configure, Destination, Every, ListSnapshots, Restore, RestoreReady,

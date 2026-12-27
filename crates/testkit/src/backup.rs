@@ -195,7 +195,7 @@ fn running() -> WireError {
 fn no_destination() -> WireError {
     WireError::new(
         ErrorCode::BackupNoDestination,
-        "Choose a folder to back up to first.",
+        "Choose where to back up to first.",
     )
 }
 

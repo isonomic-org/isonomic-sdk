@@ -58,6 +58,7 @@ impl Destination {
     /// Cloud Vault.
     pub const VAULT: Self = Self::Vault {};
 
+    /// A folder, at its full path.
     pub fn folder(path: impl Into<String>) -> Self {
         Self::Folder { path: path.into() }
     }
@@ -296,12 +297,11 @@ fn split(place: &Destination) -> Result<(Option<String>, bool), WireError> {
     match place {
         Destination::Folder { path } => Ok((Some(path.clone()), false)),
         Destination::Vault {} => Ok((None, true)),
-        Destination::Unrecognized => Err(cannot_use()),
+        Destination::Unrecognized => Err(WireError::new(
+            ErrorCode::BadRequest,
+            "this build cannot list or restore there",
+        )),
     }
-}
-
-fn cannot_use() -> WireError {
-    WireError::new(ErrorCode::BadRequest, "this engine cannot back up there")
 }
 
 fn join(folder: Option<&str>, vault: bool) -> Result<Option<Destination>, WireError> {
@@ -396,7 +396,10 @@ pub fn check_destination(destination: &Destination) -> Result<(), WireError> {
     match destination {
         Destination::Folder { path } => check_folder(path),
         Destination::Vault {} => Ok(()),
-        Destination::Unrecognized => Err(cannot_use()),
+        Destination::Unrecognized => Err(WireError::new(
+            ErrorCode::BadRequest,
+            "this engine cannot back up there",
+        )),
     }
 }
 
