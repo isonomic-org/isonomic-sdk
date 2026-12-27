@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Scripting the test engine's backup: hold saves and fetches, unplug a
-//! folder or Vault, let another computer save, lose a snapshot, and the engine's
-//! next start that puts a fetched restore in place.
+//! folder or Vault, let another computer save, lose a snapshot, and the
+//! engine's next start that puts a fetched restore in place.
 
 use std::sync::Arc;
 
