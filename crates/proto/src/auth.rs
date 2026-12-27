@@ -69,6 +69,8 @@ pub enum Interface {
     Wallet,
     /// Who makes a model or a connector.
     Makers,
+    /// A view's `shared` scope, one store per artifact.
+    Shared,
 }
 
 impl Interface {
@@ -93,6 +95,7 @@ impl Interface {
             Interface::Backup => "backup",
             Interface::Wallet => "wallet",
             Interface::Makers => "makers",
+            Interface::Shared => "shared",
         }
     }
 
@@ -328,6 +331,13 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
                 _ => Ok(()),
             }
         }
+        // As for settings: an app's own artifacts, no capability needed.
+        Interface::Shared => match call {
+            Call::SharedOpen(open) if open.app.as_ref().is_some_and(|a| a.as_str() != id) => {
+                Err(denied(id, "reach another app's shared state"))
+            }
+            _ => Ok(()),
+        },
         // An app's own settings need no capability; another app's are the
         // shell's alone.
         Interface::Settings => match settings_app(call) {

@@ -45,6 +45,7 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/agent.jsonl"),
     include_str!("../../proto/fixtures/v0/backup.jsonl"),
     include_str!("../../proto/fixtures/v0/wallet.jsonl"),
+    include_str!("../../proto/fixtures/v0/shared.jsonl"),
 ];
 
 /// Every call in the fixtures, in order.
@@ -166,7 +167,7 @@ pub async fn shell_only(target: Target) -> Outcome {
 }
 
 /// An app with no capabilities is refused every method of every interface
-/// that needs one (all but `events` and `settings`), and the fixtures cover every such
+/// that needs one (all but `events`, `settings` and `shared`), and the fixtures cover every such
 /// method.
 pub async fn every_interface(target: Target) -> Outcome {
     let app = target
@@ -203,7 +204,11 @@ pub async fn every_interface(target: Target) -> Outcome {
     }
     let missing: Vec<&str> = Call::METHODS
         .iter()
-        .filter(|m| !m.starts_with("events.") && !m.starts_with("settings."))
+        .filter(|m| {
+            !["events.", "settings.", "shared."]
+                .iter()
+                .any(|p| m.starts_with(p))
+        })
         .filter(|m| **m != "system.shutdown")
         .filter(|m| !covered.contains(*m))
         .copied()

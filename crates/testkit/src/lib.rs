@@ -47,6 +47,7 @@ mod providers;
 mod recovery;
 mod remote;
 mod settings;
+mod shared;
 mod skills;
 mod skills_actions;
 mod skills_store;
@@ -171,6 +172,8 @@ pub(crate) struct State {
     pub(crate) presence: Mutex<presence::Presence>,
     /// Lock `memory` before `owners`, when both.
     pub(crate) memory: Mutex<memory::MemoryState>,
+    /// Each artifact's shared state and its open copies; a leaf lock.
+    pub(crate) shared: Mutex<shared::SharedStates>,
     pub(crate) next_token: AtomicU64,
 }
 
@@ -274,6 +277,7 @@ impl TestEngine {
                 remote_changes: broadcast::channel(64).0,
                 presence: Mutex::new(presence::Presence::default()),
                 memory: Mutex::new(memory::MemoryState::default()),
+                shared: Mutex::default(),
                 next_token: AtomicU64::new(1),
             }),
         }

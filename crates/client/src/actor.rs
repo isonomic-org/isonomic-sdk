@@ -34,9 +34,12 @@ pub(crate) struct Watches {
     pub(crate) shell: std::sync::Arc<crate::account::ShellWatches>,
 }
 
+#[path = "closing.rs"]
+mod closing;
 #[path = "writer.rs"]
 mod writer;
 
+use closing::closing;
 use writer::{deliver, write, Out, CLOSE_BURST};
 
 /// What the actor reads requests from.
@@ -71,20 +74,6 @@ const LINGER: u32 = 10;
 
 /// A call the actor makes on its own, with the token it is made under.
 type Own = (Option<Token>, Call);
-
-/// The call that closes the subscription `reply` opened, if it has one.
-/// Downloads have none: the engine owns them, and they run on regardless.
-fn closing(reply: &Reply) -> Option<Call> {
-    let call = match *reply {
-        Reply::Subscribed { subscription, .. } => Call::SystemUnsubscribe { subscription },
-        Reply::Stream { subscription, .. } => Call::ModelsCancel { subscription },
-        Reply::Listening { subscription } => Call::EventsUnsubscribe { subscription },
-        Reply::LiveQuery { subscription, .. } => Call::SqlUnsubscribe { subscription },
-        Reply::SessionStream { subscription } => Call::SessionsUnsubscribe { subscription },
-        _ => return None,
-    };
-    Some(call)
-}
 
 /// Where one subscription's events go, and how to close it on overflow.
 struct Route {

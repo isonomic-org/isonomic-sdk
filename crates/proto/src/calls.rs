@@ -188,4 +188,7 @@ calls! {
     Call::WalletApprove(_) => "wallet.approve" in Wallet,
     Call::WalletDecline(_) => "wallet.decline" in Wallet,
     Call::WalletActivity(_) => "wallet.activity" in Wallet,
+    Call::SharedOpen(_) => "shared.open" in Shared,
+    Call::SharedWrite(_) => "shared.write" in Shared,
+    Call::SharedClose(_) => "shared.close" in Shared,
 }

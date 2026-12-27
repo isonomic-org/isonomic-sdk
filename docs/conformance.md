@@ -67,19 +67,6 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `events.shell_reaches_app` | Deliver the shell's event to the app whose scope it names |
 | `subscriptions.owner_only` | Let only the token that opened a subscription end it, even on the same connection |
 | `sql.schemas` | Run reads in the app's own schema; refuse writes to listed schemas, anything in other schemas, and an app with no schema; make the shell name a schema |
-| `agents.presets` | List and read the built-in `chat` preset; refuse invalid preset text with `invalid_preset` |
-| `agents.registry` | Show a created session in `sessions.list`, and a rename, an archive and a restore in the next read |
-| `agents.rename_archive` | Refuse a rename to a title over 200 bytes or holding a control character with `bad_request` and keep the title; take a 200-byte one; answer another app's rename and archive with `not_found` and change nothing |
-| `agents.fork` | Answer a fork of another app's session, or of one that does not exist, with `not_found` at either kind of fork point, and make no session |
-| `agents.components` | Refuse `sessions.create` with components text over 4,096 bytes with `invalid_preset`, and make no session; create one with exactly 4,096 bytes; refuse `presets.put` of a preset with a prompt section of the id `components` with `invalid_preset` |
-| `agents.presets_put` | Store a preset an app puts (`preset_saved` with its id); give back its text, reference and owner on `presets.get` and list it under the app; answer another app's `presets.get` with `not_found` and leave it out of that app's list |
-| `agents.replay` | Start a session's log with `session.start` at seq 1; replay from a seq starting at the next event |
-| `agents.isolated` | Answer another app's open, subscribe, rename and send with `not_found`; refuse `sessions.purge` and `approvals.list` naming another app with `capability_denied`; leave its sessions out of the list |
-| `agents.purge_shell_only` | Refuse an app's purge of its own sessions with `capability_denied` and keep them; on the shell's purge naming that app, delete its sessions and leave every other app's |
-| `agents.model_rules` | Refuse with `capability_denied` a session on a model outside the app's manifest, whether named on `sessions.create` or reached through a preset the app stored (its reply model or its title model); and refuse with `bad_request` a `sessions.create` whose `project` is blank or over 128 bytes, before it looks for the model |
-| `agents.session_ended` | End a session's stream with `session_ended` when the shell purges its app |
-| `agents.purge_names_app` | Refuse the shell's `sessions.purge {}`, which names no app, with `bad_request`, and delete nothing |
-| `agents.unknown_subscription` | Refuse unsubscribing from a stream that is not open with `unknown_subscription` |
 | `permissions.shell_only` | Refuse `permissions.grant` and `permissions.revoke` to an app whose manifest names the kit, with `capability_denied`, and record nothing |
 | `permissions.scoped` | List a folder and a kit the shell granted one app in that app's list only; refuse an app naming another with `capability_denied`; answer a folder id under another app's name with `not_found` |
 | `permissions.request_needs_person` | Refuse `permissions.request` without a user-action token, or with one never minted, with `missing_user_action`, and leave the kit `not_asked` |
@@ -98,6 +85,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `settings.round_trip` | Keep, read, list and remove a key of the window's own; take a second remove; refuse a `null` value, a key with a capital and a `workspace.` key with `bad_request` |
 | `settings.scoped` | Keep an app's key in its own scope, with no capability; never show it to another app; refuse an app naming another app's scope with `capability_denied`; let the shell read it by naming the app, and keep it out of the window's own |
 | `settings.subscribe` | Answer `settings.subscribe` with the scope as it is, then deliver the shell's change and removal of the app's key to the app's stream, in order, the removal with no value |
+| `shared.live` | Give two copies of one artifact's shared state numbers of their own; pass a write to the other copy and never back to its writer; of two writes at the same clock keep the greater replica's and pass the other on to no one; give a copy opened later the writes that still count |
+| `shared.scoped` | Keep an app's artifact apart from another app's with the same id, with no capability; refuse an app naming another app with `capability_denied`; refuse a write under another copy's replica number with `bad_request` |
 | `account.local` | Answer `account.get` with a non-blank address and kind `local` on a test engine nobody signed in to, and list exactly one computer as this one |
 | `account.checked` | Refuse a malformed email (to sign in or to add), a code that is not six digits, a blank computer name, an empty sign-in or pairing session and a built-in wallet with neither an email nor the recovery kit with `bad_request`, whatever "Only this device" is set to and whether the sign-in service is reachable |
 | `agent.main_channel` | List exactly one `main` channel, first and not archived; list the same on a second call and to an app with the `agent` capability; refuse an app without it (`capability_denied`) |
@@ -107,6 +96,8 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `backup.saved` | Save to a scratch folder: `backup.now` answers the snapshot, `backup.get` keeps it as `last`, the folder lists it first. Its restore is fetched then cancelled, or `backup_not_fresh`. Compared by name and number. The folder is deleted and stays the destination, with automatic backups off |
 | `wallet.checked` | Refuse a wallet request with no calls, a short address, a value that is not whole, data that is not whole bytes or a blank reason, and an empty request id, with `bad_request` |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
+
+The `agents.` checks are in [conformance-agents.md](conformance-agents.md).
 
 `wire.oversize_reply`, `wire.in_flight` and `models.embed` call `models.embed` without naming a model, so the engine under test needs a default embeddings model it can run.
 
