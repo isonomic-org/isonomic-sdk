@@ -63,13 +63,6 @@ impl Destination {
     }
 }
 
-/// A folder, by its path.
-impl From<&str> for Destination {
-    fn from(path: &str) -> Self {
-        Self::folder(path)
-    }
-}
-
 /// Which plan the account's Cloud Vault is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -77,8 +70,7 @@ impl From<&str> for Destination {
 pub enum Plan {
     /// Free while Cloud Vault is tested; nothing is owed.
     Testing,
-    /// A plan from a newer engine: show its name from the window's own
-    /// copy, or none.
+    /// A plan from a newer engine: show no plan name.
     #[serde(other)]
     Unrecognized,
 }
@@ -237,10 +229,11 @@ pub struct ListSnapshots {
 
 impl ListSnapshots {
     /// Every Capsule's snapshots at `place`, or with none this Capsule's
-    /// at its own destination.
-    pub fn of(place: Option<&Destination>) -> Self {
-        let (folder, vault) = place.map_or((None, false), split);
-        Self { folder, vault }
+    /// at its own destination. A place of a kind this build does not know
+    /// is `bad_request`.
+    pub fn of(place: Option<&Destination>) -> Result<Self, WireError> {
+        let (folder, vault) = place.map_or(Ok((None, false)), split)?;
+        Ok(Self { folder, vault })
     }
 
     /// Where to look: none for this Capsule's own destination.
@@ -275,15 +268,16 @@ pub struct Restore {
 }
 
 impl Restore {
-    /// Fetch `snapshot` from `place`, where it was listed.
-    pub fn of(place: &Destination, snapshot: &Snapshot) -> Self {
-        let (folder, vault) = split(place);
-        Self {
+    /// Fetch `snapshot` from `place`, where it was listed. A place of a
+    /// kind this build does not know is `bad_request`.
+    pub fn of(place: &Destination, snapshot: &Snapshot) -> Result<Self, WireError> {
+        let (folder, vault) = split(place)?;
+        Ok(Self {
             folder,
             vault,
             backup: snapshot.backup.clone(),
             number: snapshot.number,
-        }
+        })
     }
 
     /// Where the snapshot is.
@@ -298,13 +292,16 @@ impl Restore {
 }
 
 /// A place as the `folder` and `vault` fields of a list or a restore.
-fn split(place: &Destination) -> (Option<String>, bool) {
+fn split(place: &Destination) -> Result<(Option<String>, bool), WireError> {
     match place {
-        Destination::Folder { path } => (Some(path.clone()), false),
-        Destination::Vault {} => (None, true),
-        // Refused by the engine's check as a destination it cannot use.
-        Destination::Unrecognized => (None, false),
+        Destination::Folder { path } => Ok((Some(path.clone()), false)),
+        Destination::Vault {} => Ok((None, true)),
+        Destination::Unrecognized => Err(cannot_use()),
     }
+}
+
+fn cannot_use() -> WireError {
+    WireError::new(ErrorCode::BadRequest, "this engine cannot back up there")
 }
 
 fn join(folder: Option<&str>, vault: bool) -> Result<Option<Destination>, WireError> {
@@ -399,10 +396,7 @@ pub fn check_destination(destination: &Destination) -> Result<(), WireError> {
     match destination {
         Destination::Folder { path } => check_folder(path),
         Destination::Vault {} => Ok(()),
-        Destination::Unrecognized => Err(WireError::new(
-            ErrorCode::BadRequest,
-            "this engine cannot back up there",
-        )),
+        Destination::Unrecognized => Err(cannot_use()),
     }
 }
 
@@ -456,32 +450,42 @@ mod tests {
             computer: None,
         };
         for place in [Destination::folder("/Volumes/Backup"), Destination::VAULT] {
-            let restore = Restore::of(&place, &snapshot);
+            let restore = Restore::of(&place, &snapshot).unwrap();
             assert_eq!(restore.place().unwrap(), place);
             assert!(check_restore(&restore).is_ok());
-            assert_eq!(
-                ListSnapshots::of(Some(&place)).place().unwrap(),
-                Some(place)
-            );
+            let list = ListSnapshots::of(Some(&place)).unwrap();
+            assert_eq!(list.place().unwrap(), Some(place));
         }
-        assert_eq!(ListSnapshots::of(None).place().unwrap(), None);
+        assert_eq!(ListSnapshots::of(None).unwrap().place().unwrap(), None);
+        let unknown = Destination::Unrecognized;
+        assert!(ListSnapshots::of(Some(&unknown)).is_err());
+        assert!(Restore::of(&unknown, &snapshot).is_err());
         let both = ListSnapshots {
             folder: Some("/a".into()),
             vault: true,
         };
         assert_eq!(check_list(&both).unwrap_err().code, ErrorCode::BadRequest);
+        let from_vault = Restore::of(&Destination::VAULT, &snapshot).unwrap();
         let nowhere = Restore {
-            folder: None,
             vault: false,
-            ..Restore::of(&Destination::VAULT, &snapshot)
+            ..from_vault.clone()
         };
         assert!(check_restore(&nowhere).is_err());
-        assert!(names_vault(&Call::BackupRestore(Restore::of(
-            &Destination::VAULT,
-            &snapshot
-        ))));
-        assert!(!names_vault(&Call::BackupSnapshots(ListSnapshots::of(
-            None
-        ))));
+        let twice = Restore {
+            folder: Some("/a".into()),
+            ..from_vault.clone()
+        };
+        assert_eq!(
+            check_restore(&twice).unwrap_err().code,
+            ErrorCode::BadRequest
+        );
+        assert!(names_vault(&Call::BackupRestore(from_vault)));
+        let choose = Configure {
+            destination: Some(Destination::VAULT),
+            ..Default::default()
+        };
+        assert!(names_vault(&Call::BackupConfigure(choose)));
+        let own = ListSnapshots::default();
+        assert!(!names_vault(&Call::BackupSnapshots(own)));
     }
 }

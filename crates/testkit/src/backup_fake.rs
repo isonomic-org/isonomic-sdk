@@ -37,11 +37,11 @@ impl FakeBackup {
         self.backups().inner.lock().unwrap().backup.clone()
     }
 
-    /// Every snapshot at `place` (a folder's path, or
-    /// [`Destination::VAULT`]), of every Capsule, oldest first.
-    pub fn snapshots_in(&self, place: impl Into<Destination>) -> Vec<Snapshot> {
+    /// Every snapshot at `place` (a folder, or [`Destination::VAULT`]), of
+    /// every Capsule, oldest first.
+    pub fn snapshots_in(&self, place: &Destination) -> Vec<Snapshot> {
         let inner = self.backups().inner.lock().unwrap();
-        inner.places.get(&place.into()).cloned().unwrap_or_default()
+        inner.places.get(place).cloned().unwrap_or_default()
     }
 
     /// Saves and fetches show as running and wait for
@@ -70,59 +70,50 @@ impl FakeBackup {
     /// `place` is gone, as a disk that is not plugged in or a Vault the
     /// network does not reach: calls on it answer `backup_unreachable`
     /// until [`plug`](Self::plug).
-    pub fn unplug(&self, place: impl Into<Destination>) {
+    pub fn unplug(&self, place: &Destination) {
         let mut inner = self.backups().inner.lock().unwrap();
-        inner.unplugged.insert(place.into());
+        inner.unplugged.insert(place.clone());
     }
 
-    pub fn plug(&self, place: impl Into<Destination>) {
+    pub fn plug(&self, place: &Destination) {
         let mut inner = self.backups().inner.lock().unwrap();
-        inner.unplugged.remove(&place.into());
+        inner.unplugged.remove(place);
     }
 
-    /// Another computer saves a snapshot of this Capsule's backup in
+    /// Another computer saves a snapshot of this Capsule's backup at
     /// `place`, on top of the newest there: the next `backup.now` here
     /// answers `backup_conflict`.
-    pub fn other_computer_saves(&self, place: impl Into<Destination>) -> Snapshot {
-        let place = place.into();
-        let mut inner = self.backups().inner.lock().unwrap();
-        let number = inner.newest(&place).map_or(1, |s| s.number + 1);
-        let snapshot = Snapshot {
-            backup: BACKUP_NAME.into(),
-            number,
-            made_at: inner.now,
-            bytes: SNAPSHOT_BYTES,
-            computer: Some(OTHER_COMPUTER.into()),
-        };
-        inner.now += 60;
-        inner
-            .places
-            .entry(place)
-            .or_default()
-            .push(snapshot.clone());
-        inner.show_vault();
-        snapshot
+    pub fn other_computer_saves(&self, place: &Destination) -> Snapshot {
+        self.backups().change(|inner| {
+            let number = inner.newest(place).map_or(1, |s| s.number + 1);
+            let snapshot = Snapshot {
+                backup: BACKUP_NAME.into(),
+                number,
+                made_at: inner.now,
+                bytes: SNAPSHOT_BYTES,
+                computer: Some(OTHER_COMPUTER.into()),
+            };
+            inner.now += 60;
+            inner.keep(place, snapshot.clone());
+            snapshot
+        })
     }
 
     /// `place` loses this Capsule's newest snapshot: the next
     /// `backup.now` answers `backup_went_back`.
-    pub fn lose_newest(&self, place: impl Into<Destination>) {
-        let place = place.into();
-        let mut inner = self.backups().inner.lock().unwrap();
-        let Some(newest) = inner.newest(&place) else {
-            return;
-        };
-        if let Some(kept) = inner.places.get_mut(&place) {
-            kept.retain(|s| *s != newest);
-        }
-        inner.show_vault();
+    pub fn lose_newest(&self, place: &Destination) {
+        self.backups().change(|inner| {
+            let newest = inner.newest(place);
+            if let Some(kept) = inner.places.get_mut(place) {
+                kept.retain(|s| Some(s) != newest.as_ref());
+            }
+            inner.show_vault();
+        });
     }
 
     /// Put a snapshot at `place`, of any Capsule: one to restore.
-    pub fn seed(&self, place: impl Into<Destination>, snapshot: Snapshot) {
-        let mut inner = self.backups().inner.lock().unwrap();
-        inner.places.entry(place.into()).or_default().push(snapshot);
-        inner.show_vault();
+    pub fn seed(&self, place: &Destination, snapshot: Snapshot) {
+        self.backups().change(|inner| inner.keep(place, snapshot));
     }
 
     /// Whether this computer holds chats, memory, automations or files: a

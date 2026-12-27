@@ -37,23 +37,22 @@ pub async fn checked(target: Target) -> Outcome {
         ..Default::default()
     });
     refused(target.shell.call(configure).await, bad, "a relative folder")?;
-    let stepping_out = Destination::folder("/conformance/../none");
-    let list = Call::BackupSnapshots(ListSnapshots::of(Some(&stepping_out)));
+    let list = Call::BackupSnapshots(ListSnapshots {
+        folder: Some("/conformance/../none".into()),
+        vault: false,
+    });
     refused(target.shell.call(list).await, bad, "a folder with ..")?;
     let both = Call::BackupSnapshots(ListSnapshots {
+        folder: Some("/conformance".into()),
         vault: true,
-        ..ListSnapshots::of(Some(&Destination::folder("/conformance")))
     });
     refused(target.shell.call(both).await, bad, "a folder and Vault")?;
-    let snapshot = Snapshot {
-        backup: "conformancenone".into(),
+    let restore = Call::BackupRestore(Restore {
+        folder: Some("conformance-none".into()),
+        vault: false,
+        backup: "conformance-none".into(),
         number: 1,
-        made_at: 0,
-        bytes: 0,
-        computer: None,
-    };
-    let relative = Destination::folder("conformance-none");
-    let restore = Call::BackupRestore(Restore::of(&relative, &snapshot));
+    });
     refused(target.shell.call(restore).await, bad, "a relative restore")?;
     let after = ok(backup.get().await, "backup.get again")?;
     ensure(after.destination == before.destination, || {

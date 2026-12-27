@@ -134,6 +134,12 @@ impl Inner {
         self.backup.next_at = self.backup.automatic.then_some(self.now + period);
     }
 
+    /// Keep `snapshot` at `place`, and show what Vault now holds.
+    pub(crate) fn keep(&mut self, place: &Destination, snapshot: Snapshot) {
+        self.places.entry(place.clone()).or_default().push(snapshot);
+        self.show_vault();
+    }
+
     /// What `backup` shows of Vault: its plan and use while it is the
     /// destination.
     pub(crate) fn show_vault(&mut self) {
@@ -391,17 +397,12 @@ fn start_save(backups: &Backups, after: Option<u64>, online: bool) -> Result<Sta
             bytes: SNAPSHOT_BYTES,
             computer: Some(COMPUTER.into()),
         };
-        inner
-            .places
-            .entry(place)
-            .or_default()
-            .push(snapshot.clone());
+        inner.keep(&place, snapshot.clone());
         inner.now += 60;
         inner.backup.last = Some(snapshot.clone());
         inner.backup.running = None;
         inner.backup.problem = None;
         inner.schedule();
-        inner.show_vault();
         Ok(Reply::Snapshot(snapshot))
     };
     Ok((Box::new(finish), None))

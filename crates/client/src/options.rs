@@ -131,8 +131,8 @@ pub fn waits_long(call: &Call) -> bool {
 /// service (`proto::account::needs_network`), testing or editing a model
 /// provider (each lists the provider's models again), a connection's
 /// sign-in page, and a backup call that names Cloud Vault
-/// (`proto::backup::names_vault`). Timed by `Options::service_call_timeout`, unless it is
-/// one of [`waits_long`].
+/// (`proto::backup::names_vault`). Timed by
+/// `Options::service_call_timeout`, unless it is one of [`waits_long`].
 pub fn reaches_service(call: &Call) -> bool {
     isonomic_proto::account::needs_network(call)
         || isonomic_proto::backup::names_vault(call)
@@ -185,7 +185,7 @@ mod tests {
         assert_eq!(timeouts.of(&email()), Some(SERVICE_CALL_TIMEOUT));
         let sign_in = Call::ConnectionsSignIn(SignIn { id: "c".into() });
         assert_eq!(timeouts.of(&sign_in), Some(SERVICE_CALL_TIMEOUT));
-        let vault = Call::BackupSnapshots(ListSnapshots::of(Some(&Destination::VAULT)));
+        let vault = Call::BackupSnapshots(ListSnapshots::of(Some(&Destination::VAULT)).unwrap());
         assert_eq!(timeouts.of(&vault), Some(SERVICE_CALL_TIMEOUT));
         let page = Call::AccountSignInFinish(SignInSession {
             session: "si-1".into(),

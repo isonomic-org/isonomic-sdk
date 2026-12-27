@@ -66,7 +66,8 @@ impl BackupCalls {
     /// This Capsule's snapshots at its destination, or with `place` (a
     /// folder, or Vault) every Capsule's there. Newest first.
     pub async fn snapshots(&self, place: Option<&Destination>) -> Result<Snapshots, ClientError> {
-        let call = Call::BackupSnapshots(ListSnapshots::of(place));
+        let list = ListSnapshots::of(place).map_err(ClientError::Engine)?;
+        let call = Call::BackupSnapshots(list);
         expect!(self.client.call(call), Reply::Snapshots(s) => s)
     }
 
@@ -77,7 +78,8 @@ impl BackupCalls {
         place: &Destination,
         snapshot: &Snapshot,
     ) -> Result<RestoreReady, ClientError> {
-        let call = Call::BackupRestore(Restore::of(place, snapshot));
+        let restore = Restore::of(place, snapshot).map_err(ClientError::Engine)?;
+        let call = Call::BackupRestore(restore);
         expect!(self.client.call(call), Reply::RestoreReady(r) => r)
     }
 
