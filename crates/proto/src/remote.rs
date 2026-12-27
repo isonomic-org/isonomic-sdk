@@ -222,6 +222,8 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::WalletApprove(_)
         | Call::WalletDecline(_)
         | Call::WalletActivity(_) => Never,
+        // A view's shared state stays with the windows on this computer.
+        Call::SharedOpen(_) | Call::SharedWrite(_) | Call::SharedClose(_) => Never,
     }
 }
 

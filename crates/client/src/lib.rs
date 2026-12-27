@@ -56,6 +56,7 @@ mod permissions;
 mod queue;
 mod scoped;
 mod settings;
+mod shared;
 mod skills;
 mod sql;
 mod transport;
@@ -152,6 +153,7 @@ pub use permissions::Permissions;
 pub use queue::{MAX_QUEUED, MAX_QUEUED_BYTES};
 pub use scoped::AppClient;
 pub use settings::{Settings, SettingsStream};
+pub use shared::{Shared, SharedCopy};
 pub use skills::{SkillStates, Skills};
 pub use sql::{LiveQuery, Sql};
 #[cfg(windows)]

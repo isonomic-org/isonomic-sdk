@@ -272,6 +272,8 @@ pub enum Reply {
     WalletPending(wallet::PendingList),
     /// Answer to `wallet.activity`.
     WalletActivity(wallet::Activity),
+    /// Answer to `shared.open`: `shared_writes` events follow.
+    Shared(shared_state::Opened),
 }
 
 impl Reply {
@@ -287,6 +289,7 @@ impl Reply {
             | Reply::SessionStream { subscription }
             | Reply::MemoryStream { subscription }
             | Reply::SettingsStream { subscription, .. } => Some(*subscription),
+            Reply::Shared(opened) => Some(opened.subscription),
             _ => None,
         }
     }
@@ -346,6 +349,8 @@ pub enum Event {
     /// operation moved on. Sent to the shell on its status subscription
     /// (`system.subscribe`).
     WalletChange(wallet::WalletChange),
+    /// Writes another copy of an artifact's shared state made.
+    SharedWrites(shared_state::Writes),
 
     /// The engine ended the subscription; nothing follows. Any kind of
     /// subscription may end this way (a session stream ends with
@@ -380,6 +385,9 @@ pub enum SubscriptionEndReason {
     AccessLost,
     /// The engine is shutting down.
     EngineShutdown,
+    /// The engine dropped events this subscriber had not taken yet. Read
+    /// or open again, then follow the new stream.
+    Behind,
     /// Any other reason, or one from a newer engine.
     #[serde(other)]
     Other,

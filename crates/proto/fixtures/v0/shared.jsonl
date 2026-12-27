@@ -1,0 +1,14 @@
+{"type":"request","id":1000,"token":"tok-views-1","method":"shared.open","params":{"artifact":"r-1"}}
+{"type":"response","id":1000,"result":{"shared":{"subscription":61,"replica":3,"writes":[{"path":[],"value":{"names":[],"seats":4},"kind":"fill","stamp":{"clock":1,"replica":1}},{"path":["seats"],"value":3,"kind":"set","stamp":{"clock":2,"replica":2}}]}}}
+{"type":"request","id":1001,"token":"tok-views-1","method":"shared.write","params":{"subscription":61,"writes":[{"path":["names"],"value":["Ana"],"kind":"set","stamp":{"clock":3,"replica":3}}]}}
+{"type":"response","id":1001,"result":{"done":{}}}
+{"type":"event","subscription":62,"event":"shared_writes","data":{"writes":[{"path":["names"],"value":["Ana"],"kind":"set","stamp":{"clock":3,"replica":3}}]}}
+{"type":"request","id":1002,"token":"tok-views-1","method":"shared.write","params":{"subscription":61,"writes":[{"path":["seats"],"value":2,"kind":"set","stamp":{"clock":4,"replica":5}}]}}
+{"type":"response","id":1002,"error":{"code":"bad_request","message":"a copy writes under its own replica number"}}
+{"type":"response","id":1003,"error":{"code":"too_large","message":"shared state is at most 262144 bytes"}}
+{"type":"request","id":1004,"token":"tok-views-1","method":"shared.open","params":{"app":"com.isonomic.notes","artifact":"r-1"}}
+{"type":"response","id":1004,"error":{"code":"capability_denied","message":"app com.isonomic.chat may not reach another app's shared state"}}
+{"type":"request","id":1006,"method":"shared.open","params":{"app":"com.isonomic.chat","artifact":"r-1"}}
+{"type":"request","id":1005,"token":"tok-views-1","method":"shared.close","params":{"subscription":61}}
+{"type":"response","id":1005,"result":{"unsubscribed":{}}}
+{"type":"event","subscription":62,"event":"subscription_ended","data":{"reason":"behind"}}

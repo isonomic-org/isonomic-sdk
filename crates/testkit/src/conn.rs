@@ -29,7 +29,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::ending::{recheck, Kind, Sub, SubOpened, Subs};
 use crate::{
     agents, blobs, connections, events, faults, files, memory, models, oversize, permissions,
-    presence, sql, system, CallRecord, Grant, State,
+    presence, shared, sql, system, CallRecord, Grant, State,
 };
 
 /// How a connection was opened: by the window, which may speak for the
@@ -45,6 +45,8 @@ pub(crate) enum Opened {
 /// from a task of its own with a clone.
 #[derive(Clone)]
 pub(crate) struct Conn {
+    /// Unique among the engine's connections, never reused.
+    pub(crate) id: u64,
     pub(crate) out: mpsc::Sender<ServerMessage>,
     opened: Opened,
     subs: Arc<Subs>,
@@ -176,6 +178,8 @@ impl Conn {
     }
 }
 
+static NEXT_CONN: AtomicU64 = AtomicU64::new(1);
+
 pub(crate) fn failure(id: u64, error: WireError) -> ServerMessage {
     ServerMessage::Response {
         id,
@@ -298,6 +302,7 @@ async fn dispatch(
         Interface::Connections => return connections::dispatch(state, conn, id, call).await,
         Interface::Makers => return Some(respond(id, crate::catalogue::answer(state, call))),
         Interface::Memory => return memory::dispatch(state, conn, id, caller, token, call).await,
+        Interface::Shared => return shared::dispatch(state, conn, id, caller, token, call).await,
         Interface::Permissions => {
             // An unlinked folder's changes can no longer be undone.
             let reply = permissions::answer(state, app, call);
@@ -417,6 +422,7 @@ pub(crate) async fn serve<S>(
     });
     let mut online = state.online.subscribe();
     let mut conn = Conn {
+        id: NEXT_CONN.fetch_add(1, Ordering::Relaxed),
         out,
         opened,
         subs: Arc::new(Mutex::new(HashMap::new())),
