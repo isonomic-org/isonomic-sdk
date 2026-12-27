@@ -222,14 +222,17 @@ impl Store {
 
     /// Take in writes already checked with [`check_writes`]. Gives the
     /// ones kept, for the other copies. Nothing is kept if a write's clock
-    /// runs more than [`MAX_CLOCK_STEP`] past every clock kept before it
+    /// runs more than [`MAX_CLOCK_STEP`] past every clock kept before the call
     /// (`bad_request`), or the state would pass [`MAX_STATE_BYTES`]
     /// (`too_large`).
     pub fn apply(&mut self, writes: Vec<StateWrite>) -> Result<Vec<StateWrite>, WireError> {
         let mut next = self.clone();
         let mut kept = Vec::new();
+        // From the clock before the call, so a call of many writes cannot
+        // walk it further.
+        let bound = self.clock().saturating_add(MAX_CLOCK_STEP);
         for w in writes {
-            if w.stamp.clock > next.clock().saturating_add(MAX_CLOCK_STEP) {
+            if w.stamp.clock > bound {
                 return Err(bad("a write's clock runs too far past the others'"));
             }
             if next.take(&w) {

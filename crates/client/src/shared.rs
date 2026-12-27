@@ -122,7 +122,8 @@ impl SharedCopy {
 
     /// The next writes another copy made. `None` once the stream ended:
     /// see [`SharedCopy::ended`] and [`SharedCopy::overflowed`], then open
-    /// again and take in its writes.
+    /// again and rebuild the local store under the new copy's replica
+    /// number from its writes.
     pub async fn next(&mut self) -> Option<Vec<StateWrite>> {
         loop {
             match self.events.next().await? {
@@ -149,6 +150,12 @@ impl SharedCopy {
             subscription: self.events.id(),
         });
         let connection = self.events.connection();
+        // Released first, so an overflow meanwhile sends no second close;
+        // one the client already closed on overflow needs none.
+        if !self.events.release() {
+            self.closed = true;
+            return Ok(());
+        }
         let token = self.token.clone();
         let answer = self.client.send_on(connection, token, call).await;
         // Only now: dropped before the answer, the copy still closes.
