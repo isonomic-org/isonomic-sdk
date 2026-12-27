@@ -48,6 +48,7 @@ mod connections;
 mod events;
 mod files;
 mod identity;
+mod makers;
 mod memory;
 mod models;
 mod options;
@@ -141,6 +142,7 @@ pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
 pub use events::{EventStream, Events};
 pub use files::{ChangesPage, FileChangeStates, Files};
+pub use makers::Makers;
 pub use memory::{Memory, MemoryStream};
 pub use models::{DownloadStream, ModelStream, Models};
 pub use options::{
@@ -356,6 +358,12 @@ impl Client {
     /// Shell only.
     pub fn connections(&self) -> Connections {
         Connections::new(self.clone())
+    }
+
+    /// The `makers` interface: who makes a model or a connector. Shell
+    /// only.
+    pub fn makers(&self) -> Makers {
+        Makers::new(self.clone())
     }
 
     /// The `permissions` interface, as the shell: grant, list and revoke

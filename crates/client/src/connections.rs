@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 
 use isonomic_proto::connections::{
-    AddConnection, Connection, ConnectionTool, ListConnectionTools, ListConnections,
-    RemoveConnection, SignIn, SignInStarted,
+    AddConnection, CatalogueConnector, Connection, ConnectionTool, ListCatalogue,
+    ListConnectionTools, ListConnections, RemoveConnection, SignIn, SignInStarted,
 };
 use isonomic_proto::{Call, Reply};
 use tokio::sync::watch;
@@ -35,6 +35,20 @@ impl Connections {
         let call = Call::ConnectionsList(ListConnections {});
         match self.client.call(call).await? {
             Reply::Connections(connections) => Ok(connections),
+            _ => Err(ClientError::UnexpectedReply),
+        }
+    }
+
+    /// What the engine's catalogue offers to connect, each with its facts
+    /// and whether this version can connect it. An engine older than the
+    /// call answers `unknown_method`.
+    pub async fn catalogue(&self) -> Result<Vec<CatalogueConnector>, ClientError> {
+        match self
+            .client
+            .call(Call::ConnectionsCatalogue(ListCatalogue {}))
+            .await?
+        {
+            Reply::Connectors(connectors) => Ok(connectors),
             _ => Err(ClientError::UnexpectedReply),
         }
     }

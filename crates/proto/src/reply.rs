@@ -138,8 +138,8 @@ pub enum Reply {
     },
     /// Answer to `models.catalogue`. (`models.remove` answers `done`.)
     Catalogue(Vec<models::CatalogueEntry>),
-    /// Answer to `models.maker`.
-    Maker(models::Maker),
+    /// Answer to `makers.get` and `models.maker`.
+    Maker(makers::Maker),
     /// Answer to `connections.list`.
     Connections(Vec<connections::Connection>),
     /// Answer to `connections.add`. (`connections.remove` answers `done`.)
@@ -148,6 +148,8 @@ pub enum Reply {
     SignIn(connections::SignInStarted),
     /// Answer to `connections.tools`.
     ConnectionTools(Vec<connections::ConnectionTool>),
+    /// Answer to `connections.catalogue`.
+    Connectors(Vec<connections::CatalogueConnector>),
     /// Answer to `permissions.grant` and `permissions.list`: everything the
     /// app holds. (`permissions.revoke` and `permissions.request` answer
     /// `done`.)

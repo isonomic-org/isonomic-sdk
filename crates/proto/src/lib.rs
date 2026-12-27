@@ -25,6 +25,7 @@ mod json;
 pub mod lenient;
 pub mod link;
 pub mod locate;
+pub mod makers;
 pub mod manifest;
 pub mod memory;
 mod messages;

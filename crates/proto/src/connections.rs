@@ -9,9 +9,13 @@
 //! over a service's own API. The engine owns them: it mints their
 //! ids, keeps their sign-ins, and says when one changes state with a
 //! `connection` event on the shell's status subscription
-//! (`system.subscribe`). Apps never reach this interface.
+//! (`system.subscribe`). `connections.catalogue` lists what the engine
+//! offers to connect. Apps never reach this interface.
 
 use serde::{Deserialize, Serialize};
+
+mod catalogue;
+pub use catalogue::{Availability, CatalogueConnector, ConnectorFacts, ListCatalogue, Region};
 
 /// Where a tool server runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

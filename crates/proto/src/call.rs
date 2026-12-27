@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::StreamRequest;
 use crate::{
-    account, agent, agents, backup, connections, files, identity, memory, models, permissions,
-    providers, settings, skills, sql, usage, wallet,
+    account, agent, agents, backup, connections, files, identity, makers, memory, models,
+    permissions, providers, settings, skills, sql, usage, wallet,
 };
 use crate::{Bytes, Json, Manifest, SqlValue};
 
@@ -231,6 +231,9 @@ pub enum Call {
     /// Shell only: who trained a catalogue model, its links and logo.
     #[serde(rename = "models.maker")]
     ModelsMaker(models::GetMaker),
+    /// Shell only: who makes a model or a connector, its links and logo.
+    #[serde(rename = "makers.get")]
+    MakersGet(makers::GetMaker),
     /// Shell only: the tool servers the person connected.
     #[serde(rename = "connections.list")]
     ConnectionsList(connections::ListConnections),
@@ -245,6 +248,9 @@ pub enum Call {
     /// Shell only: the tools a connection offers.
     #[serde(rename = "connections.tools")]
     ConnectionsTools(connections::ListConnectionTools),
+    /// Shell only: what the engine's catalogue offers to connect.
+    #[serde(rename = "connections.catalogue")]
+    ConnectionsCatalogue(connections::ListCatalogue),
     /// Shell only: link a folder to an app, or turn a kit on for it.
     #[serde(rename = "permissions.grant")]
     PermissionsGrant(permissions::GrantPermission),

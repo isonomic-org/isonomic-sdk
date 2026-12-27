@@ -31,6 +31,8 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/agents-3.jsonl"),
     include_str!("../../proto/fixtures/v0/identity.jsonl"),
     include_str!("../../proto/fixtures/v0/connections.jsonl"),
+    include_str!("../../proto/fixtures/v0/connections-2.jsonl"),
+    include_str!("../../proto/fixtures/v0/makers.jsonl"),
     include_str!("../../proto/fixtures/v0/permissions.jsonl"),
     include_str!("../../proto/fixtures/v0/memory.jsonl"),
     include_str!("../../proto/fixtures/v0/skills.jsonl"),
@@ -190,6 +192,7 @@ pub async fn every_interface(target: Target) -> Outcome {
                 | Interface::Agent
                 | Interface::Backup
                 | Interface::Wallet
+                | Interface::Makers
         );
         if !needs_one || matches!(call, Call::SystemShutdown) {
             continue;

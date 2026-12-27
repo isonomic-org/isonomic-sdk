@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-27 · The connector catalogue and one maker record (connector plan step 2)
+
+- `connections.catalogue` lists what the engine offers to connect, each with its facts and availability; `makers.get` answers one maker record for models and connectors. Additive, needs-master. **Open:** the engine serving both (capsule, plan step 1); the window drawing from them (step 4).
+
 ## 2026-12-25 · The catalogue's facts and makers (model catalogue step 3)
 
 - `CatalogueEntry` carries optional `kind`, `jobs`, `maker`, `links`, `licence_terms`, `languages` and `released`; `models.maker` gives a maker's name, parent, links and logo permission. Additive, needs-master. Fits the inference catalogue's records (be10c0f). **Open:** the engine filling these (step 4); until then the fields are absent and `models.maker` answers `unknown_method`. The window's grouping by kind and logo by maker id is step 5.
