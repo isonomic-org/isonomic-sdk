@@ -67,6 +67,14 @@ fn unknown(handle: &str) -> WireError {
     WireError::new(ErrorCode::UnknownBlob, format!("no blob {handle}"))
 }
 
+fn incomplete(info: &BlobInfo) -> WireError {
+    let message = format!(
+        "{} has {} of {} bytes",
+        info.handle, info.written, info.size
+    );
+    WireError::new(ErrorCode::Incomplete, message)
+}
+
 impl BlobsState {
     fn create(&mut self, owner: Option<String>, content_type: String, size: u64) -> BlobInfo {
         let handle = format!("blob-{}", self.next);
@@ -92,6 +100,27 @@ impl BlobsState {
             Some(blob) if app.is_none() || blob.owner.as_deref() == app => Ok(blob),
             _ => Err(unknown(handle)),
         }
+    }
+
+    /// A complete blob the engine makes for `owner`: a document's snapshot
+    /// as it was opened.
+    pub(crate) fn hand_over(&mut self, owner: Option<String>, data: Vec<u8>) -> BlobInfo {
+        let size = data.len() as u64;
+        let info = self.create(owner, "application/octet-stream".into(), size);
+        let blob = self.blobs.get_mut(&info.handle).expect("just made");
+        blob.data = data;
+        blob.info.written = size;
+        blob.info.clone()
+    }
+
+    /// Take a complete blob of the caller's out of the store, as a saved
+    /// document's snapshot.
+    pub(crate) fn take(&mut self, app: Option<&str>, handle: &str) -> Result<Vec<u8>, WireError> {
+        let blob = self.mine(app, handle)?;
+        if !blob.info.complete() {
+            return Err(incomplete(&blob.info));
+        }
+        Ok(self.blobs.remove(handle).expect("found above").data)
     }
 
     fn write(
@@ -145,11 +174,7 @@ pub(crate) fn answer(state: &State, app: Option<&str>, call: Call) -> Result<Rep
         } => {
             let blob = blobs.mine(app, &handle)?;
             if !blob.info.complete() {
-                let message = format!(
-                    "{handle} has {} of {} bytes",
-                    blob.info.written, blob.info.size
-                );
-                return Err(WireError::new(ErrorCode::Incomplete, message));
+                return Err(incomplete(&blob.info));
             }
             let start = offset.min(blob.info.size);
             let take = length.unwrap_or(CHUNK_BYTES).min(CHUNK_BYTES);

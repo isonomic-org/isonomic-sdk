@@ -221,7 +221,18 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::WalletPending(_)
         | Call::WalletApprove(_)
         | Call::WalletDecline(_)
-        | Call::WalletActivity(_) => Never,
+        | Call::WalletActivity(_)
+        | Call::DocumentsCreate(_)
+        | Call::DocumentsList(_)
+        | Call::DocumentsOpen(_)
+        | Call::DocumentsUpdates(_)
+        | Call::DocumentsAppend(_)
+        | Call::DocumentsSend(_)
+        | Call::DocumentsSave(_)
+        | Call::DocumentsCheckpoint(_)
+        | Call::DocumentsCheckpoints(_)
+        | Call::DocumentsClose(_)
+        | Call::DocumentsDelete(_) => Never,
     }
 }
 

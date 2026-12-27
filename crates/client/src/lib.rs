@@ -45,6 +45,7 @@ mod agents;
 mod backup;
 mod blobs;
 mod connections;
+mod documents;
 mod events;
 mod files;
 mod identity;
@@ -140,6 +141,7 @@ pub use agents::{Agents, SessionStream, SessionUpdate};
 pub use backup::BackupCalls;
 pub use blobs::Blobs;
 pub use connections::{ConnectionStates, Connections};
+pub use documents::{Documents, Incoming, OpenDocument, Start};
 pub use events::{EventStream, Events};
 pub use files::{ChangesPage, FileChangeStates, Files};
 pub use makers::Makers;
@@ -347,6 +349,11 @@ impl Client {
     /// The `events` interface, as the shell.
     pub fn events(&self) -> Events {
         Events::new(self.clone(), None)
+    }
+
+    /// The `documents` interface, as the shell: every app's documents.
+    pub fn documents(&self) -> Documents {
+        Documents::new(self.clone(), None)
     }
 
     /// The `sql` interface, as the shell (which must name each schema).

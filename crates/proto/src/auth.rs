@@ -69,6 +69,8 @@ pub enum Interface {
     Wallet,
     /// Who makes a model or a connector.
     Makers,
+    /// Replicated documents an app opens, edits and keeps in step.
+    Documents,
 }
 
 impl Interface {
@@ -93,6 +95,7 @@ impl Interface {
             Interface::Backup => "backup",
             Interface::Wallet => "wallet",
             Interface::Makers => "makers",
+            Interface::Documents => "documents",
         }
     }
 
@@ -240,6 +243,9 @@ pub fn authorize(caller: Caller<'_>, call: &Call) -> Result<(), WireError> {
         // An app with the capability asks and waits for its own answers;
         // the rest of the interface is the window's, refused above.
         Interface::Wallet if capabilities.wallet.is_none() => Err(denied(id, "use the wallet")),
+        Interface::Documents if capabilities.documents.is_none() => {
+            Err(denied(id, "use documents"))
+        }
         // A session on a model of the app's choosing: the same rule as
         // `models.stream`. Whether it is remote is checked by the engine.
         Interface::Agents if session_model(call).is_some() => {

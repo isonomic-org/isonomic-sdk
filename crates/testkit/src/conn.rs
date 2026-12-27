@@ -320,6 +320,10 @@ async fn dispatch(
             return Some(respond(id, reply));
         }
         Interface::Skills => return Some(respond(id, crate::skills::answer(state, app, call))),
+        Interface::Documents => {
+            let app = app.map(str::to_string);
+            return crate::documents::dispatch(state, conn, id, app.as_deref(), token, call).await;
+        }
         _ => {}
     }
     Some(match call {

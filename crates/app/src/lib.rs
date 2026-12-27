@@ -60,10 +60,10 @@ pub use isonomic_ui as ui;
 #[cfg(feature = "extra")]
 pub use isonomic_ui_extra as extra;
 
-/// The editor toolkit, reached through the SDK. Reserved: empty until the
-/// toolkit exists, so turning the feature on later breaks no app.
+/// The editor toolkit's side of the engine: shared documents, opened as
+/// replicas and kept in step. Feature `editor`.
 #[cfg(feature = "editor")]
-pub mod editor {}
+pub mod editor;
 
 /// The node-graph toolkit, reached through the SDK. Reserved: empty until
 /// the toolkit exists, so turning the feature on later breaks no app.

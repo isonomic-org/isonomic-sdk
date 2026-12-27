@@ -272,6 +272,21 @@ pub enum Reply {
     WalletPending(wallet::PendingList),
     /// Answer to `wallet.activity`.
     WalletActivity(wallet::Activity),
+    /// Answer to `documents.create` and `documents.save`.
+    Document(documents::DocumentInfo),
+    /// Answer to `documents.list`.
+    Documents(documents::DocumentList),
+    /// Answer to `documents.open`: `document_update` and `document_frame`
+    /// events follow on `subscription`.
+    DocumentOpened(documents::Opened),
+    /// Answer to `documents.updates`.
+    DocumentUpdates(documents::UpdatePage),
+    /// Answer to `documents.append`.
+    DocumentAppended(documents::Appended),
+    /// Answer to `documents.checkpoint`.
+    Checkpoint(documents::Checkpoint),
+    /// Answer to `documents.checkpoints`.
+    Checkpoints(documents::Checkpoints),
 }
 
 impl Reply {
@@ -286,7 +301,8 @@ impl Reply {
             | Reply::LiveQuery { subscription, .. }
             | Reply::SessionStream { subscription }
             | Reply::MemoryStream { subscription }
-            | Reply::SettingsStream { subscription, .. } => Some(*subscription),
+            | Reply::SettingsStream { subscription, .. }
+            | Reply::DocumentOpened(documents::Opened { subscription, .. }) => Some(*subscription),
             _ => None,
         }
     }
@@ -346,6 +362,10 @@ pub enum Event {
     /// operation moved on. Sent to the shell on its status subscription
     /// (`system.subscribe`).
     WalletChange(wallet::WalletChange),
+    /// Another replica of an open document logged an update.
+    DocumentUpdate(documents::DocumentUpdate),
+    /// Another replica of an open document sent a frame.
+    DocumentFrame(documents::DocumentFrame),
 
     /// The engine ended the subscription; nothing follows. Any kind of
     /// subscription may end this way (a session stream ends with
@@ -380,6 +400,9 @@ pub enum SubscriptionEndReason {
     AccessLost,
     /// The engine is shutting down.
     EngineShutdown,
+    /// The engine dropped events this subscriber had not taken: it read
+    /// too slowly. Open it again to start from what is there now.
+    Behind,
     /// Any other reason, or one from a newer engine.
     #[serde(other)]
     Other,

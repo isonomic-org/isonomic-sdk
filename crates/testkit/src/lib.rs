@@ -30,6 +30,7 @@ mod components;
 mod conn;
 mod connections;
 mod devices;
+mod documents;
 mod downloads;
 mod ending;
 mod events;
@@ -68,6 +69,7 @@ pub use backup_fake::FakeBackup;
 pub use blobs::{FakeBlobs, DEFAULT_LIMIT as DEFAULT_BLOB_LIMIT};
 pub use connections::{FakeConnections, SIGN_IN_PAGE};
 pub use devices::RemotePeer;
+pub use documents::{FakeDocuments, DEFAULT_FEED, DEFAULT_NOW as DEFAULT_DOCUMENTS_NOW};
 pub use downloads::{DownloadStep, DISK_HEADROOM, MEMORY_FLOOR};
 pub use files::FakeFiles;
 /// harness-host, whose `MemoryHost` serves the agents interface here.
@@ -133,6 +135,8 @@ pub(crate) struct State {
     /// Remote usage, session projects and provider keys; a leaf lock.
     pub(crate) remote: Mutex<remote::Remote>,
     pub(crate) blobs: Mutex<blobs::BlobsState>,
+    /// Locked before `blobs` when both are held.
+    pub(crate) documents: Mutex<documents::DocumentsState>,
     pub(crate) events: Mutex<events::EventsState>,
     pub(crate) sql: Mutex<sql::SqlState>,
     pub(crate) downloads: Mutex<downloads::DownloadsState>,
@@ -250,6 +254,7 @@ impl TestEngine {
                 cancels: watch::channel(0).0,
                 remote: Mutex::default(),
                 blobs: Mutex::new(blobs::BlobsState::default()),
+                documents: Mutex::default(),
                 events: Mutex::new(events::EventsState::default()),
                 sql: Mutex::new(sql::SqlState::default()),
                 downloads: Mutex::new(downloads::DownloadsState::default()),
@@ -371,6 +376,14 @@ impl TestEngine {
     /// The fake blob store: its limit and what apps stored.
     pub fn blobs(&self) -> FakeBlobs {
         FakeBlobs {
+            state: Arc::clone(&self.state),
+        }
+    }
+
+    /// The fake document store: its feed size, its clock, and what each
+    /// document holds.
+    pub fn documents(&self) -> FakeDocuments {
+        FakeDocuments {
             state: Arc::clone(&self.state),
         }
     }
