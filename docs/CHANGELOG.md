@@ -8,6 +8,12 @@ Newest first. Each entry names what the engine (isonomic-capsule) and the window
 
 - **Engine:** pass `backup.saved`; run the `sign_in` group in its own tests against its test sign-in program, reading codes from the mailbox file. **Window:** nothing.
 
+## Unreleased: workspace. and device. settings keys are reserved
+
+**Wire, a new refusal.** `proto::settings::check_key` refuses a key under `workspace.` with `bad_request`, in every scope, until workspaces are on the wire: those keys will be kept in a workspace and follow it. `device.` keys are this computer's own: kept as any other key today, never synced or moved into a workspace. New constants `WORKSPACE_PREFIX` and `DEVICE_PREFIX`. Fixture line 717 in `settings.jsonl`. Conformance: `settings.round_trip` also refuses a `workspace.` key. An app's settings check (`isonomic_app::settings`) reports such a key, as the engine would refuse it.
+
+- **Engine:** check keys with `proto::settings::check_key` (it then refuses `workspace.` keys); keep `device.` keys out of sync once it syncs. **Window and apps:** name no key `workspace.` or `device.` but for those meanings.
+
 ## Unreleased: calls that reach a service wait 90 seconds
 
 **Client only; no wire change.** A call whose answer waits on a service over the network now waits `Options::service_call_timeout` (new; `SERVICE_CALL_TIMEOUT`, 90 seconds unless set with `with_service_call_timeout`) in place of the 30-second call timeout: the account calls that reach the sign-in service (`proto::account::needs_network`), `models.provider_test`, `models.provider_edit` and `connections.sign_in`. `isonomic_client::reaches_service` names them. The long calls of `waits_long` still have no limit, and a handle's `with_call_timeout` still sets every call.
