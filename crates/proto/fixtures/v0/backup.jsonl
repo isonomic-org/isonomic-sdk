@@ -49,3 +49,19 @@
 {"type":"response","id":880,"error":{"code":"backup_cancelled","message":"The restore was stopped. Nothing was kept."}}
 {"type":"request","id":882,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"../heads","number":3}}
 {"type":"response","id":882,"error":{"code":"bad_request","message":"a backup's name is letters and digits, as listed"}}
+{"type":"request","id":883,"method":"backup.configure","params":{"destination":{"kind":"vault"},"automatic":true,"every":"daily"}}
+{"type":"response","id":883,"result":{"backup":{"destination":{"kind":"vault"},"automatic":true,"every":"daily","next_at":1794940000,"vault":{"plan":"testing","used":0}}}}
+{"type":"request","id":884,"method":"backup.configure","params":{"destination":{"kind":"vault"}}}
+{"type":"response","id":884,"error":{"code":"remote_disabled","message":"Only this device is on. Turn it off to use Cloud Vault."}}
+{"type":"request","id":885,"method":"backup.get","params":{}}
+{"type":"response","id":885,"result":{"backup":{"destination":{"kind":"vault"},"automatic":true,"every":"daily","last":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"next_at":1794940000,"vault":{"plan":"testing","used":6434062336}}}}
+{"type":"request","id":886,"method":"backup.snapshots","params":{"vault":true}}
+{"type":"response","id":886,"result":{"snapshots":{"items":[{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},{"backup":"5be03d7a9c1f2e64","number":1,"made_at":1794500000,"bytes":524288000,"computer":"Old laptop"}]}}}
+{"type":"request","id":887,"method":"backup.restore","params":{"vault":true,"backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"response","id":887,"result":{"restore_ready":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"files":18342}}}
+{"type":"request","id":888,"method":"backup.now","params":{}}
+{"type":"response","id":888,"error":{"code":"backup_unreachable","message":"Cloud Vault could not be reached. Check the connection and try again."}}
+{"type":"request","id":889,"method":"backup.snapshots","params":{"folder":"/Volumes/Backup/Isonomic","vault":true}}
+{"type":"response","id":889,"error":{"code":"bad_request","message":"name a folder or Vault, not both"}}
+{"type":"request","id":890,"method":"backup.restore","params":{"backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"response","id":890,"error":{"code":"bad_request","message":"name a folder or Vault to restore from"}}

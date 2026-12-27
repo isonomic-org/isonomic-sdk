@@ -1,15 +1,18 @@
 // Copyright 2026 Anud Inc.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The `backup` interface of the in-memory engine: a destination folder,
-//! snapshots kept per folder for the engine's life, and a restore that is
-//! fetched and then waits for the engine's next start.
+//! The `backup` interface of the in-memory engine: a destination folder or
+//! Cloud Vault, snapshots kept per place for the engine's life, and a
+//! restore that is fetched and then waits for the engine's next start.
 //!
 //! A save or a fetch ends at once unless the test holds them
 //! ([`FakeBackup::hold`]): then it shows as running until `release`, with
 //! the progress a test sets (`progress`) on the status subscription, and a
-//! held fetch stops on `backup.restore_cancel`. A folder is there unless the
-//! test unplugs it. This Capsule's snapshots go under [`BACKUP_NAME`],
+//! held fetch stops on `backup.restore_cancel`. A folder, and Vault, is
+//! there unless the test unplugs it. Vault also needs the remote switch on
+//! (`FakeModels::set_remote_enabled`), as the account's network calls do:
+//! off, a call on it answers `remote_disabled`. Its plan is
+//! [`Plan::Testing`]. This Capsule's snapshots go under [`BACKUP_NAME`],
 //! made by [`COMPUTER`]; another computer's are scripted with
 //! `other_computer_saves`, which makes the next `backup.now` a conflict.
 
@@ -17,7 +20,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use isonomic_proto::backup::{
-    Backup, Destination, Every, Problem, Restore, RestoreReady, Running, Snapshot, Snapshots, Work,
+    Backup, Destination, Every, Plan, Problem, Restore, RestoreReady, Running, Snapshot, Snapshots,
+    Vault, Work,
 };
 use isonomic_proto::{Call, ErrorCode, Reply, ServerMessage, WireError};
 use tokio::sync::{broadcast, watch};
@@ -59,7 +63,7 @@ impl Default for Backups {
         Self {
             inner: Mutex::new(Inner {
                 backup: Backup::default(),
-                folders: HashMap::new(),
+                places: HashMap::new(),
                 unplugged: HashSet::new(),
                 now: DEFAULT_NOW,
                 used: false,
@@ -76,9 +80,10 @@ impl Default for Backups {
 
 pub(crate) struct Inner {
     pub(crate) backup: Backup,
-    /// Every snapshot in each folder, of every Capsule, oldest first.
-    pub(crate) folders: HashMap<String, Vec<Snapshot>>,
-    pub(crate) unplugged: HashSet<String>,
+    /// Every snapshot at each folder and Vault, of every Capsule, oldest
+    /// first.
+    pub(crate) places: HashMap<Destination, Vec<Snapshot>>,
+    pub(crate) unplugged: HashSet<Destination>,
     pub(crate) now: u64,
     /// This computer holds chats, memory, automations or files.
     pub(crate) used: bool,
@@ -92,25 +97,29 @@ pub(crate) struct Inner {
 }
 
 impl Inner {
-    fn folder(&self) -> Option<&str> {
-        match &self.backup.destination {
-            Some(Destination::Folder { path }) => Some(path),
-            _ => None,
+    /// Check `place` can be reached: plugged in, and for Vault the remote
+    /// switch `online`.
+    fn reach(&self, place: &Destination, online: bool) -> Result<(), WireError> {
+        let vault = *place == Destination::VAULT;
+        if vault && !online {
+            let message = "Only this device is on. Turn it off to use Cloud Vault.";
+            return Err(WireError::new(ErrorCode::RemoteDisabled, message));
         }
-    }
-
-    fn reach(&self, folder: &str) -> Result<(), WireError> {
-        if self.unplugged.contains(folder) {
-            let message =
-                format!("The folder {folder} is not there. Plug in the disk and try again.");
+        if self.unplugged.contains(place) {
+            let message = match place {
+                Destination::Folder { path } => {
+                    format!("The folder {path} is not there. Plug in the disk and try again.")
+                }
+                _ => "Cloud Vault could not be reached. Check the connection and try again.".into(),
+            };
             return Err(WireError::new(ErrorCode::BackupUnreachable, message));
         }
         Ok(())
     }
 
-    /// The newest of this Capsule's snapshots in `folder`.
-    pub(crate) fn newest(&self, folder: &str) -> Option<Snapshot> {
-        let all = self.folders.get(folder)?.iter();
+    /// The newest of this Capsule's snapshots at `place`.
+    pub(crate) fn newest(&self, place: &Destination) -> Option<Snapshot> {
+        let all = self.places.get(place)?.iter();
         all.filter(|s| s.backup == BACKUP_NAME)
             .max_by_key(|s| s.number)
             .cloned()
@@ -123,6 +132,23 @@ impl Inner {
             _ => 86_400,
         };
         self.backup.next_at = self.backup.automatic.then_some(self.now + period);
+    }
+
+    /// What `backup` shows of Vault: its plan and use while it is the
+    /// destination.
+    pub(crate) fn show_vault(&mut self) {
+        let vault = Destination::VAULT;
+        let used = self
+            .places
+            .get(&vault)
+            .into_iter()
+            .flatten()
+            .map(|s| s.bytes);
+        let shown = Vault {
+            plan: Plan::Testing,
+            used: used.sum(),
+        };
+        self.backup.vault = (self.backup.destination == Some(vault)).then_some(shown);
     }
 }
 
@@ -176,12 +202,13 @@ pub(crate) async fn dispatch(
     call: Call,
 ) -> Option<ServerMessage> {
     let backups = &state.backup;
+    let online = crate::account::network_on(state);
     let mut cancels = backups.cancels.subscribe();
     let started = match call {
-        Call::BackupNow(now) => start_save(backups, now.after),
-        Call::BackupRestore(restore) => start_fetch(backups, restore),
+        Call::BackupNow(now) => start_save(backups, now.after, online),
+        Call::BackupRestore(restore) => start_fetch(backups, restore, online),
         call => {
-            return Some(match answer(backups, call) {
+            return Some(match answer(backups, call, online) {
                 Ok(reply) => result(id, reply),
                 Err(error) => failure(id, error),
             })
@@ -226,7 +253,7 @@ type Finish = Box<dyn FnOnce(&mut Inner) -> Result<Reply, WireError> + Send>;
 /// stopped).
 type Started = (Finish, Option<u64>);
 
-fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
+fn answer(backups: &Backups, call: Call, online: bool) -> Result<Reply, WireError> {
     let mut inner = backups.inner.lock().unwrap();
     match call {
         Call::BackupGet(_) => Ok(Reply::Backup(Box::new(inner.backup.clone()))),
@@ -236,6 +263,9 @@ fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
             let destination = change.destination.or(inner.backup.destination.clone());
             if change.automatic == Some(true) && destination.is_none() {
                 return Err(no_destination());
+            }
+            if moved && destination == Some(Destination::VAULT) {
+                inner.reach(&Destination::VAULT, online)?;
             }
             let saving = inner.backup.running.as_ref().map(|r| r.what) == Some(Work::Saving);
             if moved && saving {
@@ -255,19 +285,22 @@ fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
                 inner.backup.every = every;
             }
             inner.schedule();
+            inner.show_vault();
             backups.tell(&inner);
             Ok(Reply::Backup(Box::new(inner.backup.clone())))
         }
         Call::BackupSnapshots(list) => {
-            let (folder, ours) = match list.folder {
-                Some(folder) => (Some(folder), false),
-                None => (inner.folder().map(str::to_string), true),
+            let (place, ours) = match list.place()? {
+                Some(place) => (Some(place), false),
+                None => (inner.backup.destination.clone(), true),
             };
-            let Some(folder) = folder else {
+            let Some(place) = place else {
                 return Ok(Reply::Snapshots(Snapshots::default()));
             };
-            inner.reach(&folder)?;
-            let mut items: Vec<Snapshot> = inner.folders.get(&folder).cloned().unwrap_or_default();
+            inner.reach(&place, online)?;
+            // Neither a folder nor the test Vault proves the newest is the
+            // newest, so `as_of` stays out.
+            let mut items: Vec<Snapshot> = inner.places.get(&place).cloned().unwrap_or_default();
             items.retain(|s| !ours || s.backup == BACKUP_NAME);
             items.sort_by_key(|s| std::cmp::Reverse((s.made_at, s.number)));
             Ok(Reply::Snapshots(Snapshots { items, as_of: None }))
@@ -302,7 +335,7 @@ fn answer(backups: &Backups, call: Call) -> Result<Reply, WireError> {
 fn went_back() -> WireError {
     WireError::new(
         ErrorCode::BackupWentBack,
-        "The folder no longer has the last snapshot saved from this computer.",
+        "The destination no longer has the last snapshot saved from this computer.",
     )
 }
 
@@ -320,17 +353,18 @@ fn conflict(theirs: &Snapshot) -> WireError {
 
 /// Check a save can run and mark it running, under one lock, and hand
 /// back how it ends.
-fn start_save(backups: &Backups, after: Option<u64>) -> Result<Started, WireError> {
+fn start_save(backups: &Backups, after: Option<u64>, online: bool) -> Result<Started, WireError> {
     let mut inner = backups.inner.lock().unwrap();
     if inner.backup.running.is_some() {
         return Err(running());
     }
-    let folder = inner
-        .folder()
-        .map(str::to_string)
+    let place = inner
+        .backup
+        .destination
+        .clone()
         .ok_or_else(no_destination)?;
-    let checked = inner.reach(&folder).and_then(|()| {
-        let theirs = inner.newest(&folder);
+    let checked = inner.reach(&place, online).and_then(|()| {
+        let theirs = inner.newest(&place);
         let mine = inner.backup.last.as_ref();
         match (&theirs, mine) {
             (None, Some(_)) => Err(went_back()),
@@ -358,8 +392,8 @@ fn start_save(backups: &Backups, after: Option<u64>) -> Result<Started, WireErro
             computer: Some(COMPUTER.into()),
         };
         inner
-            .folders
-            .entry(folder)
+            .places
+            .entry(place)
             .or_default()
             .push(snapshot.clone());
         inner.now += 60;
@@ -367,6 +401,7 @@ fn start_save(backups: &Backups, after: Option<u64>) -> Result<Started, WireErro
         inner.backup.running = None;
         inner.backup.problem = None;
         inner.schedule();
+        inner.show_vault();
         Ok(Reply::Snapshot(snapshot))
     };
     Ok((Box::new(finish), None))
@@ -374,12 +409,13 @@ fn start_save(backups: &Backups, after: Option<u64>) -> Result<Started, WireErro
 
 /// Check a fetch can run and mark it running, under one lock, and hand
 /// back how it ends.
-fn start_fetch(backups: &Backups, restore: Restore) -> Result<Started, WireError> {
+fn start_fetch(backups: &Backups, restore: Restore, online: bool) -> Result<Started, WireError> {
+    let place = restore.place()?;
     let mut inner = backups.inner.lock().unwrap();
     if inner.backup.running.is_some() {
         return Err(running());
     }
-    inner.reach(&restore.folder)?;
+    inner.reach(&place, online)?;
     if inner.used {
         return Err(WireError::new(
             ErrorCode::BackupNotFresh,
@@ -387,13 +423,13 @@ fn start_fetch(backups: &Backups, restore: Restore) -> Result<Started, WireError
              A backup is restored only over an unused one.",
         ));
     }
-    let mut all = inner.folders.get(&restore.folder).into_iter().flatten();
+    let mut all = inner.places.get(&place).into_iter().flatten();
     let found = all
         .find(|s| s.backup == restore.backup && s.number == restore.number)
         .cloned();
     let snapshot = found.ok_or_else(|| {
         let message = format!(
-            "There is no snapshot {} of that backup in the folder.",
+            "There is no snapshot {} of that backup there.",
             restore.number
         );
         WireError::new(ErrorCode::NotFound, message)

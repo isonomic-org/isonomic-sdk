@@ -2,6 +2,13 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: back up to Cloud Vault
+
+**Wire, additive.** `Destination` gains `{kind: "vault"}`, the Cloud Vault of the account this computer is in. Vault keeps the engine's own snapshot format as it is, encrypted, and never opens it (isonomic-sdk#195). `backup.snapshots` takes `vault: true` and `backup.restore` takes `vault: true` in place of `folder`: a list names one or neither, a restore exactly one, or `bad_request` (`backup::check_list`, run by `proto::auth`). `Backup` gains `vault? {plan, used}`, the plan `testing` while Vault is free to test. While "Only this device" is on, calls on Vault are `remote_disabled`; a Vault out of reach is `backup_unreachable`. The client times the calls that name Vault as service calls (`backup::names_vault`). Fixtures 883-890.
+
+- **Rust:** `Restore.folder` is now `Option<String>`; build lists and restores with `ListSnapshots::of(place)` and `Restore::of(place, snapshot)`. `BackupCalls::snapshots` and `restore` take a `Destination` (`Destination::folder(path)` or `Destination::VAULT`); `set_destination` is new. `FakeBackup` place methods take `impl Into<Destination>`, so a path still works.
+- **Engine:** serve `{kind: "vault"}` with an archive destination that speaks to Cloud Vault, refuse it while the remote switch is off, report `vault` while it is the destination, and check lists with `backup::check_list`. **Window:** offer Vault in Settings > Backups next to a folder, show the plan as free while testing and `used`, and restore from Vault after signing in.
+
 ## Unreleased: a backup save round trip and an email sign-in round trip in conformance
 
 **Conformance only; no wire change.** `backup.saved` saves to a scratch folder: `backup.now` answers the snapshot, `backup.get` keeps it as `last`, the folder lists it first, and its restore is fetched then cancelled (or `backup_not_fresh` on a Capsule that holds data). It leaves the deleted scratch folder as the destination, with automatic backups off. A new group runs apart: `run_sign_in(connector, service)` with the caller's `TestSignIn` (`code`, `allow_resend`), one check `sign_in.email_round_trip`: a new email makes an `email` account at this computer's address, and after a sign-out the same email brings this computer back to it (`docs/conformance-sign-in.md`). `SIGN_IN_EMAIL`, `SIGN_IN_LIMIT`. The engine endpoint section moves to `docs/conformance-endpoints.md`.

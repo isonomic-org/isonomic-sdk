@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The `backup` interface: snapshots of the whole Capsule at a folder the
-//! person picks, and a restore on another computer. Shell only; an app's
+//! person picks or in the account's Cloud Vault, and a restore on another
+//! computer. Shell only; an app's
 //! client has no way to reach it.
 
 use isonomic_proto::backup::{
@@ -31,14 +32,18 @@ impl BackupCalls {
         expect!(self.client.call(Call::BackupConfigure(change)), Reply::Backup(b) => *b)
     }
 
-    /// Back up to `path`, a full path the person picked.
-    pub async fn set_folder(&self, path: impl Into<String>) -> Result<Backup, ClientError> {
-        let destination = Destination::Folder { path: path.into() };
+    /// Back up to `destination`: a folder, or the account's Cloud Vault.
+    pub async fn set_destination(&self, destination: Destination) -> Result<Backup, ClientError> {
         self.configure(Configure {
             destination: Some(destination),
             ..Default::default()
         })
         .await
+    }
+
+    /// Back up to `path`, a full path the person picked.
+    pub async fn set_folder(&self, path: impl Into<String>) -> Result<Backup, ClientError> {
+        self.set_destination(Destination::folder(path)).await
     }
 
     /// Turn backups on their own on or off, and how often they run.
@@ -58,12 +63,10 @@ impl BackupCalls {
         expect!(self.client.call(Call::BackupNow(BackUpNow { after })), Reply::Snapshot(s) => s)
     }
 
-    /// This Capsule's snapshots at its destination, or with `folder` every
-    /// Capsule's in that folder. Newest first.
-    pub async fn snapshots(&self, folder: Option<&str>) -> Result<Snapshots, ClientError> {
-        let call = Call::BackupSnapshots(ListSnapshots {
-            folder: folder.map(str::to_string),
-        });
+    /// This Capsule's snapshots at its destination, or with `place` (a
+    /// folder, or Vault) every Capsule's there. Newest first.
+    pub async fn snapshots(&self, place: Option<&Destination>) -> Result<Snapshots, ClientError> {
+        let call = Call::BackupSnapshots(ListSnapshots::of(place));
         expect!(self.client.call(call), Reply::Snapshots(s) => s)
     }
 
@@ -71,14 +74,10 @@ impl BackupCalls {
     /// in place on its next start: restart it then.
     pub async fn restore(
         &self,
-        folder: &str,
+        place: &Destination,
         snapshot: &Snapshot,
     ) -> Result<RestoreReady, ClientError> {
-        let call = Call::BackupRestore(Restore {
-            folder: folder.into(),
-            backup: snapshot.backup.clone(),
-            number: snapshot.number,
-        });
+        let call = Call::BackupRestore(Restore::of(place, snapshot));
         expect!(self.client.call(call), Reply::RestoreReady(r) => r)
     }
 
