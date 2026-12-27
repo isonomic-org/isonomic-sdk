@@ -17,6 +17,7 @@ use isonomic_proto::agents::ArtifactId;
 use isonomic_proto::auth::Caller;
 use isonomic_proto::shared_state::{
     check_artifact, check_writes, OpenState, Opened, StateWrite, Store, WriteState, Writes,
+    MAX_ARTIFACTS,
 };
 use isonomic_proto::{
     Call, ErrorCode, Event, Reply, ServerMessage, SubscriptionEndReason, SubscriptionEnded, Token,
@@ -27,7 +28,8 @@ use tokio::sync::broadcast;
 use crate::conn::{failure, respond, result, Conn};
 use crate::State;
 
-/// How many writes calls a copy may fall behind before its stream ends.
+/// How many write calls on its artifact a copy may fall behind before its
+/// stream ends `behind`. Its own calls count too, though it skips them.
 const FEED: usize = 256;
 
 /// The writes one copy made, as the others hear them.
@@ -74,6 +76,26 @@ fn key(caller: Caller<'_>, open: OpenState) -> Result<Key, WireError> {
     Ok((app, open.artifact))
 }
 
+/// The artifact's entry, made if it is new and its app keeps fewer than
+/// `MAX_ARTIFACTS` (`too_large` otherwise).
+fn make(state: &State, artifact: Key) -> Result<Key, WireError> {
+    let mut shared = state.shared.lock().unwrap();
+    if !shared.entries.contains_key(&artifact) {
+        let app = &artifact.0;
+        let kept = shared.entries.keys().filter(|(a, _)| a == app).count();
+        if kept >= MAX_ARTIFACTS {
+            let message = format!("an app keeps at most {MAX_ARTIFACTS} artifacts' shared state");
+            return Err(WireError::new(ErrorCode::TooLarge, message));
+        }
+        let entry = Entry {
+            store: Store::default(),
+            feed: broadcast::channel(FEED).0,
+        };
+        shared.entries.insert(artifact.clone(), entry);
+    }
+    Ok(artifact)
+}
+
 /// Takes a copy out of the open ones when its stream stops, however it
 /// stops: on its own, closed or aborted.
 struct Forget {
@@ -99,7 +121,8 @@ pub(crate) async fn dispatch(
 ) -> Option<ServerMessage> {
     match call {
         Call::SharedOpen(open) => {
-            let artifact = match key(caller, open) {
+            let made = key(caller, open).and_then(|artifact| make(state, artifact));
+            let artifact = match made {
                 Ok(artifact) => artifact,
                 Err(error) => return Some(failure(id, error)),
             };
@@ -107,13 +130,9 @@ pub(crate) async fn dispatch(
             let key = (conn.id, subscription);
             let (opened, mut feed, replica) = {
                 let mut shared = state.shared.lock().unwrap();
-                let entry = shared
-                    .entries
-                    .entry(artifact.clone())
-                    .or_insert_with(|| Entry {
-                        store: Store::default(),
-                        feed: broadcast::channel(FEED).0,
-                    });
+                let Some(entry) = shared.entries.get_mut(&artifact) else {
+                    unreachable!("made above; entries are never removed")
+                };
                 let replica = entry.store.replica();
                 let writes = entry.store.writes().to_vec();
                 let feed = entry.feed.subscribe();
@@ -165,13 +184,17 @@ pub(crate) async fn dispatch(
         }
         Call::SharedWrite(write) => Some(respond(id, apply(state, conn.id, &token, write))),
         Call::SharedClose(close) => {
-            let owned = state
-                .shared
-                .lock()
-                .unwrap()
-                .open
-                .get(&(conn.id, close.subscription))
-                .is_some_and(|copy| copy.owner == token);
+            // Forgotten at once, so no write gets in after the answer; the
+            // task's own `Forget` runs later.
+            let key = (conn.id, close.subscription);
+            let owned = {
+                let mut shared = state.shared.lock().unwrap();
+                let owned = shared.open.get(&key).is_some_and(|c| c.owner == token);
+                if owned {
+                    shared.open.remove(&key);
+                }
+                owned
+            };
             Some(
                 match owned && conn.close_owned(close.subscription, token.as_ref()) {
                     true => result(id, Reply::Unsubscribed {}),
@@ -214,6 +237,13 @@ fn apply(
 }
 
 impl crate::TestEngine {
+    /// How many copies of `app`'s `artifact` are open now.
+    pub fn shared_copies(&self, app: Option<&str>, artifact: &ArtifactId) -> usize {
+        let shared = self.state.shared.lock().unwrap();
+        let key = (app.map(str::to_string), artifact.clone());
+        shared.open.values().filter(|c| c.artifact == key).count()
+    }
+
     /// Every write that still counts in the shared state of `app`'s
     /// `artifact` (the window's own when `None`), oldest first: what a
     /// copy opening it now would get.

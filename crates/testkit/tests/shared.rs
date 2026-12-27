@@ -10,8 +10,10 @@ use std::time::Duration;
 
 use isonomic_client::{ClientError, SharedCopy};
 use isonomic_proto::agents::ArtifactId;
-use isonomic_proto::shared_state::{Stamp, StateWrite, WriteKind, MAX_WRITE_BYTES};
-use isonomic_proto::{Capabilities, ErrorCode, Manifest};
+use isonomic_proto::shared_state::{
+    CloseState, Stamp, StateWrite, WriteKind, WriteState, MAX_STATE_BYTES, MAX_WRITE_BYTES,
+};
+use isonomic_proto::{Call, Capabilities, ErrorCode, Manifest};
 use isonomic_testkit::TestEngine;
 use serde_json::{json, Value};
 
@@ -165,4 +167,99 @@ async fn a_closed_copy_gives_way_to_a_new_number_and_a_revoke_ends_the_stream() 
     let next = tokio::time::timeout(Duration::from_secs(5), two.next()).await;
     assert!(matches!(next, Ok(None)), "the stream ended: {next:?}");
     assert!(two.ended().is_some());
+}
+
+#[tokio::test]
+async fn dropping_a_copy_closes_it_on_the_engine() {
+    let engine = TestEngine::new();
+    let shared = engine.app_client(&app(CHAT)).shared();
+    let copy = shared.open(&artifact()).await.unwrap();
+    assert_eq!(engine.shared_copies(Some(CHAT), &artifact()), 1);
+    drop(copy);
+    let closed = async {
+        while engine.shared_copies(Some(CHAT), &artifact()) > 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), closed)
+        .await
+        .expect("closed within 5 s");
+}
+
+#[tokio::test]
+async fn only_the_opening_token_writes_or_closes_a_copy() {
+    let engine = TestEngine::new();
+    let window = engine.client();
+    let chat = window.scoped(engine.grant(&app(CHAT)));
+    let notes = window.scoped(engine.grant(&app("com.isonomic.notes")));
+    let copy = chat.shared().open(&artifact()).await.unwrap();
+    let subscription = copy.subscription();
+    let writes = vec![set(&copy, &["x"], json!(1), 1)];
+    let forged = Call::SharedWrite(WriteState {
+        subscription,
+        writes,
+    });
+    assert_eq!(
+        code(notes.call(forged).await),
+        ErrorCode::UnknownSubscription
+    );
+    let close = Call::SharedClose(CloseState { subscription });
+    assert_eq!(
+        code(notes.call(close).await),
+        ErrorCode::UnknownSubscription
+    );
+    assert_eq!(engine.shared_copies(Some(CHAT), &artifact()), 1);
+    // Another kind of subscription is no copy.
+    let live = window.memory().subscribe(None).await.unwrap();
+    let other = Call::SharedClose(CloseState {
+        subscription: live.subscription(),
+    });
+    assert_eq!(
+        code(window.call(other).await),
+        ErrorCode::UnknownSubscription
+    );
+}
+
+#[tokio::test]
+async fn the_state_stays_within_its_limit_and_overwrites_take_no_room() {
+    let engine = TestEngine::new();
+    let shared = engine.app_client(&app(CHAT)).shared();
+    let copy = shared.open(&artifact()).await.unwrap();
+    let chunk = "y".repeat(MAX_WRITE_BYTES - 200);
+    let mut clock = 0;
+    let mut refused = None;
+    for field in 0..(MAX_STATE_BYTES / MAX_WRITE_BYTES + 2) {
+        clock += 1;
+        let w = set(&copy, &[&format!("f{field}")], json!(chunk), clock);
+        if let Err(error) = copy.write(vec![w]).await {
+            refused = Some(error);
+            break;
+        }
+    }
+    assert!(matches!(refused, Some(ClientError::Engine(e)) if e.code == ErrorCode::TooLarge));
+    let kept = engine.shared_writes(Some(CHAT), &artifact()).len();
+    clock += 1;
+    let again = set(&copy, &["f0"], json!(chunk), clock);
+    copy.write(vec![again]).await.unwrap();
+    assert_eq!(engine.shared_writes(Some(CHAT), &artifact()).len(), kept);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_copy_nobody_reads_is_closed_by_the_client_when_full() {
+    let engine = TestEngine::new();
+    let shared = engine.app_client(&app(CHAT)).shared();
+    let writer = shared.open(&artifact()).await.unwrap();
+    let unread = shared.open(&artifact()).await.unwrap();
+    let mut clock = 0;
+    for _ in 0..(isonomic_client::MAX_QUEUED + 10) {
+        clock += 1;
+        let w = set(&writer, &["n"], json!(clock), clock);
+        writer.write(vec![w]).await.unwrap();
+    }
+    let closed = engine.wait_for_calls("shared.close", 1);
+    tokio::time::timeout(Duration::from_secs(30), closed)
+        .await
+        .expect("closed within 30 s");
+    assert!(unread.overflowed());
+    assert_eq!(engine.shared_copies(Some(CHAT), &artifact()), 1);
 }

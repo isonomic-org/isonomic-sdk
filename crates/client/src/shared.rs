@@ -100,7 +100,9 @@ impl SharedCopy {
     /// Send writes made on this copy, oldest first, each stamped with
     /// [`SharedCopy::replica`]. Nothing is kept if the engine refuses
     /// them: `bad_request` for a write the rules forbid, `too_large` past
-    /// a limit.
+    /// a limit. The local store has taken them in already, so after a
+    /// refusal it holds what no other copy does: drop it, open again and
+    /// rebuild it from [`SharedCopy::writes`].
     pub async fn write(&self, writes: Vec<StateWrite>) -> Result<(), ClientError> {
         let subscription = self.events.id();
         let call = Call::SharedWrite(WriteState {
@@ -143,16 +145,15 @@ impl SharedCopy {
 
     /// Close the copy and wait for the engine's answer.
     pub async fn close(mut self) -> Result<(), ClientError> {
-        self.closed = true;
         let call = Call::SharedClose(CloseState {
             subscription: self.events.id(),
         });
         let connection = self.events.connection();
-        match self
-            .client
-            .send_on(connection, self.token.clone(), call)
-            .await?
-        {
+        let token = self.token.clone();
+        let answer = self.client.send_on(connection, token, call).await;
+        // Only now: dropped before the answer, the copy still closes.
+        self.closed = true;
+        match answer? {
             Reply::Unsubscribed {} => Ok(()),
             _ => Err(ClientError::UnexpectedReply),
         }

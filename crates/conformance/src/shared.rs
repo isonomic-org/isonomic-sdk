@@ -52,7 +52,7 @@ pub async fn live(target: Target) -> Outcome {
     })?;
     // Made at the same clock before either heard the other: the greater
     // replica number wins, whichever arrives last.
-    let (mut low, high) = match one.replica() < two.replica() {
+    let (mut low, mut high) = match one.replica() < two.replica() {
         true => (one, two),
         false => (two, one),
     };
@@ -65,6 +65,9 @@ pub async fn live(target: Target) -> Outcome {
         matches!(&heard, Ok(Some(w)) if w == std::slice::from_ref(&wins)),
         || format!("the other copy heard {heard:?}"),
     )?;
+    // The writer hears nothing back, and nobody hears the losing write.
+    let back = tokio::time::timeout(Duration::from_millis(200), high.next()).await;
+    ensure(back.is_err(), || format!("the writer heard {back:?}"))?;
     let late = ok(app.shared().open(&artifact).await, "a late copy")?;
     ensure(late.writes() == std::slice::from_ref(&wins), || {
         format!("a late copy got {:?}", late.writes())

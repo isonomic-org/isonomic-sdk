@@ -38,6 +38,13 @@ pub const MAX_WRITE_BYTES: usize = 64 * 1024;
 pub const MAX_PATH_DEPTH: usize = 32;
 /// The longest a path segment may be, in bytes.
 pub const MAX_SEGMENT_BYTES: usize = 256;
+/// How far a write's clock may run past the greatest clock already kept
+/// for the artifact. A copy's clock moves past every stamp it has heard
+/// and one step for each write of its own, so an honest copy stays well
+/// inside it; a broken one cannot push every copy's clock to the end.
+pub const MAX_CLOCK_STEP: u64 = 1 << 20;
+/// How many artifacts' shared state one app may keep.
+pub const MAX_ARTIFACTS: usize = 1024;
 
 /// Orders writes: by `clock`, then by `replica`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -181,10 +188,12 @@ pub fn check_writes(replica: u64, writes: &[StateWrite]) -> Result<(), WireError
 }
 
 /// One artifact's shared state as the engine keeps it: the writes that
-/// still count, and the next replica number to give out.
+/// still count, their encoded size, and the next replica number to give
+/// out.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Store {
     writes: Vec<StateWrite>,
+    bytes: usize,
     next_replica: u64,
 }
 
@@ -202,35 +211,65 @@ impl Store {
 
     /// The writes that still count, encoded.
     pub fn bytes(&self) -> usize {
-        self.writes.iter().map(StateWrite::encoded_len).sum()
+        self.bytes
+    }
+
+    /// The greatest clock a write kept here carries; 0 when empty. A
+    /// write that hides another has a greater stamp, so this never falls.
+    pub fn clock(&self) -> u64 {
+        self.writes.last().map_or(0, |w| w.stamp.clock)
     }
 
     /// Take in writes already checked with [`check_writes`]. Gives the
-    /// ones kept, for the other copies; nothing is kept if the state would
-    /// pass [`MAX_STATE_BYTES`] (`too_large`).
+    /// ones kept, for the other copies. Nothing is kept if a write's clock
+    /// runs more than [`MAX_CLOCK_STEP`] past every clock kept before it
+    /// (`bad_request`), or the state would pass [`MAX_STATE_BYTES`]
+    /// (`too_large`).
     pub fn apply(&mut self, writes: Vec<StateWrite>) -> Result<Vec<StateWrite>, WireError> {
-        let mut next = self.writes.clone();
-        let kept: Vec<StateWrite> = writes.into_iter().filter(|w| take(&mut next, w)).collect();
-        let bytes: usize = next.iter().map(StateWrite::encoded_len).sum();
-        if bytes > MAX_STATE_BYTES {
+        let mut next = self.clone();
+        let mut kept = Vec::new();
+        for w in writes {
+            if w.stamp.clock > next.clock().saturating_add(MAX_CLOCK_STEP) {
+                return Err(bad("a write's clock runs too far past the others'"));
+            }
+            if next.take(&w) {
+                kept.push(w);
+            }
+        }
+        if next.bytes > MAX_STATE_BYTES {
             let message = format!("shared state is at most {MAX_STATE_BYTES} bytes");
             return Err(WireError::new(ErrorCode::TooLarge, message));
         }
-        self.writes = next;
+        // A later write of the same call may have hidden an earlier one:
+        // pass on only what is still kept.
+        kept.retain(|w| next.writes.iter().any(|o| o.stamp == w.stamp));
+        *self = next;
         Ok(kept)
     }
-}
 
-/// Keep `w` in `writes` (by stamp) unless it is known or hidden; drop what
-/// it hides. True if kept.
-fn take(writes: &mut Vec<StateWrite>, w: &StateWrite) -> bool {
-    if writes.iter().any(|o| o.stamp == w.stamp || w.hidden_by(o)) {
-        return false;
+    /// Keep `w` (by stamp) unless it is known or hidden; drop what it
+    /// hides. True if kept.
+    fn take(&mut self, w: &StateWrite) -> bool {
+        if self
+            .writes
+            .iter()
+            .any(|o| o.stamp == w.stamp || w.hidden_by(o))
+        {
+            return false;
+        }
+        let mut dropped = 0;
+        self.writes.retain(|o| {
+            let hidden = o.hidden_by(w);
+            if hidden {
+                dropped += o.encoded_len();
+            }
+            !hidden
+        });
+        let at = self.writes.partition_point(|o| o.stamp < w.stamp);
+        self.writes.insert(at, w.clone());
+        self.bytes = self.bytes - dropped + w.encoded_len();
+        true
     }
-    writes.retain(|o| !o.hidden_by(w));
-    let at = writes.partition_point(|o| o.stamp < w.stamp);
-    writes.insert(at, w.clone());
-    true
 }
 
 #[cfg(test)]
@@ -278,6 +317,30 @@ mod tests {
         assert_eq!(store.apply(vec![w.clone()]).unwrap().len(), 1);
         assert!(store.apply(vec![w]).unwrap().is_empty());
         assert_eq!(store.writes().len(), 1);
+    }
+
+    #[test]
+    fn a_clock_far_past_the_others_is_refused_and_keeps_nothing() {
+        let mut store = Store::default();
+        store.apply(vec![set(&["a"], 1.into(), 10, 1)]).unwrap();
+        let near = set(&["c"], 3.into(), 11, 2);
+        let far = set(&["b"], 2.into(), 11 + MAX_CLOCK_STEP + 1, 2);
+        let error = store.apply(vec![near, far]).unwrap_err();
+        assert_eq!(error.code, ErrorCode::BadRequest);
+        assert_eq!(store.writes().len(), 1);
+        let edge = set(&["b"], 2.into(), 10 + MAX_CLOCK_STEP, 2);
+        assert_eq!(store.apply(vec![edge]).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_write_hidden_later_in_the_same_call_is_not_passed_on() {
+        let inner = set(&["a", "b"], 1.into(), 1, 1);
+        let outer = set(&["a"], 2.into(), 2, 1);
+        let mut store = Store::default();
+        let kept = store.apply(vec![inner, outer.clone()]).unwrap();
+        assert_eq!(kept, [outer]);
+        let bytes: usize = store.writes().iter().map(StateWrite::encoded_len).sum();
+        assert_eq!(store.bytes(), bytes, "the running count matches");
     }
 
     #[test]
