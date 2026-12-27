@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::StreamRequest;
 use crate::{
     account, agent, agents, backup, connections, documents, files, identity, makers, memory,
-    models, permissions, providers, settings, skills, sql, usage, wallet,
+    models, permissions, providers, settings, shared_state, skills, sql, usage, wallet,
 };
 use crate::{Bytes, Json, Manifest, SqlValue};
 
@@ -460,4 +460,10 @@ pub enum Call {
     DocumentsClose(documents::Close),
     #[serde(rename = "documents.delete")]
     DocumentsDelete(documents::DocumentRef),
+    #[serde(rename = "shared.open")]
+    SharedOpen(shared_state::OpenState),
+    #[serde(rename = "shared.write")]
+    SharedWrite(shared_state::WriteState),
+    #[serde(rename = "shared.close")]
+    SharedClose(shared_state::CloseState),
 }

@@ -287,6 +287,8 @@ pub enum Reply {
     DocumentCheckpoint(documents::Checkpoint),
     /// Answer to `documents.checkpoints`.
     DocumentCheckpoints(documents::Checkpoints),
+    /// Answer to `shared.open`: `shared_writes` events follow.
+    Shared(shared_state::Opened),
 }
 
 impl Reply {
@@ -303,6 +305,7 @@ impl Reply {
             | Reply::MemoryStream { subscription }
             | Reply::SettingsStream { subscription, .. }
             | Reply::DocumentOpened(documents::Opened { subscription, .. }) => Some(*subscription),
+            Reply::Shared(opened) => Some(opened.subscription),
             _ => None,
         }
     }
@@ -366,6 +369,8 @@ pub enum Event {
     DocumentUpdate(documents::DocumentUpdate),
     /// Another replica of an open document sent a frame.
     DocumentFrame(documents::DocumentFrame),
+    /// Writes another copy of an artifact's shared state made.
+    SharedWrites(shared_state::Writes),
 
     /// The engine ended the subscription; nothing follows. Any kind of
     /// subscription may end this way (a session stream ends with
@@ -400,8 +405,8 @@ pub enum SubscriptionEndReason {
     AccessLost,
     /// The engine is shutting down.
     EngineShutdown,
-    /// The engine dropped events this subscriber had not taken: it read
-    /// too slowly. Open it again to start from what is there now.
+    /// The engine dropped events this subscriber had not taken yet. Read
+    /// or open again, then follow the new stream.
     Behind,
     /// Any other reason, or one from a newer engine.
     #[serde(other)]

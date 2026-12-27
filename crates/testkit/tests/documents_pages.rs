@@ -122,3 +122,27 @@ async fn an_open_that_keeps_racing_saves_gives_up_compacted() {
     }
     assert_eq!(opens(&engine), 3, "three attempts, then the error");
 }
+
+#[tokio::test]
+async fn a_replica_nobody_reads_overflows_and_is_closed() {
+    let engine = TestEngine::new();
+    let app = docs(&engine);
+    let id = app.documents().create("page").await.unwrap().id;
+    let mut writer = app.documents().open(&id).await.unwrap();
+    let mut idle = app.documents().open(&id).await.unwrap();
+    // More than the client queues for a stream nobody reads.
+    for _ in 0..12 {
+        writer.append(&vec![3; 500_000]).await.unwrap();
+    }
+    while idle.next().await.is_some() {}
+    assert!(idle.overflowed());
+    drop(idle);
+    let closed = async {
+        while engine.documents().replicas(&id) != 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), closed)
+        .await
+        .expect("the client closed the replica that overflowed");
+}

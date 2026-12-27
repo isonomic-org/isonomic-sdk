@@ -233,6 +233,8 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::DocumentsCheckpoints(_)
         | Call::DocumentsClose(_)
         | Call::DocumentsDelete(_) => Never,
+        // A view's shared state stays with the windows on this computer.
+        Call::SharedOpen(_) | Call::SharedWrite(_) | Call::SharedClose(_) => Never,
     }
 }
 

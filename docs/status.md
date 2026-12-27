@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-27 · Shared state for views (#205)
+
+- `shared.open`, `shared.write` and `shared.close` keep a view's `shared` scope live between every viewer of an artifact, by the Views merge rules; the engine gives each copy a replica number and keeps only the writes that still count. Additive, needs-master. **Open:** the engine's store (capsule), the Views host wiring (`SyncedStore` over `SharedCopy`), saving it with backups.
+
 ## 2026-12-27 · The connector catalogue and one maker record (connector plan step 2)
 
 - `connections.catalogue` lists what the engine offers to connect, each with its facts and availability; `makers.get` answers one maker record for models and connectors. Additive, needs-master. **Open:** the engine serving both (capsule, plan step 1); the window drawing from them (step 4).

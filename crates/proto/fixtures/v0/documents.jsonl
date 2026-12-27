@@ -1,15 +1,15 @@
-{"type":"request","id":960,"token":"tok-editor","method":"documents.create","params":{"kind":"page"}}
-{"type":"response","id":960,"result":{"document_info":{"id":"doc-1","kind":"page","size":0,"through":0,"seq":0}}}
+{"type":"request","id":960,"token":"tok-editor","method":"documents.create","params":{"kind":"note"}}
+{"type":"response","id":960,"result":{"document_info":{"id":"doc-1","kind":"note","size":0,"through":0,"seq":0}}}
 {"type":"request","id":961,"token":"tok-editor","method":"documents.create","params":{"kind":"Page"}}
 {"type":"response","id":961,"error":{"code":"bad_request","message":"kind \"Page\" must be at most 64 bytes of lowercase letters, digits, dots, dashes and underscores"}}
 {"type":"request","id":962,"token":"tok-editor","method":"documents.list","params":{}}
-{"type":"response","id":962,"result":{"document_list":{"documents":[{"id":"doc-1","kind":"page","size":0,"through":0,"seq":0},{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5}]}}}
+{"type":"response","id":962,"result":{"document_list":{"documents":[{"id":"doc-1","kind":"note","size":0,"through":0,"seq":0},{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5}]}}}
 {"type":"request","id":963,"token":"tok-editor","method":"documents.list","params":{"kind":"page"}}
 {"type":"response","id":963,"result":{"document_list":{"documents":[{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5}]}}}
 {"type":"request","id":964,"token":"tok-editor","method":"documents.open","params":{"id":"doc-2"}}
 {"type":"response","id":964,"result":{"document_opened":{"subscription":7,"document":{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5},"snapshot":{"handle":"blob-9","content_type":"application/octet-stream","size":2048,"written":2048}}}}
 {"type":"request","id":965,"token":"tok-editor","method":"documents.open","params":{"id":"doc-1"}}
-{"type":"response","id":965,"result":{"document_opened":{"subscription":8,"document":{"id":"doc-1","kind":"page","size":0,"through":0,"seq":0}}}}
+{"type":"response","id":965,"result":{"document_opened":{"subscription":8,"document":{"id":"doc-1","kind":"note","size":0,"through":0,"seq":0}}}}
 {"type":"request","id":966,"token":"tok-editor","method":"documents.open","params":{"id":"doc-404"}}
 {"type":"response","id":966,"error":{"code":"unknown_document","message":"no document doc-404"}}
 {"type":"request","id":967,"token":"tok-editor","method":"documents.updates","params":{"id":"doc-2","after":3}}
@@ -45,7 +45,7 @@
 {"type":"response","id":982,"result":{"document_list":{"documents":[{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5}],"more":true}}}
 {"type":"request","id":983,"token":"tok-editor","method":"documents.checkpoints","params":{"id":"doc-2","after":1}}
 {"type":"response","id":983,"result":{"document_checkpoints":{"checkpoints":[{"number":2,"name":"Draft","version":"BwgJ","seq":6,"at":1798675260}],"more":true}}}
-{"type":"event","subscription":7,"event":"document_update","data":{"document":"doc-2","seq":6,"data":"BwgJ"}}
+{"type":"event","subscription":7,"event":"document_update","data":{"document":"doc-2","seq":7,"data":"CgsM"}}
 {"type":"event","subscription":7,"event":"document_frame","data":{"document":"doc-2","data":"AQ=="}}
 {"type":"event","subscription":7,"event":"subscription_ended","data":{"reason":"behind"}}
 {"type":"event","subscription":8,"event":"subscription_ended","data":{"reason":"access_lost"}}

@@ -56,7 +56,8 @@ impl Member {
 struct Doc {
     owner: Option<String>,
     info: DocumentInfo,
-    snapshot: Vec<u8>,
+    /// `None` before the first save; a save may hold no bytes.
+    snapshot: Option<Vec<u8>>,
     log: Vec<proto::Update>,
     checkpoints: Vec<proto::Checkpoint>,
     members: Vec<Member>,
@@ -175,7 +176,7 @@ impl FakeDocuments {
         documents
             .mine(None, id)
             .ok()
-            .map(|doc| doc.snapshot.clone())
+            .and_then(|doc| doc.snapshot.clone())
     }
 
     /// The sequence numbers still in the log of `id`.
@@ -263,13 +264,10 @@ fn open(
         feed,
         end: Arc::clone(&end),
     });
-    let snapshot = match doc.snapshot.is_empty() {
-        true => None,
-        false => {
-            let mut blobs = state.blobs.lock().unwrap();
-            Some(blobs.hand_over(app.map(str::to_string), doc.snapshot.clone()))
-        }
-    };
+    let snapshot = doc.snapshot.clone().map(|bytes| {
+        let mut blobs = state.blobs.lock().unwrap();
+        blobs.hand_over(app.map(str::to_string), bytes)
+    });
     let opened = Opened {
         subscription,
         document: doc.info.clone(),
@@ -339,7 +337,7 @@ fn answer(
             let doc = Doc {
                 owner: app.map(str::to_string),
                 info: info.clone(),
-                snapshot: Vec::new(),
+                snapshot: None,
                 log: Vec::new(),
                 checkpoints: Vec::new(),
                 members: Vec::new(),
@@ -416,7 +414,7 @@ fn answer(
             let snapshot = state.blobs.lock().unwrap().take(app, &save.blob)?;
             doc.info.size = snapshot.len() as u64;
             doc.info.through = save.through;
-            doc.snapshot = snapshot;
+            doc.snapshot = Some(snapshot);
             doc.log.retain(|update| update.seq > save.through);
             Ok(Reply::DocumentInfo(doc.info.clone()))
         }

@@ -57,6 +57,7 @@ mod remote;
 mod scratch;
 mod sessions;
 mod settings;
+mod shared;
 mod sign_in;
 mod skills;
 mod tokens;
@@ -182,6 +183,8 @@ pub const CHECKS: &[Check] = &[
     check!("settings.round_trip", settings::round_trip),
     check!("settings.scoped", settings::scoped),
     check!("settings.subscribe", settings::subscribe),
+    check!("shared.live", shared::live),
+    check!("shared.scoped", shared::scoped),
     check!("account.local", account::local),
     check!("account.checked", account::checked),
     check!("agent.main_channel", agent::main_channel),

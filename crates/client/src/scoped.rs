@@ -65,6 +65,11 @@ impl AppClient {
         Documents::new(self.client.clone(), Some(self.token.clone()))
     }
 
+    /// The `shared` interface: the state of the artifacts this app reaches.
+    pub fn shared(&self) -> crate::Shared {
+        crate::Shared::new(self.client.clone(), Some(self.token.clone()))
+    }
+
     /// The `events` interface, scoped to this app.
     pub fn events(&self) -> Events {
         Events::new(self.client.clone(), Some(self.token.clone()))

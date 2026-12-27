@@ -262,8 +262,8 @@ pub struct OpenDocument {
 }
 
 impl OpenDocument {
-    /// The largest update or frame one call carries. A larger update is
-    /// refused: save a snapshot instead.
+    /// The largest update or frame one call carries. Split a larger edit
+    /// into several updates: a save never reaches the other replicas.
     pub const FRAME_BUDGET: usize = MAX_PART as usize;
 
     /// The document as it was opened.

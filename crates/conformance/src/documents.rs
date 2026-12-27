@@ -36,9 +36,10 @@ async fn heard(replica: &mut OpenDocument, what: &str) -> Result<Incoming, Strin
 }
 
 /// Two replicas relay updates and frames to each other, with sequence
-/// numbers from 1, and a frame never comes back to its sender; a save folds the log, so the next replica starts from
-/// the snapshot alone; an update from before the save is `document_compacted`
-/// to read, and a save behind the stored one is `document_stale`.
+/// numbers from 1, and a frame never comes back to its sender. A save
+/// folds the log, so the next replica starts from the snapshot alone; an
+/// update from before the save is `document_compacted` to read, and a save
+/// behind the stored one is `document_stale`.
 pub async fn relay(target: Target) -> Outcome {
     let spec = manifest("documents", capabilities(), &[]);
     let token = ok(target.shell.grant(spec).await, "grant")?;

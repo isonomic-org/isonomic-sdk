@@ -199,4 +199,7 @@ calls! {
     Call::DocumentsCheckpoints(_) => "documents.checkpoints" in Documents,
     Call::DocumentsClose(_) => "documents.close" in Documents,
     Call::DocumentsDelete(_) => "documents.delete" in Documents,
+    Call::SharedOpen(_) => "shared.open" in Shared,
+    Call::SharedWrite(_) => "shared.write" in Shared,
+    Call::SharedClose(_) => "shared.close" in Shared,
 }

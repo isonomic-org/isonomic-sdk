@@ -97,8 +97,9 @@ pub struct Part {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Save {
     pub id: String,
-    /// A complete blob of the caller's holding the whole document. The
-    /// engine takes it: the handle is gone once the save is answered.
+    /// A complete blob of the caller's holding the whole document. A save
+    /// that succeeds takes it, and the handle is gone; a refused save
+    /// leaves it with the caller.
     pub blob: String,
     /// The last update the snapshot holds, with every update before it.
     /// Updates up to here leave the log; later ones stay. Never below the
@@ -111,7 +112,7 @@ pub struct Save {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WriteCheckpoint {
     pub id: String,
-    /// The person's name for it, at most [`MAX_NAME`] bytes, not empty.
+    /// The person's name for it, at most [`MAX_NAME`] bytes, not blank.
     pub name: String,
     /// The app's own bytes for the version, at most [`MAX_VERSION`].
     pub version: Bytes,

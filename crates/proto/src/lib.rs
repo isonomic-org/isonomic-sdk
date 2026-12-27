@@ -37,6 +37,7 @@ pub mod remote;
 mod reply;
 pub mod settings;
 pub mod settings_page;
+pub mod shared_state;
 pub mod skills;
 pub mod sql;
 pub mod system;
