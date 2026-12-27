@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The backup interface: its state reads the same however it is asked,
-//! and a folder that is not a full path is refused before anything is
-//! kept or read. The checks save nothing and restore nothing.
+//! a folder that is not a full path is refused before anything is kept or
+//! read, and a save to a folder comes back. `backup.saved` saves one
+//! snapshot to a scratch folder it then deletes, and leaves that folder as
+//! the destination, with backups turned off on their own.
 
-use isonomic_proto::backup::{Configure, Destination, ListSnapshots, Restore};
+use isonomic_proto::backup::{Configure, Destination, ListSnapshots, Restore, Snapshot};
 use isonomic_proto::{Call, ErrorCode};
 
+use crate::scratch::ScratchFolder;
 use crate::{ensure, ok, refused, Outcome, Target};
 
 /// `backup.get` and a `backup.configure` that changes nothing answer the
@@ -49,4 +52,43 @@ pub async fn checked(target: Target) -> Outcome {
     ensure(after.destination == before.destination, || {
         format!("the destination moved to {:?}", after.destination)
     })
+}
+
+/// A save to a folder answers its snapshot, which `backup.get` keeps as
+/// the last and the folder then lists. A restore of it is either fetched,
+/// then thrown away with `backup.restore_cancel`, or, on a Capsule that
+/// holds data, `backup_not_fresh`. Snapshots are compared by their name
+/// and number: a folder may count bytes or name computers its own way.
+pub async fn saved(target: Target) -> Outcome {
+    let backup = target.shell.backup();
+    let folder = ScratchFolder::new("backup")?;
+    let path = folder.path();
+    let to_folder = Configure {
+        destination: Some(Destination::Folder { path: path.clone() }),
+        automatic: Some(false),
+        every: None,
+    };
+    ok(backup.configure(to_folder).await, "set the folder")?;
+    let snapshot = ok(backup.now(None).await, "backup.now")?;
+    let same = |s: &Snapshot| s.backup == snapshot.backup && s.number == snapshot.number;
+    let last = ok(backup.get().await, "backup.get")?.last;
+    ensure(last.as_ref().is_some_and(same), || {
+        format!("saved {snapshot:?}, the last is {last:?}")
+    })?;
+    let listed = ok(backup.snapshots(Some(&path)).await, "snapshots there")?;
+    ensure(listed.items.first().is_some_and(same), || {
+        format!("saved {snapshot:?}, the folder lists {:?}", listed.items)
+    })?;
+    match backup.restore(&path, &snapshot).await {
+        Ok(ready) => {
+            // Thrown away first, so a wrong answer leaves nothing waiting.
+            ok(backup.restore_cancel().await, "backup.restore_cancel")?;
+            ensure(same(&ready.snapshot), || {
+                format!("asked for {snapshot:?}, fetched {:?}", ready.snapshot)
+            })?;
+            let waiting = ok(backup.get().await, "backup.get after cancel")?.restore;
+            ensure(waiting.is_none(), || format!("still waiting: {waiting:?}"))
+        }
+        not_fresh => refused(not_fresh, ErrorCode::BackupNotFresh, "backup.restore"),
+    }
 }

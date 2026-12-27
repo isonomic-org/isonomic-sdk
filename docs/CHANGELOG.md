@@ -2,6 +2,12 @@
 
 Newest first. Each entry names what the engine (isonomic-capsule) and the window (isonomic-desktop) must do when they move `SDK_REF` to it.
 
+## Unreleased: a backup save round trip and an email sign-in round trip in conformance
+
+**Conformance only; no wire change.** `backup.saved` saves to a scratch folder: `backup.now` answers the snapshot, `backup.get` keeps it as `last`, the folder lists it first, and its restore is fetched then cancelled (or `backup_not_fresh` on a Capsule that holds data). It leaves the deleted scratch folder as the destination, with automatic backups off. A new group runs apart: `run_sign_in(connector, service)` with the caller's `TestSignIn` (`code`, `allow_resend`), one check `sign_in.email_round_trip`: a new email makes an `email` account at this computer's address, and after a sign-out the same email brings this computer back to it (`docs/conformance-sign-in.md`). `SIGN_IN_EMAIL`, `SIGN_IN_LIMIT`. The engine endpoint section moves to `docs/conformance-endpoints.md`.
+
+- **Engine:** pass `backup.saved`; run the `sign_in` group in its own tests against its test sign-in program, reading codes from the mailbox file. **Window:** nothing.
+
 ## Unreleased: workspace. and device. settings keys are reserved
 
 **Wire, a new refusal.** `proto::settings::check_key` refuses a key under `workspace.` with `bad_request`, in every scope, until workspaces are on the wire: those keys will be kept in a workspace and follow it. `device.` keys are this computer's own: kept as any other key today, never synced or moved into a workspace. New constants `WORKSPACE_PREFIX` and `DEVICE_PREFIX`. Fixture line 717 in `settings.jsonl`. Conformance: `settings.round_trip` also refuses a `workspace.` key. An app's settings check (`isonomic_app::settings`) reports such a key, as the engine would refuse it.

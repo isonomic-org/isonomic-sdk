@@ -27,7 +27,9 @@
 //! output or a query's rows, stays in the testkit's own tests.
 //!
 //! The `remote` group ([`run_remote`]) runs apart, against the engine as
-//! another device reaches it over the device link.
+//! another device reaches it over the device link, and so does the
+//! `sign_in` group ([`run_sign_in`]), against an engine whose test sign-in
+//! service the caller reads codes from.
 //!
 //! Run them against a test engine, never a user's: the checks store and
 //! delete small blobs, publish events, store presets, create and purge
@@ -51,14 +53,17 @@ mod memory;
 mod permissions;
 mod recovery;
 mod remote;
+mod scratch;
 mod sessions;
 mod settings;
+mod sign_in;
 mod skills;
 mod tokens;
 mod wallet;
 mod wire;
 
 pub use remote::run_remote;
+pub use sign_in::{run_sign_in, TestSignIn, SIGN_IN_EMAIL, SIGN_IN_LIMIT};
 
 use std::fmt;
 use std::future::Future;
@@ -181,6 +186,7 @@ pub const CHECKS: &[Check] = &[
     check!("agent.messages", agent::messages),
     check!("backup.state", backup::state),
     check!("backup.checked", backup::checked),
+    check!("backup.saved", backup::saved),
     check!("wallet.checked", wallet::checked),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];

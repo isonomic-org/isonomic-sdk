@@ -12,8 +12,6 @@
 //! (`permissions.revoked`, `kits.remember`, `kits.offered`) are not here
 //! yet: see `docs/conformance.md`.
 
-use std::path::PathBuf;
-
 use isonomic_client::{AppClient, Permissions};
 use isonomic_proto::agents::UserActionToken;
 use isonomic_proto::manifest::AgentsAccess;
@@ -22,6 +20,7 @@ use isonomic_proto::permissions::{
 };
 use isonomic_proto::{Capabilities, ErrorCode};
 
+use crate::scratch::ScratchFolder;
 use crate::{ensure, manifest, ok, refused, Outcome, Target};
 
 const WEB: &str = "web";
@@ -50,31 +49,13 @@ fn kit(app: &str) -> GrantPermission {
 }
 
 fn link(app: &str, folder: &ScratchFolder) -> GrantPermission {
-    let path = folder.0.to_string_lossy().into_owned();
+    let path = folder.path();
     let access = FolderAccess::Read;
     GrantPermission {
         app: app.into(),
         grant: Grantable::Folder(LinkFolder { path, access }),
         session: None,
         expires_at: None,
-    }
-}
-
-/// An empty folder under the temporary directory, removed on drop.
-struct ScratchFolder(PathBuf);
-
-impl ScratchFolder {
-    fn new(name: &str) -> Result<Self, String> {
-        let unique = format!("isonomic-conformance-{name}-{}", std::process::id());
-        let path = std::env::temp_dir().join(unique);
-        std::fs::create_dir_all(&path).map_err(|e| format!("a scratch folder: {e}"))?;
-        Ok(Self(path))
-    }
-}
-
-impl Drop for ScratchFolder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir(&self.0);
     }
 }
 
