@@ -31,6 +31,10 @@ pub const MAX_KIND: usize = 64;
 pub const MAX_NAME: usize = 256;
 /// The largest checkpoint `version`, in bytes.
 pub const MAX_VERSION: usize = 64 * 1024;
+/// The most bytes of entries one page (`document_list`,
+/// `document_updates`, `document_checkpoints`) carries once encoded as
+/// JSON, leaving room under the frame limit for the reply around them.
+pub const PAGE_BYTES: usize = 768 * 1024;
 
 /// The `documents` capability of a manifest: the app's own documents.
 /// Nothing narrows it yet; fields may come later.
@@ -46,30 +50,36 @@ pub struct Create {
     pub kind: String,
 }
 
-/// Params of `documents.list`: the caller's documents.
+/// Params of `documents.list`: the caller's documents, oldest first, a
+/// page at a time.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct List {
     /// Only documents of this kind; every kind when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// The last id of the page before; from the oldest when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
 }
 
 /// Params naming one document: `documents.open` (open a replica: the
 /// last snapshot and a subscription that carries every later update and
-/// frame, in one answer), `documents.checkpoints` (oldest first) and
-/// `documents.delete` (the document, its log and its checkpoints).
+/// frame, in one answer) and `documents.delete` (the document, its log
+/// and its checkpoints).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DocumentRef {
     pub id: String,
 }
 
-/// Params of `documents.updates`: the logged updates after a sequence
-/// number, a page at a time.
+/// Params of `documents.updates` and `documents.checkpoints`: a page of
+/// the entries numbered after `after`, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ReadUpdates {
+pub struct ReadAfter {
     pub id: String,
-    /// The updates with a higher sequence number come back. At least the
-    /// document's `through`: older ones are in the snapshot.
+    /// Entries with a higher number come back; from the first when `0`.
+    /// For updates, at least the document's `through`: older ones are in
+    /// the snapshot (`document_compacted`).
+    #[serde(default)]
     pub after: u64,
 }
 
@@ -128,10 +138,13 @@ pub struct DocumentInfo {
     pub seq: u64,
 }
 
-/// The `documents` answer to `documents.list`, oldest first.
+/// The `document_list` answer to `documents.list`: one page.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DocumentList {
     pub documents: Vec<DocumentInfo>,
+    /// More follow the last one here: ask again after its id.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
 }
 
 /// The `document_opened` answer to `documents.open`.
@@ -153,12 +166,11 @@ pub struct Update {
     pub data: Bytes,
 }
 
-/// The `document_updates` answer: oldest first, at most [`MAX_PART`] bytes
-/// of updates (always at least one when any is left).
+/// The `document_updates` answer: one page.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdatePage {
     pub updates: Vec<Update>,
-    /// More updates follow the last one here: ask again after it.
+    /// More updates follow the last one here: ask again after its seq.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub more: bool,
 }
@@ -172,6 +184,8 @@ pub struct Appended {
 /// A named version, as `documents.checkpoint` kept it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Checkpoint {
+    /// Its place in the document's history, from 1.
+    pub number: u64,
     pub name: String,
     pub version: Bytes,
     /// The document's `seq` when it was written.
@@ -180,10 +194,32 @@ pub struct Checkpoint {
     pub at: u64,
 }
 
-/// The `checkpoints` answer, oldest first.
+/// The `document_checkpoints` answer: one page.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Checkpoints {
     pub checkpoints: Vec<Checkpoint>,
+    /// More follow the last one here: ask again after its number.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
+}
+
+/// One page of `entries`, oldest first: as many as fit in [`PAGE_BYTES`]
+/// once encoded, and never none while any is left. `true` when more are
+/// left. Every engine pages the same way.
+pub fn page<T: Serialize>(entries: impl IntoIterator<Item = T>) -> (Vec<T>, bool) {
+    let mut page = Vec::new();
+    let mut bytes = 0;
+    let mut left = entries.into_iter().peekable();
+    while let Some(entry) = left.peek() {
+        // One more for the comma between entries.
+        let size = serde_json::to_vec(entry).map_or(usize::MAX, |json| json.len()) + 1;
+        if !page.is_empty() && bytes + size > PAGE_BYTES {
+            break;
+        }
+        bytes = bytes.saturating_add(size);
+        page.push(left.next().expect("peeked"));
+    }
+    (page, left.peek().is_some())
 }
 
 /// A `document_update` event: another replica logged an update.
@@ -213,7 +249,9 @@ pub fn check(call: &Call) -> Result<(), WireError> {
     let bad = |message: String| Err(WireError::new(ErrorCode::BadRequest, message));
     let too_large = |size: usize, max: usize| Err(crate::auth::too_large(size as u64, max as u64));
     match call {
-        Call::DocumentsCreate(Create { kind }) | Call::DocumentsList(List { kind: Some(kind) })
+        Call::DocumentsCreate(Create { kind }) | Call::DocumentsList(List {
+            kind: Some(kind), ..
+        })
             if !valid_kind(kind) =>
         {
             bad(format!(

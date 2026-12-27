@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use isonomic_proto::documents::{
     self as proto, check, unknown, Appended, Checkpoints, DocumentFrame, DocumentInfo,
-    DocumentList, DocumentUpdate, Opened, Part, UpdatePage, MAX_PART,
+    DocumentList, DocumentUpdate, Opened, Part, UpdatePage,
 };
 use isonomic_proto::{
     Call, ErrorCode, Event, Reply, ServerMessage, SubscriptionEndReason, SubscriptionEnded, Token,
@@ -190,7 +190,8 @@ impl FakeDocuments {
     pub fn replicas(&self, id: &str) -> usize {
         let mut documents = self.state.documents.lock().unwrap();
         let doc = documents.mine(None, id);
-        doc.map(|doc| doc.members.len()).unwrap_or_default()
+        doc.map(|doc| doc.members.iter().filter(|m| !m.feed.is_closed()).count())
+            .unwrap_or_default()
     }
 }
 
@@ -344,17 +345,20 @@ fn answer(
                 members: Vec::new(),
             };
             documents.docs.insert(number, doc);
-            Ok(Reply::Document(info))
+            Ok(Reply::DocumentInfo(info))
         }
         Call::DocumentsList(list) => {
-            let documents = documents
+            let after = list.after.as_deref().map_or(Some(0), number_of);
+            let after = after.ok_or_else(|| unknown(list.after.as_deref().unwrap_or_default()))?;
+            let listed = documents
                 .docs
-                .values()
+                .range(after + 1..)
+                .map(|(_, doc)| doc)
                 .filter(|doc| app.is_none() || doc.owner.as_deref() == app)
                 .filter(|doc| list.kind.as_ref().is_none_or(|kind| &doc.info.kind == kind))
-                .map(|doc| doc.info.clone())
-                .collect();
-            Ok(Reply::Documents(DocumentList { documents }))
+                .map(|doc| doc.info.clone());
+            let (documents, more) = proto::page(listed);
+            Ok(Reply::DocumentList(DocumentList { documents, more }))
         }
         Call::DocumentsUpdates(read) => {
             let doc = documents.mine(app, &read.id)?;
@@ -365,7 +369,9 @@ fn answer(
                 );
                 return Err(WireError::new(ErrorCode::DocumentCompacted, message));
             }
-            Ok(Reply::DocumentUpdates(page(&doc.log, read.after)))
+            let after = doc.log.iter().filter(|update| update.seq > read.after);
+            let (updates, more) = proto::page(after.cloned());
+            Ok(Reply::DocumentUpdates(UpdatePage { updates, more }))
         }
         Call::DocumentsAppend(Part { subscription, data }) => {
             let doc = documents.opened(subscription, conn, token.as_ref())?;
@@ -412,23 +418,29 @@ fn answer(
             doc.info.through = save.through;
             doc.snapshot = snapshot;
             doc.log.retain(|update| update.seq > save.through);
-            Ok(Reply::Document(doc.info.clone()))
+            Ok(Reply::DocumentInfo(doc.info.clone()))
         }
         Call::DocumentsCheckpoint(write) => {
             let at = documents.now;
             let doc = documents.mine(app, &write.id)?;
             let checkpoint = proto::Checkpoint {
+                number: doc.checkpoints.len() as u64 + 1,
                 name: write.name,
                 version: write.version,
                 seq: doc.info.seq,
                 at,
             };
             doc.checkpoints.push(checkpoint.clone());
-            Ok(Reply::Checkpoint(checkpoint))
+            Ok(Reply::DocumentCheckpoint(checkpoint))
         }
-        Call::DocumentsCheckpoints(named) => {
-            let checkpoints = documents.mine(app, &named.id)?.checkpoints.clone();
-            Ok(Reply::Checkpoints(Checkpoints { checkpoints }))
+        Call::DocumentsCheckpoints(read) => {
+            let doc = documents.mine(app, &read.id)?;
+            let after = doc.checkpoints.iter().filter(|c| c.number > read.after);
+            let (checkpoints, more) = proto::page(after.cloned());
+            Ok(Reply::DocumentCheckpoints(Checkpoints {
+                checkpoints,
+                more,
+            }))
         }
         Call::DocumentsDelete(named) => {
             documents.mine(app, &named.id)?;
@@ -444,22 +456,4 @@ fn answer(
             format!("{} is not a documents method", other.method()),
         )),
     }
-}
-
-/// The updates after `after`, oldest first, up to [`MAX_PART`] bytes and
-/// never none while any is left.
-fn page(log: &[proto::Update], after: u64) -> UpdatePage {
-    let mut updates = Vec::new();
-    let mut bytes = 0;
-    let mut left = log.iter().filter(|update| update.seq > after).peekable();
-    while let Some(update) = left.peek() {
-        let size = update.data.0.len() as u64;
-        if !updates.is_empty() && bytes + size > MAX_PART {
-            break;
-        }
-        bytes += size;
-        updates.push(left.next().expect("peeked").clone());
-    }
-    let more = left.peek().is_some();
-    UpdatePage { updates, more }
 }

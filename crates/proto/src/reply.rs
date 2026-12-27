@@ -273,9 +273,9 @@ pub enum Reply {
     /// Answer to `wallet.activity`.
     WalletActivity(wallet::Activity),
     /// Answer to `documents.create` and `documents.save`.
-    Document(documents::DocumentInfo),
+    DocumentInfo(documents::DocumentInfo),
     /// Answer to `documents.list`.
-    Documents(documents::DocumentList),
+    DocumentList(documents::DocumentList),
     /// Answer to `documents.open`: `document_update` and `document_frame`
     /// events follow on `subscription`.
     DocumentOpened(documents::Opened),
@@ -284,9 +284,9 @@ pub enum Reply {
     /// Answer to `documents.append`.
     DocumentAppended(documents::Appended),
     /// Answer to `documents.checkpoint`.
-    Checkpoint(documents::Checkpoint),
+    DocumentCheckpoint(documents::Checkpoint),
     /// Answer to `documents.checkpoints`.
-    Checkpoints(documents::Checkpoints),
+    DocumentCheckpoints(documents::Checkpoints),
 }
 
 impl Reply {

@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use isonomic_proto::documents::{
-    Checkpoint, Close, Create, DocumentInfo, DocumentRef, List, Part, ReadUpdates, Save, Update,
+    Checkpoint, Close, Create, DocumentInfo, DocumentRef, List, Part, ReadAfter, Save, Update,
     WriteCheckpoint, MAX_PART,
 };
 use isonomic_proto::{Bytes, Call, ErrorCode, Event, Reply, SubscriptionEndReason, Token};
@@ -46,7 +46,7 @@ impl Documents {
 
     async fn info_of(&self, call: Call) -> Result<DocumentInfo, ClientError> {
         match self.call(call).await? {
-            Reply::Document(info) => Ok(info),
+            Reply::DocumentInfo(info) => Ok(info),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
@@ -57,13 +57,39 @@ impl Documents {
         self.info_of(Call::DocumentsCreate(Create { kind })).await
     }
 
+    /// Every entry of a paged answer: `ask` makes the call for the page
+    /// after the last entry so far, `page` takes the entries out of the
+    /// reply.
+    async fn every<T>(
+        &self,
+        mut ask: impl FnMut(Option<&T>) -> Call,
+        page: fn(Reply) -> Option<(Vec<T>, bool)>,
+    ) -> Result<Vec<T>, ClientError> {
+        let mut all = Vec::new();
+        loop {
+            let reply = self.call(ask(all.last())).await?;
+            let (entries, more) = page(reply).ok_or(ClientError::UnexpectedReply)?;
+            let done = !more || entries.is_empty();
+            all.extend(entries);
+            if done {
+                return Ok(all);
+            }
+        }
+    }
+
     /// The caller's documents, oldest first: of `kind`, or every kind.
     pub async fn list(&self, kind: Option<&str>) -> Result<Vec<DocumentInfo>, ClientError> {
-        let kind = kind.map(str::to_string);
-        match self.call(Call::DocumentsList(List { kind })).await? {
-            Reply::Documents(list) => Ok(list.documents),
-            _ => Err(ClientError::UnexpectedReply),
-        }
+        let ask = |last: Option<&DocumentInfo>| {
+            Call::DocumentsList(List {
+                kind: kind.map(str::to_string),
+                after: last.map(|info| info.id.clone()),
+            })
+        };
+        self.every(ask, |reply| match reply {
+            Reply::DocumentList(list) => Some((list.documents, list.more)),
+            _ => None,
+        })
+        .await
     }
 
     /// Open a replica of `id`: its snapshot and every update logged after
@@ -103,7 +129,7 @@ impl Documents {
         document.through = document.info.through;
         loop {
             let after = document.through;
-            let read = ReadUpdates {
+            let read = ReadAfter {
                 id: id.to_string(),
                 after,
             };
@@ -172,18 +198,24 @@ impl Documents {
             version: Bytes(version.to_vec()),
         };
         match self.call(Call::DocumentsCheckpoint(write)).await? {
-            Reply::Checkpoint(checkpoint) => Ok(checkpoint),
+            Reply::DocumentCheckpoint(checkpoint) => Ok(checkpoint),
             _ => Err(ClientError::UnexpectedReply),
         }
     }
 
     /// The checkpoints of `id`, oldest first.
     pub async fn checkpoints(&self, id: &str) -> Result<Vec<Checkpoint>, ClientError> {
-        let call = Call::DocumentsCheckpoints(DocumentRef { id: id.to_string() });
-        match self.call(call).await? {
-            Reply::Checkpoints(list) => Ok(list.checkpoints),
-            _ => Err(ClientError::UnexpectedReply),
-        }
+        let ask = |last: Option<&Checkpoint>| {
+            Call::DocumentsCheckpoints(ReadAfter {
+                id: id.to_string(),
+                after: last.map_or(0, |checkpoint| checkpoint.number),
+            })
+        };
+        self.every(ask, |reply| match reply {
+            Reply::DocumentCheckpoints(page) => Some((page.checkpoints, page.more)),
+            _ => None,
+        })
+        .await
     }
 
     /// Delete `id`, its log and its checkpoints. Every open replica's

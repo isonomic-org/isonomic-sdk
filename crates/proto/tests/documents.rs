@@ -76,6 +76,7 @@ fn kinds_parts_and_checkpoints_are_checked_before_any_document() {
     );
     let list = Call::DocumentsList(List {
         kind: Some("a b".into()),
+        after: None,
     });
     assert_eq!(code(check(&list)), Some(ErrorCode::BadRequest));
     assert_eq!(code(check(&Call::DocumentsList(List::default()))), None);

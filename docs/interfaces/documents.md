@@ -18,25 +18,27 @@ While a replica is open the engine also relays, to every other open replica of t
 
 | Method | Params | Reply |
 | --- | --- | --- |
-| `documents.create` | `{ kind }` | `document DocumentInfo`, empty |
-| `documents.list` | `{ kind? }` | `documents { documents: [DocumentInfo] }`, oldest first |
+| `documents.create` | `{ kind }` | `document_info DocumentInfo`, empty |
+| `documents.list` | `{ kind?, after? }` | `document_list { documents: [DocumentInfo], more? }`, a page |
 | `documents.open` | `{ id }` | `document_opened { subscription, document, snapshot? }` |
-| `documents.updates` | `{ id, after }` | `document_updates { updates: [{seq, data}], more? }` |
+| `documents.updates` | `{ id, after }` | `document_updates { updates: [{seq, data}], more? }`, a page |
 | `documents.append` | `{ subscription, data }` | `document_appended { seq }` |
 | `documents.send` | `{ subscription, data }` | `published {}` |
-| `documents.save` | `{ id, blob, through }` | `document DocumentInfo` |
-| `documents.checkpoint` | `{ id, name, version }` | `checkpoint Checkpoint` |
-| `documents.checkpoints` | `{ id }` | `checkpoints { checkpoints: [Checkpoint] }`, oldest first |
+| `documents.save` | `{ id, blob, through }` | `document_info DocumentInfo` |
+| `documents.checkpoint` | `{ id, name, version }` | `document_checkpoint Checkpoint` |
+| `documents.checkpoints` | `{ id, after? }` | `document_checkpoints { checkpoints: [Checkpoint], more? }`, a page |
 | `documents.close` | `{ subscription }` | `unsubscribed {}` |
 | `documents.delete` | `{ id }` | `deleted {}` |
 
 `DocumentInfo` is `{ id, kind, size, through, seq }`: the snapshot's bytes, the last update it holds, and the last update logged (all `0` for a new document). `kind` is the app's word for what the bytes are (`page`): lowercase letters, digits, dots, dashes and underscores, at most 64 bytes (`documents::MAX_KIND`). `data` and `version` are base64.
 
-**Open.** One call opens the subscription and says where to start, so no update falls between the two. `snapshot`, when the document has one, is a blob the engine made for the caller holding the snapshot as it was at the open: read it with `blobs.get` and delete it. Then read the log with `documents.updates` from `after: document.through`, a page at a time while `more` is set; each page holds at most `MAX_PART` bytes and always at least one update when any is left. Events on `subscription` carry every update logged after the open. A page can reach past the open; an event for an update already read is skipped by its `seq`.
+**Pages.** `list`, `updates` and `checkpoints` answer oldest first, a page at a time: as many entries as fit in 768 KiB once encoded as JSON (`documents::PAGE_BYTES`), and always at least one when any is left. `more` says more follow; ask again with `after` set to the last entry's id (`list`), `seq` (`updates`) or `number` (`checkpoints`). `after` is `0`, or absent for `list`, to start from the oldest. `documents::page` pages the same way for any engine.
+
+**Open.** One call opens the subscription and says where to start, so no update falls between the two. `snapshot`, when the document has one, is a blob the engine made for the caller holding the snapshot as it was at the open: read it with `blobs.get` and delete it. Then read the log with `documents.updates` from `after: document.through`, a page at a time while `more` is set. Events on `subscription` carry every update logged after the open. A page can reach past the open; an event for an update already read is skipped by its `seq`.
 
 **Updates and frames.** `documents.append` logs `data` and relays it to the other replicas as a `document_update`; `documents.send` relays it as a `document_frame`. Both name the replica by its `subscription`, on the connection and under the token that opened it, and carry at most `MAX_PART` (512 KiB) of raw bytes, which keeps every frame under the 1 MiB limit. An empty update is `bad_request`. An update too large to append is not sent: save a snapshot instead.
 
-**Save.** `blob` is a complete blob of the caller's holding the whole document; the engine takes it, and the handle is gone once the save is answered. `through` is the last update the snapshot holds, with every update before it: never below the document's `through` (`document_stale`: a newer snapshot holds updates this one may lack) and never above its `seq` (`bad_request`). A replica's `through` is the highest `seq` such that it has imported that update and every one before it, its own appends included; a replica that has not heard of an update yet must not save past it.
+**Save.** `blob` is a complete blob of the caller's holding the whole document; the engine takes it, and the handle is gone once the save is answered. `through` is the last update the snapshot holds, with every update before it: never below the document's `through` (`document_stale`: a newer snapshot holds updates this one may lack) and never above its `seq` (`bad_request`). A snapshot is as large as the app's blobs may be (`blobs.max_bytes`, when set). A document that outgrows it can still be edited, since the log keeps every update, but not saved: an app that sets `max_bytes` sets it above its largest document. A replica's `through` is the highest `seq` such that it has imported that update and every one before it, its own appends included; a replica that has not heard of an update yet must not save past it.
 
 ```json
 {"type":"request","id":964,"token":"tok-editor","method":"documents.open","params":{"id":"doc-2"}}
@@ -46,10 +48,10 @@ While a replica is open the engine also relays, to every other open replica of t
 {"type":"request","id":970,"token":"tok-editor","method":"documents.append","params":{"subscription":7,"data":"BwgJ"}}
 {"type":"response","id":970,"result":{"document_appended":{"seq":6}}}
 {"type":"request","id":974,"token":"tok-editor","method":"documents.save","params":{"id":"doc-2","blob":"blob-10","through":6}}
-{"type":"response","id":974,"result":{"document":{"id":"doc-2","kind":"page","size":4096,"through":6,"seq":6}}}
+{"type":"response","id":974,"result":{"document_info":{"id":"doc-2","kind":"page","size":4096,"through":6,"seq":6}}}
 ```
 
-**Checkpoints.** `name` is the person's words, not empty and at most 256 bytes; `version` is the app's own bytes for the version (the editor's checkpoint), at most 64 KiB. The engine stamps each with the document's `seq` and the time (`at`, Unix seconds). Checking a version out or restoring it is the app's work on its replica.
+**Checkpoints.** `name` is the person's words, not empty and at most 256 bytes; `version` is the app's own bytes for the version (the editor's checkpoint), at most 64 KiB. The engine numbers each from 1 (`number`) and stamps it with the document's `seq` and the time (`at`, Unix seconds). A `Checkpoint` is `{ number, name, version, seq, at }`. Checking a version out or restoring it is the app's work on its replica.
 
 ## Events
 

@@ -445,7 +445,7 @@ pub enum Call {
     #[serde(rename = "documents.open")]
     DocumentsOpen(documents::DocumentRef),
     #[serde(rename = "documents.updates")]
-    DocumentsUpdates(documents::ReadUpdates),
+    DocumentsUpdates(documents::ReadAfter),
     #[serde(rename = "documents.append")]
     DocumentsAppend(documents::Part),
     #[serde(rename = "documents.send")]
@@ -455,7 +455,7 @@ pub enum Call {
     #[serde(rename = "documents.checkpoint")]
     DocumentsCheckpoint(documents::WriteCheckpoint),
     #[serde(rename = "documents.checkpoints")]
-    DocumentsCheckpoints(documents::DocumentRef),
+    DocumentsCheckpoints(documents::ReadAfter),
     #[serde(rename = "documents.close")]
     DocumentsClose(documents::Close),
     #[serde(rename = "documents.delete")]
