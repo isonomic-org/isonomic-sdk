@@ -176,7 +176,7 @@ impl Backups {
     }
 
     /// Tell the shell what `inner`, still locked, now holds.
-    fn tell(&self, inner: &Inner) {
+    pub(crate) fn tell(&self, inner: &Inner) {
         let _ = self.changes.send(inner.backup.clone());
     }
 }
@@ -226,41 +226,10 @@ pub(crate) async fn dispatch(
     let started = match call {
         Call::BackupNow(now) => start_save(backups, now.after, online),
         Call::BackupRestore(restore) if signs(backups, &restore) => {
-            // Checked first, so the phone is asked only for a restore
-            // that can run; checked again once it signed.
-            let checked = {
-                let inner = backups.inner.lock().unwrap();
-                check_fetch(&inner, &restore, online)
-                    .and_then(|_| backup_open::check_phone(&inner, online))
-            };
-            if let Err(error) = checked {
-                return Some(failure(id, error));
-            }
-            tokio::spawn(async move {
-                let owner = state.backup.inner.lock().unwrap().open.closed().wallet;
-                let signed = backup_open::sign(&state, &owner.unwrap_or_default(), 1).await;
-                let cancels = state.backup.cancels.subscribe();
-                let started =
-                    signed.and_then(|_| start_fetch(&state.backup, restore, online, true));
-                match started {
-                    Ok((finish, fetch)) => run(state, out, id, (finish, fetch), cancels).await,
-                    Err(error) => drop(out.send(failure(id, error)).await),
-                }
-            });
-            return None;
+            return backup_open::restore(state, out, id, restore, online);
         }
         Call::BackupRestore(restore) => start_fetch(backups, restore, online, false),
-        Call::BackupWalletLink(_) => {
-            if let Err(error) = backup_open::check_link(backups, online) {
-                return Some(failure(id, error));
-            }
-            tokio::spawn(async move {
-                let linked = backup_open::link(&state).await;
-                let reply = linked.map(|backup| Reply::Backup(Box::new(backup)));
-                let _ = out.send(answered(reply)).await;
-            });
-            return None;
-        }
+        Call::BackupWalletLink(_) => return backup_open::link(state, out, id, online),
         Call::BackupApprove(approve) => {
             let approved = backup_open::approve(&state, approve);
             return Some(answered(approved.map(|b| Reply::Backup(Box::new(b)))));
@@ -283,7 +252,7 @@ fn signs(backups: &Backups, restore: &Restore) -> bool {
 /// Wait for a save or a fetch to be let go (or the fetch stopped), then
 /// end it and answer.
 /// `cancels` is taken before the fetch started, so no cancel is missed.
-async fn run(
+pub(crate) async fn run(
     state: Arc<State>,
     out: tokio::sync::mpsc::Sender<ServerMessage>,
     id: u64,
@@ -321,7 +290,7 @@ type Finish = Box<dyn FnOnce(&mut Inner) -> Result<Reply, WireError> + Send>;
 
 /// How a save or fetch ends, and the fetch's number (a save cannot be
 /// stopped).
-type Started = (Finish, Option<u64>);
+pub(crate) type Started = (Finish, Option<u64>);
 
 fn answer(backups: &Backups, call: Call, online: bool) -> Result<Reply, WireError> {
     let mut inner = backups.inner.lock().unwrap();
@@ -376,6 +345,9 @@ fn answer(backups: &Backups, call: Call, online: bool) -> Result<Reply, WireErro
             Ok(Reply::Snapshots(Snapshots { items, as_of: None }))
         }
         Call::BackupRestoreCancel(_) => {
+            if backup_open::stop_restore(backups, &mut inner) {
+                return Ok(Reply::Done {});
+            }
             match inner.backup.running.as_ref().map(|r| r.what) {
                 // Stopped here, under the lock; the fetch's own task then
                 // answers `backup_cancelled`.
@@ -400,6 +372,12 @@ fn answer(backups: &Backups, call: Call, online: bool) -> Result<Reply, WireErro
             "not a backup call",
         )),
     }
+}
+
+/// A restore the window stopped with `backup.restore_cancel`.
+pub(crate) fn cancelled() -> WireError {
+    let message = "The restore was stopped. Nothing was kept.";
+    WireError::new(ErrorCode::BackupCancelled, message)
 }
 
 fn went_back() -> WireError {
@@ -474,7 +452,11 @@ fn start_save(backups: &Backups, after: Option<u64>, online: bool) -> Result<Sta
 
 /// What a fetch needs before anything else: nothing running, the place
 /// reached, an unused computer, and the snapshot there. Answers it.
-fn check_fetch(inner: &Inner, restore: &Restore, online: bool) -> Result<Snapshot, WireError> {
+pub(crate) fn check_fetch(
+    inner: &Inner,
+    restore: &Restore,
+    online: bool,
+) -> Result<Snapshot, WireError> {
     let place = restore.place()?;
     if inner.backup.running.is_some() {
         return Err(running());
@@ -502,7 +484,7 @@ fn check_fetch(inner: &Inner, restore: &Restore, online: bool) -> Result<Snapsho
 
 /// Check a fetch can run and mark it running, under one lock, and hand
 /// back how it ends. `signed`: the phone wallet opened the backup.
-fn start_fetch(
+pub(crate) fn start_fetch(
     backups: &Backups,
     restore: Restore,
     online: bool,
@@ -523,8 +505,7 @@ fn start_fetch(
     backups.tell(&inner);
     let finish = move |inner: &mut Inner| {
         if inner.cancelled.remove(&fetch) {
-            let message = "The restore was stopped. Nothing was kept.";
-            return Err(WireError::new(ErrorCode::BackupCancelled, message));
+            return Err(cancelled());
         }
         let ready = RestoreReady {
             snapshot,

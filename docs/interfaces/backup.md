@@ -64,7 +64,7 @@ A folder must be a full path (`/…`, or `X:\…` on Windows) with no `..`, at m
 | `backup.now` | `{ after? }` | `snapshot`, once it is saved. The client waits with no call timeout (`waits_long`) |
 | `backup.snapshots` | `{ folder?, vault? }` | `snapshots { items, as_of? }`, newest first: this Capsule's at its destination, or with `folder` every Capsule's in that folder, or with `vault: true` every Capsule's of the account in Vault. No destination and neither field answers no items |
 | `backup.restore` | `{ folder? or vault?, backup, number, wallet? }`: where it was listed; `wallet: true` opens it with the owner phone wallet | `restore_ready`, once it is fetched (`waits_long`). A backup no wrap opens for this computer is `backup_needs_approval`, `backup_needs_wallet` or `backup_locked` (below) |
-| `backup.restore_cancel` | `{}` | `done`: a running fetch stops (its `backup.restore` answers `backup_cancelled`), or a fetched restore that is not in place is thrown away. While a save runs, `backup_running` |
+| `backup.restore_cancel` | `{}` | `done`: a running fetch stops (its `backup.restore` answers `backup_cancelled`), and so does a wallet restore while the phone is asked, or a fetched restore that is not in place is thrown away. While a save runs, `backup_running` |
 | `backup.wallet_link` | `{}` | `backup` with `openers.wallet` set, once the owner phone wallet signed twice (`waits_long`; `signing` meanwhile) |
 | `backup.approve` | `{ device }`: a computer of the account, by its `account.devices` id | `backup` with the computer in `openers.computers`, after the Mac's password or Touch ID (`waits_long`) |
 

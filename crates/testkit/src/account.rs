@@ -59,8 +59,8 @@ pub(crate) struct AccountState {
 
 fn this_device(now: u64) -> Device {
     Device {
-        id: "dev-this".into(),
-        name: "This computer".into(),
+        id: crate::backup_open::COMPUTER_ID.into(),
+        name: crate::backup::COMPUTER.into(),
         kind: DeviceKind::Laptop,
         added: now,
         fingerprint: "7Q4K M2XD 9PLV 3HCA".into(),

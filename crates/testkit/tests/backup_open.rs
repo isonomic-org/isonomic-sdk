@@ -226,3 +226,49 @@ async fn the_wallet_opens_a_backup_with_no_computer_left() {
     let used = error(backup.restore_with_wallet(&here(), &old_snapshot()).await);
     assert_eq!(used.code, ErrorCode::BackupNotFresh);
 }
+
+#[tokio::test]
+async fn one_phone_signing_at_a_time() {
+    let (engine, shell) = online();
+    let backup = shell.backup();
+    engine.backup().hold();
+    let link = || {
+        let backup = backup.clone();
+        tokio::spawn(async move { backup.wallet_link().await })
+    };
+    let (mut first, mut second) = (link(), link());
+    // Whichever is asked second is refused at once; the other waits.
+    let (refused, waiting) = tokio::select! {
+        done = &mut first => (done, second),
+        done = &mut second => (done, first),
+    };
+    assert_eq!(error(refused.unwrap()).code, ErrorCode::BackupRunning);
+    engine.backup().release();
+    let linked = waiting.await.unwrap().unwrap();
+    assert_eq!(linked.openers.unwrap().wallet, Some(owner()));
+}
+
+#[tokio::test]
+async fn a_cancel_stops_a_wallet_restore_while_the_phone_is_asked() {
+    let (engine, shell) = online();
+    let backup = shell.backup();
+    engine.backup().seed(&here(), old_snapshot());
+    engine.backup().set_key(false);
+    engine.backup().seal_to_wallet(true);
+    let mut changes = backup.changes();
+    engine.backup().hold();
+    let restoring = tokio::spawn({
+        let backup = backup.clone();
+        async move { backup.restore_with_wallet(&here(), &old_snapshot()).await }
+    });
+    changes
+        .wait_for(|b| b.as_ref().is_some_and(|b| b.signing.is_some()))
+        .await
+        .unwrap();
+    backup.restore_cancel().await.unwrap();
+    let stopped = error(restoring.await.unwrap());
+    assert_eq!(stopped.code, ErrorCode::BackupCancelled);
+    engine.backup().release();
+    let now = backup.get().await.unwrap();
+    assert_eq!((now.signing, now.running, now.restore), (None, None, None));
+}

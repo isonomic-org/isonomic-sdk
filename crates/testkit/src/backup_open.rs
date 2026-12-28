@@ -10,28 +10,32 @@
 //! contract wallet, one whose signatures differ, or one that declines. A
 //! signing runs through at once; while saves and fetches are held
 //! (`FakeBackup::hold`) it waits at `waiting` for `release`, and
-//! `account.wallet_pair_cancel` with its session stops it. A restore
+//! `account.wallet_pair_cancel` with its session stops it, as
+//! `backup.restore_cancel` stops one that opens a restore. A restore
 //! that no wrap opens here meets `backup_needs_approval` while
 //! `set_approver` names another computer, then `backup_needs_wallet`
 //! once the backup is sealed to the wallet, then `backup_locked`. The
 //! test engine does not check that the account has a phone wallet.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use isonomic_proto::account::{PairingState, PairingStep, WalletPairing};
 use isonomic_proto::backup::{
     open, Approve, Backup, Opener, Openers, Restore, WalletOpener, WalletSigning,
 };
-use isonomic_proto::{ErrorCode, WireError};
+use isonomic_proto::{ErrorCode, Reply, ServerMessage, WireError};
+use tokio::sync::mpsc::Sender;
 
 use crate::account::refused;
 use crate::account_wallet::{PAIRING_URI, PHONE_WALLET, PHONE_WALLET_NAME};
-use crate::backup::{Backups, Inner, COMPUTER};
+use crate::backup::{cancelled, check_fetch, run, start_fetch, Backups, Inner, COMPUTER};
 use crate::backup_fake::FakeBackup;
+use crate::conn::{failure, result};
 use crate::State;
 
-/// This computer's id among the backup's openers.
+/// This computer's id, in the account's computers and among the
+/// backup's openers.
 pub const COMPUTER_ID: &str = "dev-this";
 
 /// The wallet a [`Phone::Other`] signs with.
@@ -74,8 +78,11 @@ pub(crate) struct Opening {
     probation: bool,
     /// Signings started, for each one's session.
     signings: u64,
-    /// Sessions `account.wallet_pair_cancel` stopped.
-    stopped: HashSet<String>,
+    /// The running signing's session, when it opens a restore.
+    restoring: Option<String>,
+    /// Signings stopped before they ended, by session, with what their
+    /// call answers. Taken when the signing ends.
+    stopped: HashMap<String, WireError>,
 }
 
 impl Opening {
@@ -117,52 +124,82 @@ fn unsupported() -> WireError {
     )
 }
 
+fn on_probation() -> WireError {
+    refused("A computer that joined in the last 30 days can't change who opens your backups.")
+}
+
+/// Claim the phone, in the same lock as the checks before it: the
+/// network on and no other signing. Shows the pairing at `waiting` and
+/// answers its session.
+fn begin(inner: &mut Inner, online: bool, restoring: bool) -> Result<String, WireError> {
+    if !online {
+        let message = "Only this device is on. Turn it off to use a phone wallet.";
+        return Err(WireError::new(ErrorCode::RemoteDisabled, message));
+    }
+    if inner.backup.signing.is_some() {
+        let message = "A phone wallet is already being asked. Finish that first.";
+        return Err(WireError::new(ErrorCode::BackupRunning, message));
+    }
+    inner.open.signings += 1;
+    let session = format!("backup-signing-{}", inner.open.signings);
+    let pairing = WalletPairing {
+        session: session.clone(),
+        uri: PAIRING_URI.into(),
+        expires_at: inner.now + PAIRING_SECS,
+        computer_name: COMPUTER.into(),
+        fingerprint: FINGERPRINT.into(),
+    };
+    let step = PairingStep {
+        step: 1,
+        state: PairingState::Waiting,
+    };
+    inner.backup.signing = Some(WalletSigning {
+        pairing,
+        step,
+        signature: 0,
+    });
+    inner.open.restoring = restoring.then(|| session.clone());
+    Ok(session)
+}
+
+/// Run `claim` under the backup's lock, and tell the shell only when it
+/// changed something.
+fn claim<T>(
+    backups: &Backups,
+    claim: impl FnOnce(&mut Inner) -> Result<T, WireError>,
+) -> Result<T, WireError> {
+    let mut inner = backups.inner.lock().unwrap();
+    let claimed = claim(&mut inner)?;
+    backups.tell(&inner);
+    Ok(claimed)
+}
+
 /// Show `step` of the signing, unless it was stopped.
-fn show(inner: &mut Inner, session: &str, step: u32, state: PairingState, signature: u8) -> bool {
-    let open = !inner.open.stopped.contains(session);
+fn show(inner: &mut Inner, session: &str, step: u32, state: PairingState, signature: u8) {
+    let open = !inner.open.stopped.contains_key(session);
     if let Some(signing) = inner.backup.signing.as_mut().filter(|_| open) {
         signing.step = PairingStep { step, state };
         signing.signature = signature;
     }
-    open
 }
 
-/// Ask the phone for `signatures` signatures (2 to link, 1 to restore)
-/// as the owner wallet `owner`, showing each state on the backup.
-/// Answers the wallet it opens with; the signing is gone either way.
-pub(crate) async fn sign(
+/// Ask the phone, as `begin` claimed it, for `signatures` signatures (2
+/// to link, 1 to restore) as the owner wallet `owner`, showing each state
+/// on the backup. Answers the wallet it opens with; the signing is gone
+/// either way.
+async fn sign(
     state: &Arc<State>,
+    session: String,
     owner: &str,
     signatures: u8,
 ) -> Result<WalletOpener, WireError> {
     let backups = &state.backup;
     let (mut held, mut cancels) = (backups.held.subscribe(), backups.cancels.subscribe());
-    let session = backups.change(|inner| {
-        inner.open.signings += 1;
-        let session = format!("backup-signing-{}", inner.open.signings);
-        let pairing = WalletPairing {
-            session: session.clone(),
-            uri: PAIRING_URI.into(),
-            expires_at: inner.now + PAIRING_SECS,
-            computer_name: COMPUTER.into(),
-            fingerprint: FINGERPRINT.into(),
-        };
-        let step = PairingStep {
-            step: 1,
-            state: PairingState::Waiting,
-        };
-        inner.backup.signing = Some(WalletSigning {
-            pairing,
-            step,
-            signature: 0,
-        });
-        session
-    });
     loop {
         tokio::select! {
             biased;
             Ok(()) = cancels.changed() => {
-                if backups.inner.lock().unwrap().open.stopped.contains(&session) {
+                if backups.inner.lock().unwrap().open.stopped.contains_key(&session) {
                     break;
                 }
             }
@@ -181,15 +218,17 @@ pub(crate) async fn sign(
     };
     let mut steps = vec![connected];
     steps.extend((1..=signatures).map(|_| PairingState::Signing));
-    let mut shown = true;
     for (at, step) in steps.into_iter().enumerate() {
-        let signature = at as u8;
-        shown =
-            shown && backups.change(|inner| show(inner, &session, at as u32 + 2, step, signature));
+        backups.change(|inner| show(inner, &session, at as u32 + 2, step, at as u8));
     }
-    backups.change(|inner| inner.backup.signing = None);
+    // A stop that lands up to here is read with the end, in one lock.
+    let stopped = backups.change(|inner| {
+        inner.backup.signing = None;
+        inner.open.restoring = None;
+        inner.open.stopped.remove(&session)
+    });
     match phone {
-        _ if !shown => Err(declined()),
+        _ if stopped.is_some() => Err(stopped.unwrap_or_else(declined)),
         Phone::Declines => Err(declined()),
         Phone::Other => Err(WireError::new(
             ErrorCode::BackupWalletMismatch,
@@ -204,46 +243,74 @@ pub(crate) async fn sign(
     }
 }
 
-fn on_probation() -> WireError {
-    refused("A computer that joined in the last 30 days can't change who opens your backups.")
-}
-
-/// Check the phone can be asked: the network on, and nothing else
-/// waiting on it.
-pub(crate) fn check_phone(inner: &Inner, online: bool) -> Result<(), WireError> {
-    if !online {
-        let message = "Only this device is on. Turn it off to use a phone wallet.";
-        return Err(WireError::new(ErrorCode::RemoteDisabled, message));
-    }
-    match inner.backup.signing {
-        Some(_) => Err(WireError::new(
-            ErrorCode::BackupRunning,
-            "A phone wallet is already being asked. Finish that first.",
-        )),
-        None => Ok(()),
-    }
-}
-
-/// Check `backup.wallet_link` may start: the phone can be asked, and this
-/// is an established computer.
-pub(crate) fn check_link(backups: &Backups, online: bool) -> Result<(), WireError> {
-    let inner = backups.inner.lock().unwrap();
-    check_phone(&inner, online)?;
-    match inner.open.probation {
+/// `backup.wallet_link`: on an established computer, the phone signs
+/// twice and the backup is sealed to the wallet. Answered from a task of
+/// its own.
+pub(crate) fn link(
+    state: Arc<State>,
+    out: Sender<ServerMessage>,
+    id: u64,
+    online: bool,
+) -> Option<ServerMessage> {
+    let begun = claim(&state.backup, |inner| match inner.open.probation {
         true => Err(on_probation()),
-        false => Ok(()),
-    }
+        false => begin(inner, online, false),
+    });
+    let session = match begun {
+        Ok(session) => session,
+        Err(error) => return Some(failure(id, error)),
+    };
+    tokio::spawn(async move {
+        let linked = sign(&state, session, PHONE_WALLET, 2).await.map(|wallet| {
+            state.backup.change(|inner| {
+                inner.open.wallet = Some(wallet);
+                inner.backup.openers = Some(inner.open.openers());
+                Reply::Backup(Box::new(inner.backup.clone()))
+            })
+        });
+        let _ = out.send(answer(id, linked)).await;
+    });
+    None
 }
 
-/// `backup.wallet_link`, once the phone signed twice: the backup is
-/// sealed to the wallet.
-pub(crate) async fn link(state: &Arc<State>) -> Result<Backup, WireError> {
-    let wallet = sign(state, PHONE_WALLET, 2).await?;
-    Ok(state.backup.change(|inner| {
-        inner.open.wallet = Some(wallet);
-        inner.backup.openers = Some(inner.open.openers());
-        inner.backup.clone()
-    }))
+/// `backup.restore { wallet: true }` of a backup sealed to the wallet:
+/// checked first, so the phone is asked only for a restore that can run,
+/// then fetched once it signed, with every check made again.
+pub(crate) fn restore(
+    state: Arc<State>,
+    out: Sender<ServerMessage>,
+    id: u64,
+    restore: Restore,
+    online: bool,
+) -> Option<ServerMessage> {
+    let begun = claim(&state.backup, |inner| {
+        check_fetch(inner, &restore, online)?;
+        let owner = inner.open.wallet.as_ref().map(|w| w.address.clone());
+        let owner = owner.ok_or_else(|| inner.open.closed())?;
+        Ok((begin(inner, online, true)?, owner))
+    });
+    let (session, owner) = match begun {
+        Ok(begun) => begun,
+        Err(error) => return Some(failure(id, error)),
+    };
+    tokio::spawn(async move {
+        let signed = sign(&state, session, &owner, 1).await;
+        // The switch may have turned while the phone was asked.
+        let online = crate::account::network_on(&state);
+        let cancels = state.backup.cancels.subscribe();
+        match signed.and_then(|_| start_fetch(&state.backup, restore, online, true)) {
+            Ok(started) => run(state, out, id, started, cancels).await,
+            Err(error) => drop(out.send(failure(id, error)).await),
+        }
+    });
+    None
+}
+
+fn answer(id: u64, outcome: Result<Reply, WireError>) -> ServerMessage {
+    match outcome {
+        Ok(reply) => result(id, reply),
+        Err(error) => failure(id, error),
+    }
 }
 
 /// `backup.approve`: let a computer of the account open this one's
@@ -281,21 +348,38 @@ pub(crate) fn approve(state: &State, approve: Approve) -> Result<Backup, WireErr
     })
 }
 
-/// `account.wallet_pair_cancel` of a backup's signing: it stops, and its
-/// call answers `wallet_declined`. Any other session is left alone.
-pub(crate) fn stop(state: &State, session: &str) {
-    let backups = &state.backup;
-    let mut inner = backups.inner.lock().unwrap();
+/// Stop the running signing as `session`, if it is that one: its call
+/// answers `error`.
+fn stop_as(backups: &Backups, inner: &mut Inner, session: &str, error: WireError) -> bool {
     let ours = inner
         .backup
         .signing
         .as_ref()
         .map(|s| s.pairing.session.as_str());
-    if ours == Some(session) {
-        inner.open.stopped.insert(session.to_string());
-        drop(inner);
+    let stops = ours == Some(session) && !inner.open.stopped.contains_key(session);
+    if stops {
+        inner.open.stopped.insert(session.to_string(), error);
         backups.cancels.send_modify(|n| *n += 1);
     }
+    stops
+}
+
+/// `account.wallet_pair_cancel` of a backup's signing: it stops, and its
+/// call answers `wallet_declined`. Any other session is left alone.
+pub(crate) fn stop(state: &State, session: &str) {
+    let backups = &state.backup;
+    let mut inner = backups.inner.lock().unwrap();
+    stop_as(backups, &mut inner, session, declined());
+}
+
+/// `backup.restore_cancel` while the phone is asked to open a restore:
+/// the signing stops, and the restore answers `backup_cancelled`.
+/// Whether there was one.
+pub(crate) fn stop_restore(backups: &Backups, inner: &mut Inner) -> bool {
+    let Some(session) = inner.open.restoring.clone() else {
+        return false;
+    };
+    stop_as(backups, inner, &session, cancelled())
 }
 
 impl FakeBackup {
