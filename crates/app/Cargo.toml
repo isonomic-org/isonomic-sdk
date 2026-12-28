@@ -15,7 +15,8 @@ assets = ["isonomic-ui/assets"]
 # The extra components (`isonomic_app::extra`): the prompt composer, the
 # thinking indicator, approval and tool cards and more.
 extra = ["component", "dep:isonomic-ui-extra"]
-# The shared toolkits, reached through the SDK; reserved, empty for now.
+# The shared toolkits, reached through the SDK. `editor`: shared
+# documents (`isonomic_app::editor`). `node-graph`: reserved, empty for now.
 editor = []
 node-graph = []
 # A headless host for app tests: an in-memory engine, a granted token,

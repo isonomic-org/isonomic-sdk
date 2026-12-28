@@ -272,6 +272,21 @@ pub enum Reply {
     WalletPending(wallet::PendingList),
     /// Answer to `wallet.activity`.
     WalletActivity(wallet::Activity),
+    /// Answer to `documents.create` and `documents.save`.
+    DocumentInfo(documents::DocumentInfo),
+    /// Answer to `documents.list`.
+    DocumentList(documents::DocumentList),
+    /// Answer to `documents.open`: `document_update` and `document_frame`
+    /// events follow on `subscription`.
+    DocumentOpened(documents::Opened),
+    /// Answer to `documents.updates`.
+    DocumentUpdates(documents::UpdatePage),
+    /// Answer to `documents.append`.
+    DocumentAppended(documents::Appended),
+    /// Answer to `documents.checkpoint`.
+    DocumentCheckpoint(documents::Checkpoint),
+    /// Answer to `documents.checkpoints`.
+    DocumentCheckpoints(documents::Checkpoints),
     /// Answer to `shared.open`: `shared_writes` events follow.
     Shared(shared_state::Opened),
 }
@@ -288,7 +303,8 @@ impl Reply {
             | Reply::LiveQuery { subscription, .. }
             | Reply::SessionStream { subscription }
             | Reply::MemoryStream { subscription }
-            | Reply::SettingsStream { subscription, .. } => Some(*subscription),
+            | Reply::SettingsStream { subscription, .. }
+            | Reply::DocumentOpened(documents::Opened { subscription, .. }) => Some(*subscription),
             Reply::Shared(opened) => Some(opened.subscription),
             _ => None,
         }
@@ -349,6 +365,10 @@ pub enum Event {
     /// operation moved on. Sent to the shell on its status subscription
     /// (`system.subscribe`).
     WalletChange(wallet::WalletChange),
+    /// Another replica of an open document logged an update.
+    DocumentUpdate(documents::DocumentUpdate),
+    /// Another replica of an open document sent a frame.
+    DocumentFrame(documents::DocumentFrame),
     /// Writes another copy of an artifact's shared state made.
     SharedWrites(shared_state::Writes),
 

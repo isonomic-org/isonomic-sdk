@@ -8,8 +8,8 @@ use isonomic_proto::{Call, Reply, Token};
 use tokio::sync::watch;
 
 use crate::{
-    Agent, Agents, Blobs, Client, ClientError, Events, Files, Live, Memory, Models, Permissions,
-    Settings, Skills, Sql, Subscription, WalletAsks,
+    Agent, Agents, Blobs, Client, ClientError, Documents, Events, Files, Live, Memory, Models,
+    Permissions, Settings, Skills, Sql, Subscription, WalletAsks,
 };
 
 /// A [`Client`] scoped to one app's capability token. Cheap to clone.
@@ -57,6 +57,12 @@ impl AppClient {
     /// its manifest asks for it.
     pub fn memory(&self) -> Memory {
         Memory::new(self.client.clone(), Some(self.token.clone()))
+    }
+
+    /// The `documents` interface: this app's shared documents. Needs the
+    /// `documents` and `blobs` capabilities.
+    pub fn documents(&self) -> Documents {
+        Documents::new(self.client.clone(), Some(self.token.clone()))
     }
 
     /// The `shared` interface: the state of the artifacts this app reaches.

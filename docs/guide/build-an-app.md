@@ -37,7 +37,7 @@ Features of `isonomic-app`, on top of the core it always has:
 | `extra` | off | `isonomic_app::extra`: the prompt composer, the thinking indicator, approval and tool cards and more (turns on `component`) |
 | `test-support` | off | `isonomic_app::testing` |
 
-A window or app that uses the defaults needs no feature line; Chat adds `features = ["extra"]`. The shared toolkits come the same way, behind features of `isonomic-app`: `editor` (`isonomic_app::editor`) and `node-graph` (`isonomic_app::node_graph`). Both are reserved and empty until those toolkits exist; an app may turn them on now, and nothing breaks when they fill in.
+A window or app that uses the defaults needs no feature line; Chat adds `features = ["extra"]`. The shared toolkits come the same way, behind features of `isonomic-app`: `editor` (`isonomic_app::editor`) and `node-graph` (`isonomic_app::node_graph`). `editor` carries shared documents (`docs/interfaces/documents.md`); `node-graph` is reserved and empty.
 
 ## 2. The manifest
 

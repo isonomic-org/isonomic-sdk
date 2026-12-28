@@ -1,0 +1,51 @@
+{"type":"request","id":960,"token":"tok-editor","method":"documents.create","params":{"kind":"note"}}
+{"type":"response","id":960,"result":{"document_info":{"id":"doc-1","kind":"note","size":0,"through":0,"seq":0}}}
+{"type":"request","id":961,"token":"tok-editor","method":"documents.create","params":{"kind":"Page"}}
+{"type":"response","id":961,"error":{"code":"bad_request","message":"kind \"Page\" must be at most 64 bytes of lowercase letters, digits, dots, dashes and underscores"}}
+{"type":"request","id":962,"token":"tok-editor","method":"documents.list","params":{}}
+{"type":"response","id":962,"result":{"document_list":{"documents":[{"id":"doc-1","kind":"note","size":0,"through":0,"seq":0},{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5}]}}}
+{"type":"request","id":963,"token":"tok-editor","method":"documents.list","params":{"kind":"page"}}
+{"type":"response","id":963,"result":{"document_list":{"documents":[{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5}]}}}
+{"type":"request","id":964,"token":"tok-editor","method":"documents.open","params":{"id":"doc-2"}}
+{"type":"response","id":964,"result":{"document_opened":{"subscription":7,"document":{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5},"snapshot":{"handle":"blob-9","content_type":"application/octet-stream","size":2048,"written":2048}}}}
+{"type":"request","id":965,"token":"tok-editor","method":"documents.open","params":{"id":"doc-1"}}
+{"type":"response","id":965,"result":{"document_opened":{"subscription":8,"document":{"id":"doc-1","kind":"note","size":0,"through":0,"seq":0}}}}
+{"type":"request","id":966,"token":"tok-editor","method":"documents.open","params":{"id":"doc-404"}}
+{"type":"response","id":966,"error":{"code":"unknown_document","message":"no document doc-404"}}
+{"type":"request","id":967,"token":"tok-editor","method":"documents.updates","params":{"id":"doc-2","after":3}}
+{"type":"response","id":967,"result":{"document_updates":{"updates":[{"seq":4,"data":"AQID"},{"seq":5,"data":"BAUG"}]}}}
+{"type":"request","id":968,"token":"tok-editor","method":"documents.updates","params":{"id":"doc-2","after":3}}
+{"type":"response","id":968,"result":{"document_updates":{"updates":[{"seq":4,"data":"AQID"}],"more":true}}}
+{"type":"request","id":969,"token":"tok-editor","method":"documents.updates","params":{"id":"doc-2","after":1}}
+{"type":"response","id":969,"error":{"code":"document_compacted","message":"doc-2 keeps updates after 3; open it again"}}
+{"type":"request","id":970,"token":"tok-editor","method":"documents.append","params":{"subscription":7,"data":"BwgJ"}}
+{"type":"response","id":970,"result":{"document_appended":{"seq":6}}}
+{"type":"response","id":971,"error":{"code":"too_large","message":"600000 bytes is over the limit of 524288"}}
+{"type":"request","id":972,"token":"tok-editor","method":"documents.send","params":{"subscription":7,"data":"AQ=="}}
+{"type":"response","id":972,"result":{"published":{}}}
+{"type":"request","id":973,"token":"tok-editor","method":"documents.send","params":{"subscription":99,"data":"AQ=="}}
+{"type":"response","id":973,"error":{"code":"unknown_subscription","message":"no open document on subscription 99"}}
+{"type":"request","id":974,"token":"tok-editor","method":"documents.save","params":{"id":"doc-2","blob":"blob-10","through":6}}
+{"type":"response","id":974,"result":{"document_info":{"id":"doc-2","kind":"page","size":4096,"through":6,"seq":6}}}
+{"type":"request","id":975,"token":"tok-editor","method":"documents.save","params":{"id":"doc-2","blob":"blob-11","through":2}}
+{"type":"response","id":975,"error":{"code":"document_stale","message":"doc-2 has a snapshot through 6; open it again and save after that"}}
+{"type":"request","id":976,"token":"tok-editor","method":"documents.save","params":{"id":"doc-2","blob":"blob-11","through":9}}
+{"type":"response","id":976,"error":{"code":"bad_request","message":"through 9 is past the last update of doc-2, 6"}}
+{"type":"request","id":977,"token":"tok-editor","method":"documents.checkpoint","params":{"id":"doc-2","name":"Before the review","version":"AAEC"}}
+{"type":"response","id":977,"result":{"document_checkpoint":{"number":1,"name":"Before the review","version":"AAEC","seq":6,"at":1798675200}}}
+{"type":"request","id":978,"token":"tok-editor","method":"documents.checkpoints","params":{"id":"doc-2","after":0}}
+{"type":"response","id":978,"result":{"document_checkpoints":{"checkpoints":[{"number":1,"name":"Before the review","version":"AAEC","seq":6,"at":1798675200}]}}}
+{"type":"request","id":979,"token":"tok-editor","method":"documents.close","params":{"subscription":7}}
+{"type":"response","id":979,"result":{"unsubscribed":{}}}
+{"type":"request","id":980,"token":"tok-editor","method":"documents.delete","params":{"id":"doc-1"}}
+{"type":"response","id":980,"result":{"deleted":{}}}
+{"type":"request","id":981,"token":"tok-notes","method":"documents.create","params":{"kind":"page"}}
+{"type":"response","id":981,"error":{"code":"capability_denied","message":"app com.isonomic.notes may not use documents"}}
+{"type":"request","id":982,"token":"tok-editor","method":"documents.list","params":{"after":"doc-1"}}
+{"type":"response","id":982,"result":{"document_list":{"documents":[{"id":"doc-2","kind":"page","size":2048,"through":3,"seq":5}],"more":true}}}
+{"type":"request","id":983,"token":"tok-editor","method":"documents.checkpoints","params":{"id":"doc-2","after":1}}
+{"type":"response","id":983,"result":{"document_checkpoints":{"checkpoints":[{"number":2,"name":"Draft","version":"BwgJ","seq":6,"at":1798675260}],"more":true}}}
+{"type":"event","subscription":7,"event":"document_update","data":{"document":"doc-2","seq":7,"data":"CgsM"}}
+{"type":"event","subscription":7,"event":"document_frame","data":{"document":"doc-2","data":"AQ=="}}
+{"type":"event","subscription":7,"event":"subscription_ended","data":{"reason":"behind"}}
+{"type":"event","subscription":8,"event":"subscription_ended","data":{"reason":"access_lost"}}

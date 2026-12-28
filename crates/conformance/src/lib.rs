@@ -45,6 +45,7 @@ mod agents;
 mod backup;
 mod blobs;
 mod connections;
+mod documents;
 mod endpoints;
 mod files;
 mod frames;
@@ -192,6 +193,7 @@ pub const CHECKS: &[Check] = &[
     check!("backup.checked", backup::checked),
     check!("backup.saved", backup::saved),
     check!("wallet.checked", wallet::checked),
+    check!("documents.relay", documents::relay),
     check!("tokens.shutdown_refused", tokens::shutdown_refused),
 ];
 

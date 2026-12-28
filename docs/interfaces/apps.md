@@ -60,6 +60,7 @@ A schema name starts with a lowercase letter, has only lowercase letters, digits
 | `blobs` | `{"max_bytes":10485760}` | The blob store, up to that size per blob |
 | `agents` | `{}` or `{"kits":["files","web"]}` | Its own agent sessions, presets and artifacts (`docs/interfaces/agents.md`). `kits` names the tool kits the app may ever be offered; one it does not name is never granted, and what it held for a kit a later manifest drops is ended. Each kit is named once, and never empty (`docs/interfaces/permissions.md`) |
 | `wallet` | `{}` | Asking the person to approve calls on the chain, and waiting for the answer to its own asks (`docs/interfaces/wallet.md`). Never the balance, a key or another app's asks |
+| `documents` | `{}` | Its own shared documents, opened as replicas and kept in step (`docs/interfaces/documents.md`). Needs `blobs` too, which carry the snapshots |
 | `memory` | `{}` or `{"user":true}` | Its own memory scope; with `user`, also the person's memories, which every app granted them shares (`docs/interfaces/memory.md`) |
 
 ## Errors

@@ -66,6 +66,10 @@ pub struct Capabilities {
     /// Asking the person to approve calls on the chain (`wallet.request`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallet: Option<crate::wallet::WalletAccess>,
+    /// Shared documents (`documents.*`): the app's own. Snapshots travel
+    /// as blobs, so it needs `blobs` too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documents: Option<crate::documents::DocumentsAccess>,
 }
 
 impl Capabilities {
@@ -220,6 +224,8 @@ pub enum ManifestError {
     SchemaTaken(String, String),
     #[error("app {0} names kit {1:?} twice, or names an empty kit")]
     BadKit(String, String),
+    #[error("app {0} asks for documents without blobs, which carry their snapshots")]
+    DocumentsWithoutBlobs(String),
 }
 
 impl Manifest {
@@ -261,6 +267,10 @@ impl Manifest {
             if kit.trim().is_empty() || kits[..at].contains(kit) {
                 return Err(ManifestError::BadKit(self.id.clone(), kit.clone()));
             }
+        }
+        let capabilities = &self.capabilities;
+        if capabilities.documents.is_some() && capabilities.blobs.is_none() {
+            return Err(ManifestError::DocumentsWithoutBlobs(self.id.clone()));
         }
         Ok(())
     }

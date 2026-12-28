@@ -30,9 +30,15 @@ pub struct AppEvent {
 /// Topics are lowercase ASCII letters, digits, dots, dashes and
 /// underscores, 1 to [`MAX_TOPIC`] characters, such as `chat.thread-opened`.
 pub fn valid_topic(topic: &str) -> bool {
-    !topic.is_empty()
-        && topic.len() <= MAX_TOPIC
-        && topic
+    valid_name(topic, MAX_TOPIC)
+}
+
+/// A name of 1 to `max` lowercase ASCII letters, digits, dots, dashes and
+/// underscores: a topic, or a document's kind.
+pub fn valid_name(name: &str, max: usize) -> bool {
+    !name.is_empty()
+        && name.len() <= max
+        && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c))
 }
