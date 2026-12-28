@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-28 · Apps and workspaces
+
+- Docs only. An app never names a workspace: no SDK type gives it a workspace id, its token carries the scope, and the `workspace.` settings prefix stays reserved (`docs/interfaces/apps.md`). New text calls the computer's program the Host.
+
 ## 2026-12-28 · Harness at 73a470b
 
 - The pin moves from `beefcda` to harness main `73a470b` (19 merges), with Harness, Chat, Agent and Desktop, so the fix for replies losing their start when a window joins mid-reply reaches a build. New error code `session_busy` for a 17th waiting message. Additive, needs-master. **Open:** wire events for the host's live context fill, capture progress and command output (the test engine drops them for now).

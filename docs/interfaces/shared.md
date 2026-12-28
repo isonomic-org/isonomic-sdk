@@ -46,4 +46,4 @@ A Views host gives each viewer a `SyncedStore::new(copy.replica())`, `receive`s 
 
 The test engine keeps each artifact's state with `proto::shared_state::Store`. `TestEngine::shared_writes(app, artifact)` gives what a copy opening it now would get, `shared_copies(app, artifact)` how many copies are open. Conformance: `shared.live` and `shared.scoped`.
 
-Not here yet: saving shared state with a backup or across restarts (the engine's), and workspaces. A later `workspace` on `shared.open` would name the workspace an artifact lives in; nothing here assumes there is only one.
+Not here yet: saving shared state with a backup or across restarts (the engine's), and workspaces. A later `workspace` on `shared.open`, which the window alone would send, would name the workspace an artifact lives in; nothing here assumes there is only one.
