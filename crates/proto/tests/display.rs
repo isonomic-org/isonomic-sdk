@@ -4,13 +4,16 @@
 //! Display widgets on the wire: the schema revision they arrived in, and
 //! tolerance of kinds and widgets this build does not know.
 
-use isonomic_proto::agents::display::{display_spec, validate};
+use isonomic_proto::agents::display::{display_spec, validate, DISPLAY_SPECS};
 use isonomic_proto::agents::schema::{Event, ToolKind};
-use isonomic_proto::agents::{SchemaVersion, SessionEvent};
+use isonomic_proto::agents::SessionEvent;
 
 #[test]
-fn the_engine_reports_schema_revision_one() {
-    assert_eq!(SchemaVersion::CURRENT.revision, 1);
+fn every_display_widget_came_in_at_revision_one() {
+    assert!(!DISPLAY_SPECS.is_empty());
+    for spec in DISPLAY_SPECS {
+        assert_eq!(spec.since_revision, 1, "{}", spec.name);
+    }
 }
 
 #[test]

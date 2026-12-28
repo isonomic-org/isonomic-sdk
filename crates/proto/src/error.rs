@@ -110,6 +110,10 @@ pub enum ErrorCode {
     AlreadyDecided,
     /// The session failed and takes no more input.
     SessionFailed,
+    /// `sessions.send` while as many messages already wait for the
+    /// session's turn as it takes (16). Nothing was queued; send again
+    /// once a turn has ended.
+    SessionBusy,
     /// Client tool specs must be client tools with free names.
     InvalidTools,
     /// `models.download_cancel` for a model with no download running.

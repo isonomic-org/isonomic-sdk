@@ -470,3 +470,32 @@ async fn the_window_mints_the_persons_token_and_apps_cannot() {
         .await
         .unwrap();
 }
+
+/// While a turn runs, 16 messages wait for it; one more is refused as
+/// `session_busy` and is not queued.
+#[tokio::test]
+async fn a_message_past_a_full_queue_is_refused_as_busy() {
+    let engine = TestEngine::new();
+    let agents = app(&engine, "com.isonomic.chat").agents();
+    let session = agents.create("test").await.unwrap();
+    // The model never ends its reply, so the first turn stays open.
+    engine.agents().with(|host| host.model.hang(vec![]));
+    agents.send_text(&session, "Start").await.unwrap();
+    for n in 0..16 {
+        let sent = agents.send_text(&session, &format!("Then {n}")).await;
+        assert!(sent.is_ok(), "message {n} waits: {sent:?}");
+    }
+    let refused = agents.send_text(&session, "One too many").await;
+    assert_eq!(code(refused), ErrorCode::SessionBusy);
+    // Stopped, the open turn ends and the 16 waiting messages run; the
+    // refused one never does.
+    agents.cancel(&session).await.unwrap();
+    let log = engine.agents().log(&session);
+    let users: Vec<String> = log
+        .iter()
+        .filter(|e| e.event.type_name() == "user")
+        .map(|e| serde_json::to_string(&e.event).unwrap())
+        .collect();
+    assert_eq!(users.len(), 17, "{users:?}");
+    assert!(!users.iter().any(|u| u.contains("One too many")));
+}

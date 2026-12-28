@@ -15,7 +15,7 @@ use isonomic_proto::permissions::{
     FolderAccess, GrantPermission, Grantable, KitState, LinkFolder, Revocable,
 };
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
-use isonomic_testkit::TestEngine;
+use isonomic_testkit::{many_turns_models, many_turns_session, TestEngine, MANY_TURNS};
 
 const CHAT: &str = "com.isonomic.chat";
 
@@ -30,6 +30,7 @@ fn manifest(kits: &[&str]) -> Manifest {
                 kits: kits.iter().map(|k| k.to_string()).collect(),
                 ..Default::default()
             }),
+            models: Some(many_turns_models()),
             ..Default::default()
         },
         schemas: vec![],
@@ -161,7 +162,8 @@ async fn remember_for_the_session_covers_the_next_call_there_only() {
     let chat = app(&engine, &["files"]);
     let agents = chat.agents();
     let folder = link_design(&engine).await;
-    let session = agents.create("test").await.unwrap();
+    // Four turns in one session: on a preset that does not compact them.
+    let session = many_turns_session(&agents).await.unwrap();
     write(&engine, "a.md");
     agents.send_text(&session, "Write a.").await.unwrap();
     let pending = agents.approvals(None).await.unwrap();
@@ -200,7 +202,7 @@ async fn remember_for_the_session_covers_the_next_call_there_only() {
     assert_eq!(done.len(), 2);
     assert!(done.iter().all(|r| r.outcome == ToolOutcome::Ok));
     // Another session of the same app asks.
-    let other = agents.create("test").await.unwrap();
+    let other = agents.create(MANY_TURNS).await.unwrap();
     write(&engine, "c.md");
     agents.send_text(&other, "Write c.").await.unwrap();
     let pending = agents.approvals(None).await.unwrap();

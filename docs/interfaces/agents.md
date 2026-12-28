@@ -83,7 +83,7 @@ What the model is told about the show and ask components, the rules for choosing
 
 ### Tool kits
 
-Kit tools (files, commands, the web, the browser) run in the engine like any engine tool, and a session is offered one only while its app holds a grant the tool could use (`docs/interfaces/permissions.md`). The types and the tool specs are harness-core's, re-exported as `isonomic_proto::agents::kits`: `FILES_SPECS` and `kit_spec` for the files kit's seven tools (`list_dir`, `read_file`, `search_files`, `write_file`, `edit_file`, `move_path`, `trash_path`), and `files_errors` for the codes a files call fails with (`files.not_linked`, `files.read_only` and the rest). Skills and the `skill_save` tool are in `docs/interfaces/skills.md`.
+Kit tools (files, commands, the web, the browser) run in the engine like any engine tool, and a session is offered one only while its app holds a grant the tool could use (`docs/interfaces/permissions.md`). The types and the tool specs are harness-core's, re-exported as `isonomic_proto::agents::kits`: `FILES_SPECS` and `kit_spec` for the files kit's eight tools (`list_dir`, `read_file`, `search_files`, `write_file`, `edit_file`, `move_path`, `trash_path`, `undo_change`), and `files_errors` for the codes a files call fails with (`files.not_linked`, `files.read_only` and the rest). Skills and the `skill_save` tool are in `docs/interfaces/skills.md`.
 
 An approval for a kit call carries more than a summary: `scope` (what it touches: a kind, an id and a label), `preview` (labelled values the engine worked out, never cut short), `reversible`, and `remember`, the longest the person may be offered: `once`, `session` or `always`. Absent means once. Show the preview whole, and offer no longer choice than `remember`.
 
@@ -115,7 +115,8 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | `continue_refused` | Nothing to continue, or the model cannot continue it |
 | `not_allowed_to_decide` / `missing_user_action` / `already_decided` | `approvals.decide` refused; for `questions.answer`, `not_allowed_to_decide` from a caller that may not decide (a View or third-party code) and `missing_user_action` without a good token, and nothing is written |
 | `session_failed` | The session failed and takes no more input |
-| `invalid_tools` | Specs that are not client tools, names already taken, names kept for computer control, or a tool list over 8 MiB as JSON |
+| `session_busy` | `sessions.send` while 16 messages already wait for the session's turn; nothing was queued |
+| `invalid_tools` | Specs that are not client tools, names already taken, names kept for computer control, a name not `[a-z][a-z0-9_]*` of at most 64 bytes without `__`, one spec over 800 bytes (an ask widget's excepted), or a tool list over 8 MiB as JSON |
 | `bad_request` | `sessions.send` with nothing in it (blank text, no attachment or mention); a title on `sessions.create` or `sessions.rename` over 200 bytes or holding a control character; a message, an answer, a worded decision or a client tool's error over 8 MiB as JSON |
 | `unknown_subscription` | Unsubscribing from a stream that ended or is not the caller's |
 

@@ -6,7 +6,7 @@
 //! Each round-trips, and each is left out when unset.
 
 use isonomic_proto::agents::schema::{Confirm, DeltaKind};
-use isonomic_proto::agents::{ApprovalRequest, CreateSession, LiveDelta};
+use isonomic_proto::agents::{ApprovalRequest, CreateSession, LiveDelta, SchemaVersion};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
@@ -91,4 +91,11 @@ fn a_delta_names_its_call_and_tool_only_for_a_call() {
     let read = same::<LiveDelta>(&output);
     assert_eq!(read.kind, DeltaKind::ToolOutput);
     assert_eq!(read.tool.as_deref(), Some("run_command"));
+}
+
+/// The agents hello reports the session event schema revision of the
+/// pinned harness: 7 at 73a470b.
+#[test]
+fn the_engine_reports_the_pinned_harness_revision() {
+    assert_eq!(SchemaVersion::CURRENT.revision, 7);
 }

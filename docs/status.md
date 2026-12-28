@@ -10,6 +10,10 @@ Newest first. History before 14 Nov 2026 is in `isonomic-desktop/docs/architectu
 
 
 
+## 2026-12-28 · Harness at 73a470b
+
+- The pin moves from `beefcda` to harness main `73a470b` (19 merges), with Harness, Chat, Agent and Desktop, so the fix for replies losing their start when a window joins mid-reply reaches a build. New error code `session_busy` for a 17th waiting message. Additive, needs-master. **Open:** wire events for the host's live context fill, capture progress and command output (the test engine drops them for now).
+
 ## 2026-12-27 · Shared state for views (#205)
 
 - `shared.open`, `shared.write` and `shared.close` keep a view's `shared` scope live between every viewer of an artifact, by the Views merge rules; the engine gives each copy a replica number and keeps only the writes that still count. Additive, needs-master. **Open:** the engine's store (capsule), the Views host wiring (`SyncedStore` over `SharedCopy`), saving it with backups.

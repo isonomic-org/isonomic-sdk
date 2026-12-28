@@ -17,7 +17,7 @@ use isonomic_proto::{
     Capabilities, ErrorCode, Manifest, Message, ModelChunk, Rows, StopReason, StreamRequest,
     MAX_FRAME_BYTES,
 };
-use isonomic_testkit::{Step, TestEngine, Unsent};
+use isonomic_testkit::{varied_text, Step, TestEngine, Unsent};
 
 fn manifest() -> Manifest {
     Manifest {
@@ -74,7 +74,7 @@ async fn to_turn_end(stream: &mut SessionStream) -> (Vec<String>, Vec<(u64, u64)
 async fn a_reply_over_the_frame_limit_does_not_take_the_connection_with_it() {
     let engine = TestEngine::new();
     let agents = app(&engine).agents();
-    engine.agents().reply(&"b".repeat(1_100_000));
+    engine.agents().reply(&varied_text(1_100_000));
     let session = agents.create("test").await.unwrap();
     let mut stream = agents.subscribe(&session, 0).await.unwrap();
     agents.send_text(&session, "Hi").await.unwrap();
@@ -114,7 +114,7 @@ async fn a_reply_over_the_frame_limit_does_not_take_the_connection_with_it() {
 async fn subscribing_again_meets_the_same_gap_and_still_reaches_the_end() {
     let engine = TestEngine::new();
     let agents = app(&engine).agents();
-    engine.agents().reply(&"b".repeat(1_100_000));
+    engine.agents().reply(&varied_text(1_100_000));
     let session = agents.create("test").await.unwrap();
     let mut stream = agents.subscribe(&session, 0).await.unwrap();
     agents.send_text(&session, "Hi").await.unwrap();

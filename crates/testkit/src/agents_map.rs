@@ -46,8 +46,27 @@ pub(crate) fn error(e: host::HostError) -> WireError {
             format!("the preset {} is not kept", preset.id),
         ),
         E::Memory { message, .. } => (ErrorCode::MemoryRefused, message),
+        E::Busy => (
+            ErrorCode::SessionBusy,
+            "as many messages wait for this session as it takes".into(),
+        ),
+        // Captures, undo through the host and compaction are not served
+        // by the test engine, so nothing else reaches here from a call.
+        other => (ErrorCode::Internal, format!("{other:?}")),
     };
     WireError::new(code, message)
+}
+
+/// A host update as the wire event that carries it: durable events and
+/// live deltas. The host's live context fill, capture progress and command
+/// output have no wire event yet, and are never stored, so they are dropped.
+pub(crate) fn update(update: host::Update) -> Option<isonomic_proto::Event> {
+    use isonomic_proto::Event;
+    match update {
+        host::Update::Event(event) => Some(Event::SessionEvent(Box::new(event))),
+        host::Update::Delta(delta) => Some(Event::LiveDelta(delta)),
+        host::Update::Context(_) | host::Update::Capture(_) | host::Update::Output(_) => None,
+    }
 }
 
 pub(crate) fn create(r: sdk::CreateSession) -> (sdk::PresetId, host::CreateOptions) {
