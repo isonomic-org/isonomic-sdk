@@ -412,6 +412,9 @@ fn answer(state: &State, call: Call) -> Result<Reply, WireError> {
         }
         Call::AccountWalletPairBegin(begin) => account_wallet::begin(state, account, begin, in_use),
         Call::AccountWalletPairCancel(pairing) => {
+            // A backup's signing pairs the phone too; the account lock is
+            // taken before the backup's, as everywhere.
+            crate::backup_open::stop(state, &pairing.session);
             Ok(account_wallet::cancel(account, &pairing.session))
         }
         call => account_email::answer(state, account, call, in_use),

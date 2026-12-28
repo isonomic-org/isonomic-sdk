@@ -65,3 +65,22 @@
 {"type":"response","id":889,"error":{"code":"bad_request","message":"name a folder or Vault, not both"}}
 {"type":"request","id":890,"method":"backup.restore","params":{"backup":"c7f2a91d04b6e83f","number":3}}
 {"type":"response","id":890,"error":{"code":"bad_request","message":"name a folder or Vault to restore from"}}
+{"type":"request","id":1010,"method":"backup.get","params":{}}
+{"type":"response","id":1010,"result":{"backup":{"destination":{"kind":"folder","path":"/Volumes/Backup/Isonomic"},"automatic":true,"every":"daily","next_at":1794940000,"openers":{"computers":[{"id":"dev-7f3a","name":"Studio","this":true}],"only_this_computer":true}}}}
+{"type":"request","id":1011,"method":"backup.wallet_link","params":{}}
+{"type":"event","subscription":1,"event":"backup_change","data":{"automatic":false,"every":"daily","openers":{"computers":[{"id":"dev-7f3a","name":"Studio","this":true}],"only_this_computer":true},"signing":{"pairing":{"session":"pair-2","uri":"pair:7f3a9c1e?key=5d2b8e","expires_at":1794850300,"computer_name":"Studio","fingerprint":"7Q4K M2XD 9PLV 3HCA"},"step":1,"state":"waiting","signature":0}}}
+{"type":"event","subscription":1,"event":"backup_change","data":{"automatic":false,"every":"daily","openers":{"computers":[{"id":"dev-7f3a","name":"Studio","this":true}],"only_this_computer":true},"signing":{"pairing":{"session":"pair-2","uri":"pair:7f3a9c1e?key=5d2b8e","expires_at":1794850300,"computer_name":"Studio","fingerprint":"7Q4K M2XD 9PLV 3HCA"},"step":4,"state":"signing","signature":2}}}
+{"type":"response","id":1011,"result":{"backup":{"automatic":false,"every":"daily","openers":{"computers":[{"id":"dev-7f3a","name":"Studio","this":true}],"wallet":{"address":"0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed","key":1},"only_this_computer":false}}}}
+{"type":"response","id":1011,"error":{"code":"backup_wallet_mismatch","message":"That is not your account's wallet. Sign with 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed."}}
+{"type":"response","id":1011,"error":{"code":"backup_wallet_unsupported","message":"This wallet can't open your backups. Add a second computer instead."}}
+{"type":"response","id":1011,"error":{"code":"wallet_declined","message":"Nothing was signed."}}
+{"type":"request","id":1012,"method":"backup.approve","params":{"device":"dev-9c1e"}}
+{"type":"response","id":1012,"result":{"backup":{"automatic":false,"every":"daily","openers":{"computers":[{"id":"dev-7f3a","name":"Studio","this":true},{"id":"dev-9c1e","name":"Laptop","this":false}],"only_this_computer":false}}}}
+{"type":"response","id":1012,"error":{"code":"not_found","message":"That computer is not in your account."}}
+{"type":"response","id":1012,"error":{"code":"account_refused","message":"A computer that joined in the last 30 days can't change who opens your backups."}}
+{"type":"request","id":1013,"method":"backup.restore","params":{"folder":"/Volumes/Backup/Isonomic","backup":"c7f2a91d04b6e83f","number":3}}
+{"type":"response","id":1013,"error":{"code":"backup_needs_approval","message":"Let this computer open your backups on Studio, then try again.","wallet":"0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"}}
+{"type":"response","id":1013,"error":{"code":"backup_needs_wallet","message":"Sign with your phone wallet to open this backup.","wallet":"0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"}}
+{"type":"response","id":1013,"error":{"code":"backup_locked","message":"This backup was locked to computers that are no longer in your account. It can't be opened."}}
+{"type":"request","id":1014,"method":"backup.restore","params":{"vault":true,"backup":"c7f2a91d04b6e83f","number":3,"wallet":true}}
+{"type":"response","id":1014,"result":{"restore_ready":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"files":18342}}}

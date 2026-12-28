@@ -264,7 +264,7 @@ async fn a_restore_meets_its_refusals_and_can_be_thrown_away() {
     );
     engine.backup().set_key(false);
     let no_key = backup.restore(&here(), &old_computer()).await;
-    assert_eq!(code(no_key), ErrorCode::BackupKeyMissing);
+    assert_eq!(code(no_key), ErrorCode::BackupLocked);
     engine.backup().set_key(true);
     engine.backup().set_used(true);
     let used = backup.restore(&here(), &old_computer()).await;
