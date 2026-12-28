@@ -13,7 +13,7 @@ use isonomic_proto::files::{FileChange, ListChanges};
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::permissions::{FolderAccess, GrantPermission, Grantable, LinkFolder};
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
-use isonomic_testkit::TestEngine;
+use isonomic_testkit::{many_turns_models, TestEngine, MANY_TURNS, MANY_TURNS_PRESET};
 
 const CHAT: &str = "com.isonomic.chat";
 
@@ -28,6 +28,7 @@ fn manifest(id: &str, kits: &[&str]) -> Manifest {
                 kits: kits.iter().map(|k| k.to_string()).collect(),
                 ..Default::default()
             }),
+            models: Some(many_turns_models()),
             ..Default::default()
         },
         schemas: vec![],
@@ -84,8 +85,15 @@ async fn act(engine: &TestEngine, app: &AppClient, session: &SessionId, tool: &s
     }
 }
 
+/// The kit replaces only a file the session read in full at the version
+/// there now, so the model reads `path` first (a new file's read fails,
+/// and changes nothing).
 async fn write(engine: &TestEngine, app: &AppClient, session: &SessionId, path: &str, text: &str) {
+    let read = format!("{{\"path\":\"{path}\"}}");
     let input = format!("{{\"path\":\"{path}\",\"text\":\"{text}\"}}");
+    engine
+        .agents()
+        .with(|host| host.model.calls(&[("read_file", &read)]));
     act(engine, app, session, "write_file", &input).await;
 }
 
@@ -99,6 +107,9 @@ async fn listed(engine: &TestEngine) -> Vec<FileChange> {
 }
 
 const WRITE: &str = "write_file";
+const READ: &str = "read_file";
+/// A whole read of `n.md`, which a write over it needs first.
+const READ_N: (&str, &str) = (READ, r#"{"path":"Design/n.md"}"#);
 const MOVE: &str = "move_path";
 const TRASH: &str = "trash_path";
 
@@ -113,11 +124,14 @@ async fn ready(engine: &TestEngine) -> (AppClient, String, SessionId, Folder) {
     engine.files().put(&folder, "icons/home.svg", "<svg/>");
     engine.files().put(&folder, "n.md", "zero");
     engine.files().put(&folder, "x.md", "x");
-    let session = chat.agents().create("test").await.unwrap();
+    chat.agents().put_preset(MANY_TURNS_PRESET).await.unwrap();
+    let session = chat.agents().create(MANY_TURNS).await.unwrap();
     write(engine, &chat, &session, "Design/first.md", "x").await;
     let warm = r#"{"from":"Design/first.md","to":"Design/second.md"}"#;
     act(engine, &chat, &session, MOVE, warm).await;
     act(engine, &chat, &session, TRASH, r#"{"path":"Design/x.md"}"#).await;
+    // The kit replaces only a file the session has read in full.
+    act(engine, &chat, &session, READ_N.0, READ_N.1).await;
     let before = engine.files().snapshot(&folder);
     (chat, folder, session, before)
 }
@@ -134,7 +148,8 @@ async fn turn(
     chat.agents().send_text(session, "Go on.").await.unwrap();
     let mut changes = listed(engine).await;
     changes.truncate(changes.len() - had);
-    assert_eq!(changes.len(), calls.len(), "{changes:?}");
+    let changing = calls.iter().filter(|(tool, _)| *tool != READ).count();
+    assert_eq!(changes.len(), changing, "{changes:?}");
     changes
 }
 
@@ -331,9 +346,11 @@ async fn changes_at_one_clock_time_keep_the_order_they_were_made_in() {
         // own and an answer; the clock never moves.
         for (session, text) in [(early, "two"), (late, "three")] {
             let input = format!("{{\"path\":\"Design/notes.md\",\"text\":\"{text}\"}}");
-            engine
-                .agents()
-                .with(|host| host.model.calls(&[(WRITE, &input)]));
+            let read = r#"{"path":"Design/notes.md"}"#;
+            engine.agents().with(|host| {
+                host.model.calls(&[(READ, read)]);
+                host.model.calls(&[(WRITE, &input)]);
+            });
             chat.agents().send_text(session, "Go on.").await.unwrap();
             for pending in chat.agents().approvals(None).await.unwrap() {
                 let approval = pending.request.approval.clone();
@@ -382,7 +399,9 @@ async fn an_edit_made_between_two_turns_stops_the_earlier_changes_undo() {
     let (chat, folder, session, _) = ready(&engine).await;
     let one = &turn(&engine, &chat, &session, &WRITE_THRICE[..1]).await[0];
     engine.files().put(&folder, "n.md", "mine");
-    let two = &turn(&engine, &chat, &session, &WRITE_THRICE[1..2]).await[0];
+    // The session reads the person's edit before it writes again.
+    let again = [READ_N, WRITE_THRICE[1]];
+    let two = &turn(&engine, &chat, &session, &again).await[0];
     stops(&engine, one, ErrorCode::ChangedSince, "Design/n.md").await;
     undo(&engine, two).await;
     assert_eq!(

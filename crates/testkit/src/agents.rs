@@ -343,6 +343,10 @@ pub(crate) async fn dispatch(
                     let event = match update {
                         Update::Event(event) => Event::SessionEvent(Box::new(event)),
                         Update::Delta(delta) => Event::LiveDelta(delta),
+                        // Lossy news the wire has no event for yet: how
+                        // full the context is, a capture's progress and a
+                        // running command's output. None is ever stored.
+                        Update::Context(_) | Update::Capture(_) | Update::Output(_) => continue,
                     };
                     let message = ServerMessage::Event {
                         subscription,

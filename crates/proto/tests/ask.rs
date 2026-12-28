@@ -28,7 +28,8 @@ fn the_sdk_lists_exactly_the_asks_of_the_pinned_harness() {
     assert_eq!(names, ASKS);
     for spec in ASK_SPECS {
         assert_eq!(ask_spec(spec.name), Some(spec));
-        assert_eq!(spec.since_revision, SchemaVersion::CURRENT.revision);
+        // Every ask came in at revision 1; later revisions only add.
+        assert!(spec.since_revision <= SchemaVersion::CURRENT.revision);
         // What an app registers: a client tool, serial, with no effects.
         let tool = ask_tool_spec(spec);
         assert_eq!(tool.kind, ToolKind::Client);

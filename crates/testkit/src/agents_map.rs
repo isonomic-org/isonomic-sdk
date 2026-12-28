@@ -46,6 +46,17 @@ pub(crate) fn error(e: host::HostError) -> WireError {
             format!("the preset {} is not kept", preset.id),
         ),
         E::Memory { message, .. } => (ErrorCode::MemoryRefused, message),
+        E::Busy => (
+            ErrorCode::SessionBusy,
+            "as many messages wait for this session as it takes".into(),
+        ),
+        // Captures, undo through the host and compaction are not served
+        // by the test engine, so these never reach here from a call.
+        E::Capture { code, message } | E::Tool { code, message } => {
+            (ErrorCode::Internal, format!("{code}: {message}"))
+        }
+        E::NothingToCompact => (ErrorCode::Internal, "nothing to compact".into()),
+        other => (ErrorCode::Internal, format!("{other:?}")),
     };
     WireError::new(code, message)
 }

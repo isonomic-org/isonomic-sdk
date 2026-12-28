@@ -97,8 +97,15 @@ async fn act(engine: &TestEngine, app: &AppClient, session: &SessionId, tool: &s
     }
 }
 
+/// The kit replaces only a file the session read in full at the version
+/// there now, so the model reads `path` first (a new file's read fails,
+/// and changes nothing).
 async fn write(engine: &TestEngine, app: &AppClient, session: &SessionId, path: &str, text: &str) {
+    let read = format!("{{\"path\":\"{path}\"}}");
     let input = format!("{{\"path\":\"{path}\",\"text\":\"{text}\"}}");
+    engine
+        .agents()
+        .with(|host| host.model.calls(&[("read_file", &read)]));
     act(engine, app, session, "write_file", &input).await;
 }
 
@@ -300,14 +307,14 @@ async fn a_change_nothing_was_kept_for_is_listed_and_not_undone() {
     let folder = link(&engine, CHAT, "Design").await;
     engine.files().keep_nothing(&folder);
     let session = chat.agents().create("test").await.unwrap();
-    write(&engine, &chat, &session, "Design/big.bin", "large").await;
+    write(&engine, &chat, &session, "Design/big.md", "large").await;
     let changes = listed(&engine, CHAT).await;
     assert_eq!(changes.len(), 1);
     assert!(!changes[0].reversible && !changes[0].undone && !changes[0].can_undo());
     let refused = engine.client().files().undo(CHAT, &changes[0].id).await;
     assert_eq!(code(refused), ErrorCode::NotUndoable);
     assert_eq!(
-        engine.files().read(&folder, "big.bin").as_deref(),
+        engine.files().read(&folder, "big.md").as_deref(),
         Some("large")
     );
     assert_eq!(listed(&engine, CHAT).await, changes);

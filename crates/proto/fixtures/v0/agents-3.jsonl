@@ -4,3 +4,5 @@
 {"type":"event","subscription":24,"event":"session_event","data":{"session":"s-6","seq":12,"at":1700000000012,"turn":"t-1","step":"p-2","type":"approval.request","approval":"a-11","call":"c-23","summary":"Send an email to Ana","rule":"acts_outward","effects":["acts_outward"],"confirm":"click"}}
 {"type":"event","subscription":24,"event":"live_delta","data":{"session":"s-6","turn":"t-2","step":"p-1","after_seq":20,"block":1,"kind":"tool_input","text":"{\"cards\":[{\"title\":\"Sin","call":"c-24","tool":"show_cards"}}
 {"type":"event","subscription":24,"event":"live_delta","data":{"session":"s-6","turn":"t-2","step":"p-2","after_seq":23,"block":0,"kind":"tool_output","text":"Compiling 2 of 5\n","call":"c-25","tool":"run_command"}}
+{"type":"request","id":1008,"token":"tok-chat-1","method":"sessions.send","params":{"session":"s-1","content":[{"type":"text","text":"And one more thing"}]}}
+{"type":"response","id":1008,"error":{"code":"session_busy","message":"As many messages already wait for this chat as it takes. Send again once it answers."}}

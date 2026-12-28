@@ -9,8 +9,9 @@ use isonomic_proto::agents::schema::{Event, ToolKind};
 use isonomic_proto::agents::{SchemaVersion, SessionEvent};
 
 #[test]
-fn the_engine_reports_schema_revision_one() {
-    assert_eq!(SchemaVersion::CURRENT.revision, 1);
+fn the_engine_reports_the_pinned_harness_revision() {
+    // Display widgets came in at revision 1; harness 73a470b is at 7.
+    assert_eq!(SchemaVersion::CURRENT.revision, 7);
 }
 
 #[test]

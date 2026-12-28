@@ -178,7 +178,7 @@ fn the_files_kit_specs_are_the_engines() {
     for spec in FILES_SPECS {
         assert_eq!(spec.kit, FILES_KIT);
         assert!(KITS.contains(&spec.kit));
-        assert_eq!(spec.since_revision, SchemaVersion::CURRENT.revision);
+        assert!(spec.since_revision <= SchemaVersion::CURRENT.revision);
         assert_eq!(spec.tool_spec().scope, Some(ScopeKind::Folder));
         assert_eq!(kit_spec(spec.name).map(|s| s.name), Some(spec.name));
     }

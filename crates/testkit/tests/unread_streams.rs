@@ -10,7 +10,7 @@ use isonomic_client::{SessionStream, SessionUpdate, MAX_QUEUED, MAX_QUEUED_BYTES
 use isonomic_proto::agents::Seq;
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::{Capabilities, Manifest};
-use isonomic_testkit::TestEngine;
+use isonomic_testkit::{varied_text, TestEngine};
 
 fn manifest() -> Manifest {
     Manifest {
@@ -49,7 +49,7 @@ async fn an_unread_session_stream_stays_bounded_and_resumes_without_loss() {
     // Read as it comes, this one never fills; it paces the turns.
     let mut read = agents.subscribe(&session, 0).await.unwrap();
 
-    let reply = "word ".repeat(10_000);
+    let reply = varied_text(50_000);
     for _ in 0..TURNS {
         engine.agents().reply(&reply);
         agents.send_text(&session, "Go on.").await.unwrap();
