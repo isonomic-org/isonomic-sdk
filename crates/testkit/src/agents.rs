@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use harness_host::{
     memory_config, AppKind, Caller as HostCaller, CapabilityToken, HostConfig, HostError,
-    MemoryHost, Update, UserActionToken as HostUserAction,
+    MemoryHost, UserActionToken as HostUserAction,
 };
 use harness_toolkit::files::MemoryFs;
 use isonomic_proto::agents::schema::Event as Event_;
@@ -340,13 +340,8 @@ pub(crate) async fn dispatch(
                 // Deltas wake the subscriber as they come, ahead of the
                 // durable event that makes them final.
                 while let Some(update) = feed.next_update().await {
-                    let event = match update {
-                        Update::Event(event) => Event::SessionEvent(Box::new(event)),
-                        Update::Delta(delta) => Event::LiveDelta(delta),
-                        // Lossy news the wire has no event for yet: how
-                        // full the context is, a capture's progress and a
-                        // running command's output. None is ever stored.
-                        Update::Context(_) | Update::Capture(_) | Update::Output(_) => continue,
+                    let Some(event) = map::update(update) else {
+                        continue;
                     };
                     let message = ServerMessage::Event {
                         subscription,
