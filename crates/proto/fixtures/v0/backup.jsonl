@@ -84,3 +84,4 @@
 {"type":"response","id":1013,"error":{"code":"backup_locked","message":"This backup was locked to computers that are no longer in your account. It can't be opened."}}
 {"type":"request","id":1014,"method":"backup.restore","params":{"vault":true,"backup":"c7f2a91d04b6e83f","number":3,"wallet":true}}
 {"type":"response","id":1014,"result":{"restore_ready":{"snapshot":{"backup":"c7f2a91d04b6e83f","number":3,"made_at":1794853600,"bytes":2147483648,"computer":"Studio"},"files":18342}}}
+{"type":"event","subscription":1,"event":"backup_change","data":{"automatic":false,"every":"daily","openers":{"computers":[{"id":"dev-7f3a","name":"Studio","this":true}],"only_this_computer":true},"signing":{"pairing":{"session":"pair-2","uri":"pair:7f3a9c1e?key=5d2b8e","expires_at":1794850300,"computer_name":"Studio","fingerprint":"7Q4K M2XD 9PLV 3HCA"},"step":2,"state":"connected","wallet":"0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed","wallet_name":"Phone wallet","signature":0}}}

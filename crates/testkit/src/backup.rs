@@ -228,7 +228,7 @@ pub(crate) async fn dispatch(
         Call::BackupRestore(restore) if signs(backups, &restore) => {
             return backup_open::restore(state, out, id, restore, online);
         }
-        Call::BackupRestore(restore) => start_fetch(backups, restore, online, false),
+        Call::BackupRestore(restore) => start_fetch(backups, restore, online, None),
         Call::BackupWalletLink(_) => return backup_open::link(state, out, id, online),
         Call::BackupApprove(approve) => {
             let approved = backup_open::approve(&state, approve);
@@ -483,16 +483,21 @@ pub(crate) fn check_fetch(
 }
 
 /// Check a fetch can run and mark it running, under one lock, and hand
-/// back how it ends. `signed`: the phone wallet opened the backup.
+/// back how it ends. `signed`: the session of the phone signing that
+/// opened the backup; a stop of it that landed since it ended is taken
+/// here, in the lock that marks the fetch running.
 pub(crate) fn start_fetch(
     backups: &Backups,
     restore: Restore,
     online: bool,
-    signed: bool,
+    signed: Option<&str>,
 ) -> Result<Started, WireError> {
     let mut inner = backups.inner.lock().unwrap();
+    if let Some(session) = signed {
+        inner.open.fetch_starts(session)?;
+    }
     let snapshot = check_fetch(&inner, &restore, online)?;
-    if !inner.key && !signed {
+    if !inner.key && signed.is_none() {
         return Err(inner.open.closed());
     }
     inner.fetches += 1;

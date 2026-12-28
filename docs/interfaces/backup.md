@@ -10,7 +10,7 @@ A destination sees how many packs there are, their sizes and when they come, nev
 
 ## The key
 
-The key never crosses the wire, and no service holds it, sealed or not. Each Capsule has one backup key, kept in the computer's key store. Beside the snapshots the engine keeps a public list of **wraps**: the key sealed to each party that may open it. A party is either a computer of the account (sealed to its encryption key in the account's key log) or the owner phone wallet (sealed to a key derived from one fixed wallet signature). A computer opens a backup if a wrap names it, or if the owner wallet signs the fixed message again on it. Nothing else opens it. The wraps list holds no secret; the format and its checks are the engine's and the account service's (isonomic-research `architect/backup-restore.md`, sections 3 and 8).
+The key never crosses the wire, and no service holds it, sealed or not. Each Capsule has one backup key, kept in the computer's key store. Beside the snapshots the engine keeps a public list of **wraps**: the key sealed to each party that may open it. A party is either a computer of the account (sealed to its encryption key in the account's key log) or the owner phone wallet (sealed to a key derived from one fixed wallet signature). A computer opens a backup if a wrap names it, or if the owner wallet signs the fixed message again on it. Nothing else opens it. The wraps list holds no secret; its format and checks are the engine's (isonomic-capsule `docs/backup.md`) and the account service's.
 
 `Backup.openers` is that list as the window shows it:
 

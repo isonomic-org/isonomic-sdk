@@ -58,6 +58,7 @@ pub struct Opener {
     pub id: String,
     pub name: String,
     /// The computer answering.
+    #[serde(default)]
     pub this: bool,
 }
 

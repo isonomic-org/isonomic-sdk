@@ -106,6 +106,13 @@ impl Opening {
         restore.wallet && self.wallet.is_some()
     }
 
+    /// A wallet restore signed as `session` starts its fetch: the phone
+    /// is let go, and a stop that landed since the signing ended answers.
+    pub(crate) fn fetch_starts(&mut self, session: &str) -> Result<(), WireError> {
+        self.restoring = None;
+        self.stopped.remove(session).map_or(Ok(()), Err)
+    }
+
     /// Why a restore that no wrap opens here stops.
     pub(crate) fn closed(&self) -> WireError {
         let wallet = self.wallet.as_ref().map(|w| w.address.as_str());
@@ -196,6 +203,18 @@ async fn sign(
     let backups = &state.backup;
     let (mut held, mut cancels) = (backups.held.subscribe(), backups.cancels.subscribe());
     loop {
+        // Read after subscribing: a stop from before is seen here, one
+        // from after wakes the wait.
+        if backups
+            .inner
+            .lock()
+            .unwrap()
+            .open
+            .stopped
+            .contains_key(&session)
+        {
+            break;
+        }
         tokio::select! {
             biased;
             Ok(()) = cancels.changed() => {
@@ -221,10 +240,10 @@ async fn sign(
     for (at, step) in steps.into_iter().enumerate() {
         backups.change(|inner| show(inner, &session, at as u32 + 2, step, at as u8));
     }
-    // A stop that lands up to here is read with the end, in one lock.
+    // A stop that lands up to here is read with the end, in one lock. A
+    // restore's stays claimed until its fetch starts (`start_fetch`).
     let stopped = backups.change(|inner| {
         inner.backup.signing = None;
-        inner.open.restoring = None;
         inner.open.stopped.remove(&session)
     });
     match phone {
@@ -294,11 +313,18 @@ pub(crate) fn restore(
         Err(error) => return Some(failure(id, error)),
     };
     tokio::spawn(async move {
-        let signed = sign(&state, session, &owner, 1).await;
+        let signed = sign(&state, session.clone(), &owner, 1).await;
         // The switch may have turned while the phone was asked.
         let online = crate::account::network_on(&state);
         let cancels = state.backup.cancels.subscribe();
-        match signed.and_then(|_| start_fetch(&state.backup, restore, online, true)) {
+        let started = match signed {
+            Ok(_) => start_fetch(&state.backup, restore, online, Some(&session)),
+            Err(error) => {
+                state.backup.inner.lock().unwrap().open.restoring = None;
+                Err(error)
+            }
+        };
+        match started {
             Ok(started) => run(state, out, id, started, cancels).await,
             Err(error) => drop(out.send(failure(id, error)).await),
         }
@@ -348,38 +374,36 @@ pub(crate) fn approve(state: &State, approve: Approve) -> Result<Backup, WireErr
     })
 }
 
-/// Stop the running signing as `session`, if it is that one: its call
-/// answers `error`.
-fn stop_as(backups: &Backups, inner: &mut Inner, session: &str, error: WireError) -> bool {
-    let ours = inner
-        .backup
-        .signing
-        .as_ref()
-        .map(|s| s.pairing.session.as_str());
-    let stops = ours == Some(session) && !inner.open.stopped.contains_key(session);
-    if stops {
+/// Stop `session`, unless it is already stopped: its call answers
+/// `error`.
+fn stop_as(backups: &Backups, inner: &mut Inner, session: &str, error: WireError) {
+    if !inner.open.stopped.contains_key(session) {
         inner.open.stopped.insert(session.to_string(), error);
         backups.cancels.send_modify(|n| *n += 1);
     }
-    stops
 }
 
-/// `account.wallet_pair_cancel` of a backup's signing: it stops, and its
-/// call answers `wallet_declined`. Any other session is left alone.
+/// `account.wallet_pair_cancel` of the running backup signing: it stops,
+/// and its call answers `wallet_declined`. Any other session is left
+/// alone.
 pub(crate) fn stop(state: &State, session: &str) {
     let backups = &state.backup;
     let mut inner = backups.inner.lock().unwrap();
-    stop_as(backups, &mut inner, session, declined());
+    let signing = inner.backup.signing.as_ref();
+    if signing.is_some_and(|s| s.pairing.session == session) {
+        stop_as(backups, &mut inner, session, declined());
+    }
 }
 
-/// `backup.restore_cancel` while the phone is asked to open a restore:
-/// the signing stops, and the restore answers `backup_cancelled`.
-/// Whether there was one.
+/// `backup.restore_cancel` while a wallet restore asks the phone, or has
+/// it signed and not yet started its fetch: it stops, and answers
+/// `backup_cancelled`. Whether there was one.
 pub(crate) fn stop_restore(backups: &Backups, inner: &mut Inner) -> bool {
     let Some(session) = inner.open.restoring.clone() else {
         return false;
     };
-    stop_as(backups, inner, &session, cancelled())
+    stop_as(backups, inner, &session, cancelled());
+    true
 }
 
 impl FakeBackup {

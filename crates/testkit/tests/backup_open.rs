@@ -272,3 +272,77 @@ async fn a_cancel_stops_a_wallet_restore_while_the_phone_is_asked() {
     let now = backup.get().await.unwrap();
     assert_eq!((now.signing, now.running, now.restore), (None, None, None));
 }
+
+#[tokio::test]
+async fn a_wallet_restore_meets_the_phone_refusals() {
+    let (engine, shell) = online();
+    let backup = shell.backup();
+    engine.backup().seed(&here(), old_snapshot());
+    engine.backup().set_key(false);
+    engine.backup().seal_to_wallet(true);
+    let (place, snapshot) = (here(), old_snapshot());
+    let restore = || backup.restore_with_wallet(&place, &snapshot);
+    for (phone, expected) in [
+        (Phone::Declines, ErrorCode::WalletDeclined),
+        (Phone::Contract, ErrorCode::BackupWalletUnsupported),
+    ] {
+        engine.backup().set_phone(phone);
+        assert_eq!(error(restore().await).code, expected, "{phone:?}");
+    }
+    engine.backup().set_phone(Phone::Owner);
+    // Stopped from the pairing, as a sign-in pairing is.
+    let mut changes = backup.changes();
+    engine.backup().hold();
+    let restoring = tokio::spawn({
+        let backup = backup.clone();
+        async move { backup.restore_with_wallet(&here(), &old_snapshot()).await }
+    });
+    let signing = changes
+        .wait_for(|b| b.as_ref().is_some_and(|b| b.signing.is_some()))
+        .await
+        .unwrap()
+        .clone()
+        .unwrap()
+        .signing
+        .unwrap();
+    let session = signing.pairing.session;
+    shell.account().wallet_pair_cancel(&session).await.unwrap();
+    assert_eq!(
+        error(restoring.await.unwrap()).code,
+        ErrorCode::WalletDeclined
+    );
+    engine.backup().release();
+    engine.models().set_remote_enabled(false);
+    assert_eq!(error(restore().await).code, ErrorCode::RemoteDisabled);
+    let now = backup.get().await.unwrap();
+    assert_eq!((now.signing, now.running, now.restore), (None, None, None));
+}
+
+/// Every stop of a held signing answers, however the threads run.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stops_are_never_lost_across_threads() {
+    for _ in 0..50 {
+        let (engine, shell) = online();
+        let backup = shell.backup();
+        engine.backup().hold();
+        let mut changes = backup.changes();
+        let linking = tokio::spawn({
+            let backup = backup.clone();
+            async move { backup.wallet_link().await }
+        });
+        let session = changes
+            .wait_for(|b| b.as_ref().is_some_and(|b| b.signing.is_some()))
+            .await
+            .unwrap()
+            .clone()
+            .unwrap()
+            .signing
+            .unwrap()
+            .pairing
+            .session;
+        shell.account().wallet_pair_cancel(&session).await.unwrap();
+        let answered = tokio::time::timeout(std::time::Duration::from_secs(5), linking).await;
+        let stopped = error(answered.expect("the stop was lost").unwrap());
+        assert_eq!(stopped.code, ErrorCode::WalletDeclined);
+    }
+}
