@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use isonomic_proto::agents::PurgeSessions;
 use isonomic_proto::auth::Interface;
+use isonomic_proto::documents::DocumentsAccess;
 use isonomic_proto::manifest::{
     AgentsAccess, BlobAccess, MemoryAccess, ModelAccess, SkillsAccess, SqlAccess,
 };
@@ -45,6 +46,7 @@ const FIXTURES: &[&str] = &[
     include_str!("../../proto/fixtures/v0/agent.jsonl"),
     include_str!("../../proto/fixtures/v0/backup.jsonl"),
     include_str!("../../proto/fixtures/v0/wallet.jsonl"),
+    include_str!("../../proto/fixtures/v0/documents.jsonl"),
     include_str!("../../proto/fixtures/v0/shared.jsonl"),
 ];
 
@@ -76,6 +78,7 @@ pub(crate) fn everything() -> Capabilities {
         sql: Some(SqlAccess::default()),
         memory: Some(MemoryAccess::default()),
         wallet: Some(WalletAccess::default()),
+        documents: Some(DocumentsAccess::default()),
         ..Default::default()
     }
 }
@@ -194,6 +197,7 @@ pub async fn every_interface(target: Target) -> Outcome {
                 | Interface::Backup
                 | Interface::Wallet
                 | Interface::Makers
+                | Interface::Documents
         );
         if !needs_one || matches!(call, Call::SystemShutdown) {
             continue;

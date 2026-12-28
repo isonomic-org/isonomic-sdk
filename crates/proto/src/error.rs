@@ -245,6 +245,15 @@ pub enum ErrorCode {
     /// `wallet.approve`: the chain could not be reached, or is not live
     /// yet. Nothing was signed or sent; the request still waits.
     WalletUnavailable,
+    /// No document with that id for this caller, or it was deleted.
+    UnknownDocument,
+    /// `documents.updates` after a sequence number a save folded into the
+    /// snapshot: open the document again.
+    DocumentCompacted,
+    /// `documents.save` with a `through` below the stored snapshot's: a
+    /// newer snapshot holds updates this one may lack. Open the document
+    /// again, merge, and save that. Nothing was replaced.
+    DocumentStale,
     /// A code from a newer engine.
     #[serde(other)]
     Unrecognized,

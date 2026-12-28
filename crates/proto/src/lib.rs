@@ -14,6 +14,7 @@ mod call;
 mod calls;
 mod calls_shell;
 pub mod connections;
+pub mod documents;
 mod error;
 pub mod events;
 pub mod files;

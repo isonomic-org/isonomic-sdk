@@ -20,7 +20,7 @@ On Windows the engine listens on a named pipe instead: pass `isonomic_client::pi
 
 `run_only(connector, |name| name.starts_with("blobs."))` runs a subset while an interface is being built. Each check has 10 s (`CHECK_LIMIT`); the report names every failure and why.
 
-The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, publish events, store presets, add and remove one tool server connection, link and unlink one empty folder, propose and remove personal skills (names starting `conformance-`; one is approved and removed at once), and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
+The checks speak the wire alone. They grant their own apps through `apps.grant` (ids under `com.isonomic.conformance`), store and delete small blobs, share one document, publish events, store presets, add and remove one tool server connection, link and unlink one empty folder, propose and remove personal skills (names starting `conformance-`; one is approved and removed at once), and finish by asking the engine to shut down with an app's token, which it must refuse. They need no engine-side setup. Whatever needs scripted engine state, such as a model's output or a query's rows, is tested in the testkit's own tests instead.
 
 ## The checks
 
@@ -51,7 +51,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `tokens.grant` | Grant a valid manifest, including one with the `agents` capability; refuse a bad version or a bad id with `invalid_manifest` |
 | `tokens.unknown_token` | Refuse a token it never issued with `unknown_token`, on any interface |
 | `tokens.shell_only` | Refuse every `system`, `apps`, `identity`, `connections`, `account` and `backup` method, and `models.download`, `download_cancel`, `recommended`, `catalogue`, `remove`, `providers`, `provider_add`, `provider_remove`, `provider_test`, `provider_edit`, `usage`, `remote` and `remote_state`, `approvals.user_action`, `questions.user_action`, `permissions.grant` and `revoke`, `files.undo`, `skills.approve`, `enable`, `pin`, `remove` and `user_action`, `wallet.get`, `pending`, `approve`, `decline` and `activity`, and `sessions.purge` (naming no app, itself or another app), to an app holding every capability, `agents` included |
-| `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql`, `agents`, `permissions`, `files`, `skills`, `account`, `agent`, `backup` and `wallet` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
+| `tokens.every_interface` | Refuse every method of `system`, `apps`, `identity`, `connections`, `models`, `blobs`, `sql`, `agents`, `permissions`, `files`, `skills`, `account`, `agent`, `backup`, `wallet` and `documents` to an app with no capabilities. The calls come from the frozen fixtures, and the check fails if a method has none |
 | `tokens.named_model` | Refuse a model outside the manifest's list with `capability_denied` |
 | `tokens.other_scope` | Refuse an app publishing to, or listening on, another app's events |
 | `blobs.round_trip` | Store, read back, describe and delete a blob; then `unknown_blob` |
@@ -95,6 +95,7 @@ The checks speak the wire alone. They grant their own apps through `apps.grant` 
 | `backup.checked` | Refuse a relative folder on `backup.configure`, one with `..` or with Vault too on `backup.snapshots`, and a relative one on `backup.restore` with `bad_request`, and keep the destination as it was |
 | `backup.saved` | Save to a scratch folder: `backup.now` answers the snapshot, `backup.get` keeps it as `last`, the folder lists it first. Its restore is fetched then cancelled, or `backup_not_fresh`. Compared by name and number. The folder is deleted and stays the destination, with automatic backups off |
 | `wallet.checked` | Refuse a wallet request with no calls, a short address, a value that is not whole, data that is not whole bytes or a blank reason, and an empty request id, with `bad_request` |
+| `documents.relay` | Replicas on two connections hear each other's updates and frames, and a frame never comes back to its sender. After a save a new replica starts from the snapshot, old updates are `document_compacted` and an older save `document_stale` |
 | `tokens.shutdown_refused` | Refuse `system.shutdown` to an app, and keep answering |
 
 The `agents.` checks are in [conformance-agents.md](conformance-agents.md).
@@ -112,7 +113,7 @@ The `memory.` checks save only in the scopes of their own test apps, never in th
 An engine stops the streams a token opened when it revokes the token (`docs/interfaces/apps.md`); no check covers it yet, since the checks cannot revoke a token over the wire. The test engine's own tests do.
 
 That a session of an app without `agents.skills.save` is not offered `skill_save` is not checked either, for the same reason as the three below.
-Three checks the tool kits design names are not here yet: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`. Each needs a turn in a session: a kit tool called, or the tool list a step was offered. No check sends input today, so they wait for a decision on that rule. The test engine's own tests cover them with its scripted model. The same holds for the files interface: a change listed, its undo, and an undo that waits for a later change on the same places each need a files tool called, so only `files.scoped` is here.
+Not here yet, as each needs a turn in a session and no check sends input: `permissions.revoked` (after a revoke, the next read is refused), `kits.remember` and `kits.offered`, and for files a change listed, its undo, and an undo that waits for a later change on the same places (only `files.scoped` is here). The test engine's tests cover them with its scripted model.
 
 ## The engine endpoint
 

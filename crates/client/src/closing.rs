@@ -4,6 +4,7 @@
 //! Which call closes the subscription a reply opened, for the actor to
 //! send when a stream's queue overflows.
 
+use isonomic_proto::documents::Close;
 use isonomic_proto::shared_state::CloseState;
 use isonomic_proto::{Call, Reply};
 
@@ -17,6 +18,9 @@ pub(super) fn closing(reply: &Reply) -> Option<Call> {
         Reply::LiveQuery { subscription, .. } => Call::SqlUnsubscribe { subscription },
         Reply::SessionStream { subscription } => Call::SessionsUnsubscribe { subscription },
         Reply::Shared(ref opened) => Call::SharedClose(CloseState {
+            subscription: opened.subscription,
+        }),
+        Reply::DocumentOpened(ref opened) => Call::DocumentsClose(Close {
             subscription: opened.subscription,
         }),
         _ => return None,

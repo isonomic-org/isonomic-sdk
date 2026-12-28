@@ -20,7 +20,7 @@ Every subscription (a live query, an `events` subscription, a `settings` subscri
 | `revoked` | The token it was opened under was revoked. Open it again only under a new token |
 | `access_lost` | The caller may no longer read what it follows: an approved manifest no longer lists the schema a live query reads, say. Open it again only if the manifest allows it again |
 | `engine_shutdown` | The engine is shutting down; the connection drops next. Open it again after reconnecting |
-| `behind` | The engine dropped events the subscriber had not taken yet (a `shared` copy, say). Read or open it again for the current state |
+| `behind` | The engine dropped events the subscriber had not taken yet (a `shared` copy or a shared document's replica, say). Read or open it again for the current state |
 | `other` | Any other reason. A reason a client does not know decodes as `other` |
 
 An engine sends `subscription_ended` for any kind of subscription, with two exceptions that have an end of their own. A model stream it stops ends with its last chunk, `stop: cancelled`, whatever the reason (a revoke, a shutdown). A session stream ends with `session_ended`, whose `reason` says what to do next:
