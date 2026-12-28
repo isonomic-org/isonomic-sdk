@@ -8,6 +8,7 @@
 //! of the document, on any connection, and never back to itself.
 
 use std::collections::BTreeMap;
+use std::ops::Bound;
 use std::sync::{Arc, Mutex};
 
 use isonomic_proto::documents::{
@@ -113,7 +114,9 @@ fn id_of(number: u64) -> String {
 
 /// The number an id names, if it names one.
 fn number_of(id: &str) -> Option<u64> {
-    id.strip_prefix("doc-")?.parse().ok()
+    let number = id.strip_prefix("doc-")?.parse().ok()?;
+    // One spelling per document: no `doc-01` or `doc-+1`.
+    (id_of(number) == id).then_some(number)
 }
 
 impl DocumentsState {
@@ -350,7 +353,7 @@ fn answer(
             let after = after.ok_or_else(|| unknown(list.after.as_deref().unwrap_or_default()))?;
             let listed = documents
                 .docs
-                .range(after + 1..)
+                .range((Bound::Excluded(after), Bound::Unbounded))
                 .map(|(_, doc)| doc)
                 .filter(|doc| app.is_none() || doc.owner.as_deref() == app)
                 .filter(|doc| list.kind.as_ref().is_none_or(|kind| &doc.info.kind == kind))

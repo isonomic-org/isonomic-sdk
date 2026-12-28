@@ -209,12 +209,13 @@ pub struct Checkpoints {
 /// left. Every engine pages the same way.
 pub fn page<T: Serialize>(entries: impl IntoIterator<Item = T>) -> (Vec<T>, bool) {
     let mut page = Vec::new();
-    let mut bytes = 0;
+    let mut bytes: usize = 0;
     let mut left = entries.into_iter().peekable();
     while let Some(entry) = left.peek() {
         // One more for the comma between entries.
-        let size = serde_json::to_vec(entry).map_or(usize::MAX, |json| json.len()) + 1;
-        if !page.is_empty() && bytes + size > PAGE_BYTES {
+        let size = serde_json::to_vec(entry).map_or(usize::MAX, |json| json.len());
+        let size = size.saturating_add(1);
+        if !page.is_empty() && bytes.saturating_add(size) > PAGE_BYTES {
             break;
         }
         bytes = bytes.saturating_add(size);
@@ -237,6 +238,9 @@ pub struct DocumentFrame {
     pub document: String,
     pub data: Bytes,
 }
+
+/// The content type of every snapshot blob, either way.
+pub const SNAPSHOT_TYPE: &str = "application/octet-stream";
 
 /// Whether `kind` is a kind the engine keeps.
 pub fn valid_kind(kind: &str) -> bool {

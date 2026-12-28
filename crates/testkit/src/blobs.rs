@@ -106,7 +106,7 @@ impl BlobsState {
     /// as it was opened.
     pub(crate) fn hand_over(&mut self, owner: Option<String>, data: Vec<u8>) -> BlobInfo {
         let size = data.len() as u64;
-        let info = self.create(owner, "application/octet-stream".into(), size);
+        let info = self.create(owner, isonomic_proto::documents::SNAPSHOT_TYPE.into(), size);
         let blob = self.blobs.get_mut(&info.handle).expect("just made");
         blob.data = data;
         blob.info.written = size;

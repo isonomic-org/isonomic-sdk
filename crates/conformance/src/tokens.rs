@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use isonomic_proto::agents::PurgeSessions;
 use isonomic_proto::auth::Interface;
+use isonomic_proto::documents::DocumentsAccess;
 use isonomic_proto::manifest::{
     AgentsAccess, BlobAccess, MemoryAccess, ModelAccess, SkillsAccess, SqlAccess,
 };
@@ -77,6 +78,7 @@ pub(crate) fn everything() -> Capabilities {
         sql: Some(SqlAccess::default()),
         memory: Some(MemoryAccess::default()),
         wallet: Some(WalletAccess::default()),
+        documents: Some(DocumentsAccess::default()),
         ..Default::default()
     }
 }

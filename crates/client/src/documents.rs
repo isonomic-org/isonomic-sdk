@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use isonomic_proto::documents::{
     Checkpoint, Close, Create, DocumentInfo, DocumentRef, List, Part, ReadAfter, Save, Update,
-    WriteCheckpoint, MAX_PART,
+    WriteCheckpoint, MAX_PART, SNAPSHOT_TYPE,
 };
 use isonomic_proto::{Bytes, Call, ErrorCode, Event, Reply, SubscriptionEndReason, Token};
 
@@ -19,9 +19,6 @@ use crate::{Blobs, Client, ClientError, Subscription};
 /// How many times [`Documents::open`] starts again when a save folds the
 /// log into a new snapshot while it reads.
 const OPEN_ATTEMPTS: usize = 3;
-
-/// The content type of a snapshot this client saves.
-const SNAPSHOT_TYPE: &str = "application/octet-stream";
 
 /// Document calls, made as the shell or under an app's token. Needs the
 /// `documents` and `blobs` capabilities.
