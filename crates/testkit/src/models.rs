@@ -125,6 +125,9 @@ impl ModelsState {
     }
 }
 
+/// The one chat model the test engine has, and its default.
+pub(crate) const DEFAULT_CHAT: &str = "chat-small";
+
 fn info(id: &str, capability: &str) -> ModelInfo {
     ModelInfo {
         id: id.to_string(),
@@ -160,10 +163,10 @@ impl Default for ModelsState {
         };
         Self {
             models: vec![
-                local(info("chat-small", "chat")),
+                local(info(DEFAULT_CHAT, "chat")),
                 local(info("embed-small", "embeddings")),
             ],
-            default_chat: Some("chat-small".into()),
+            default_chat: Some(DEFAULT_CHAT.into()),
             default_embeddings: Some("embed-small".into()),
             remote_enabled: false,
             remote_chosen: false,

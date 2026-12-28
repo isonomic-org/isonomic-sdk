@@ -487,8 +487,15 @@ async fn a_message_past_a_full_queue_is_refused_as_busy() {
     }
     let refused = agents.send_text(&session, "One too many").await;
     assert_eq!(code(refused), ErrorCode::SessionBusy);
-    let log = engine.agents().log(&session);
-    let users = log.iter().filter(|e| e.event.type_name() == "user").count();
-    assert_eq!(users, 1, "only the running turn's message is written");
+    // Stopped, the open turn ends and the 16 waiting messages run; the
+    // refused one never does.
     agents.cancel(&session).await.unwrap();
+    let log = engine.agents().log(&session);
+    let users: Vec<String> = log
+        .iter()
+        .filter(|e| e.event.type_name() == "user")
+        .map(|e| serde_json::to_string(&e.event).unwrap())
+        .collect();
+    assert_eq!(users.len(), 17, "{users:?}");
+    assert!(!users.iter().any(|u| u.contains("One too many")));
 }

@@ -116,7 +116,7 @@ An approval for a kit call carries more than a summary: `scope` (what it touches
 | `not_allowed_to_decide` / `missing_user_action` / `already_decided` | `approvals.decide` refused; for `questions.answer`, `not_allowed_to_decide` from a caller that may not decide (a View or third-party code) and `missing_user_action` without a good token, and nothing is written |
 | `session_failed` | The session failed and takes no more input |
 | `session_busy` | `sessions.send` while 16 messages already wait for the session's turn; nothing was queued |
-| `invalid_tools` | Specs that are not client tools, names already taken, names kept for computer control, or a tool list over 8 MiB as JSON |
+| `invalid_tools` | Specs that are not client tools, names already taken, names kept for computer control, a name not `[a-z][a-z0-9_]*` of at most 64 bytes without `__`, one spec over 800 bytes (an ask widget's excepted), or a tool list over 8 MiB as JSON |
 | `bad_request` | `sessions.send` with nothing in it (blank text, no attachment or mention); a title on `sessions.create` or `sessions.rename` over 200 bytes or holding a control character; a message, an answer, a worded decision or a client tool's error over 8 MiB as JSON |
 | `unknown_subscription` | Unsubscribing from a stream that ended or is not the caller's |
 

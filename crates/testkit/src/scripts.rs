@@ -41,7 +41,7 @@ pub const MANY_TURNS: &str = "many-turns";
 
 /// The test engine's default chat model, which the host's scripted model
 /// answers like any other.
-const MODEL: &str = "chat-small";
+const MODEL: &str = crate::models::DEFAULT_CHAT;
 
 /// The host's built-in `test` preset as an app's own, [`MANY_TURNS`], on
 /// the test engine's default chat model, whose sessions compact only near
