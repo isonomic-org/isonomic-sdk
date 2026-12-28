@@ -215,6 +215,8 @@ pub fn rule(call: &Call) -> RemoteRule {
         | Call::BackupSnapshots(_)
         | Call::BackupRestore(_)
         | Call::BackupRestoreCancel(_)
+        | Call::BackupWalletLink(_)
+        | Call::BackupApprove(_)
         | Call::WalletGet(_)
         | Call::WalletRequest(_)
         | Call::WalletResult(_)

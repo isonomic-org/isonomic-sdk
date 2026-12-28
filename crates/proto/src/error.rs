@@ -14,13 +14,19 @@ use crate::MemoryRefusal;
 pub struct WireError {
     pub code: ErrorCode,
     pub message: String,
-    /// With `insufficient_memory`: what the memory gate measured.
+    /// With `insufficient_memory`: what the memory gate measured. Boxed,
+    /// as `snapshot` is, so every error stays small.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub memory: Option<MemoryRefusal>,
+    pub memory: Option<Box<MemoryRefusal>>,
     /// With `backup_conflict`: the other computer's snapshot, to show the
     /// person and to send back as `backup.now { after }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<Box<crate::backup::Snapshot>>,
+    /// With `backup_needs_wallet`, and with `backup_needs_approval` when
+    /// the owner wallet can open the backup too: that wallet's address,
+    /// to show before `backup.restore { wallet: true }`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallet: Option<String>,
 }
 
 impl WireError {
@@ -30,6 +36,7 @@ impl WireError {
             message: message.into(),
             memory: None,
             snapshot: None,
+            wallet: None,
         }
     }
 
@@ -38,8 +45,9 @@ impl WireError {
         Self {
             code: ErrorCode::InsufficientMemory,
             message: refusal.reason.clone(),
-            memory: Some(refusal),
+            memory: Some(Box::new(refusal)),
             snapshot: None,
+            wallet: None,
         }
     }
 }
@@ -222,8 +230,9 @@ pub enum ErrorCode {
     /// `backup.restore` on a computer that already holds chats, memory,
     /// automations or files: a restore never merges.
     BackupNotFresh,
-    /// `backup.restore` without the key that opens the backup: restore
-    /// the recovery kit (`identity.kit_restore`) first.
+    /// From an engine older than the backup's openers: `backup.restore`
+    /// without the key that opens the backup. Newer engines answer
+    /// `backup_needs_approval`, `backup_needs_wallet` or `backup_locked`.
     BackupKeyMissing,
     /// The destination could not be reached: a disk not plugged in, a
     /// folder that is gone. Nothing changed; try again.
@@ -241,8 +250,28 @@ pub enum ErrorCode {
     /// `backup.restore`: the window called `backup.restore_cancel` while
     /// the fetch ran. What was fetched is thrown away.
     BackupCancelled,
+    /// `backup.restore`: no computer can approve this one, but the owner
+    /// phone wallet can open the backup; `wallet` is its address. Call
+    /// again with `wallet: true`.
+    BackupNeedsWallet,
+    /// `backup.wallet_link` or a wallet restore: a wallet other than the
+    /// account's owner wallet signed. Nothing changed.
+    BackupWalletMismatch,
+    /// `backup.wallet_link` or a wallet restore: this wallet cannot open
+    /// backups (a contract wallet, one whose two signatures differ, or an
+    /// account with no phone wallet). Add a second computer instead.
+    BackupWalletUnsupported,
+    /// `backup.restore`: no computer or wallet left can open the backup.
+    /// It is lost; start a fresh backup.
+    BackupLocked,
+    /// `backup.restore`: another computer of the account can open the
+    /// backup and can let this one in (`backup.approve` there). `wallet`
+    /// is set when the owner wallet could open it too.
+    BackupNeedsApproval,
     /// `wallet.result`: the person or the window declined the request,
-    /// or the account left this computer. `wallet.approve`: the person
+    /// or the account left this computer. `backup.wallet_link` or a
+    /// wallet restore: the person refused on the phone, the pairing ran
+    /// out, or the window stopped it. `wallet.approve`: the person
     /// cancelled the touch, and the request still waits. Nothing was
     /// signed.
     WalletDeclined,

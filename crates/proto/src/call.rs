@@ -418,6 +418,10 @@ pub enum Call {
     BackupRestore(backup::Restore),
     #[serde(rename = "backup.restore_cancel")]
     BackupRestoreCancel(backup::CancelRestore),
+    #[serde(rename = "backup.wallet_link")]
+    BackupWalletLink(backup::WalletLink),
+    #[serde(rename = "backup.approve")]
+    BackupApprove(backup::Approve),
     // The wallet interface: an app with the capability asks, the window
     // does the rest.
     #[serde(rename = "wallet.get")]

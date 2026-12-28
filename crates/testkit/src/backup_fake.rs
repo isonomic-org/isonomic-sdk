@@ -15,7 +15,7 @@ use crate::{State, TestEngine};
 /// The test engine's backup.
 #[derive(Clone)]
 pub struct FakeBackup {
-    state: Arc<State>,
+    pub(crate) state: Arc<State>,
 }
 
 impl TestEngine {
@@ -28,7 +28,7 @@ impl TestEngine {
 }
 
 impl FakeBackup {
-    fn backups(&self) -> &Backups {
+    pub(crate) fn backups(&self) -> &Backups {
         &self.state.backup
     }
 
@@ -123,8 +123,10 @@ impl FakeBackup {
         self.backups().inner.lock().unwrap().used = used;
     }
 
-    /// Whether this computer holds the key that opens backups: a restore
-    /// answers `backup_key_missing` while it does not. On at the start.
+    /// Whether a wrap names this computer, so it opens the backups it
+    /// restores on its own. On at the start; off, a restore needs an
+    /// approval or the wallet (`set_approver`, `seal_to_wallet`), or is
+    /// `backup_locked`.
     pub fn set_key(&self, held: bool) {
         self.backups().inner.lock().unwrap().key = held;
     }

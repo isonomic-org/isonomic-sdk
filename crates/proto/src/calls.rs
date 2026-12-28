@@ -181,6 +181,8 @@ calls! {
     Call::BackupSnapshots(_) => "backup.snapshots" in Backup,
     Call::BackupRestore(_) => "backup.restore" in Backup,
     Call::BackupRestoreCancel(_) => "backup.restore_cancel" in Backup,
+    Call::BackupWalletLink(_) => "backup.wallet_link" in Backup,
+    Call::BackupApprove(_) => "backup.approve" in Backup,
     Call::WalletGet(_) => "wallet.get" in Wallet,
     Call::WalletRequest(_) => "wallet.request" in Wallet,
     Call::WalletResult(_) => "wallet.result" in Wallet,

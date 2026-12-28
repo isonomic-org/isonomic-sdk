@@ -7,7 +7,7 @@
 //! snapshot to a scratch folder it then deletes, and leaves that folder as
 //! the destination, with backups turned off on their own.
 
-use isonomic_proto::backup::{Configure, Destination, ListSnapshots, Restore, Snapshot};
+use isonomic_proto::backup::{Approve, Configure, Destination, ListSnapshots, Restore, Snapshot};
 use isonomic_proto::{Call, ErrorCode};
 
 use crate::scratch::ScratchFolder;
@@ -27,7 +27,8 @@ pub async fn state(target: Target) -> Outcome {
 
 /// A relative folder, or one that steps out with `..`, is `bad_request`
 /// on every call that names one, and so is a list or a restore that names
-/// a folder and Vault both. The destination stays as it was.
+/// a folder and Vault both, and an approval that names no computer. The
+/// destination stays as it was.
 pub async fn checked(target: Target) -> Outcome {
     let backup = target.shell.backup();
     let before = ok(backup.get().await, "backup.get")?;
@@ -52,8 +53,17 @@ pub async fn checked(target: Target) -> Outcome {
         vault: false,
         backup: "conformance-none".into(),
         number: 1,
+        wallet: false,
     });
     refused(target.shell.call(restore).await, bad, "a relative restore")?;
+    let approve = Call::BackupApprove(Approve {
+        device: String::new(),
+    });
+    refused(
+        target.shell.call(approve).await,
+        bad,
+        "an approval of no computer",
+    )?;
     let after = ok(backup.get().await, "backup.get again")?;
     ensure(after.destination == before.destination, || {
         format!("the destination moved to {:?}", after.destination)

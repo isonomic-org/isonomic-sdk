@@ -105,8 +105,10 @@ impl Options {
 /// first stream or embedding (it may have to load), adding a model
 /// provider or a tool server (each reaches out and checks), exporting or
 /// restoring the recovery kit, starting a download, waiting for the
-/// person on the sign-in page or a paired phone wallet, a backup's save
-/// or fetch, and the person's decision on a wallet request.
+/// person on the sign-in page or a paired phone wallet (a backup's
+/// wallet link included), a backup's save or fetch, an approval behind
+/// the Mac's password or Touch ID, and the person's decision on a wallet
+/// request.
 pub fn waits_long(call: &Call) -> bool {
     matches!(
         call,
@@ -121,6 +123,8 @@ pub fn waits_long(call: &Call) -> bool {
             | Call::AccountWalletPairStatus(_)
             | Call::BackupNow(_)
             | Call::BackupRestore(_)
+            | Call::BackupWalletLink(_)
+            | Call::BackupApprove(_)
             | Call::WalletResult(_)
             | Call::WalletApprove(_)
     )

@@ -8,9 +8,9 @@
 //! files and the apps' data, encrypted. Models are not in it (they are
 //! downloaded again), and nor are this computer's Isonomic ID, its app
 //! tokens or its sign-ins: a computer a backup is restored on keeps its
-//! own. The key never crosses the wire; the engine keeps it, and on a new
-//! computer the person's recovery kit opens it (`backup_key_missing`
-//! until the kit is restored).
+//! own. The key never crosses the wire and no service holds it: another
+//! computer of the account opens a backup once approved, or the owner
+//! phone wallet does with its signature ([`open`]).
 //!
 //! - `backup.get` and `backup.configure` read and set the destination,
 //!   whether backups run on their own, and how often.
@@ -34,6 +34,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{Call, ErrorCode, WireError};
+
+pub mod open;
+
+pub use open::{check_approve, Approve, Opener, Openers, WalletLink, WalletOpener, WalletSigning};
 
 /// Where snapshots go, and where a list or a restore looks.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -189,6 +193,13 @@ pub struct Backup {
     /// While the destination is Vault, once the engine has heard from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vault: Option<Vault>,
+    /// Who can open this Capsule's backup. An older engine leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openers: Option<Openers>,
+    /// The phone wallet, while `backup.wallet_link` or a wallet restore
+    /// waits on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signing: Option<WalletSigning>,
 }
 
 /// Params of `backup.get`.
@@ -266,6 +277,10 @@ pub struct Restore {
     pub vault: bool,
     pub backup: String,
     pub number: u64,
+    /// Open it with the owner phone wallet's signature, after
+    /// `backup_needs_wallet` or `backup_needs_approval` named one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wallet: bool,
 }
 
 impl Restore {
@@ -278,7 +293,16 @@ impl Restore {
             vault,
             backup: snapshot.backup.clone(),
             number: snapshot.number,
+            wallet: false,
         })
+    }
+
+    /// The same restore, opened with the owner phone wallet.
+    pub fn with_wallet(self) -> Self {
+        Self {
+            wallet: true,
+            ..self
+        }
     }
 
     /// Where the snapshot is.
