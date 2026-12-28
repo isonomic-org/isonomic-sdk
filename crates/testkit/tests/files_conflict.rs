@@ -13,7 +13,7 @@ use isonomic_proto::files::{FileChange, ListChanges};
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::permissions::{FolderAccess, GrantPermission, Grantable, LinkFolder};
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
-use isonomic_testkit::{many_turns_models, TestEngine, MANY_TURNS, MANY_TURNS_PRESET};
+use isonomic_testkit::{many_turns_models, many_turns_session, TestEngine};
 
 const CHAT: &str = "com.isonomic.chat";
 
@@ -92,23 +92,11 @@ async fn act(engine: &TestEngine, app: &AppClient, session: &SessionId, tool: &s
     }
 }
 
-/// The kit replaces only a file the session read in full at the version
-/// there now, so the model reads `path` first (a new file's read fails,
-/// and changes nothing).
+/// The model reads `path` first, as a replace needs.
 async fn write(engine: &TestEngine, app: &AppClient, session: &SessionId, path: &str, text: &str) {
-    let read = format!("{{\"path\":\"{path}\"}}");
     let input = format!("{{\"path\":\"{path}\",\"text\":\"{text}\"}}");
-    engine
-        .agents()
-        .with(|host| host.model.calls(&[("read_file", &read)]));
+    engine.agents().read_first(path);
     act(engine, app, session, "write_file", &input).await;
-}
-
-/// A session on a preset that does not compact these tests' turns.
-async fn session(app: &AppClient) -> SessionId {
-    let agents = app.agents();
-    agents.put_preset(MANY_TURNS_PRESET).await.unwrap();
-    agents.create(MANY_TURNS).await.unwrap()
 }
 
 /// Every change of `app`, newest first.
@@ -127,7 +115,7 @@ async fn an_edit_made_outside_stops_the_undo_until_the_person_overwrites() {
     let folder = link(&engine, CHAT, "Design").await;
     engine.files().put(&folder, "notes.md", "one");
     let before = engine.files().snapshot(&folder);
-    let session = session(&chat).await;
+    let session = many_turns_session(&chat.agents()).await.unwrap();
     write(&engine, &chat, &session, "Design/notes.md", "two").await;
     let change = listed(&engine).await[0].clone();
     // The person edits the file themselves.
@@ -159,7 +147,7 @@ async fn a_trash_and_a_move_check_what_is_at_their_places() {
     let folder = link(&engine, CHAT, "Design").await;
     engine.files().put(&folder, "old.md", "old");
     engine.files().put(&folder, "notes.md", "one");
-    let session = session(&chat).await;
+    let session = many_turns_session(&chat.agents()).await.unwrap();
     act(
         &engine,
         &chat,
@@ -207,7 +195,7 @@ async fn a_recorded_later_change_is_not_a_conflict() {
     let folder = link(&engine, CHAT, "Design").await;
     engine.files().put(&folder, "notes.md", "one");
     let before = engine.files().snapshot(&folder);
-    let session = session(&chat).await;
+    let session = many_turns_session(&chat.agents()).await.unwrap();
     // The first change asks; the answer is remembered for the session.
     write(&engine, &chat, &session, "Design/notes.md", "two").await;
     let three = r#"{"path":"Design/notes.md","text":"three"}"#;
@@ -246,7 +234,7 @@ async fn a_place_no_later_change_covers_is_watched_from_the_start() {
     let chat = app(&engine, CHAT);
     let folder = link(&engine, CHAT, "Design").await;
     engine.files().put(&folder, "icons/home.svg", "<svg/>");
-    let session = session(&chat).await;
+    let session = many_turns_session(&chat.agents()).await.unwrap();
     // Each tool's first change asks; the answer is remembered for the
     // session.
     write(&engine, &chat, &session, "Design/first.md", "x").await;
@@ -296,7 +284,7 @@ async fn one_turn(first: (&str, &str), second: (&str, &str), mine: &str, place: 
     engine.files().put(&folder, "icons/home.svg", "<svg/>");
     engine.files().put(&folder, "a/c/deep.md", "deep");
     engine.files().put(&folder, "x.md", "x");
-    let session = session(&chat).await;
+    let session = many_turns_session(&chat.agents()).await.unwrap();
     // Each tool's first change asks; the answer is remembered.
     write(&engine, &chat, &session, "Design/first.md", "x").await;
     let warm = r#"{"from":"Design/first.md","to":"Design/second.md"}"#;
@@ -352,7 +340,7 @@ async fn an_overwrite_refused_at_one_end_of_a_move_changes_neither() {
     let chat = app(&engine, CHAT);
     let folder = link(&engine, CHAT, "Design").await;
     engine.files().put(&folder, "e/x.md", "one");
-    let session = session(&chat).await;
+    let session = many_turns_session(&chat.agents()).await.unwrap();
     let moved = r#"{"from":"Design/e/x.md","to":"Design/y.md"}"#;
     act(&engine, &chat, &session, "move_path", moved).await;
     let change = listed(&engine).await[0].clone();
@@ -425,7 +413,7 @@ async fn changes_of_one_turn_undo_cleanly_when_nothing_else_changed() {
         engine.files().put(&folder, "a/c/deep.md", "deep");
         engine.files().put(&folder, "x.md", "x");
         let before = engine.files().snapshot(&folder);
-        let session = session(&chat).await;
+        let session = many_turns_session(&chat.agents()).await.unwrap();
         write(&engine, &chat, &session, "Design/first.md", "x").await;
         let warm = r#"{"from":"Design/first.md","to":"Design/second.md"}"#;
         act(&engine, &chat, &session, "move_path", warm).await;

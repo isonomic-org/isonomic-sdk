@@ -15,7 +15,7 @@ use isonomic_proto::permissions::{
     FolderAccess, GrantPermission, Grantable, KitState, LinkFolder, Revocable,
 };
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
-use isonomic_testkit::{many_turns_models, TestEngine, MANY_TURNS, MANY_TURNS_PRESET};
+use isonomic_testkit::{many_turns_models, many_turns_session, TestEngine, MANY_TURNS};
 
 const CHAT: &str = "com.isonomic.chat";
 
@@ -163,8 +163,7 @@ async fn remember_for_the_session_covers_the_next_call_there_only() {
     let agents = chat.agents();
     let folder = link_design(&engine).await;
     // Four turns in one session: on a preset that does not compact them.
-    agents.put_preset(MANY_TURNS_PRESET).await.unwrap();
-    let session = agents.create(MANY_TURNS).await.unwrap();
+    let session = many_turns_session(&agents).await.unwrap();
     write(&engine, "a.md");
     agents.send_text(&session, "Write a.").await.unwrap();
     let pending = agents.approvals(None).await.unwrap();

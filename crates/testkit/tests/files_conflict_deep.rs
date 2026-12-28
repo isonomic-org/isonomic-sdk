@@ -13,7 +13,7 @@ use isonomic_proto::files::{FileChange, ListChanges};
 use isonomic_proto::manifest::AgentsAccess;
 use isonomic_proto::permissions::{FolderAccess, GrantPermission, Grantable, LinkFolder};
 use isonomic_proto::{Capabilities, ErrorCode, Manifest};
-use isonomic_testkit::{many_turns_models, TestEngine, MANY_TURNS, MANY_TURNS_PRESET};
+use isonomic_testkit::{many_turns_models, many_turns_session, TestEngine};
 
 const CHAT: &str = "com.isonomic.chat";
 
@@ -85,15 +85,10 @@ async fn act(engine: &TestEngine, app: &AppClient, session: &SessionId, tool: &s
     }
 }
 
-/// The kit replaces only a file the session read in full at the version
-/// there now, so the model reads `path` first (a new file's read fails,
-/// and changes nothing).
+/// The model reads `path` first, as a replace needs.
 async fn write(engine: &TestEngine, app: &AppClient, session: &SessionId, path: &str, text: &str) {
-    let read = format!("{{\"path\":\"{path}\"}}");
     let input = format!("{{\"path\":\"{path}\",\"text\":\"{text}\"}}");
-    engine
-        .agents()
-        .with(|host| host.model.calls(&[("read_file", &read)]));
+    engine.agents().read_first(path);
     act(engine, app, session, "write_file", &input).await;
 }
 
@@ -124,8 +119,7 @@ async fn ready(engine: &TestEngine) -> (AppClient, String, SessionId, Folder) {
     engine.files().put(&folder, "icons/home.svg", "<svg/>");
     engine.files().put(&folder, "n.md", "zero");
     engine.files().put(&folder, "x.md", "x");
-    chat.agents().put_preset(MANY_TURNS_PRESET).await.unwrap();
-    let session = chat.agents().create(MANY_TURNS).await.unwrap();
+    let session = many_turns_session(&chat.agents()).await.unwrap();
     write(engine, &chat, &session, "Design/first.md", "x").await;
     let warm = r#"{"from":"Design/first.md","to":"Design/second.md"}"#;
     act(engine, &chat, &session, MOVE, warm).await;
@@ -346,11 +340,10 @@ async fn changes_at_one_clock_time_keep_the_order_they_were_made_in() {
         // own and an answer; the clock never moves.
         for (session, text) in [(early, "two"), (late, "three")] {
             let input = format!("{{\"path\":\"Design/notes.md\",\"text\":\"{text}\"}}");
-            let read = r#"{"path":"Design/notes.md"}"#;
-            engine.agents().with(|host| {
-                host.model.calls(&[(READ, read)]);
-                host.model.calls(&[(WRITE, &input)]);
-            });
+            engine.agents().read_first("Design/notes.md");
+            engine
+                .agents()
+                .with(|host| host.model.calls(&[(WRITE, &input)]));
             chat.agents().send_text(session, "Go on.").await.unwrap();
             for pending in chat.agents().approvals(None).await.unwrap() {
                 let approval = pending.request.approval.clone();

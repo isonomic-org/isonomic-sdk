@@ -81,7 +81,9 @@ pub use models::{FakeModels, Gate, Step};
 pub use oversize::Unsent;
 pub use permissions::FakePermissions;
 pub use recovery::{kit_words, DEFAULT_NOW as DEFAULT_KIT_NOW, NOTE as KIT_RESTORE_NOTE};
-pub use scripts::{many_turns_models, varied_text, MANY_TURNS, MANY_TURNS_PRESET};
+pub use scripts::{
+    many_turns_models, many_turns_preset, many_turns_session, varied_text, MANY_TURNS,
+};
 pub use settings::FakeSettings;
 pub use skills::FakeSkills;
 pub use sql::{FakeSql, SqlCall};

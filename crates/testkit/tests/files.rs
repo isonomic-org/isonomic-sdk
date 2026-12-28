@@ -97,15 +97,10 @@ async fn act(engine: &TestEngine, app: &AppClient, session: &SessionId, tool: &s
     }
 }
 
-/// The kit replaces only a file the session read in full at the version
-/// there now, so the model reads `path` first (a new file's read fails,
-/// and changes nothing).
+/// The model reads `path` first, as a replace needs.
 async fn write(engine: &TestEngine, app: &AppClient, session: &SessionId, path: &str, text: &str) {
-    let read = format!("{{\"path\":\"{path}\"}}");
     let input = format!("{{\"path\":\"{path}\",\"text\":\"{text}\"}}");
-    engine
-        .agents()
-        .with(|host| host.model.calls(&[("read_file", &read)]));
+    engine.agents().read_first(path);
     act(engine, app, session, "write_file", &input).await;
 }
 
