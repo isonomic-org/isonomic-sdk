@@ -29,7 +29,7 @@ In the testkit, `TestEngine::connector()` and `client()` connect as to the windo
 
 ## An app never names a workspace
 
-No SDK type gives an app a workspace id, and no app call takes one. The app's token carries the scope: the Host, the program on one computer that serves this contract (the engine, elsewhere in these docs), works out from the token what a call reaches. A new type or method keeps it that way.
+No SDK type gives an app a workspace id, and no app call takes one. The app's token carries the scope: the Host, the program on one computer that serves this contract (the engine, elsewhere in these docs; not the agent host of `docs/interfaces/agents.md`), works out from the token what a call reaches. A new type or method keeps it that way.
 
 Workspaces are not on the wire yet. Until they are, settings keys under `workspace.` stay reserved (`docs/interfaces/settings.md`).
 
