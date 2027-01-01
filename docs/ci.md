@@ -74,6 +74,7 @@ jobs:
       # blocked-names-exempt: |   # files or folders the blocked-name check skips
       #   THIRD_PARTY_NOTICES.md
       # licences: true            # default
+      # rust-cache: false         # default: true; false skips cache restore and save
       # timeout-minutes: 20       # default: 45; limit for each fmt, clippy and test job
 ```
 
