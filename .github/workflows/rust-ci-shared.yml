@@ -312,10 +312,6 @@ jobs:
           FEATURES: ${{ inputs.features }}
         run: cargo test --workspace $FEATURES
 
-      # The licence check runs here because this job already has every sibling
-      # checkout and git credential the dependency graph needs. It never fails
-      # this job: the "dependency licences" job below reports its result, so a
-      # licence problem is visible on its own and does not hide a test result.
       - name: Dependency licences
         id: deny
         if: ${{ !cancelled() && runner.os == 'Linux' && inputs.licences }}
