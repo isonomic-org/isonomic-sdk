@@ -20,6 +20,7 @@ jobs:
     secrets:
       UI_DEPLOY_KEY: ${{ secrets.UI_DEPLOY_KEY }}
     with:
+      rust-cache: false
       toolchain: "1.98"
       linux-gui-libs: true
       ui: true

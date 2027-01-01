@@ -108,6 +108,10 @@ on:
         description: Check every dependency's licence against the allow-list.
         type: boolean
         default: true
+      rust-cache:
+        description: Restore and save the Rust dependency and build cache.
+        type: boolean
+        default: true
       timeout-minutes:
         description: Time limit for each fmt, clippy and test job.
         type: number
@@ -291,6 +295,7 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ inputs.rust-cache }}
         with:
           workspaces: ${{ (inputs.sdk || inputs.ui || inputs.inference || inputs.chat || inputs.account) && github.event.repository.name || '.' }}
 
@@ -307,10 +312,6 @@ jobs:
           FEATURES: ${{ inputs.features }}
         run: cargo test --workspace $FEATURES
 
-      # The licence check runs here because this job already has every sibling
-      # checkout and git credential the dependency graph needs. It never fails
-      # this job: the "dependency licences" job below reports its result, so a
-      # licence problem is visible on its own and does not hide a test result.
       - name: Dependency licences
         id: deny
         if: ${{ !cancelled() && runner.os == 'Linux' && inputs.licences }}
