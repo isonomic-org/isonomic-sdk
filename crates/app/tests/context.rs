@@ -144,6 +144,12 @@ async fn an_app_reports_a_problem_at_most_once_a_minute() {
     let notes = notes.with_window(window.clone());
     assert!(notes.report(problem("sync failed")));
     assert!(
+        !notes
+            .clone()
+            .request(WindowRequest::Report(problem("generic request"))),
+        "the general request path shares the same allowance"
+    );
+    assert!(
         !notes.clone().report(problem("again")),
         "one a minute, across clones"
     );
@@ -153,26 +159,39 @@ async fn an_app_reports_a_problem_at_most_once_a_minute() {
             .report(problem("send failed")),
         "per app"
     );
+    let (tasks, _) = AppContext::new("com.isonomic.tasks", client.clone(), store.clone());
+    let tasks = tasks.with_window(window.clone());
+    assert!(tasks.request(WindowRequest::Report(problem("save failed"))));
+    assert!(!tasks.report(problem("later")));
+    assert!(tasks.request(WindowRequest::OpenSettings {
+        page: "voice".into(),
+    }));
     assert_eq!(
         window.reports(),
         vec![
             ("com.isonomic.notes".to_string(), problem("sync failed")),
             ("com.isonomic.chat".to_string(), problem("send failed")),
+            ("com.isonomic.tasks".to_string(), problem("save failed")),
         ]
     );
 
-    /// A window that refuses reports.
-    struct Busy;
+    /// The window tries to report through a clone before refusing.
+    struct Busy(AppContext);
     impl WindowRequests for Busy {
         fn request(&self, _app: &str, request: WindowRequest) -> bool {
-            !matches!(request, WindowRequest::Report(_))
+            if let WindowRequest::Report(problem) = request {
+                assert!(!self.0.report(problem));
+                return false;
+            }
+            true
         }
     }
     let (busy, _) = AppContext::new("com.isonomic.files", client, store);
-    let busy = busy.with_window(Arc::new(Busy));
-    assert!(!busy.report(problem("refused")));
     let recorded = Arc::new(RecordedRequests::default());
     let busy = busy.with_window(recorded.clone());
+    let refusing = busy.clone().with_window(Arc::new(Busy(busy.clone())));
+    assert!(!refusing.request(WindowRequest::Report(problem("refused"))));
+    assert!(recorded.reports().is_empty());
     assert!(
         busy.report(problem("taken")),
         "a refusal does not use up the minute"
