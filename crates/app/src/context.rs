@@ -197,15 +197,7 @@ impl AppContext {
     /// a second within it answers `false` and reaches nothing. One the
     /// window refused does not count.
     pub fn report(&self, problem: crate::Problem) -> bool {
-        let mut last = self.reported.lock().unwrap_or_else(|p| p.into_inner());
-        if last.is_some_and(|at| at.elapsed() < crate::REPORT_INTERVAL) {
-            return false;
-        }
-        let taken = self.request(crate::WindowRequest::Report(problem));
-        if taken {
-            *last = Some(std::time::Instant::now());
-        }
-        taken
+        self.request(crate::WindowRequest::Report(problem))
     }
 
     /// Ask the window to do something only it may, such as installing a
@@ -214,15 +206,34 @@ impl AppContext {
     /// [`WindowRequest::allowed`](crate::WindowRequest::allowed) refuses
     /// (a link that is not `isonomic://`, a save over
     /// [`MAX_OPENED_FILE`](crate::MAX_OPENED_FILE)) never reaches the
-    /// window and answers `false`.
+    /// window and answers `false`. Reports share the limit in
+    /// [`report`](Self::report), including across clones. A report while
+    /// the window is deciding on another also answers `false`.
     pub fn request(&self, request: crate::WindowRequest) -> bool {
         if !request.allowed() {
             return false;
         }
-        match &self.window {
-            Some(window) => window.request(&self.id, request),
-            None => false,
+        let Some(window) = &self.window else {
+            return false;
+        };
+        if !matches!(&request, crate::WindowRequest::Report(_)) {
+            return window.request(&self.id, request);
         }
+        // A window callback can make another request through a clone.
+        // Never wait for that callback to return on its own thread.
+        let mut last = match self.reported.try_lock() {
+            Ok(last) => last,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return false,
+        };
+        if last.is_some_and(|at| at.elapsed() < crate::REPORT_INTERVAL) {
+            return false;
+        }
+        let taken = window.request(&self.id, request);
+        if taken {
+            *last = Some(std::time::Instant::now());
+        }
+        taken
     }
 
     /// The person's token for deciding `approval` in `session`, to pass to
