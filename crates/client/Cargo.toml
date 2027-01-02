@@ -6,6 +6,9 @@ edition.workspace = true
 license = "GPL-3.0-or-later"
 publish.workspace = true
 
+[features]
+cortex = ["dep:isonomic-cortex-client"]
+
 [dependencies]
 isonomic-proto.workspace = true
 thiserror.workspace = true
@@ -17,6 +20,7 @@ serde_json.workspace = true
 # Checks who serves the engine's Unix socket before any token is sent.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+isonomic-cortex-client = { git = "https://github.com/isonomic-org/isonomic-cortex.git", rev = "f51cd3a9d872184181e87b872632cd280c37872c", optional = true }
 
 # Checks who serves the engine's named pipe before any token is sent.
 [target.'cfg(windows)'.dependencies]
