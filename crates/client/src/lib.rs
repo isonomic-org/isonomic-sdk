@@ -38,6 +38,9 @@ macro_rules! expect {
     };
 }
 
+#[cfg(all(unix, feature = "cortex"))]
+pub mod cortex;
+
 mod account;
 mod actor;
 mod agent;

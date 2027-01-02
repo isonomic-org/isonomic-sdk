@@ -4395,6 +4395,7 @@ dependencies = [
 name = "isonomic-client"
 version = "0.0.1"
 dependencies = [
+ "isonomic-cortex-client",
  "isonomic-proto",
  "libc",
  "serde_json",
@@ -4412,6 +4413,15 @@ dependencies = [
  "isonomic-testkit",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "isonomic-cortex-client"
+version = "0.1.0"
+source = "git+https://github.com/isonomic-org/isonomic-cortex.git?rev=f51cd3a9d872184181e87b872632cd280c37872c#f51cd3a9d872184181e87b872632cd280c37872c"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
